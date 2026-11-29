@@ -17,7 +17,7 @@ public class AssetIdentityRegistryKeys {
     public static final RegistryKey DUPLICATE_REQUIRE_STRONG_DIFFERENCE =
             booleanKey("assets_identity_duplicate_require_strong_difference", true);
     public static final RegistryKey DUPLICATE_ALERT_ON_NEW =
-            booleanKey("assets_identity_duplicate_alert_on_new", true);
+            booleanKey("assets_identity_duplicate_alert_on_new", false);
 
     public static final RegistryKey CHANGE_DETECTION_ENABLED =
             booleanKey("assets_identity_change_detection_enabled", true);
@@ -28,7 +28,7 @@ public class AssetIdentityRegistryKeys {
     public static final RegistryKey CHANGE_SCORE_THRESHOLD =
             numberKey("assets_identity_change_score_threshold", 1, 500, 50);
     public static final RegistryKey CHANGE_ALERT_ON_NEW =
-            booleanKey("assets_identity_change_alert_on_new", true);
+            booleanKey("assets_identity_change_alert_on_new", false);
 
     public static final RegistryKey SUCCESSOR_DETECTION_ENABLED =
             booleanKey("assets_identity_successor_detection_enabled", true);

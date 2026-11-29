@@ -4,14 +4,20 @@ import app.nzyme.core.NzymeNode;
 import app.nzyme.core.dot11.db.monitoring.CustomBanditDescription;
 import app.nzyme.core.dot11.bandits.Dot11BanditDescription;
 import app.nzyme.core.dot11.bandits.Dot11Bandits;
+import app.nzyme.core.dot11.Dot11RegistryKeys;
+import app.nzyme.core.registry.RegistryChangeValidator;
 import app.nzyme.core.rest.UserAuthenticatedResource;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.CreateBanditFingerprintRequest;
 import app.nzyme.core.rest.requests.CreateCustomBanditRequest;
+import app.nzyme.core.rest.requests.UpdateConfigurationRequest;
 import app.nzyme.core.rest.requests.UpdateCustomBanditRequest;
+import app.nzyme.core.rest.responses.dot11.monitoring.BanditsConfigurationResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.BuiltinBanditDetailsResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.CustomBanditDetailsResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.CustomBanditListResponse;
+import app.nzyme.plugin.rest.configuration.ConfigurationEntryResponse;
+import app.nzyme.plugin.rest.configuration.ConfigurationEntryValueType;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
 import com.google.common.collect.Lists;
@@ -325,6 +331,74 @@ public class BanditsResource extends UserAuthenticatedResource {
 
         nzyme.getDot11().removeFingerprintOfCustomBandit(bandit.get().id(), fingerprint);
         nzyme.getDot11().bumpCustomBanditUpdatedAt(bandit.get().id());
+
+        return Response.ok().build();
+    }
+
+    @GET
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/configuration")
+    @Operation(operationId = "findBanditsConfiguration", summary = "Get the bandit configuration of a tenant",
+            description = "Returns whether built in bandits raise alerts for the tenant, which defaults to false. "
+                    + "Custom bandits always raise alerts. Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Configuration found.",
+            content = @Content(schema = @Schema(implementation = BanditsConfigurationResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response configuration(@Parameter(hidden = true) @Context SecurityContext sc,
+                                  @Parameter(description = "Organization UUID.") @PathParam("organization_id") @NotNull UUID organizationId,
+                                  @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") @NotNull UUID tenantId) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        return Response.ok(BanditsConfigurationResponse.create(
+                ConfigurationEntryResponse.create(
+                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.key(),
+                        "Alert on Built-In Bandits",
+                        nzyme.getDot11().builtInBanditAlertsEnabled(organizationId, tenantId),
+                        ConfigurationEntryValueType.BOOLEAN,
+                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.defaultValue().orElse(null),
+                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.requiresRestart(),
+                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.constraints().orElse(Collections.emptyList()),
+                        "wifi-bandits"
+                )
+        )).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/configuration")
+    @Operation(operationId = "updateBanditsConfiguration", summary = "Update the bandit configuration of a tenant",
+            description = "Accepts the key dot11_bandits_alert_on_built_in in the change map, which controls whether "
+                    + "built in bandits raise alerts. Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Configuration updated.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The change map is empty, contains an unknown configuration key, "
+            + "or a value violates the constraints of its configuration entry.", content = @Content)
+    public Response updateConfiguration(@Parameter(hidden = true) @Context SecurityContext sc,
+                                        @RequestBody(description = "Map of configuration keys to new values.", required = true, content = @Content(mediaType = "application/json"))
+                                        @Valid UpdateConfigurationRequest req,
+                                        @Parameter(description = "Organization UUID.") @PathParam("organization_id") @NotNull UUID organizationId,
+                                        @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") @NotNull UUID tenantId) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (req.change().isEmpty()) {
+            return Response.status(422).build();
+        }
+
+        Optional<List<RegistryChangeValidator.Change>> changes = RegistryChangeValidator
+                .allowing(Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS)
+                .validate(req.change());
+
+        if (changes.isEmpty()) {
+            return Response.status(422).build();
+        }
+
+        for (RegistryChangeValidator.Change c : changes.get()) {
+            nzyme.getDatabaseCoreRegistry().setValue(c.key(), c.value(), organizationId, tenantId);
+        }
 
         return Response.ok().build();
     }

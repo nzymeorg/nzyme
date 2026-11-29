@@ -25,12 +25,16 @@ public abstract class AssetsConfigurationResponse {
     @JsonProperty("dhcp_fingerprint_monitoring_enabled")
     public abstract ConfigurationEntryResponse dhcpFingerprintMonitoringEnabled();
 
+    @JsonProperty("alert_on_new_asset")
+    public abstract ConfigurationEntryResponse alertOnNewAsset();
+
     public static AssetsConfigurationResponse create(ConfigurationEntryResponse statisticsRetentionTimeDays,
                                                      ConfigurationEntryResponse activityRetentionTimeDays,
                                                      ConfigurationEntryResponse attributesRetentionTimeDays,
                                                      ConfigurationEntryResponse communicationRetentionTimeDays,
                                                      ConfigurationEntryResponse ipAddressesRetentionTimeDays,
-                                                     ConfigurationEntryResponse dhcpFingerprintMonitoringEnabled) {
+                                                     ConfigurationEntryResponse dhcpFingerprintMonitoringEnabled,
+                                                     ConfigurationEntryResponse alertOnNewAsset) {
         return builder()
                 .statisticsRetentionTimeDays(statisticsRetentionTimeDays)
                 .activityRetentionTimeDays(activityRetentionTimeDays)
@@ -38,6 +42,7 @@ public abstract class AssetsConfigurationResponse {
                 .communicationRetentionTimeDays(communicationRetentionTimeDays)
                 .ipAddressesRetentionTimeDays(ipAddressesRetentionTimeDays)
                 .dhcpFingerprintMonitoringEnabled(dhcpFingerprintMonitoringEnabled)
+                .alertOnNewAsset(alertOnNewAsset)
                 .build();
     }
 
@@ -54,6 +59,7 @@ public abstract class AssetsConfigurationResponse {
         public abstract Builder communicationRetentionTimeDays(ConfigurationEntryResponse communicationRetentionTimeDays);
         public abstract Builder ipAddressesRetentionTimeDays(ConfigurationEntryResponse ipAddressesRetentionTimeDays);
         public abstract Builder dhcpFingerprintMonitoringEnabled(ConfigurationEntryResponse dhcpFingerprintMonitoringEnabled);
+        public abstract Builder alertOnNewAsset(ConfigurationEntryResponse alertOnNewAsset);
 
         public abstract AssetsConfigurationResponse build();
     }

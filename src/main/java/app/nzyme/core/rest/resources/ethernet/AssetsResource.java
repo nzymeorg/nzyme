@@ -616,8 +616,9 @@ public class AssetsResource extends TapDataHandlingResource {
     @Operation(operationId = "findAssetsConfiguration", summary = "Get the asset configuration of a tenant",
             description = "Returns the asset settings of the tenant: the retention time of asset statistics in "
                     + "days, which defaults to 365, the retention times of the long-term asset activity (default "
-                    + "365), attribute (default 730) and communication (default 90) data in days, and whether DHCP "
-                    + "fingerprint monitoring is enabled, which defaults to true. Requires the ethernet_assets_manage feature permission.",
+                    + "365), attribute (default 730) and communication (default 90) data in days, whether DHCP "
+                    + "fingerprint monitoring is enabled and whether a new asset raises an alert, which both default "
+                    + "to false. Requires the ethernet_assets_manage feature permission.",
             externalDocs = @ExternalDocumentation(description = "Asset configuration in the Nzyme documentation",
                     url = "https://go.nzyme.org/assets-config"))
     @ApiResponse(responseCode = "200", description = "Configuration found.",
@@ -664,6 +665,16 @@ public class AssetsResource extends TapDataHandlingResource {
                         AssetRegistryKeys.DHCP_FINGERPRINT_MONITORING_ENABLED.requiresRestart(),
                         AssetRegistryKeys.DHCP_FINGERPRINT_MONITORING_ENABLED.constraints().orElse(Collections.emptyList()),
                         "assets-config"
+                ),
+                ConfigurationEntryResponse.create(
+                        AssetRegistryKeys.ALERT_ON_NEW_ASSET.key(),
+                        "Alert on New Asset",
+                        nzyme.getAssetsManager().newAssetAlertEnabled(organizationId, tenantId),
+                        ConfigurationEntryValueType.BOOLEAN,
+                        AssetRegistryKeys.ALERT_ON_NEW_ASSET.defaultValue().orElse(null),
+                        AssetRegistryKeys.ALERT_ON_NEW_ASSET.requiresRestart(),
+                        AssetRegistryKeys.ALERT_ON_NEW_ASSET.constraints().orElse(Collections.emptyList()),
+                        "assets-config"
                 )
         )).build();
 
@@ -678,10 +689,11 @@ public class AssetsResource extends TapDataHandlingResource {
                     + "assets_activity_retention_time_days, assets_attributes_retention_time_days and "
                     + "assets_communication_retention_time_days, the retention of the long-term asset activity, "
                     + "attribute and communication data, assets_ip_addresses_retention_time_days, the number of "
-                    + "days an address stays with an asset after it was last seen, and "
+                    + "days an address stays with an asset after it was last seen, "
                     + "assets_dhcp_fingerprint_monitoring_enabled, which controls whether a changed DHCP "
-                    + "fingerprint of an asset raises an alert. Requires the ethernet_assets_manage feature "
-                    + "permission.",
+                    + "fingerprint of an asset raises an alert, and assets_alert_on_new_asset, which controls "
+                    + "whether an asset that is seen for the first time raises an alert. Requires the "
+                    + "ethernet_assets_manage feature permission.",
             externalDocs = @ExternalDocumentation(description = "Asset configuration in the Nzyme documentation",
                     url = "https://go.nzyme.org/assets-config"))
     @ApiResponse(responseCode = "200", description = "Configuration updated.", content = @Content)
@@ -706,7 +718,8 @@ public class AssetsResource extends TapDataHandlingResource {
                         AssetRegistryKeys.ASSETS_ATTRIBUTES_RETENTION_TIME_DAYS,
                         AssetRegistryKeys.ASSETS_COMMUNICATION_RETENTION_TIME_DAYS,
                         AssetRegistryKeys.ASSETS_IP_ADDRESSES_RETENTION_TIME_DAYS,
-                        AssetRegistryKeys.DHCP_FINGERPRINT_MONITORING_ENABLED)
+                        AssetRegistryKeys.DHCP_FINGERPRINT_MONITORING_ENABLED,
+                        AssetRegistryKeys.ALERT_ON_NEW_ASSET)
                 .validate(req.change());
 
         if (changes.isEmpty()) {

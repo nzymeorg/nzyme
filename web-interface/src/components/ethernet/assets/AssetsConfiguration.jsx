@@ -84,6 +84,23 @@ export default function AssetsConfiguration({organizationId, tenantId}) {
                                 dbUpdateCallback={assetsService.updateAssetsConfiguration} />
           </td>
         </tr>
+        <tr>
+          <td>Alert on New Asset</td>
+          <td>
+            <ConfigurationValue value={config.alert_on_new_asset.value}
+                                configKey={config.alert_on_new_asset.key}
+                                required={true}
+                                boolean={true} />
+          </td>
+          <td>
+            <ConfigurationModal config={config.alert_on_new_asset}
+                                setGlobalConfig={setConfig}
+                                setLocalRevision={setRevision}
+                                organizationId={organizationId}
+                                tenantId={tenantId}
+                                dbUpdateCallback={assetsService.updateAssetsConfiguration} />
+          </td>
+        </tr>
         </tbody>
       </table>
     </React.Fragment>

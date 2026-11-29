@@ -321,6 +321,16 @@ class Dot11Service {
         successCallback);
   }
 
+  getBanditsConfiguration(organizationId, tenantId, setConfiguration) {
+    RESTClient.get(`/dot11/bandits/organization/${organizationId}/tenant/${tenantId}/configuration`, {},
+        (response) => setConfiguration(response.data))
+  }
+
+  updateBanditsConfiguration(newConfig, organizationId, tenantId, successCallback, errorCallback) {
+    RESTClient.put(`/dot11/bandits/organization/${organizationId}/tenant/${tenantId}/configuration`,
+        { change: newConfig }, successCallback, errorCallback)
+  }
+
   updateTrackDetectorConfig(bssid, ssid, frequency, tapUUID, frameThreshold, gapThreshold, signalCenterlineJitter, successCallback) {
     RESTClient.put("/dot11/networks/bssids/show/" + bssid + "/ssids/show/" + encodeURIComponent(ssid) + "/frequencies/show/" + frequency + "/signal/trackdetector/configuration",
         {

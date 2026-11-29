@@ -57,15 +57,15 @@ public class SpoofingRegistryKeys {
             numberKey("ethernet_spoofing_dns_retention_time_days", 1, 3650, 365);
 
     // Alerting.
-    public static final RegistryKey ARP_ALERT_ON_NEW = booleanKey("ethernet_spoofing_arp_alert_on_new", true);
+    public static final RegistryKey ARP_ALERT_ON_NEW = booleanKey("ethernet_spoofing_arp_alert_on_new", false);
     public static final RegistryKey DHCP_ALERT_ON_ROGUE_SERVER =
-            booleanKey("ethernet_spoofing_dhcp_alert_on_rogue_server", true);
+            booleanKey("ethernet_spoofing_dhcp_alert_on_rogue_server", false);
     public static final RegistryKey DHCP_ALERT_ON_PARAMETERS_CHANGED =
-            booleanKey("ethernet_spoofing_dhcp_alert_on_parameters_changed", true);
+            booleanKey("ethernet_spoofing_dhcp_alert_on_parameters_changed", false);
     public static final RegistryKey NAMERES_ALERT_ON_NEW =
-            booleanKey("ethernet_spoofing_nameres_alert_on_new", true);
+            booleanKey("ethernet_spoofing_nameres_alert_on_new", false);
     public static final RegistryKey DNS_ALERT_ON_NEW =
-            booleanKey("ethernet_spoofing_dns_alert_on_new", true);
+            booleanKey("ethernet_spoofing_dns_alert_on_new", false);
 
     private static RegistryKey booleanKey(String key, boolean defaultValue) {
         return RegistryKey.create(

@@ -14488,4 +14488,22 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="keep_alert_settings_of_existing_tenants_20261128" author="lennartkoopmann">
+        <!-- Only the alerts that 2.0.0-alpha.20 raised without a setting. No other alert setting was released enabled. -->
+        <sql>
+            INSERT INTO registry(key, value, organization_id, tenant_id)
+            SELECT k.key, 'true', t.organization_id, t.uuid
+            FROM auth_tenants AS t
+            CROSS JOIN (VALUES
+                ('core.assets_alert_on_new_asset'),
+                ('core.assets_dhcp_fingerprint_monitoring_enabled'),
+                ('core.dot11_bandits_alert_on_built_in')
+            ) AS k(key)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM registry AS r
+                WHERE r.key = k.key AND r.organization_id = t.organization_id AND r.tenant_id = t.uuid
+            )
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

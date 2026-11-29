@@ -58,7 +58,16 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("true"),
+            Optional.of("false"),
+            false
+    );
+
+    public static final RegistryKey ALERT_ON_NEW_ASSET = RegistryKey.create(
+            "assets_alert_on_new_asset",
+            Optional.of(new ArrayList<>() {{
+                add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
+            }}),
+            Optional.of("false"),
             false
     );
 

@@ -1594,10 +1594,9 @@ public class ReconDetector {
                 AlertOrigin.taps(scan.tapUuids()).excludingLocationsOf(alertedTaps),
                 type.isFingerprinting() ? DetectionType.RECON_FINGERPRINTING_NEW : DetectionType.RECON_SCAN_NEW,
                 Subsystem.ETHERNET,
-                type.getHumanReadable() + " from [" + sourceDescription(scan) + "] against ["
-                        + targetDescription(scan) + "] detected.",
+                type.getHumanReadable() + " from [" + sourceDescription(scan) + "] detected.",
                 attributes,
-                Set.of("scan_uuid")
+                Set.of("scan_type", "source")
         );
     }
 

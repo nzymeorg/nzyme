@@ -4343,6 +4343,107 @@
         "tags" : [ "Bandits" ]
       }
     },
+    "/api/dot11/bandits/organization/{organization_id}/tenant/{tenant_id}/configuration" : {
+      "get" : {
+        "description" : "Returns whether built in bandits raise alerts for the tenant, which defaults to false. Custom bandits always raise alerts. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "findBanditsConfiguration",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditsConfigurationResponse"
+                }
+              }
+            },
+            "description" : "Configuration found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get the bandit configuration of a tenant",
+        "tags" : [ "Bandits" ]
+      },
+      "put" : {
+        "description" : "Accepts the key dot11_bandits_alert_on_built_in in the change map, which controls whether built in bandits raise alerts. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "updateBanditsConfiguration",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateConfigurationRequest"
+              }
+            }
+          },
+          "description" : "Map of configuration keys to new values.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Configuration updated."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The change map is empty, contains an unknown configuration key, or a value violates the constraints of its configuration entry."
+          }
+        },
+        "summary" : "Update the bandit configuration of a tenant",
+        "tags" : [ "Bandits" ]
+      }
+    },
     "/api/dot11/channelswitches/announcements" : {
       "get" : {
         "description" : "Returns the recorded channel switch announcements. Taps aggregate frames that share BSSID, frame type, switch mode, announced channel and the channel they were recorded on within a report interval into one record with a frame count. The outcome is empty until Nzyme judged it, which takes about six minutes. Sorts by time descending unless you pass a sorting column and direction.",
@@ -13167,7 +13268,7 @@
     },
     "/api/ethernet/assets/organization/{organization_id}/tenant/{tenant_id}/configuration" : {
       "get" : {
-        "description" : "Returns the asset settings of the tenant: the retention time of asset statistics in days, which defaults to 365, the retention times of the long-term asset activity (default 365), attribute (default 730) and communication (default 90) data in days, and whether DHCP fingerprint monitoring is enabled, which defaults to true. Requires the ethernet_assets_manage feature permission.",
+        "description" : "Returns the asset settings of the tenant: the retention time of asset statistics in days, which defaults to 365, the retention times of the long-term asset activity (default 365), attribute (default 730) and communication (default 90) data in days, whether DHCP fingerprint monitoring is enabled and whether a new asset raises an alert, which both default to false. Requires the ethernet_assets_manage feature permission.",
         "externalDocs" : {
           "description" : "Asset configuration in the Nzyme documentation",
           "url" : "https://go.nzyme.org/assets-config"
@@ -13214,7 +13315,7 @@
         "tags" : [ "Assets" ]
       },
       "put" : {
-        "description" : "Updates the asset settings of the tenant. Accepted keys are assets_statistics_retention_time_days, the number of days asset statistics are kept, assets_activity_retention_time_days, assets_attributes_retention_time_days and assets_communication_retention_time_days, the retention of the long-term asset activity, attribute and communication data, assets_ip_addresses_retention_time_days, the number of days an address stays with an asset after it was last seen, and assets_dhcp_fingerprint_monitoring_enabled, which controls whether a changed DHCP fingerprint of an asset raises an alert. Requires the ethernet_assets_manage feature permission.",
+        "description" : "Updates the asset settings of the tenant. Accepted keys are assets_statistics_retention_time_days, the number of days asset statistics are kept, assets_activity_retention_time_days, assets_attributes_retention_time_days and assets_communication_retention_time_days, the retention of the long-term asset activity, attribute and communication data, assets_ip_addresses_retention_time_days, the number of days an address stays with an asset after it was last seen, assets_dhcp_fingerprint_monitoring_enabled, which controls whether a changed DHCP fingerprint of an asset raises an alert, and assets_alert_on_new_asset, which controls whether an asset that is seen for the first time raises an alert. Requires the ethernet_assets_manage feature permission.",
         "externalDocs" : {
           "description" : "Asset configuration in the Nzyme documentation",
           "url" : "https://go.nzyme.org/assets-config"
@@ -46692,6 +46793,9 @@
           "activity_retention_time_days" : {
             "$ref" : "#/components/schemas/ConfigurationEntryResponse"
           },
+          "alert_on_new_asset" : {
+            "$ref" : "#/components/schemas/ConfigurationEntryResponse"
+          },
           "attributes_retention_time_days" : {
             "$ref" : "#/components/schemas/ConfigurationEntryResponse"
           },
@@ -46887,6 +46991,14 @@
           "signal_strength_average" : {
             "type" : "number",
             "format" : "float"
+          }
+        }
+      },
+      "BanditsConfigurationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alert_on_built_in" : {
+            "$ref" : "#/components/schemas/ConfigurationEntryResponse"
           }
         }
       },

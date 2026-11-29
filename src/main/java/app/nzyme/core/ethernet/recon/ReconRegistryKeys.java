@@ -46,8 +46,8 @@ public class ReconRegistryKeys {
             numberKey("ethernet_recon_slow_scan_minimum_targets", 2, 1000000, 25);
 
     // Alerting.
-    public static final RegistryKey ALERT_ON_NEW_SCAN = booleanKey("ethernet_recon_alert_on_new_scan", true);
-    public static final RegistryKey ALERT_ON_NEW_FINGERPRINTING = booleanKey("ethernet_recon_alert_on_new_fingerprinting", true);
+    public static final RegistryKey ALERT_ON_NEW_SCAN = booleanKey("ethernet_recon_alert_on_new_scan", false);
+    public static final RegistryKey ALERT_ON_NEW_FINGERPRINTING = booleanKey("ethernet_recon_alert_on_new_fingerprinting", false);
 
     private static RegistryKey booleanKey(String key, boolean defaultValue) {
         return RegistryKey.create(

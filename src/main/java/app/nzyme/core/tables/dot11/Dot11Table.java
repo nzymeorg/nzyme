@@ -244,8 +244,10 @@ public class Dot11Table implements DataTable {
             }
 
 
-            // Load all bandits.
-            List<Dot11BanditDescription> bandits = Lists.newArrayList(Dot11Bandits.BUILT_IN);
+            List<Dot11BanditDescription> bandits = Lists.newArrayList();
+            if (nzyme.getDot11().builtInBanditAlertsEnabled(organizationId, tenantId)) {
+                bandits.addAll(Dot11Bandits.BUILT_IN);
+            }
             for (CustomBanditDescription bandit : nzyme.getDot11()
                     .findAllCustomBandits(organizationId, tenantId, Integer.MAX_VALUE, 0)) {
                 List<String> fingerprints = nzyme.getDot11().findFingerprintsOfCustomBandit(bandit.id());
@@ -1269,9 +1271,20 @@ public class Dot11Table implements DataTable {
     }
 
     private void handleAlerts(Tap tap, List<Dot11AlertReport> alerts) {
+        if (alerts.isEmpty()) {
+            return;
+        }
+
+        boolean alertOnBuiltInBandits = tablesService.getNzyme().getDot11()
+                .builtInBanditAlertsEnabled(tap.organizationId(), tap.tenantId());
+
         for (Dot11AlertReport alert : alerts) {
             switch (alert.alertType()) {
                 case PwnagotchiDetected:
+                    if (!alertOnBuiltInBandits) {
+                        break;
+                    }
+
                     Map<String, String> attributes = reportAlertAttributesToAlertAttributes(alert.attributes());
                     attributes.put("bandit_name", Dot11Bandits.CUSTOM_PWNAGOTCHI_NAME);
                     attributes.put("bandit_description", Dot11Bandits.CUSTOM_PWNAGOTCHI_DESCRIPTION);

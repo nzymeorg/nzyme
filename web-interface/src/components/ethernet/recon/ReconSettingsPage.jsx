@@ -81,8 +81,8 @@ export default function ReconSettingsPage() {
               <CardTitleWithControls title="Alerting" />
 
               <p className="text-muted">
-                Detection alerts raised by scan detection. An alert is raised once per scan when it is first
-                detected, not again while it continues.
+                Detection alerts raised by scan detection. All scan alerts are disabled by default. A device raises
+                one alert per scan type, which becomes active again every time the device starts a new scan.
               </p>
 
               <ReconConfiguration organizationId={organizationId} tenantId={tenantId} section="alerting" />

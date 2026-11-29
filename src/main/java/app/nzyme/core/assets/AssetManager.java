@@ -434,17 +434,26 @@ public class AssetManager {
         }
     }
 
+    public boolean newAssetAlertEnabled(UUID organizationId, UUID tenantId) {
+        return Boolean.parseBoolean(nzyme.getDatabaseCoreRegistry()
+                .getValue(AssetRegistryKeys.ALERT_ON_NEW_ASSET.key(), organizationId, tenantId)
+                .orElse(AssetRegistryKeys.ALERT_ON_NEW_ASSET.defaultValue().orElseThrow()));
+    }
+
     public void onNewAsset(Subsystem subsystem,
                            UUID assetUuid,
                            String mac,
                            UUID organizationId,
                            UUID tenantId,
                            UUID tapUuid) {
+        if (!newAssetAlertEnabled(organizationId, tenantId)) {
+            return;
+        }
+
         Map<String, String> attributes = Maps.newHashMap();
         attributes.put("asset_uuid", assetUuid.toString());
         attributes.put("mac", mac);
 
-        // TODO only if alert enabled.
         nzyme.getDetectionAlertService().raiseAlert(
                 organizationId,
                 tenantId,

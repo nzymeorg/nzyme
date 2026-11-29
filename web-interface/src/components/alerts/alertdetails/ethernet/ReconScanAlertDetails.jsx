@@ -16,7 +16,7 @@ export default function ReconScanAlertDetails({alert}) {
             <div className="card-body">
               <h3>Details</h3>
               <dl>
-                <dt>Scan</dt>
+                <dt>Latest Scan</dt>
                 <dd>
                   <Link to={a.scan_type === "OS_FINGERPRINTING"
                     ? ApiRoutes.ETHERNET.RECON.FINGERPRINTING.DETAILS(a.scan_uuid)

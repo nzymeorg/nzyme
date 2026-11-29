@@ -5,6 +5,7 @@ import SectionMenuBar from "../../../shared/SectionMenuBar";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import {MONITORING_MENU_ITEMS} from "../Dot11MonitoringMenuItems";
 import CustomBanditsTable from "./CustomBanditsTable";
+import BanditsConfiguration from "./BanditsConfiguration";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../../util/UsePageTitle";
 
@@ -32,8 +33,9 @@ export default function BanditsPage() {
                 <h3>Bandits</h3>
 
                 <p className="text-muted mb-0">
-                  All Nzyme taps are constantly looking for known attack platforms, called <i>bandits</i>. Once a bandit
-                  is detected, an alarm is raised.
+                  All Nzyme taps are constantly looking for known attack platforms, called <i>bandits</i>. A detected
+                  custom bandit raises an alert. A detected built-in bandit raises an alert if alerts on built-in
+                  bandits are enabled.
                 </p>
               </div>
             </div>
@@ -47,8 +49,10 @@ export default function BanditsPage() {
                 <h3>Built-In Bandits</h3>
 
                 <p className="text-muted">
-                  The built-in bandits ship with Nzyme by default.
+                  The built-in bandits ship with Nzyme.
                 </p>
+
+                <BanditsConfiguration />
 
                 <BuiltinBanditsTable />
               </div>

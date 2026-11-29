@@ -24,7 +24,7 @@ public class DnsTunnelRegistryKeys {
     public static final RegistryKey RETENTION_TIME_DAYS =
             numberKey("ethernet_dns_tunnel_retention_time_days", 1, 3650, 365);
     public static final RegistryKey ALERT_ON_NEW =
-            booleanKey("ethernet_dns_tunnel_alert_on_new", true);
+            booleanKey("ethernet_dns_tunnel_alert_on_new", false);
 
     private static RegistryKey booleanKey(String key, boolean defaultValue) {
         return RegistryKey.create(

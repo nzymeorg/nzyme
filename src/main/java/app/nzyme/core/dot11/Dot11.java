@@ -2045,6 +2045,12 @@ public class Dot11 {
         );
     }
 
+    public boolean builtInBanditAlertsEnabled(UUID organizationId, UUID tenantId) {
+        return Boolean.parseBoolean(nzyme.getDatabaseCoreRegistry()
+                .getValue(Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.key(), organizationId, tenantId)
+                .orElse(Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.defaultValue().orElseThrow()));
+    }
+
     public long countCustomBandits(UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT COUNT(*) FROM dot11_bandits " +

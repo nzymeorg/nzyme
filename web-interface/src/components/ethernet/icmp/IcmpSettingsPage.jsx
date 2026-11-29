@@ -57,8 +57,7 @@ export default function IcmpSettingsPage() {
               <CardTitleWithControls title="Alerting" />
 
               <p className="text-muted">
-                Redirect alerts are on by default because redirects almost never appear legitimately. Traceroute
-                alerts are off by default, since administrators run traceroutes routinely.
+                Detection alerts raised by ICMP detection. All ICMP alerts are disabled by default.
               </p>
 
               <IcmpConfiguration organizationId={organizationId} tenantId={tenantId} section="alerting" />
