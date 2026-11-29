@@ -141,11 +141,9 @@ impl ChannelHopper {
                     };
 
                     // Set channel widths to only 20Mhz for limited channel width hopping mode.
-                    if let Some(mode) = &device_configuration.channel_width_hopping_mode {
-                        if mode.eq(&limited) {
-                            channel_widths.clear();
-                            channel_widths.push(Mhz20);
-                        }
+                    if device_configuration.channel_width_hopping_mode == limited {
+                        channel_widths.clear();
+                        channel_widths.push(Mhz20);
                     }
 
                     frequencies.push(SupportedFrequency { frequency, channel_widths })
@@ -160,11 +158,9 @@ impl ChannelHopper {
                     };
 
                     // Set channel widths to only 20Mhz for limited channel width hopping mode.
-                    if let Some(mode) = &device_configuration.channel_width_hopping_mode {
-                        if mode.eq(&limited) {
-                            channel_widths.clear();
-                            channel_widths.push(Mhz20);
-                        }
+                    if device_configuration.channel_width_hopping_mode == limited {
+                        channel_widths.clear();
+                        channel_widths.push(Mhz20);
                     }
 
                     frequencies.push(SupportedFrequency { frequency, channel_widths })
@@ -179,11 +175,9 @@ impl ChannelHopper {
                     };
 
                     // Set channel widths to only 20Mhz for limited channel width hopping mode.
-                    if let Some(mode) = &device_configuration.channel_width_hopping_mode {
-                        if mode.eq(&limited) {
-                            channel_widths.clear();
-                            channel_widths.push(Mhz20);
-                        }
+                    if device_configuration.channel_width_hopping_mode == limited {
+                        channel_widths.clear();
+                        channel_widths.push(Mhz20);
                     }
 
                     frequencies.push(SupportedFrequency { frequency, channel_widths })

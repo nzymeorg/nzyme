@@ -80,7 +80,8 @@ pub struct EthernetInterfaceNetwork {
 #[derive(Debug, Clone, Deserialize)]
 pub struct WifiInterface {
     pub active: bool,
-    pub channel_width_hopping_mode: Option<ChannelWidthHoppingMode>,
+    #[serde(default)]
+    pub channel_width_hopping_mode: ChannelWidthHoppingMode,
     pub disable_hopper: Option<bool>,
     pub channels_2g: Option<Vec<u16>>,
     pub channels_5g: Option<Vec<u16>>,
@@ -102,9 +103,11 @@ pub enum EngagementTarget {
 }
 
 #[allow(non_camel_case_types)]
-#[derive(Debug, Clone, Deserialize, Eq, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Eq, PartialEq)]
 pub enum ChannelWidthHoppingMode {
-    full, limited
+    full,
+    #[default]
+    limited
 }
 
 #[derive(Debug, Clone, Deserialize)]
