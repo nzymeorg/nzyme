@@ -462,9 +462,8 @@ public class DhcpSpoofingDetector {
                         learningEndedAt,
                         config.dhcpLearningPeriodHours()
                 );
-                boolean inLearningPeriod = config.dhcpLearningPeriodHours() > 0
-                        && !a.lastSeen.isBefore(learning.start())
-                        && a.firstSeen.isBefore(learning.end());
+                boolean learningEnabled = config.dhcpLearningPeriodHours() > 0;
+                boolean inLearningPeriod = learningEnabled && learning.covers(a.firstSeen, a.lastSeen);
 
                 if (server == null) {
                     boolean trusted = inLearningPeriod
@@ -518,6 +517,25 @@ public class DhcpSpoofingDetector {
                     continue;
                 }
 
+                // The first answers rarely show all a server hands out: clients ask for different options.
+                Set<ConfigurationActivity> learned = Sets.newIdentityHashSet();
+                if (learningEnabled) {
+                    DhcpOfferedParameters extended = baseline;
+                    List<ConfigurationActivity> oldestFirst = Lists.newArrayList(a.configurations.values());
+                    oldestFirst.sort(Comparator.comparing(c -> c.lastSeen));
+                    for (ConfigurationActivity c : oldestFirst) {
+                        if (learning.covers(c.firstSeen, c.lastSeen)) {
+                            extended = c.parameters.mergedWith(extended);
+                            learned.add(c);
+                        }
+                    }
+
+                    if (extended.deviatesFrom(baseline)) {
+                        spoofing.setDhcpServerBaseline(handle, server.id(), extended);
+                    }
+                    baseline = extended;
+                }
+
                 Spoofing.DhcpActivityCounts deviating = new Spoofing.DhcpActivityCounts(0, 0, 0, 0);
                 Victims deviatingVictims = new Victims();
                 DhcpOfferedParameters deviatingLatest = null;
@@ -526,7 +544,7 @@ public class DhcpSpoofingDetector {
                 DateTime deviatingLast = null;
                 Set<Long> deviatingTransactions = Sets.newHashSet();
                 for (ConfigurationActivity c : a.configurations.values()) {
-                    if (!c.parameters.deviatesFrom(baseline)) {
+                    if (learned.contains(c) || !c.parameters.deviatesFrom(baseline)) {
                         continue;
                     }
 

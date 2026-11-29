@@ -1019,7 +1019,11 @@ public class Spoofing {
         return nzyme.getDatabase().withHandle(handle -> findDhcpLearningStartedAt(handle, organizationId, tenantId));
     }
 
-    public record DhcpLearningPeriod(DateTime start, DateTime end, boolean endedByUser) { }
+    public record DhcpLearningPeriod(DateTime start, DateTime end, boolean endedByUser) {
+        public boolean covers(DateTime firstSeen, DateTime lastSeen) {
+            return !lastSeen.isBefore(start) && firstSeen.isBefore(end);
+        }
+    }
 
     // DHCPv6 servers and IPv6 routers learn from the first detection run that knows them, not from their first
     // server: on a network without IPv6, that first router is the attacker's.

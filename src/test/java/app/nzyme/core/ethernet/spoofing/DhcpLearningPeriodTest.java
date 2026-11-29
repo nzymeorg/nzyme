@@ -39,6 +39,20 @@ public class DhcpLearningPeriodTest {
     }
 
     @Test
+    public void testCoversActivityThatTouchesThePeriod() {
+        Spoofing.DhcpLearningPeriod period = Spoofing.dhcpLearningPeriod(FIRST, null, null, 24);
+        DateTime end = FIRST.plusHours(24);
+
+        assertTrue(period.covers(FIRST, FIRST));
+        assertTrue(period.covers(FIRST.plusHours(1), FIRST.plusHours(2)));
+        assertTrue(period.covers(FIRST.minusHours(1), FIRST));
+        assertTrue(period.covers(end.minusMinutes(1), end.plusHours(1)));
+
+        assertFalse(period.covers(FIRST.minusHours(2), FIRST.minusHours(1)));
+        assertFalse(period.covers(end, end.plusHours(1)));
+    }
+
+    @Test
     public void testDhcpLearnsFromItsFirstServer() {
         assertEquals(Spoofing.dhcpLearningStart(DhcpSpoofingDetector.PROTOCOL_DHCP, FIRST, FIRST.minusDays(30)), FIRST);
         assertNull(Spoofing.dhcpLearningStart(DhcpSpoofingDetector.PROTOCOL_DHCP, null, FIRST.minusDays(30)));
