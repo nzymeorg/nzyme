@@ -1,7 +1,6 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 use byteorder::{BigEndian, ByteOrder};
-use serde::__private228::from_utf8_lossy;
 use crate::wired::packets::{Dhcpv4Packet, Datagram};
 use crate::wired::types::{Dhcpv4MessageType, Dhcpv4OpCode, HardwareType};
 use crate::helpers::network::{to_ipv4_address, to_mac_address_string};
@@ -141,13 +140,13 @@ pub fn parse(udp: &Arc<Datagram>) -> Option<Dhcpv4Packet> {
             12 => {
                 // Client hostname. (variable length)
                 hostname = Some(
-                    from_utf8_lossy(&udp.payload[cursor..cursor+length]).to_string()
+                    String::from_utf8_lossy(&udp.payload[cursor..cursor+length]).to_string()
                 );
             },
             15 => {
                 // Domain name. (variable length)
                 domain_name = Some(
-                    from_utf8_lossy(&udp.payload[cursor..cursor+length]).trim_end_matches('\0').to_string()
+                    String::from_utf8_lossy(&udp.payload[cursor..cursor+length]).trim_end_matches('\0').to_string()
                 );
             },
             50 => {
@@ -197,7 +196,7 @@ pub fn parse(udp: &Arc<Datagram>) -> Option<Dhcpv4Packet> {
             60 => {
                 // Vendor class identifier. (variable length)
                 vendor_class = Some(
-                    from_utf8_lossy(&udp.payload[cursor..cursor+length]).to_string()
+                    String::from_utf8_lossy(&udp.payload[cursor..cursor+length]).to_string()
                 );
             },
             61 => {
@@ -274,13 +273,13 @@ fn parse_fqdn(bytes: &[u8]) -> Option<String> {
                 break;
             }
 
-            labels.push(from_utf8_lossy(&name[cursor..cursor+label_length]).to_string());
+            labels.push(String::from_utf8_lossy(&name[cursor..cursor+label_length]).to_string());
             cursor += label_length;
         }
 
         labels.join(".")
     } else {
-        from_utf8_lossy(name).trim_end_matches('\0').trim_end_matches('.').to_string()
+        String::from_utf8_lossy(name).trim_end_matches('\0').trim_end_matches('.').to_string()
     };
 
     match decoded.trim().is_empty() {

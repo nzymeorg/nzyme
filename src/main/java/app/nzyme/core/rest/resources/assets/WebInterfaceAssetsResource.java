@@ -28,7 +28,7 @@ import app.nzyme.core.rest.web.IndexHtmlGenerator;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.*;
 
-import javax.activation.MimetypesFileTypeMap;
+import jakarta.activation.MimetypesFileTypeMap;
 import javax.annotation.Nonnull;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;

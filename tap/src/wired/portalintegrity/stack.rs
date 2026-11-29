@@ -14,6 +14,7 @@ use smoltcp::time::Instant as SmolInstant;
 use smoltcp::wire::{
     DnsQueryType, EthernetAddress, HardwareAddress, Icmpv6Packet, Icmpv6Repr, IpAddress, IpCidr, IpProtocol,
     IpVersion, Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr, Ipv6Packet, Ipv6Repr, NdiscRepr,
+    IPV6_LINK_LOCAL_ALL_ROUTERS,
 };
 
 use crate::wired::portalintegrity::slaac;
@@ -101,11 +102,11 @@ impl Device for PcapDevice {
 struct PcapRxToken(Vec<u8>);
 
 impl phy::RxToken for PcapRxToken {
-    fn consume<R, F>(mut self, f: F) -> R
+    fn consume<R, F>(self, f: F) -> R
     where
-        F: FnOnce(&mut [u8]) -> R,
+        F: FnOnce(&[u8]) -> R,
     {
-        f(&mut self.0)
+        f(&self.0)
     }
 }
 
@@ -243,8 +244,8 @@ impl<'a> Stack<'a> {
         self.device.ipv6 = true;
 
         let raw_handle = self.sockets.add(raw::Socket::new(
-            IpVersion::Ipv6,
-            IpProtocol::Icmpv6,
+            Some(IpVersion::Ipv6),
+            Some(IpProtocol::Icmpv6),
             raw::PacketBuffer::new(vec![raw::PacketMetadata::EMPTY; 32], vec![0u8; 32 * 1024]),
             raw::PacketBuffer::new(vec![raw::PacketMetadata::EMPTY; 4], vec![0u8; 1024]),
         ));
@@ -430,7 +431,7 @@ impl<'a> Stack<'a> {
 }
 
 fn router_solicitation(source: Ipv6Address, mac: EthernetAddress) -> Vec<u8> {
-    let destination = Ipv6Address::LINK_LOCAL_ALL_ROUTERS;
+    let destination = IPV6_LINK_LOCAL_ALL_ROUTERS;
 
     let icmp = Icmpv6Repr::Ndisc(NdiscRepr::RouterSolicit { lladdr: Some(mac.into()) });
     let ip = Ipv6Repr {
@@ -444,8 +445,8 @@ fn router_solicitation(source: Ipv6Address, mac: EthernetAddress) -> Vec<u8> {
     let mut buffer = vec![0u8; IPV6_HEADER_LENGTH + icmp.buffer_len()];
     ip.emit(&mut Ipv6Packet::new_unchecked(&mut buffer[..IPV6_HEADER_LENGTH]));
     icmp.emit(
-        &IpAddress::Ipv6(source),
-        &IpAddress::Ipv6(destination),
+        &source,
+        &destination,
         &mut Icmpv6Packet::new_unchecked(&mut buffer[IPV6_HEADER_LENGTH..]),
         &ChecksumCapabilities::default(),
     );
@@ -541,14 +542,14 @@ mod tests {
         assert_eq!(u16::from_be_bytes([packet[4], packet[5]]), 16);
         assert_eq!(packet[6], 58);
         assert_eq!(packet[7], 255);
-        assert_eq!(&packet[8..24], source.as_bytes());
-        assert_eq!(&packet[24..40], Ipv6Address::LINK_LOCAL_ALL_ROUTERS.as_bytes());
+        assert_eq!(&packet[8..24], &source.octets());
+        assert_eq!(&packet[24..40], &IPV6_LINK_LOCAL_ALL_ROUTERS.octets());
         assert_eq!(&packet[40..42], &[133, 0]);
         assert_eq!(&packet[48..56], &[1, 1, 0xae, 0x3f, 0x99, 0xdf, 0x3d, 0xf5]);
 
         let parsed = Ipv6Packet::new_checked(&packet[..]).unwrap();
         let icmp = Icmpv6Packet::new_checked(parsed.payload()).unwrap();
-        assert!(icmp.verify_checksum(&IpAddress::Ipv6(source), &IpAddress::Ipv6(Ipv6Address::LINK_LOCAL_ALL_ROUTERS)));
+        assert!(icmp.verify_checksum(&source, &IPV6_LINK_LOCAL_ALL_ROUTERS));
     }
 
     #[test]

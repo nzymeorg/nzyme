@@ -23,7 +23,7 @@ import app.nzyme.core.rest.web.AssetManifest;
 import app.nzyme.core.rest.web.IndexHtmlGenerator;
 import org.glassfish.hk2.utilities.binding.AbstractBinder;
 
-import javax.activation.MimetypesFileTypeMap;
+import jakarta.activation.MimetypesFileTypeMap;
 import java.io.IOException;
 
 public class NzymeLeaderInjectionBinder extends AbstractBinder {

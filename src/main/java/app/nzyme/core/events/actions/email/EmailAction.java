@@ -15,6 +15,7 @@ import com.google.common.collect.Maps;
 import freemarker.template.Template;
 import freemarker.template.TemplateExceptionHandler;
 import jakarta.annotation.Nullable;
+import jakarta.mail.Message;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.simplejavamail.api.email.Email;
@@ -24,7 +25,6 @@ import org.simplejavamail.api.mailer.config.TransportStrategy;
 import org.simplejavamail.email.EmailBuilder;
 import org.simplejavamail.mailer.MailerBuilder;
 
-import javax.mail.Message;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringWriter;
@@ -111,7 +111,7 @@ public class EmailAction implements Action {
         this.mailer = MailerBuilder
                 .withSMTPServer(hostname, port, username, password)
                 .withTransportStrategy(parsedTransportStrategy)
-                .clearEmailAddressCriteria()
+                .clearEmailValidator()
                 .buildMailer();
 
         // Set up template engine.
@@ -131,13 +131,13 @@ public class EmailAction implements Action {
         try {
             List<Recipient> recipients = Lists.newArrayList();
             for (String receiverAddress : configuration.receivers()) {
-                recipients.add(new Recipient(receiverAddress, receiverAddress, Message.RecipientType.TO));
+                recipients.add(new Recipient(receiverAddress, receiverAddress, Message.RecipientType.TO, null));
             }
 
             SystemEventType eventType = event.type();
 
             Email email = EmailBuilder.startingBlank()
-                    .to(recipients)
+                    .withRecipients(recipients)
                     .from(this.fromAddress)
                     .withSubject(configuration.subjectPrefix() + " " + buildSubject(eventType))
                     .withPlainText(buildPlainTextBody(event))
@@ -162,7 +162,7 @@ public class EmailAction implements Action {
         try {
             List<Recipient> recipients = Lists.newArrayList();
             for (String receiverAddress : configuration.receivers()) {
-                recipients.add(new Recipient(receiverAddress, receiverAddress, Message.RecipientType.TO));
+                recipients.add(new Recipient(receiverAddress, receiverAddress, Message.RecipientType.TO, null));
             }
 
             if (recipients.isEmpty()) {
@@ -170,7 +170,7 @@ public class EmailAction implements Action {
             }
 
             Email email = EmailBuilder.startingBlank()
-                    .to(recipients)
+                    .withRecipients(recipients)
                     .from(this.fromAddress)
                     .withSubject(configuration.subjectPrefix() + " " + buildSubject(event.detectionType()))
                     .withPlainText(buildPlainTextBody(event))
