@@ -15,6 +15,7 @@ function Dot11MacAddress(props) {
   const onClick = props.onClick;
   const withAssetName =  props.withAssetName;
   const filterElement = props.filterElement;
+  const suffixElement = props.suffixElement;
 
   return (
       <span className="mac-address">
@@ -29,6 +30,7 @@ function Dot11MacAddress(props) {
                     href={href}
                     onClick={onClick}
                     filterElement={filterElement}
+                    suffixElement={suffixElement}
                     highlighted={highlighted}
                     withAssetName={withAssetName} />
       </span>

@@ -175,58 +175,58 @@ export default function HiddenAccessPointsTable(props) {
           </span>
         </div>
 
-        <div className="table-responsive">
-          <table className="table table-sm table-hover table-striped">
-            <thead>
-            <tr>
-              <th>
-                <input className="form-check-input" type="checkbox" title="Select all rows of this page"
-                       checked={selection.allSelected} onChange={selection.toggleAll} />
-              </th>
-              <th className="text-nowrap">BSSID {columnSorting("bssid")}</th>
-              <th title="Up to 5 SSIDs of BSSIDs with a neighboring address, from the last 24 hours">Likely Same Device As</th>
-              <th title="Up to 5 SSIDs this BSSID advertised itself, from the last 24 hours">Revealed SSIDs</th>
-              <th className="text-nowrap">Status {columnSorting("status")}</th>
-              <th className="text-nowrap">Last Seen {columnSorting("last_seen")}</th>
-              <th>&nbsp;</th>
-              <th>&nbsp;</th>
-              <th>&nbsp;</th>
-            </tr>
-            </thead>
-            <tbody>
-            {accessPoints.access_points.map((ap) => {
-              return (
-                  <tr key={ap.uuid}>
-                    <td>
-                      <input className="form-check-input" type="checkbox"
-                             checked={selection.selected.includes(ap.uuid)}
-                             onChange={() => selection.toggle(ap.uuid)} />
-                    </td>
-                    <td className="text-nowrap">
-                      <Dot11MacAddress addressWithContext={ap.bssid}
-                                       href={ApiRoutes.DOT11.NETWORKS.BSSIDS.DETAILS(ap.bssid.address)} />
-                      <PivotLink to={ApiRoutes.DOT11.NETWORKS.BSSIDS.TIMELIME(ap.bssid.address)}
-                                 title="Timeline of this BSSID"
-                                 className="ms-1 small"
-                                 icon={true} />
-                    </td>
-                    <td className="text-break">{ssids(ap.sibling_ssids, ap)}</td>
-                    <td className="text-break">{ssids(ap.revealed_ssids, ap)}</td>
-                    <td className="text-nowrap">
-                      <ApprovalStatus approved={ap.is_approved} ignored={ap.is_ignored} />
-                    </td>
-                    <td className="text-nowrap" title={moment(ap.last_seen).format()}>
-                      {moment(ap.last_seen).fromNow()}
-                    </td>
-                    <td className="text-nowrap">{approvalLink(ap)}</td>
-                    <td className="text-nowrap">{ignoreLink(ap)}</td>
-                    <td className="text-nowrap">{actionLink("delete", ap)}</td>
-                  </tr>
-              )
-            })}
-            </tbody>
-          </table>
-        </div>
+        <table className="table table-sm table-hover table-striped">
+          <thead>
+          <tr>
+            <th>
+              <input className="form-check-input" type="checkbox" title="Select all rows of this page"
+                     checked={selection.allSelected} onChange={selection.toggleAll} />
+            </th>
+            <th className="text-nowrap">BSSID {columnSorting("bssid")}</th>
+            <th title="Up to 5 SSIDs of BSSIDs with a neighboring address, from the last 24 hours">Likely Same Device As</th>
+            <th title="Up to 5 SSIDs this BSSID advertised itself, from the last 24 hours">Revealed SSIDs</th>
+            <th className="text-nowrap">Status {columnSorting("status")}</th>
+            <th className="text-nowrap">Last Seen {columnSorting("last_seen")}</th>
+            <th>&nbsp;</th>
+            <th>&nbsp;</th>
+            <th>&nbsp;</th>
+          </tr>
+          </thead>
+          <tbody>
+          {accessPoints.access_points.map((ap) => {
+            return (
+                <tr key={ap.uuid}>
+                  <td>
+                    <input className="form-check-input" type="checkbox"
+                           checked={selection.selected.includes(ap.uuid)}
+                           onChange={() => selection.toggle(ap.uuid)} />
+                  </td>
+                  <td className="text-nowrap">
+                    <Dot11MacAddress addressWithContext={ap.bssid}
+                                     href={ApiRoutes.DOT11.NETWORKS.BSSIDS.DETAILS(ap.bssid.address)}
+                                     suffixElement={
+                                       <PivotLink to={ApiRoutes.DOT11.NETWORKS.BSSIDS.TIMELIME(ap.bssid.address)}
+                                                  title="Timeline of this BSSID"
+                                                  className="ms-1 small"
+                                                  icon={true} />
+                                     } />
+                  </td>
+                  <td className="text-break">{ssids(ap.sibling_ssids, ap)}</td>
+                  <td className="text-break">{ssids(ap.revealed_ssids, ap)}</td>
+                  <td className="text-nowrap">
+                    <ApprovalStatus approved={ap.is_approved} ignored={ap.is_ignored} />
+                  </td>
+                  <td className="text-nowrap" title={moment(ap.last_seen).format()}>
+                    {moment(ap.last_seen).fromNow()}
+                  </td>
+                  <td className="text-nowrap">{approvalLink(ap)}</td>
+                  <td className="text-nowrap">{ignoreLink(ap)}</td>
+                  <td className="text-nowrap">{actionLink("delete", ap)}</td>
+                </tr>
+            )
+          })}
+          </tbody>
+        </table>
 
         <Paginator page={page} setPage={setPage} perPage={perPage} itemCount={accessPoints.total}/>
       </React.Fragment>
