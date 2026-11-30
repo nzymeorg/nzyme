@@ -12,7 +12,7 @@ public class BrandingRegistryKeys {
     public static final RegistryKey SIDEBAR_TITLE_TEXT = RegistryKey.create(
             "sidebar_title_text",
             Optional.of(new ImmutableList.Builder().add(ConfigurationEntryConstraint.createStringLengthConstraint(1, 12)).build()),
-            Optional.of("nzyme"),
+            Optional.of("Nzyme"),
             false
     );
 
