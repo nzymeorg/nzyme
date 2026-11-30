@@ -74,7 +74,7 @@ pub fn parse(udp: &Arc<Datagram>) -> Option<NtpPacket> {
     let root_dispersion_raw = u32::from_be_bytes(payload[8..12].try_into().unwrap());
 
     // Reject values that are way too large.
-    if root_delay_raw.abs() > (10_000 << 16) {
+    if root_delay_raw.unsigned_abs() > (10_000 << 16) {
         tracemark!("Root delay out of range. Source Address: [{}]", udp.source_address);
         return None;
     }

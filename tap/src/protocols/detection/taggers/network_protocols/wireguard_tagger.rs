@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
+use std::net::IpAddr;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use crate::protocols::detection::l7_tagger::L7Tag;
@@ -148,7 +149,13 @@ pub fn tag_udp(conversation: &UdpConversation) -> Option<(VpnTunnel, Vec<TaggerC
         VpnHandshakeStatus::NotObserved
     };
 
-    let reversed = if initiation_seen {
+    let answered = if conversation.orientation_confirmed { None } else { answered_initiator(conversation) };
+
+    let reversed = if conversation.orientation_confirmed {
+        false
+    } else if let Some((address, port)) = answered {
+        address != conversation.source_address || port != conversation.source_port
+    } else if initiation_seen {
         initiation_s2c && !initiation_c2s
     } else {
         response_c2s && !response_s2c
@@ -163,7 +170,8 @@ pub fn tag_udp(conversation: &UdpConversation) -> Option<(VpnTunnel, Vec<TaggerC
     }
 
     let mut tunnel = build_udp_tunnel(
-        conversation, VpnType::WireGuard, handshake_status, message_types, reversed
+        conversation, VpnType::WireGuard, handshake_status, message_types, reversed,
+        conversation.orientation_confirmed || answered.is_some()
     );
 
     // Only Tailscale speaks disco on the WireGuard socket.
@@ -181,15 +189,37 @@ pub fn tag_udp(conversation: &UdpConversation) -> Option<(VpnTunnel, Vec<TaggerC
             port: conversation.destination_port
         });
     }
+    if answered.is_some() {
+        commands.push(TaggerCommand::ConfirmOrientation);
+    }
 
     Some((tunnel, commands))
+}
+
+/*
+ * The peer whose handshake initiation the other peer answered: a response from the other endpoint
+ * that names the index of the initiation. An initiation alone confirms nothing. Anyone can send
+ * one to any address, and a server that is not there does not answer.
+ */
+fn answered_initiator(conversation: &UdpConversation) -> Option<(IpAddr, u16)> {
+    let handshakes = &conversation.vpn.handshakes;
+
+    handshakes.iter().find_map(|i| match i.message {
+        VpnHandshakeMessage::WireGuardHandshakeInitiation { sender_index, .. } => {
+            handshakes.iter().any(|r| matches!(r.message,
+                VpnHandshakeMessage::WireGuardHandshakeResponse { receiver_index, .. } if receiver_index == sender_index)
+                && (r.sender_address != i.sender_address || r.sender_port != i.sender_port))
+                .then_some((i.sender_address, i.sender_port))
+        },
+        _ => None
+    })
 }
 
 fn add_handshake_details(conversation: &UdpConversation, tunnel: &mut VpnTunnel, reversed: bool) {
     let obs = &conversation.vpn;
     let mut details: BTreeMap<String, String> = BTreeMap::new();
 
-    let is_client = |address: &std::net::IpAddr, port: u16| -> bool {
+    let is_client = |address: &IpAddr, port: u16| -> bool {
         let from_source = *address == conversation.source_address && port == conversation.source_port;
         from_source != reversed
     };
@@ -296,6 +326,13 @@ fn classify(datagram: &[u8]) -> Option<Message> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    use chrono::Utc;
+    use crate::protocols::parsers::l4_key::L4Key;
+    use crate::state::tables::udp_table::new_conversation;
+    use crate::wired::packets::Datagram;
+    use crate::wired::traffic_direction::TrafficDirection;
     use super::*;
 
     fn message(t: u8, len: usize) -> Vec<u8> {
@@ -357,6 +394,65 @@ mod tests {
         let mut m = TAILSCALE_DISCO_MAGIC.to_vec();
         m.extend_from_slice(&[0x5A; 70]);
         assert_eq!(classify(&m), Some(Message::TailscaleDisco));
+    }
+
+    fn conversation_started_by_initiation(confirmed: bool) -> UdpConversation {
+        let (initiator, responder): (IpAddr, IpAddr) = ("203.0.113.5".parse().unwrap(), "192.168.1.10".parse().unwrap());
+        let initiation = Datagram {
+            session_key: L4Key::new(initiator, 51820, responder, 40000),
+            source_mac: None,
+            destination_mac: None,
+            source_address: initiator,
+            destination_address: responder,
+            source_port: 51820,
+            destination_port: 40000,
+            payload: message(1, 148),
+            size: 190,
+            timestamp: Utc::now(),
+            tags: Mutex::new(HashSet::new())
+        };
+
+        // The responder is the client of the conversation, so the handshake arrives against its orientation.
+        new_conversation(&initiation, HashSet::new(), TrafficDirection::ServerToClient, confirmed)
+    }
+
+    #[test]
+    fn unanswered_initiation_turns_but_does_not_confirm() {
+        let c = conversation_started_by_initiation(false);
+        let (tunnel, commands) = tag_udp(&c).unwrap();
+
+        assert_eq!(tunnel.source_address, c.destination_address);
+        assert!(!tunnel.client_confirmed);
+        assert_eq!(commands, vec![
+            TaggerCommand::OrientClientTo { address: c.destination_address, port: c.destination_port }
+        ]);
+    }
+
+    #[test]
+    fn answered_initiation_turns_and_confirms() {
+        let mut c = conversation_started_by_initiation(false);
+        let mut response = message(2, 92);
+        response[8..12].copy_from_slice(&[0, 0, 0, 0]);
+        c.vpn.observe(&response, c.source_address, c.source_port);
+
+        let (tunnel, commands) = tag_udp(&c).unwrap();
+
+        assert_eq!(tunnel.source_address, c.destination_address);
+        assert!(tunnel.client_confirmed);
+        assert_eq!(commands, vec![
+            TaggerCommand::OrientClientTo { address: c.destination_address, port: c.destination_port },
+            TaggerCommand::ConfirmOrientation
+        ]);
+    }
+
+    #[test]
+    fn handshake_of_other_peer_does_not_turn_confirmed_conversation() {
+        let c = conversation_started_by_initiation(true);
+        let (tunnel, commands) = tag_udp(&c).unwrap();
+
+        assert_eq!(tunnel.source_address, c.source_address);
+        assert!(tunnel.client_confirmed);
+        assert!(commands.is_empty());
     }
 
     #[test]

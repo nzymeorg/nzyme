@@ -206,7 +206,9 @@ public class TLSTable implements DataTable {
             return;
         }
 
-        AssetProfileBatch profile = new AssetProfileBatch(tap.get());
+        AssetProfileBatch profile = new AssetProfileBatch(
+                tap.get(), tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get())
+        );
 
         for (TlsSessionReport session : sessions) {
             DateTime timestamp = session.mostRecentSegmentTime() != null

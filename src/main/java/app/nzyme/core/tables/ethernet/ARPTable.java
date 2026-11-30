@@ -82,7 +82,9 @@ public class ARPTable implements DataTable {
                     registerAssets(handle, tap.get(), timestamp, report.packets());
                 }
 
-                AssetProfileBatch profile = new AssetProfileBatch(tap.get());
+                AssetProfileBatch profile = new AssetProfileBatch(
+                        tap.get(), tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get())
+                );
                 for (ArpPacketReport packet : report.packets()) {
                     profile.activity(packet.ethernetSourceMac(), packet.timestamp(),
                             AssetProfileBatch.ActivityKind.ARP, 1, 0, 0);

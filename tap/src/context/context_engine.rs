@@ -190,7 +190,30 @@ impl ContextEngine {
                     // IP address from this source already exists, update timestamp.
                     ip.timestamp = Utc::now();
                 } else if entry.ip_addresses.len() >= MAX_ADDRESSES_PER_MAC {
-                    self.count_dropped();
+                    /*
+                     * A router is the source MAC of everything it forwards and fills its entry with
+                     * addresses from TCP and UDP within moments. The addresses it claims itself,
+                     * by ARP or neighbor discovery, must not be crowded out by them.
+                     */
+                    let forwarded = if matches!(source, ContextSource::Arp | ContextSource::Ndp) {
+                        entry.ip_addresses.iter().enumerate()
+                            .filter(|(_, ip)| !matches!(ip.source, ContextSource::Arp | ContextSource::Ndp))
+                            .min_by_key(|(_, ip)| ip.timestamp)
+                            .map(|(position, _)| position)
+                    } else {
+                        None
+                    };
+
+                    match forwarded {
+                        Some(position) => {
+                            entry.ip_addresses[position] = IpAddressContextData {
+                                address: ip_addr,
+                                source,
+                                timestamp: Utc::now(),
+                            };
+                        },
+                        None => self.count_dropped()
+                    }
                 } else {
                     entry.mac = mac;
 

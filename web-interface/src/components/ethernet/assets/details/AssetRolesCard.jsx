@@ -35,16 +35,10 @@ const rolePivot = (role, mac) => {
       return { title: "Inbound SOCKS tunnels", to: filteredLink(ApiRoutes.ETHERNET.TUNNELS.SOCKS.INDEX, macFilter("server_mac", mac)) };
     case "VPN_SERVER":
       return { title: "Inbound VPN connections", to: filteredLink(ApiRoutes.ETHERNET.TUNNELS.VPN.INDEX, macFilter("server_mac", mac)) };
-    case "IPV6_TUNNEL_SERVER":
-      return { title: "Inbound IPv6 transition tunnels", to: filteredLink(ApiRoutes.ETHERNET.TUNNELS.IPV6_TRANSITION.INDEX, macFilter("server_mac", mac)) };
     case "RTSP_SERVER":
       return { title: "RTSP streams served", to: filteredLink(ApiRoutes.ETHERNET.STREAMS.RTSP.INDEX, macFilter("stream_source_mac", mac)) };
-    case "STUN_SERVER":
-      return { title: "STUN connections served", to: filteredLink(ApiRoutes.ETHERNET.NAT.TRAVERSAL.STUN_CONNECTIONS.INDEX, macFilter("destination_mac", mac)) };
     case "HTTP_SERVER":
       return l4Pivot(mac, "HTTP", true);
-    case "TURN_SERVER":
-      return l4Pivot(mac, "TURN", true);
     default:
       // Name resolution responses have no log page of their own.
       return null;

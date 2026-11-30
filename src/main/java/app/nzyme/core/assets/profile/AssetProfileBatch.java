@@ -1,10 +1,12 @@
 package app.nzyme.core.assets.profile;
 
+import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.ethernet.l4.tcp.TcpSignature;
 
 import app.nzyme.core.integrations.geoip.GeoIpLookupResult;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.util.Tools;
 import com.google.common.base.Strings;
 import com.google.common.net.InetAddresses;
 import org.apache.logging.log4j.LogManager;
@@ -16,6 +18,7 @@ import org.joda.time.DateTimeZone;
 import org.joda.time.LocalDate;
 
 import javax.annotation.Nullable;
+import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.util.*;
 
@@ -35,6 +38,10 @@ public class AssetProfileBatch {
     );
     private static final int MAX_VALUES_PER_DIMENSION = 1000;
     private static final int MAX_PORTS_PER_EDGE = 64;
+    // Per report. A server that does not fit gets its role with a later report, without the count of this one.
+    private static final int MAX_SERVER_ROLES = 2000;
+    // An address that nobody announced for longer is no longer taken as the address of the asset.
+    private static final int CLAIM_MAX_AGE_DAYS = 7;
     public static final String BROADCAST_MAC = "FF:FF:FF:FF:FF:FF";
 
     public enum ActivityKind { ARP, DHCP, DNS, TCP, UDP, NDP }
@@ -61,14 +68,25 @@ public class AssetProfileBatch {
     private final Map<String, Object[]> attributes = new TreeMap<>();
     private final Map<String, Object[]> communication = new TreeMap<>();
 
-    public AssetProfileBatch(Tap tap) {
-        this(tap.organizationId(), tap.tenantId(), tap.uuid());
+    private record ServerRole(String mac, InetAddress address, AssetRole role) { }
+
+    // Decided at flush, when it is known which of the assets claimed which address. A server role holds its
+    // count, first and last time.
+    private final Map<ServerRole, Object[]> serverRoles = new LinkedHashMap<>();
+    private long serverRolesDropped = 0;
+
+    private final InternalAddresses.Rules internalAddresses;
+
+    public AssetProfileBatch(Tap tap, InternalAddresses.Rules internalAddresses) {
+        this(tap.organizationId(), tap.tenantId(), tap.uuid(), internalAddresses);
     }
 
-    public AssetProfileBatch(UUID organizationId, UUID tenantId, UUID tapUuid) {
+    public AssetProfileBatch(UUID organizationId, UUID tenantId, UUID tapUuid,
+                             InternalAddresses.Rules internalAddresses) {
         this.organizationId = organizationId;
         this.tenantId = tenantId;
         this.tapUuid = tapUuid;
+        this.internalAddresses = internalAddresses;
     }
 
     public static boolean isUsableMac(@Nullable String mac) {
@@ -134,6 +152,56 @@ public class AssetProfileBatch {
 
     public void tap(@Nullable String mac, @Nullable DateTime timestamp, long count) {
         attribute(mac, AssetAttributeDimension.TAP, tapUuid.toString(), timestamp, count);
+    }
+
+    /*
+     * A role an asset has because it serves on an address. A router is the destination MAC of everything it
+     * forwards, also to servers in other internal networks, so the role is only written if the asset claimed the
+     * address by ARP or neighbor discovery.
+     */
+    public void serverRole(@Nullable String mac, @Nullable InetAddress address, AssetRole role,
+                           @Nullable DateTime timestamp, long count) {
+        if (!isUsableMac(mac) || !Tools.isValidMacAddress(mac) || address == null || timestamp == null
+                || !internalAddresses.isSiteLocal(address) || address.isMulticastAddress()
+                || address.isLoopbackAddress() || address.isAnyLocalAddress()
+                || (address instanceof Inet6Address v6 && (v6.getScopeId() != 0 || v6.getScopedInterface() != null))) {
+            return;
+        }
+
+        ServerRole key = new ServerRole(mac, address, role);
+        Object[] seen = serverRoles.get(key);
+        if (seen == null) {
+            if (serverRoles.size() < MAX_SERVER_ROLES) {
+                serverRoles.put(key, new Object[]{count, timestamp, timestamp});
+            } else {
+                serverRolesDropped++;
+            }
+            return;
+        }
+
+        seen[0] = (long) seen[0] + count;
+        if (timestamp.isBefore((DateTime) seen[1])) {
+            seen[1] = timestamp;
+        }
+        if (timestamp.isAfter((DateTime) seen[2])) {
+            seen[2] = timestamp;
+        }
+    }
+
+    public void serverRole(@Nullable String mac, @Nullable String address, AssetRole role,
+                           @Nullable DateTime timestamp, long count) {
+        if (address == null) {
+            return;
+        }
+
+        InetAddress parsed;
+        try {
+            parsed = InetAddresses.forString(address);
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+
+        serverRole(mac, parsed, role, timestamp, count);
     }
 
     public void communication(@Nullable String mac,
@@ -208,8 +276,7 @@ public class AssetProfileBatch {
                           @Nullable DateTime mostRecentSegmentTime,
                           Optional<GeoIpLookupResult> sourceGeo,
                           Optional<GeoIpLookupResult> destinationGeo,
-                          @Nullable TcpIdentity tcpIdentity,
-                          InternalAddresses.Rules internalAddresses) {
+                          @Nullable TcpIdentity tcpIdentity) {
         if (sourceAddress == null || destinationAddress == null) {
             return;
         }
@@ -298,8 +365,13 @@ public class AssetProfileBatch {
                     attribute(sourceMac, AssetAttributeDimension.EXTERNAL_COUNTRY, countryCode, timestamp, sessionCount);
                 }
 
-                // Traffic to the outside leaves through the destination MAC: the gateway.
-                if (isUsableMac(destinationMac)) {
+                /*
+                 * Traffic of an internal address to the outside leaves through the destination MAC: the gateway.
+                 * Only of an internal address: an asset with an address that is not known as internal, like a
+                 * global IPv6 address of a prefix that was not learned, is the destination MAC of everything the
+                 * outside and its neighbors of the same prefix send to it.
+                 */
+                if (sourceInternal && isUsableMac(destinationMac)) {
                     attribute(sourceMac, AssetAttributeDimension.GATEWAY_MAC, destinationMac, timestamp, sessionCount);
                     attribute(destinationMac, AssetAttributeDimension.ROLE, AssetRole.GATEWAY.name(), timestamp, sessionCount);
                     tap(destinationMac, timestamp, sessionCount);
@@ -330,9 +402,11 @@ public class AssetProfileBatch {
                     attribute(destinationMac, AssetAttributeDimension.PROTOCOL_SERVER, tag, timestamp, sessionCount, sessionBytes);
                     attribute(destinationMac, AssetAttributeDimension.INBOUND_PORT_PROTOCOL,
                             l4Type.name() + "/" + destinationPort + " " + tag, timestamp, sessionCount, sessionBytes);
-                    AssetRole role = AssetRole.fromServerSideTag(tag);
-                    if (role != null) {
-                        attribute(destinationMac, AssetAttributeDimension.ROLE, role.name(), timestamp, sessionCount);
+                    if (l4Type == L4Type.TCP) {
+                        AssetRole role = AssetRole.fromTcpServerSideTag(tag);
+                        if (role != null) {
+                            serverRole(destinationMac, destinationAddress, role, timestamp, sessionCount);
+                        }
                     }
                 }
             }
@@ -406,13 +480,20 @@ public class AssetProfileBatch {
     }
 
     public boolean isEmpty() {
-        return activity.isEmpty() && attributes.isEmpty() && communication.isEmpty();
+        return activity.isEmpty() && attributes.isEmpty() && communication.isEmpty() && serverRoles.isEmpty();
     }
 
     public void flush(Handle handle) {
         if (isEmpty()) {
             return;
         }
+
+        try {
+            decideRoles(handle);
+        } catch (Exception e) {
+            LOG.error("Could not decide asset roles.", e);
+        }
+        serverRoles.clear();
 
         try {
             flushActivity(handle);
@@ -435,6 +516,55 @@ public class AssetProfileBatch {
         activity.clear();
         attributes.clear();
         communication.clear();
+    }
+
+    private void decideRoles(Handle handle) {
+        if (serverRoles.isEmpty()) {
+            return;
+        }
+
+        if (serverRolesDropped > 0) {
+            LOG.warn("Tap [{}] reported more than <{}> servers at once. Not counted for the roles of <{}> more.",
+                    tapUuid, MAX_SERVER_ROLES, serverRolesDropped);
+            serverRolesDropped = 0;
+        }
+
+        List<String> macs = new ArrayList<>();
+        List<String> addresses = new ArrayList<>();
+        for (ServerRole r : serverRoles.keySet()) {
+            macs.add(r.mac());
+            addresses.add(InetAddresses.toAddrString(r.address()));
+        }
+
+        // The pairs of MAC and address in question, one per position of the two lists.
+        Set<String> claims = new HashSet<>(handle.createQuery("SELECT a.mac, host(i.address) AS address " +
+                        "FROM unnest(string_to_array(:macs, ','), string_to_array(:addresses, ',')::inet[]) " +
+                        "AS p(mac, address) " +
+                        "JOIN assets AS a ON a.mac = p.mac AND a.organization_id = :organization_id " +
+                        "AND a.tenant_id = :tenant_id " +
+                        "JOIN assets_ip_addresses AS i ON i.asset_id = a.id AND i.address = p.address " +
+                        "WHERE i.source IN " + AssetManager.IP_ADDRESS_CLAIM_SOURCES_SQL + " " +
+                        "AND i.last_seen > :claimed_since")
+                .bind("organization_id", organizationId)
+                .bind("tenant_id", tenantId)
+                .bind("macs", String.join(",", macs))
+                .bind("addresses", String.join(",", addresses))
+                .bind("claimed_since", DateTime.now().minusDays(CLAIM_MAX_AGE_DAYS))
+                .map((rs, ctx) -> claimKey(rs.getString("mac"), InetAddresses.forString(rs.getString("address"))))
+                .list());
+
+        for (Map.Entry<ServerRole, Object[]> entry : serverRoles.entrySet()) {
+            ServerRole r = entry.getKey();
+            if (claims.contains(claimKey(r.mac(), r.address()))) {
+                Object[] seen = entry.getValue();
+                attribute(r.mac(), AssetAttributeDimension.ROLE, r.role().name(), (DateTime) seen[1], (long) seen[0]);
+                attribute(r.mac(), AssetAttributeDimension.ROLE, r.role().name(), (DateTime) seen[2], 0);
+            }
+        }
+    }
+
+    private static String claimKey(String mac, InetAddress address) {
+        return mac + "|" + InetAddresses.toAddrString(address);
     }
 
     private void flushActivity(Handle handle) {
@@ -488,11 +618,15 @@ public class AssetProfileBatch {
             return;
         }
 
+        /*
+         * A role is observed by sessions that count only in their first report: a role row that starts with a
+         * session reported before (open since before an upgrade, or its address claim came later) starts at one.
+         */
         PreparedBatch batch = handle.prepareBatch("INSERT INTO assets_attributes(organization_id, tenant_id, mac, " +
                 "dimension, value, count, first_seen, last_seen, bytes) VALUES(:organization_id, :tenant_id, :mac, " +
-                ":dimension, :value, :count, :first_seen, :last_seen, :bytes) " +
+                ":dimension, :value, :first_count, :first_seen, :last_seen, :bytes) " +
                 "ON CONFLICT (organization_id, tenant_id, mac, dimension, value) DO UPDATE SET " +
-                "count = assets_attributes.count + EXCLUDED.count, " +
+                "count = assets_attributes.count + :count, " +
                 "bytes = assets_attributes.bytes + EXCLUDED.bytes, " +
                 "first_seen = LEAST(assets_attributes.first_seen, EXCLUDED.first_seen), " +
                 "last_seen = GREATEST(assets_attributes.last_seen, EXCLUDED.last_seen)");
@@ -504,6 +638,8 @@ public class AssetProfileBatch {
                     .bind("dimension", (String) a[1])
                     .bind("value", (String) a[2])
                     .bind("count", (long) a[3])
+                    .bind("first_count", AssetAttributeDimension.ROLE.name().equals(a[1])
+                            ? Math.max(1, (long) a[3]) : (long) a[3])
                     .bind("first_seen", (DateTime) a[4])
                     .bind("last_seen", (DateTime) a[5])
                     .bind("bytes", (long) a[6])

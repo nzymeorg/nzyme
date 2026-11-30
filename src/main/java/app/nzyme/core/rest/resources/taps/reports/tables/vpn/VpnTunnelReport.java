@@ -15,6 +15,7 @@ public abstract class VpnTunnelReport {
     public abstract String vpnType();
     public abstract String transport();
     public abstract String handshakeStatus();
+    public abstract boolean clientConfirmed();
     public abstract List<String> messageTypes();
     @Nullable
     public abstract String provider();
@@ -41,6 +42,7 @@ public abstract class VpnTunnelReport {
     public static VpnTunnelReport create(@JsonProperty("vpn_type") String vpnType,
                                          @JsonProperty("transport") String transport,
                                          @JsonProperty("handshake_status") String handshakeStatus,
+                                         @JsonProperty("client_confirmed") boolean clientConfirmed,
                                          @JsonProperty("message_types") List<String> messageTypes,
                                          @JsonProperty("provider") String provider,
                                          @JsonProperty("server_name") String serverName,
@@ -60,6 +62,7 @@ public abstract class VpnTunnelReport {
                 .vpnType(vpnType)
                 .transport(transport)
                 .handshakeStatus(handshakeStatus)
+                .clientConfirmed(clientConfirmed)
                 .messageTypes(messageTypes)
                 .provider(provider)
                 .serverName(serverName)
@@ -89,6 +92,8 @@ public abstract class VpnTunnelReport {
         public abstract Builder transport(String transport);
 
         public abstract Builder handshakeStatus(String handshakeStatus);
+
+        public abstract Builder clientConfirmed(boolean clientConfirmed);
 
         public abstract Builder messageTypes(List<String> messageTypes);
 

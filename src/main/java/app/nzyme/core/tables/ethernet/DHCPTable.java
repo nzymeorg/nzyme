@@ -18,7 +18,9 @@ import app.nzyme.core.ethernet.dhcp.db.DHCPFingerprintExclusionEntry;
 import app.nzyme.core.ethernet.dhcp.db.DHCPServerResponseEntry;
 import app.nzyme.core.ethernet.dhcp.db.DHCPServerResponses;
 import app.nzyme.core.rest.resources.taps.reports.tables.dhcp.DhcpTransactionsReport;
+import app.nzyme.core.rest.resources.taps.reports.tables.dhcp.Dhcpv4ServerResponseReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.dhcp.Dhcpv4TransactionReport;
+import app.nzyme.core.rest.resources.taps.reports.tables.dhcp.Dhcpv6ServerResponseReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.dhcp.Dhcpv6TransactionReport;
 import app.nzyme.core.tables.DataTable;
 import app.nzyme.core.tables.TablesService;
@@ -529,7 +531,9 @@ public class DHCPTable implements DataTable {
     }
 
     private void writeAssetProfiles(Handle handle, Tap tap, List<Dhcpv4TransactionReport> txs) {
-        AssetProfileBatch profile = new AssetProfileBatch(tap);
+        AssetProfileBatch profile = new AssetProfileBatch(
+                tap, tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap)
+        );
 
         for (Dhcpv4TransactionReport tx : txs) {
             DateTime timestamp = tx.latestPacket() != null ? tx.latestPacket() : tx.firstPacket();
@@ -552,7 +556,16 @@ public class DHCPTable implements DataTable {
             if (AssetProfileBatch.isUsableMac(tx.serverMac())) {
                 profile.activity(tx.serverMac(), timestamp, AssetProfileBatch.ActivityKind.DHCP, 1, 0, 0);
                 profile.tap(tx.serverMac(), timestamp, 1);
-                profile.attribute(tx.serverMac(), AssetAttributeDimension.ROLE, AssetRole.DHCP_SERVER.name(), timestamp);
+            }
+
+            // By the server identifier of a response: a relay agent answers from its own MAC and address for a
+            // server it does not run. An open transaction is reported again until it is complete and counts then.
+            Set<String> servers = new HashSet<>();
+            for (Dhcpv4ServerResponseReport response : limited(tx.serverResponses())) {
+                if (servers.add(response.serverMac() + "|" + response.serverIdentifier())) {
+                    profile.serverRole(response.serverMac(), response.serverIdentifier(), AssetRole.DHCP_SERVER,
+                            timestamp, Boolean.TRUE.equals(tx.complete()) ? 1 : 0);
+                }
             }
         }
 
@@ -604,7 +617,9 @@ public class DHCPTable implements DataTable {
     }
 
     private void writeV6AssetProfiles(Handle handle, Tap tap, List<Dhcpv6TransactionReport> txs) {
-        AssetProfileBatch profile = new AssetProfileBatch(tap);
+        AssetProfileBatch profile = new AssetProfileBatch(
+                tap, tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap)
+        );
 
         int count = 0;
         for (Dhcpv6TransactionReport tx : txs) {
@@ -633,7 +648,14 @@ public class DHCPTable implements DataTable {
             if (AssetProfileBatch.isUsableMac(tx.serverMac())) {
                 profile.activity(tx.serverMac(), timestamp, AssetProfileBatch.ActivityKind.DHCP, 1, 0, 0);
                 profile.tap(tx.serverMac(), timestamp, 1);
-                profile.attribute(tx.serverMac(), AssetAttributeDimension.ROLE, AssetRole.DHCP_SERVER.name(), timestamp);
+            }
+
+            Set<String> servers = new HashSet<>();
+            for (Dhcpv6ServerResponseReport response : limited(tx.serverResponses())) {
+                if (servers.add(response.serverMac() + "|" + response.serverAddress())) {
+                    profile.serverRole(response.serverMac(), response.serverAddress(), AssetRole.DHCP_SERVER,
+                            timestamp, tx.complete() ? 1 : 0);
+                }
             }
         }
 

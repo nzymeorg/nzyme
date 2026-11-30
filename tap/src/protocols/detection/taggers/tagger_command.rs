@@ -15,6 +15,13 @@ pub enum TaggerCommand {
     OrientClientTo { address: IpAddr, port: u16 },
 
     /*
+     * A handshake that was answered identified the client of a tunnel and the conversation is
+     * oriented to it. Later conversations of the tunnel keep this client, also after a handshake
+     * the other peer started.
+     */
+    ConfirmOrientation,
+
+    /*
      * The tagger has determined that the detected protocol may carry additional, later-phase
      * protocols inside the flow. This command instructs the parent table to start filling
      * the lazy recent-window buffer for the flow.
@@ -30,6 +37,9 @@ impl TaggerCommand {
         match *self {
             TaggerCommand::OrientClientTo { address, port } => {
                 orient_client_to(conv, address, port);
+            },
+            TaggerCommand::ConfirmOrientation => {
+                conv.orientation_confirmed = true;
             },
             TaggerCommand::CaptureRecent => {
                 conv.capture_recent = true;
@@ -59,4 +69,5 @@ fn orient_client_to(conv: &mut UdpConversation, address: IpAddr, port: u16) {
     std::mem::swap(&mut conv.bytes_count_rx, &mut conv.bytes_count_tx);
     std::mem::swap(&mut conv.bytes_count_rx_incremental, &mut conv.bytes_count_tx_incremental);
     std::mem::swap(&mut conv.datagrams_client_to_server, &mut conv.datagrams_server_to_client);
+    std::mem::swap(&mut conv.recent_client_to_server, &mut conv.recent_server_to_client);
 }

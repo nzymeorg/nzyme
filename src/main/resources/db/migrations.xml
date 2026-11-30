@@ -14506,4 +14506,21 @@
         </sql>
     </changeSet>
 
+    <changeSet id="add_client_confirmed_to_vpn_tunnels" author="lennartkoopmann">
+        <addColumn tableName="vpn_tunnels">
+            <column name="client_confirmed" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+
+        <sql>UPDATE vpn_tunnels SET client_confirmed = true WHERE l4_type = 'TCP' OR handshake_status &lt;&gt; 'NotObserved'</sql>
+    </changeSet>
+
+    <changeSet id="remove_asset_roles_and_gateways_for_rebuild_20261130" author="lennartkoopmann">
+        <sql>
+            DELETE FROM assets_attributes
+            WHERE dimension = 'GATEWAY_MAC' OR (dimension = 'ROLE' AND value &lt;&gt; 'NAME_RESOLUTION_RESPONDER')
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

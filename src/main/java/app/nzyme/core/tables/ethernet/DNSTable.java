@@ -40,6 +40,8 @@ import org.joda.time.DateTime;
 
 import java.net.InetAddress;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,6 +49,10 @@ import java.util.UUID;
 import static app.nzyme.core.util.Tools.stringtoInetAddress;
 
 public class DNSTable implements DataTable {
+
+    // Answers on these ports make a name resolution responder, not a DNS server.
+    private static final int MDNS_PORT = 5353;
+    private static final int LLMNR_PORT = 5355;
 
     private final TablesService tablesService;
 
@@ -85,7 +91,7 @@ public class DNSTable implements DataTable {
                     registerLogs(handle, tapUuid, report.queryLog(), report.responseLog(), internalAddresses);
                 }
 
-                writeAssetProfiles(handle, tapUuid, report.queryLog());
+                writeAssetProfiles(handle, tapUuid, report.queryLog(), report.responseLog(), internalAddresses);
             });
         }
     }
@@ -186,8 +192,12 @@ public class DNSTable implements DataTable {
     /*
      */
 
-    private void writeAssetProfiles(Handle handle, UUID tapUuid, List<DnsLogReport> queries) {
-        if (queries.isEmpty()) {
+    private void writeAssetProfiles(Handle handle,
+                                    UUID tapUuid,
+                                    List<DnsLogReport> queries,
+                                    List<DnsLogReport> responses,
+                                    InternalAddresses.Rules internalAddresses) {
+        if (queries.isEmpty() && responses.isEmpty()) {
             return;
         }
 
@@ -196,7 +206,7 @@ public class DNSTable implements DataTable {
             return;
         }
 
-        AssetProfileBatch profile = new AssetProfileBatch(tap.get());
+        AssetProfileBatch profile = new AssetProfileBatch(tap.get(), internalAddresses);
 
         for (DnsLogReport d : queries) {
             profile.activity(d.clientMac(), d.timestamp(), AssetProfileBatch.ActivityKind.DNS, 1, 0, 0);
@@ -206,7 +216,19 @@ public class DNSTable implements DataTable {
             if (AssetProfileBatch.isUsableMac(d.serverMac())) {
                 profile.activity(d.serverMac(), d.timestamp(), AssetProfileBatch.ActivityKind.DNS, 1, 0, 0);
                 profile.tap(d.serverMac(), d.timestamp(), 1);
-                profile.attribute(d.serverMac(), AssetAttributeDimension.ROLE, AssetRole.DNS_SERVER.name(), d.timestamp());
+            }
+        }
+
+        // A DNS server is what answers. A response is logged once per record, so it is counted once per transaction.
+        Set<String> answered = new HashSet<>();
+        for (DnsLogReport d : responses) {
+            if (d.serverPort() == MDNS_PORT || d.serverPort() == LLMNR_PORT) {
+                continue;
+            }
+
+            if (answered.add(d.serverMac() + "|" + d.serverAddress() + "|" + d.clientAddress() + "|" + d.clientPort()
+                    + "|" + d.transactionId())) {
+                profile.serverRole(d.serverMac(), d.serverAddress(), AssetRole.DNS_SERVER, d.timestamp(), 1);
             }
         }
 

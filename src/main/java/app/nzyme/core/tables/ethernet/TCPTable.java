@@ -305,7 +305,7 @@ public class TCPTable implements DataTable {
         long totalSessions = 0;
         long totalInternalSessions = 0;
 
-        AssetProfileBatch profile = new AssetProfileBatch(tap);
+        AssetProfileBatch profile = new AssetProfileBatch(tap, internalAddresses);
 
         for (Map.Entry<String, TcpSessionReport> entry : deduplicated.entrySet()) {
             String sessionKey = entry.getKey();
@@ -520,8 +520,7 @@ public class TCPTable implements DataTable {
                         session.mostRecentSegmentTime(),
                         sourceGeo,
                         destinationGeo,
-                        identity,
-                        internalAddresses
+                        identity
                 );
             } catch (Exception e) {
                 LOG.error("Could not handle TCP session.", e);

@@ -9,6 +9,8 @@ use crate::tracemark;
 use crate::wired::types::{DNSClass, DNSDataType, DNSType};
 
 #[allow(clippy::cast_possible_truncation)]
+const MAX_POINTERS_PER_NAME: usize = 128;
+
 pub fn parse(udp: &Arc<Datagram>) -> Option<DNSPacket> {
     if udp.payload.len() < 13 {
         tracemark!("Payload too short to hold a DNS request or response.");
@@ -211,6 +213,11 @@ fn parse_string(data: &[u8], full_packet: &[u8], visited_pointer_offsets: &mut V
              */
             if visited_pointer_offsets.contains(&offset) {
                bail!("Recursive DNS pointer. Skipping.");
+            }
+
+            // Every pointer is a level of recursion. A large payload of pointers would use up the stack.
+            if visited_pointer_offsets.len() >= MAX_POINTERS_PER_NAME {
+                bail!("Too many DNS pointers in one name. Skipping.");
             }
 
             visited_pointer_offsets.push(offset);

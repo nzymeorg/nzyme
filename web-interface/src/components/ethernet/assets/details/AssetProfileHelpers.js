@@ -72,10 +72,7 @@ export const ROLE_TITLES = {
   HTTP_SERVER: "HTTP Server",
   SOCKS_SERVER: "SOCKS Server",
   RTSP_SERVER: "RTSP Server",
-  STUN_SERVER: "STUN Server",
-  TURN_SERVER: "TURN Server",
-  VPN_SERVER: "VPN Server",
-  IPV6_TUNNEL_SERVER: "IPv6 Tunnel Server"
+  VPN_SERVER: "VPN Server"
 }
 
 export function roleTitle(role) {

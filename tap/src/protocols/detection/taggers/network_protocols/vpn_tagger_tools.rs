@@ -9,12 +9,14 @@ use crate::wired::packets::{GenericConnectionStatus, VpnHandshakeStatus, VpnTran
 /*
  * Builds a tunnel record from a UDP conversation. If `reversed` is set, the tagger determined
  * from the handshake direction that the conversation's destination is the tunnel client.
+ * `client_confirmed` tells if a handshake, in this or an earlier conversation, identified the client.
  */
 pub fn build_udp_tunnel(conversation: &UdpConversation,
                         vpn_type: VpnType,
                         handshake_status: VpnHandshakeStatus,
                         message_types: Vec<String>,
-                        reversed: bool) -> VpnTunnel {
+                        reversed: bool,
+                        client_confirmed: bool) -> VpnTunnel {
     let (source_address, source_port, source_mac, destination_address, destination_port, destination_mac) =
         if reversed {
             (conversation.destination_address, conversation.destination_port,
@@ -37,6 +39,7 @@ pub fn build_udp_tunnel(conversation: &UdpConversation,
         vpn_type,
         transport: VpnTransport::UDP,
         handshake_status,
+        client_confirmed,
         message_types,
         provider: None,
         server_name: None,
@@ -68,6 +71,7 @@ pub fn build_tcp_tunnel(session: &TcpSession,
         vpn_type,
         transport: VpnTransport::TCP,
         handshake_status,
+        client_confirmed: true,
         message_types,
         provider: None,
         server_name: None,
@@ -151,5 +155,7 @@ pub fn continuation(conversation: &UdpConversation) -> Option<VpnTunnel> {
         return None;
     };
 
-    Some(build_udp_tunnel(conversation, vpn_type, VpnHandshakeStatus::NotObserved, vec![], false))
+    Some(build_udp_tunnel(
+        conversation, vpn_type, VpnHandshakeStatus::NotObserved, vec![], false, conversation.orientation_confirmed
+    ))
 }

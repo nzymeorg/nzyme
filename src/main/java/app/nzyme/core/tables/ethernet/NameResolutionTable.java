@@ -60,7 +60,9 @@ public class NameResolutionTable implements DataTable {
                 batch.execute();
 
                 tablesService.getNzyme().getTapManager().findTap(tapUuid).ifPresent(tap -> {
-                    AssetProfileBatch profile = new AssetProfileBatch(tap);
+                    AssetProfileBatch profile = new AssetProfileBatch(
+                            tap, tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap)
+                    );
                     for (NameResolutionResponseReport r : report.responses()) {
                         profile.tap(r.responderMac(), r.lastSeen(), 1);
                         profile.attribute(r.responderMac(), AssetAttributeDimension.ROLE,

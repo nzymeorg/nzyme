@@ -13,7 +13,7 @@ use crate::wired::packets::{GenericConnectionStatus, VpnHandshakeStatus, VpnTran
 // A UDP tunnel without datagrams for this long is reported as inactive.
 const UDP_INACTIVE_AFTER_SECONDS: i64 = 90;
 // Tunnels without any activity for this long are dropped from the table after the report.
-const RETENTION_MINUTES: i64 = 10;
+pub const RETENTION_MINUTES: i64 = 10;
 
 pub struct VpnTable {
     leaderlink: Arc<Mutex<Leaderlink>>,
@@ -32,6 +32,7 @@ pub struct VpnTunnelRecord {
     pub vpn_type: VpnType,
     pub transport: VpnTransport,
     pub handshake_status: VpnHandshakeStatus,
+    pub client_confirmed: bool,
     pub message_types: Vec<String>,
     pub provider: Option<String>,
     pub server_name: Option<String>,
@@ -73,11 +74,12 @@ impl VpnTunnelRecord {
         details
     }
 
-    fn new(t: &VpnTunnel) -> Self {
+    pub(crate) fn new(t: &VpnTunnel) -> Self {
         Self {
             vpn_type: t.vpn_type,
             transport: t.transport,
             handshake_status: t.handshake_status,
+            client_confirmed: t.client_confirmed,
             message_types: t.message_types.clone(),
             provider: t.provider.clone(),
             server_name: t.server_name.clone(),
@@ -99,26 +101,36 @@ impl VpnTunnelRecord {
         }
     }
 
-    fn merge(&mut self, t: &VpnTunnel) {
-        /*
-         * A record created from mid-tunnel traffic may have the client and server swapped.
-         * A later observation of a handshake has reliable orientation and wins.
-         */
+    pub(crate) fn merge(&mut self, t: &VpnTunnel) {
         if t.handshake_status > self.handshake_status {
             self.handshake_status = t.handshake_status;
+        }
+
+        /*
+         * A record created from mid-tunnel traffic may have the client and server swapped. Until a
+         * handshake confirms the client, the record follows its conversations. After that it stays:
+         * the UDP table keeps the conversations of the tunnel on the same client, see its tunnel
+         * orientations.
+         */
+        let turned = t.source_address != self.source_address || t.source_port != self.source_port;
+        if !self.client_confirmed && turned {
             self.source_address = t.source_address;
             self.source_port = t.source_port;
             self.source_mac = t.source_mac.clone();
             self.destination_address = t.destination_address;
             self.destination_port = t.destination_port;
             self.destination_mac = t.destination_mac.clone();
-        } else {
+        } else if !turned {
             if self.source_mac.is_none() {
                 self.source_mac = t.source_mac.clone();
             }
             if self.destination_mac.is_none() {
                 self.destination_mac = t.destination_mac.clone();
             }
+        }
+
+        if !self.client_confirmed {
+            self.client_confirmed = t.client_confirmed;
         }
 
         for mt in &t.message_types {
@@ -293,4 +305,67 @@ impl VpnTable {
         }
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::IpAddr;
+    use super::*;
+
+    fn tunnel(client: &str, server: &str, handshake_status: VpnHandshakeStatus, client_confirmed: bool) -> VpnTunnel {
+        let (source_address, destination_address): (IpAddr, IpAddr) = (client.parse().unwrap(), server.parse().unwrap());
+
+        VpnTunnel {
+            vpn_type: VpnType::WireGuard,
+            transport: VpnTransport::UDP,
+            handshake_status,
+            client_confirmed,
+            message_types: vec![],
+            provider: None,
+            server_name: None,
+            details: BTreeMap::new(),
+            initiation_ids: vec![],
+            response_to_ids: vec![],
+            connection_status: GenericConnectionStatus::Active,
+            session_key: L4Key::new(source_address, 40000, destination_address, 51820),
+            conversation_start_time: Utc::now(),
+            conversation_bytes: 100,
+            source_mac: None,
+            destination_mac: None,
+            source_address,
+            destination_address,
+            source_port: 40000,
+            destination_port: 51820,
+            terminated_at: None,
+            most_recent_segment_time: Utc::now()
+        }
+    }
+
+    #[test]
+    fn first_confirmed_client_wins_and_stays() {
+        let (a, b) = ("192.168.1.10", "203.0.113.5");
+
+        let mut record = VpnTunnelRecord::new(&tunnel(b, a, VpnHandshakeStatus::NotObserved, false));
+        assert_eq!(record.source_address, b.parse::<IpAddr>().unwrap());
+
+        record.merge(&tunnel(a, b, VpnHandshakeStatus::Complete, true));
+        assert_eq!(record.source_address, a.parse::<IpAddr>().unwrap());
+        assert_eq!(record.handshake_status, VpnHandshakeStatus::Complete);
+
+        record.merge(&tunnel(b, a, VpnHandshakeStatus::Complete, true));
+        assert_eq!(record.source_address, a.parse::<IpAddr>().unwrap());
+        assert!(record.client_confirmed);
+    }
+
+    #[test]
+    fn unconfirmed_record_follows_its_conversations() {
+        let (a, b) = ("192.168.1.10", "203.0.113.5");
+
+        let mut record = VpnTunnelRecord::new(&tunnel(a, b, VpnHandshakeStatus::NotObserved, false));
+        record.merge(&tunnel(b, a, VpnHandshakeStatus::Partial, false));
+
+        assert_eq!(record.source_address, b.parse::<IpAddr>().unwrap());
+        assert_eq!(record.handshake_status, VpnHandshakeStatus::Partial);
+        assert!(!record.client_confirmed);
+    }
 }

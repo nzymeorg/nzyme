@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::collections::VecDeque;
 use byteorder::{BigEndian, ByteOrder};
 use chrono::Utc;
@@ -315,6 +316,25 @@ fn is_client_reset_opcode(opcode: u8) -> bool {
         | OP_CONTROL_HARD_RESET_CLIENT_V3)
 }
 
+/*
+ * The peer whose client hard reset the other peer answered with a server hard reset. Where the server
+ * reset names the session it answers (not with tls-crypt), it must be the one of the client reset.
+ */
+fn answered_client(conversation: &UdpConversation) -> Option<(IpAddr, u16)> {
+    let handshakes = &conversation.vpn.handshakes;
+
+    handshakes.iter().find_map(|c| match c.message {
+        VpnHandshakeMessage::OpenVpnHardReset { opcode, session_id, .. } if is_client_reset_opcode(opcode) => {
+            handshakes.iter().any(|s| matches!(s.message,
+                VpnHandshakeMessage::OpenVpnHardReset { opcode, remote_session_id, .. }
+                    if !is_client_reset_opcode(opcode) && remote_session_id.map_or(true, |r| r == session_id))
+                && (s.sender_address != c.sender_address || s.sender_port != c.sender_port))
+                .then_some((c.sender_address, c.sender_port))
+        },
+        _ => None
+    })
+}
+
 pub fn tag_udp(conversation: &UdpConversation) -> Option<(VpnTunnel, Vec<TaggerCommand>)> {
     let inherited = conversation.tags.contains(&L7Tag::OpenVPN);
 
@@ -358,8 +378,20 @@ pub fn tag_udp(conversation: &UdpConversation) -> Option<(VpnTunnel, Vec<TaggerC
         return None;
     };
 
-    // The peer sending the client hard reset is the tunnel client.
-    let reversed = client_reset_s2c && !client_reset_c2s;
+    let answered = if conversation.orientation_confirmed { None } else { answered_client(conversation) };
+
+    // The peer sending the client hard reset is the tunnel client, the peer sending the server one is not.
+    let server_reset_c2s = c2s.iter().any(is_server_reset) || observed.response_c2s;
+    let server_reset_s2c = s2c.iter().any(is_server_reset) || observed.response_s2c;
+    let reversed = if conversation.orientation_confirmed {
+        false
+    } else if let Some((address, port)) = answered {
+        address != conversation.source_address || port != conversation.source_port
+    } else if client_reset_seen {
+        client_reset_s2c && !client_reset_c2s
+    } else {
+        server_reset_c2s && !server_reset_s2c
+    };
 
     let mut types = message_types(c2s.iter().chain(s2c.iter()));
     for o in &conversation.vpn.handshakes {
@@ -377,7 +409,8 @@ pub fn tag_udp(conversation: &UdpConversation) -> Option<(VpnTunnel, Vec<TaggerC
         VpnType::OpenVPN,
         handshake_status,
         types,
-        reversed
+        reversed,
+        conversation.orientation_confirmed || answered.is_some()
     );
 
     add_handshake_details(conversation, &mut tunnel, reversed);
@@ -388,6 +421,9 @@ pub fn tag_udp(conversation: &UdpConversation) -> Option<(VpnTunnel, Vec<TaggerC
             address: conversation.destination_address,
             port: conversation.destination_port
         });
+    }
+    if answered.is_some() {
+        commands.push(TaggerCommand::ConfirmOrientation);
     }
 
     Some((tunnel, commands))
@@ -826,5 +862,77 @@ mod tests {
 
         // A TLS record reads as a length prefix larger than the buffer: no complete packets.
         assert!(scan_stream(&[0x16, 0x03, 0x01, 0x00, 0x05, 0x01, 0x00, 0x00, 0x01, 0x00]).unwrap().is_empty());
+    }
+
+    fn udp_conversation(first: Vec<u8>, from_server: bool) -> UdpConversation {
+        use std::collections::HashSet;
+        use std::sync::Mutex;
+        use crate::protocols::parsers::l4_key::L4Key;
+        use crate::state::tables::udp_table::new_conversation;
+        use crate::wired::packets::Datagram;
+        use crate::wired::traffic_direction::TrafficDirection;
+
+        let (client, server): (IpAddr, IpAddr) = ("192.168.1.10".parse().unwrap(), "203.0.113.5".parse().unwrap());
+        let (source_address, source_port, destination_address, destination_port) = if from_server {
+            (server, 1194, client, 40000)
+        } else {
+            (client, 40000, server, 1194)
+        };
+
+        // The sender of the first datagram is the client of the conversation.
+        new_conversation(&Datagram {
+            session_key: L4Key::new(source_address, source_port, destination_address, destination_port),
+            source_mac: None,
+            destination_mac: None,
+            source_address,
+            destination_address,
+            source_port,
+            destination_port,
+            payload: first,
+            size: 60,
+            timestamp: Utc::now(),
+            tags: Mutex::new(HashSet::new())
+        }, HashSet::new(), TrafficDirection::ClientToServer, false)
+    }
+
+    #[test]
+    fn udp_client_reset_alone_does_not_confirm() {
+        let c = udp_conversation(client_reset(), false);
+        let (tunnel, commands) = tag_udp(&c).unwrap();
+
+        assert!(!tunnel.client_confirmed);
+        assert!(commands.is_empty());
+    }
+
+    #[test]
+    fn udp_server_reset_seen_first_turns_the_conversation() {
+        let c = udp_conversation(server_reset(CLIENT_SID), true);
+        let (tunnel, commands) = tag_udp(&c).unwrap();
+
+        assert_eq!(tunnel.source_address, c.destination_address);
+        assert!(!tunnel.client_confirmed);
+        assert_eq!(commands, vec![
+            TaggerCommand::OrientClientTo { address: c.destination_address, port: c.destination_port }
+        ]);
+    }
+
+    #[test]
+    fn udp_answered_client_reset_confirms() {
+        let mut c = udp_conversation(client_reset(), false);
+        c.vpn.observe(&server_reset(CLIENT_SID), c.destination_address, c.destination_port);
+
+        let (tunnel, commands) = tag_udp(&c).unwrap();
+
+        assert_eq!(tunnel.source_address, c.source_address);
+        assert!(tunnel.client_confirmed);
+        assert_eq!(commands, vec![TaggerCommand::ConfirmOrientation]);
+    }
+
+    #[test]
+    fn udp_server_reset_for_another_session_does_not_confirm() {
+        let mut c = udp_conversation(client_reset(), false);
+        c.vpn.observe(&server_reset(SERVER_SID), c.destination_address, c.destination_port);
+
+        assert!(answered_client(&c).is_none());
     }
 }

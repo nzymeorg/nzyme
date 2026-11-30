@@ -40,7 +40,15 @@ impl ARPProcessor {
             packet.arp_sender_mac);
         
         self.process_discovered_ip(packet.arp_sender_mac.clone(), packet.arp_sender_address);
-        self.process_discovered_ip(packet.arp_target_mac.clone(), packet.arp_target_address);
+
+        /*
+         * The target of a reply is only what the sender says about another host, so it is no claim
+         * of that host. The host made its own with the request this reply answers.
+         */
+        match self.state.arp.lock() {
+            Ok(mut state) => state.update(packet.arp_target_mac.clone(), packet.arp_target_address),
+            Err(e) => error!("Could not acquire ARP state mutex: {}", e)
+        }
 
         match self.tables.arp.lock() {
             Ok(mut table) => table.register_reply(packet.clone()),

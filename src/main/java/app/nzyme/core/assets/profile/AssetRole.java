@@ -14,13 +14,15 @@ public enum AssetRole {
     HTTP_SERVER,
     SOCKS_SERVER,
     RTSP_SERVER,
-    STUN_SERVER,
-    TURN_SERVER,
-    VPN_SERVER,
-    IPV6_TUNNEL_SERVER;
+    VPN_SERVER;
 
+    /*
+     * Only for TCP sessions, where the SYN tells which side is the server. The source of a UDP conversation is
+     * the best guess of the tap, and the tags of protocols on UDP say nothing about who serves: those roles come
+     * from the tables of their protocols.
+     */
     @Nullable
-    public static AssetRole fromServerSideTag(String tag) {
+    public static AssetRole fromTcpServerSideTag(String tag) {
         if (tag == null) {
             return null;
         }
@@ -31,18 +33,6 @@ public enum AssetRole {
             case "HTTP": return HTTP_SERVER;
             case "SOCKS": return SOCKS_SERVER;
             case "RTSP": return RTSP_SERVER;
-            case "STUN": return STUN_SERVER;
-            case "TURN": return TURN_SERVER;
-            case "DNS": return DNS_SERVER;
-            case "DHCP4":
-            case "DHCP6":
-                return DHCP_SERVER;
-            case "NTP": return NTP_SERVER;
-            case "WireGuard":
-            case "OpenVPN":
-                return VPN_SERVER;
-            case "Teredo":
-                return IPV6_TUNNEL_SERVER;
             default: return null;
         }
     }

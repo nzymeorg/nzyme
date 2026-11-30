@@ -494,6 +494,8 @@ pub struct VpnTunnel {
     pub vpn_type: VpnType,
     pub transport: VpnTransport,
     pub handshake_status: VpnHandshakeStatus,
+    // The source is known to be the client: from a handshake, or from the SYN of a TCP session.
+    pub client_confirmed: bool,
     pub message_types: Vec<String>,
     pub provider: Option<String>,
     pub server_name: Option<String>,

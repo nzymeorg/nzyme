@@ -157,7 +157,9 @@ public class NDPTable implements DataTable {
     // A message that arrived with another hop limit than 255 was routed: its MAC address is the router's.
     private void registerAssets(Handle handle, Tap tap, NdpReport report) {
         Map<String, DateTime[]> senders = new TreeMap<>();
-        AssetProfileBatch profile = new AssetProfileBatch(tap);
+        AssetProfileBatch profile = new AssetProfileBatch(
+                tap, tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap)
+        );
 
         int count = 0;
         for (NdpMessageReport m : report.messages()) {

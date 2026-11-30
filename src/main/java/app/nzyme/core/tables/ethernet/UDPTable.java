@@ -121,6 +121,34 @@ public class UDPTable implements DataTable {
                 ":destination_address_geo_latitude, :destination_address_geo_longitude, :tags::jsonb, :created_at) " +
                 "ON CONFLICT (tap_uuid, l4_type, session_key) DO UPDATE SET " +
                 "state = EXCLUDED.state, " +
+                // The tap turns a conversation around when it learns which peer is the client. The key is the
+                // same for both directions, so the endpoints follow the report with the byte counters.
+                "source_mac = EXCLUDED.source_mac, " +
+                "source_address = EXCLUDED.source_address, " +
+                "source_address_is_site_local = EXCLUDED.source_address_is_site_local, " +
+                "source_address_is_loopback = EXCLUDED.source_address_is_loopback, " +
+                "source_address_is_multicast = EXCLUDED.source_address_is_multicast, " +
+                "source_port = EXCLUDED.source_port, " +
+                "source_address_geo_asn_number = EXCLUDED.source_address_geo_asn_number, " +
+                "source_address_geo_asn_name = EXCLUDED.source_address_geo_asn_name, " +
+                "source_address_geo_asn_domain = EXCLUDED.source_address_geo_asn_domain, " +
+                "source_address_geo_city = EXCLUDED.source_address_geo_city, " +
+                "source_address_geo_country_code = EXCLUDED.source_address_geo_country_code, " +
+                "source_address_geo_latitude = EXCLUDED.source_address_geo_latitude, " +
+                "source_address_geo_longitude = EXCLUDED.source_address_geo_longitude, " +
+                "destination_mac = EXCLUDED.destination_mac, " +
+                "destination_address = EXCLUDED.destination_address, " +
+                "destination_address_is_site_local = EXCLUDED.destination_address_is_site_local, " +
+                "destination_address_is_loopback = EXCLUDED.destination_address_is_loopback, " +
+                "destination_address_is_multicast = EXCLUDED.destination_address_is_multicast, " +
+                "destination_port = EXCLUDED.destination_port, " +
+                "destination_address_geo_asn_number = EXCLUDED.destination_address_geo_asn_number, " +
+                "destination_address_geo_asn_name = EXCLUDED.destination_address_geo_asn_name, " +
+                "destination_address_geo_asn_domain = EXCLUDED.destination_address_geo_asn_domain, " +
+                "destination_address_geo_city = EXCLUDED.destination_address_geo_city, " +
+                "destination_address_geo_country_code = EXCLUDED.destination_address_geo_country_code, " +
+                "destination_address_geo_latitude = EXCLUDED.destination_address_geo_latitude, " +
+                "destination_address_geo_longitude = EXCLUDED.destination_address_geo_longitude, " +
                 "bytes_rx_count = EXCLUDED.bytes_rx_count, " +
                 "bytes_tx_count = EXCLUDED.bytes_tx_count, " +
                 "segments_count = EXCLUDED.segments_count, " +
@@ -132,9 +160,11 @@ public class UDPTable implements DataTable {
                 // Skip the write when the report carries nothing new.
                 "AND (l4_sessions.most_recent_segment_time, l4_sessions.state, l4_sessions.end_time, " +
                 "l4_sessions.segments_count, l4_sessions.bytes_rx_count, l4_sessions.bytes_tx_count, " +
-                "l4_sessions.tags) IS DISTINCT FROM (EXCLUDED.most_recent_segment_time, EXCLUDED.state, " +
+                "l4_sessions.tags, l4_sessions.source_address, l4_sessions.source_port) IS DISTINCT FROM " +
+                "(EXCLUDED.most_recent_segment_time, EXCLUDED.state, " +
                 "COALESCE(EXCLUDED.end_time, l4_sessions.end_time), EXCLUDED.segments_count, " +
-                "EXCLUDED.bytes_rx_count, EXCLUDED.bytes_tx_count, EXCLUDED.tags)");
+                "EXCLUDED.bytes_rx_count, EXCLUDED.bytes_tx_count, EXCLUDED.tags, EXCLUDED.source_address, " +
+                "EXCLUDED.source_port)");
 
         Map<String, UdpConversationReport> deduplicated = new LinkedHashMap<>();
         for (UdpConversationReport conversation : conversations) {
@@ -170,7 +200,7 @@ public class UDPTable implements DataTable {
         long totalSessions = 0;
         long totalInternalSessions = 0;
 
-        AssetProfileBatch profile = new AssetProfileBatch(tap);
+        AssetProfileBatch profile = new AssetProfileBatch(tap, internalAddresses);
 
         for (Map.Entry<String, UdpConversationReport> entry : deduplicated.entrySet()) {
             String sessionKey = entry.getKey();
@@ -270,8 +300,7 @@ public class UDPTable implements DataTable {
                         conversation.mostRecentSegmentTime(),
                         sourceGeo,
                         destinationGeo,
-                        null,
-                        internalAddresses
+                        null
                 );
             } catch (Exception e) {
                 LOG.error("Could not handle UDP conversation.", e);
