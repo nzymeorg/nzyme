@@ -9,7 +9,7 @@ export const VPN_FILTER_FIELDS = {
   server_mac: { title: "Server MAC Address", type: FILTER_TYPE.STRING },
   server_tag: { title: "Server Asset Tag", type: FILTER_TYPE.ASSET_TAG },
   server_port: { title: "Server Port", type: FILTER_TYPE.NUMERIC },
-  type: { title: "VPN Type", type: FILTER_TYPE.STRING },
+  type: { title: "VPN Type", type: FILTER_TYPE.VPN_TYPE },
   provider: { title: "Provider", type: FILTER_TYPE.STRING },
   server_name: { title: "Server Name", type: FILTER_TYPE.STRING },
   transport: { title: "Transport", type: FILTER_TYPE.STRING },

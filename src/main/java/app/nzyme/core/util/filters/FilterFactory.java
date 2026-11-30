@@ -46,6 +46,7 @@ public class FilterFactory {
             case "protocol_equals":
             case "asset_change_type_equals":
             case "segment_kind_equals":
+            case "vpn_type_equals":
             case "segmentation_policy_status_equals":
             case "segmentation_finding_class_equals":
             case "segmentation_outcome_equals":
@@ -77,6 +78,7 @@ public class FilterFactory {
             case "protocol_not_equals":
             case "asset_change_type_not_equals":
             case "segment_kind_not_equals":
+            case "vpn_type_not_equals":
             case "segmentation_policy_status_not_equals":
             case "segmentation_finding_class_not_equals":
             case "segmentation_outcome_not_equals":

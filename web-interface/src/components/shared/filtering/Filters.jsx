@@ -85,6 +85,7 @@ import {ALLOWED_ICMP_TYPE_VALUES, ICMP_TYPE_SELECT_OPTIONS} from "./validators/I
 import {ALLOWED_TRACEROUTE_PROTOCOL_VALUES, TRACEROUTE_PROTOCOL_SELECT_OPTIONS} from "./validators/TracerouteProtocolValidator";
 import {ALLOWED_ASSET_CHANGE_TYPE_VALUES, ASSET_CHANGE_TYPE_SELECT_OPTIONS} from "./validators/AssetChangeTypeValidator";
 import {ALLOWED_SEGMENT_KIND_VALUES, SEGMENT_KIND_SELECT_OPTIONS} from "./validators/SegmentKindValidator";
+import {ALLOWED_VPN_TYPE_VALUES, VPN_TYPE_SELECT_OPTIONS} from "./validators/VpnTypeValidator";
 import useAssetTagOptions from "./useAssetTagOptions";
 import {isValidUUID} from "../../../util/Tools";
 import {
@@ -348,6 +349,13 @@ export const FILTER_TYPE = {
       (value) => validateEnum(ALLOWED_SEGMENT_KIND_VALUES, value)
     ],
     placeholder: "INTERNAL"
+  },
+  VPN_TYPE: {
+    name: "vpn_type",
+    validators: [
+      (value) => validateEnum(ALLOWED_VPN_TYPE_VALUES, value)
+    ],
+    placeholder: "WireGuard"
   },
   ASSET_TAG: {
     name: "asset_tag",
@@ -1128,6 +1136,24 @@ export const OPERATORS = {
     options: SEGMENT_KIND_SELECT_OPTIONS,
     field_type: FIELD_TYPE.SELECT
   },
+  VPN_TYPE_EQUALS: {
+    name: "vpn_type_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: VPN_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  VPN_TYPE_NOT_EQUALS: {
+    name: "vpn_type_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: VPN_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
   SEGMENTATION_POLICY_STATUS_EQUALS: {
     name: "segmentation_policy_status_equals",
     sign: "==",
@@ -1555,6 +1581,12 @@ export default function Filters(props) {
           setAllowedOperators([
             OPERATORS.SEGMENT_KIND_EQUALS,
             OPERATORS.SEGMENT_KIND_NOT_EQUALS
+          ])
+          break;
+        case FILTER_TYPE.VPN_TYPE:
+          setAllowedOperators([
+            OPERATORS.VPN_TYPE_EQUALS,
+            OPERATORS.VPN_TYPE_NOT_EQUALS
           ])
           break;
         case FILTER_TYPE.SEGMENTATION_POLICY_STATUS:
