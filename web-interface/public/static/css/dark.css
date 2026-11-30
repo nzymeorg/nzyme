@@ -1499,3 +1499,23 @@ mark.search-mark {
 .nav-search-results {
     scrollbar-color: #33333d transparent;
 }
+
+:root {
+    --toastify-color-light: #25252d;
+    --toastify-text-color-light: #e8e8ed;
+    --toastify-color-success: #34d399;
+    --toastify-color-error: #ef4444;
+    --toastify-color-warning: #fbbf24;
+    --toastify-color-info: #60a5fa;
+    --toastify-color-progress-light: #9a9ab0;
+    --toastify-toast-shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+}
+
+.Toastify__toast {
+    border-color: #33333d;
+}
+
+.Toastify__close-button--light {
+    color: #e8e8ed;
+    opacity: 0.6;
+}
