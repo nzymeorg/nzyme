@@ -99,6 +99,7 @@ function Sidebar(props) {
                 icon={<i className="sidebar-icon fa-solid fa-lock"/>}/>
             <NavigationLink
                 href={ApiRoutes.ETHERNET.TUNNELS.SOCKS.INDEX}
+                pathMatch="/ethernet/tunnels/"
                 title="Tunnels"
                 icon={<i className="sidebar-icon fa-solid fa-car-tunnel"/>}/>
             <NavigationLink
@@ -113,6 +114,7 @@ function Sidebar(props) {
               icon={<i className="sidebar-icon fa-solid fa-water"/>}/>
             <NavigationLink
               href={ApiRoutes.ETHERNET.TIME.NTP.INDEX}
+              pathMatch="/ethernet/time/"
               title="Time"
               icon={<i className="sidebar-icon fa-solid fa-clock"/>}/>
             <NavigationLink
