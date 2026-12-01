@@ -26,6 +26,10 @@ public abstract class ChannelSwitchEntry {
     public abstract int countMax();
     public abstract long frameCount();
     public abstract int peakFramesPerSecond();
+    public abstract int timestampRepetitions();
+    public abstract long timestampMismatchFrames();
+    public abstract long interleavedBeacons();
+    public abstract long trailingElementFrames();
     public abstract List<String> anomalies();
     @Nullable
     public abstract String outcome();
@@ -37,7 +41,7 @@ public abstract class ChannelSwitchEntry {
     public abstract Float signalStrengthAverage();
     public abstract DateTime createdAt();
 
-    public static ChannelSwitchEntry create(long id, UUID tapUuid, String bssid, String frameType, String announcementType, int switchMode, Integer frequency, Integer newOperatingClass, int newChannel, Integer newFrequency, int countMin, int countMax, long frameCount, int peakFramesPerSecond, List<String> anomalies, String outcome, Integer signalStrengthMin, Integer signalStrengthMax, Float signalStrengthAverage, DateTime createdAt) {
+    public static ChannelSwitchEntry create(long id, UUID tapUuid, String bssid, String frameType, String announcementType, int switchMode, Integer frequency, Integer newOperatingClass, int newChannel, Integer newFrequency, int countMin, int countMax, long frameCount, int peakFramesPerSecond, int timestampRepetitions, long timestampMismatchFrames, long interleavedBeacons, long trailingElementFrames, List<String> anomalies, String outcome, Integer signalStrengthMin, Integer signalStrengthMax, Float signalStrengthAverage, DateTime createdAt) {
         return builder()
                 .id(id)
                 .tapUuid(tapUuid)
@@ -53,6 +57,10 @@ public abstract class ChannelSwitchEntry {
                 .countMax(countMax)
                 .frameCount(frameCount)
                 .peakFramesPerSecond(peakFramesPerSecond)
+                .timestampRepetitions(timestampRepetitions)
+                .timestampMismatchFrames(timestampMismatchFrames)
+                .interleavedBeacons(interleavedBeacons)
+                .trailingElementFrames(trailingElementFrames)
                 .anomalies(anomalies)
                 .outcome(outcome)
                 .signalStrengthMin(signalStrengthMin)
@@ -82,6 +90,10 @@ public abstract class ChannelSwitchEntry {
         public abstract Builder countMax(int countMax);
         public abstract Builder frameCount(long frameCount);
         public abstract Builder peakFramesPerSecond(int peakFramesPerSecond);
+        public abstract Builder timestampRepetitions(int timestampRepetitions);
+        public abstract Builder timestampMismatchFrames(long timestampMismatchFrames);
+        public abstract Builder interleavedBeacons(long interleavedBeacons);
+        public abstract Builder trailingElementFrames(long trailingElementFrames);
         public abstract Builder anomalies(List<String> anomalies);
         public abstract Builder outcome(String outcome);
         public abstract Builder signalStrengthMin(Integer signalStrengthMin);

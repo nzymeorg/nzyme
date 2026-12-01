@@ -14,6 +14,8 @@ import ChannelSwitchAnomalies from "./ChannelSwitchAnomalies";
 import PivotLink from "../../shared/PivotLink";
 import {discoAnomalySignalTimeRange} from "../disco/signal/DiscoSignalLinks";
 import {channelSwitchSignalLink} from "./ChannelSwitchSignalLinks";
+import ApiRoutes from "../../../util/ApiRoutes";
+import {CHANNEL_SWITCH_NOT_FOLLOWED_OUTCOMES} from "./anomalies/ChannelSwitchAnomalyTypes";
 
 export default function ChannelSwitchesTable(props) {
 
@@ -89,6 +91,13 @@ export default function ChannelSwitchesTable(props) {
     )
   }
 
+  const anomalyPivot = (cs) => {
+    return <PivotLink to={ApiRoutes.DOT11.CHANNEL_SWITCHES.ANOMALIES.DETAILS(cs.id)}
+                      title="Details of this anomaly"
+                      icon={true}
+                      className="ms-1 small" />
+  }
+
   const outcome = (cs) => {
     if (!cs.outcome) {
       return <span className="text-muted">Pending</span>
@@ -107,6 +116,7 @@ export default function ChannelSwitchesTable(props) {
         <React.Fragment>
           {channelSwitchOutcomeToName(cs.outcome)}
           {filterIcon("outcome", cs.outcome)}
+          {CHANNEL_SWITCH_NOT_FOLLOWED_OUTCOMES.includes(cs.outcome) ? anomalyPivot(cs) : null}
         </React.Fragment>
     )
   }
@@ -167,7 +177,10 @@ export default function ChannelSwitchesTable(props) {
                   <td>{numeral(cs.frame_count).format("0,0")}</td>
                   <td className="text-nowrap">{numeral(cs.peak_frames_per_second).format("0,0")}/s</td>
                   <td className="text-nowrap">{signal(cs)}</td>
-                  <td><ChannelSwitchAnomalies anomalies={cs.anomalies} /></td>
+                  <td>
+                    <ChannelSwitchAnomalies anomalies={cs.anomalies} />
+                    {cs.anomalies.length > 0 ? anomalyPivot(cs) : null}
+                  </td>
                   <td className="text-nowrap">{outcome(cs)}</td>
                   <td>{cs.tap_name ? cs.tap_name : <span className="text-muted">Unknown</span>}</td>
                 </tr>

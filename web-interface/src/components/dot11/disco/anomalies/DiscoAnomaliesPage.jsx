@@ -153,7 +153,8 @@ export default function DiscoAnomaliesPage() {
                                 filters={filters}
                                 setFilters={setFilters}
                                 revision={revision}
-                                onLoaded={(response) => setTypes(response.types)} />
+                                onLoaded={(response) => setTypes(response.types)}
+                                onChanged={() => setRevision(new Date())} />
               </div>
             </div>
           </div>

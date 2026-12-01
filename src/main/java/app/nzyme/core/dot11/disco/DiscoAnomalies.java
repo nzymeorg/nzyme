@@ -15,6 +15,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import jakarta.annotation.Nullable;
 import org.jdbi.v3.core.statement.Query;
+import org.jdbi.v3.core.statement.SqlStatement;
 import org.joda.time.DateTime;
 
 import java.sql.Array;
@@ -259,6 +260,34 @@ public class DiscoAnomalies {
         );
     }
 
+    public int delete(List<UUID> uuids, List<UUID> taps) {
+        if (uuids.isEmpty() || taps.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM dot11_disco_anomalies WHERE uuid IN (<uuids>) " +
+                                "AND tap_uuid IN (<taps>)")
+                        .bindList("uuids", uuids)
+                        .bindList("taps", taps)
+                        .execute()
+        );
+    }
+
+    public int delete(TimeRange timeRange, Filters filters, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return 0;
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11DiscoAnomalyFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindScope(handle.createUpdate("DELETE FROM dot11_disco_anomalies " + SCOPE_SQL +
+                        filterFragment.whereSql()), timeRange, taps, filterFragment, null)
+                        .execute()
+        );
+    }
+
     public List<ConnectionFrame> findConnectionFrames(UUID tapUuid,
                                                       String bssid,
                                                       @Nullable String client,
@@ -355,11 +384,11 @@ public class DiscoAnomalies {
         return bssids == null ? "" : "AND bssid IN (<bssids>) ";
     }
 
-    private static Query bindScope(Query query,
-                                   TimeRange timeRange,
-                                   List<UUID> taps,
-                                   FilterSqlFragment filterFragment,
-                                   @Nullable List<String> bssids) {
+    private static <T extends SqlStatement<T>> T bindScope(T query,
+                                                           TimeRange timeRange,
+                                                           List<UUID> taps,
+                                                           FilterSqlFragment filterFragment,
+                                                           @Nullable List<String> bssids) {
         query.bind("tr_from", timeRange.from())
                 .bind("tr_to", timeRange.to())
                 .bindList("taps", taps)

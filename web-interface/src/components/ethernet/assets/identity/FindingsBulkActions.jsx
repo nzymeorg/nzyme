@@ -5,7 +5,9 @@ import numeral from "numeral";
  * Dropdown over a findings table. Each action has a label, a handler for the selected rows and optionally a
  * handler for every record that matches the current filters and time range, not only the rows of one page.
  */
-export default function FindingsBulkActions({selectedCount, matchingCount, actions, noun}) {
+export default function FindingsBulkActions({selectedCount, matchingCount, actions, noun, nounPlural}) {
+
+  const plural = nounPlural ? nounPlural : noun + "s";
 
   const matching = actions.filter((a) => a.onMatching);
   const selectedDisabled = selectedCount === 0 ? " disabled" : "";
@@ -21,7 +23,7 @@ export default function FindingsBulkActions({selectedCount, matchingCount, actio
       <ul className="dropdown-menu">
         <li>
           <h6 className="dropdown-header">
-            {selectedCount === 0 ? "No rows selected" : numeral(selectedCount).format("0,0") + " selected " + (selectedCount === 1 ? noun : noun + "s")}
+            {selectedCount === 0 ? "No rows selected" : numeral(selectedCount).format("0,0") + " selected " + (selectedCount === 1 ? noun : plural)}
           </h6>
         </li>
         {actions.map((a) => (
@@ -37,7 +39,7 @@ export default function FindingsBulkActions({selectedCount, matchingCount, actio
             <li><hr className="dropdown-divider" /></li>
             <li>
               <h6 className="dropdown-header">
-                All {numeral(matchingCount ? matchingCount : 0).format("0,0")} {noun}s matching the filters and time range,
+                All {numeral(matchingCount ? matchingCount : 0).format("0,0")} {plural} matching the filters and time range,
                 on every page
               </h6>
             </li>

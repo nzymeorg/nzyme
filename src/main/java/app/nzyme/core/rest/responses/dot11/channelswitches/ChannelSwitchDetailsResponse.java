@@ -63,6 +63,18 @@ public abstract class ChannelSwitchDetailsResponse {
     @JsonProperty("peak_frames_per_second")
     public abstract int peakFramesPerSecond();
 
+    @JsonProperty("timestamp_repetitions")
+    public abstract int timestampRepetitions();
+
+    @JsonProperty("timestamp_mismatch_frames")
+    public abstract long timestampMismatchFrames();
+
+    @JsonProperty("interleaved_beacons")
+    public abstract long interleavedBeacons();
+
+    @JsonProperty("trailing_element_frames")
+    public abstract long trailingElementFrames();
+
     @JsonProperty("anomalies")
     public abstract List<String> anomalies();
 
@@ -82,7 +94,15 @@ public abstract class ChannelSwitchDetailsResponse {
     @JsonProperty("signal_strength_average")
     public abstract Float signalStrengthAverage();
 
-    public static ChannelSwitchDetailsResponse create(long id, UUID tapUuid, String tapName, DateTime timestamp, Dot11MacLinkMetadataResponse bssid, String frameType, String announcementType, int switchMode, Integer frequency, Integer newOperatingClass, int newChannel, Integer newFrequency, int countMin, int countMax, long frameCount, int peakFramesPerSecond, List<String> anomalies, String outcome, Integer signalStrengthMin, Integer signalStrengthMax, Float signalStrengthAverage) {
+    @Nullable
+    @JsonProperty("monitored_network_uuid")
+    public abstract UUID monitoredNetworkUuid();
+
+    @Nullable
+    @JsonProperty("monitored_network_ssid")
+    public abstract String monitoredNetworkSsid();
+
+    public static ChannelSwitchDetailsResponse create(long id, UUID tapUuid, String tapName, DateTime timestamp, Dot11MacLinkMetadataResponse bssid, String frameType, String announcementType, int switchMode, Integer frequency, Integer newOperatingClass, int newChannel, Integer newFrequency, int countMin, int countMax, long frameCount, int peakFramesPerSecond, int timestampRepetitions, long timestampMismatchFrames, long interleavedBeacons, long trailingElementFrames, List<String> anomalies, String outcome, Integer signalStrengthMin, Integer signalStrengthMax, Float signalStrengthAverage, UUID monitoredNetworkUuid, String monitoredNetworkSsid) {
         return builder()
                 .id(id)
                 .tapUuid(tapUuid)
@@ -100,11 +120,17 @@ public abstract class ChannelSwitchDetailsResponse {
                 .countMax(countMax)
                 .frameCount(frameCount)
                 .peakFramesPerSecond(peakFramesPerSecond)
+                .timestampRepetitions(timestampRepetitions)
+                .timestampMismatchFrames(timestampMismatchFrames)
+                .interleavedBeacons(interleavedBeacons)
+                .trailingElementFrames(trailingElementFrames)
                 .anomalies(anomalies)
                 .outcome(outcome)
                 .signalStrengthMin(signalStrengthMin)
                 .signalStrengthMax(signalStrengthMax)
                 .signalStrengthAverage(signalStrengthAverage)
+                .monitoredNetworkUuid(monitoredNetworkUuid)
+                .monitoredNetworkSsid(monitoredNetworkSsid)
                 .build();
     }
 
@@ -130,11 +156,17 @@ public abstract class ChannelSwitchDetailsResponse {
         public abstract Builder countMax(int countMax);
         public abstract Builder frameCount(long frameCount);
         public abstract Builder peakFramesPerSecond(int peakFramesPerSecond);
+        public abstract Builder timestampRepetitions(int timestampRepetitions);
+        public abstract Builder timestampMismatchFrames(long timestampMismatchFrames);
+        public abstract Builder interleavedBeacons(long interleavedBeacons);
+        public abstract Builder trailingElementFrames(long trailingElementFrames);
         public abstract Builder anomalies(List<String> anomalies);
         public abstract Builder outcome(String outcome);
         public abstract Builder signalStrengthMin(Integer signalStrengthMin);
         public abstract Builder signalStrengthMax(Integer signalStrengthMax);
         public abstract Builder signalStrengthAverage(Float signalStrengthAverage);
+        public abstract Builder monitoredNetworkUuid(UUID monitoredNetworkUuid);
+        public abstract Builder monitoredNetworkSsid(String monitoredNetworkSsid);
 
         public abstract ChannelSwitchDetailsResponse build();
     }

@@ -4565,6 +4565,399 @@
         "tags" : [ "Channel Switch Announcements" ]
       }
     },
+    "/api/dot11/channelswitches/announcements/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every announcement of the selected taps that was recorded inside the time range and matches the filters, not only the announcements of one page. Alerts the announcements raised stay. The frames of a deleted announcement count as beacons of its access point again in signal strength comparisons. With anomalies_only, only announcements that have an anomaly or were not followed are deleted. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredChannelSwitches",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only announcements that have at least one anomaly or were not followed.",
+          "in" : "query",
+          "name" : "anomalies_only",
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Matching announcements deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching channel switch announcements",
+        "tags" : [ "Channel Switch Announcements" ]
+      }
+    },
+    "/api/dot11/channelswitches/announcements/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every announcement in the list that a tap of the tenant that the calling user can access recorded. Other IDs are skipped. At most 250 IDs per call. Alerts the announcements raised stay. The frames of a deleted announcement count as beacons of its access point again in signal strength comparisons. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteChannelSwitches",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IdListRequest"
+              }
+            }
+          },
+          "description" : "The IDs of the announcements to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Announcements deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body, an empty entry or more than 250 IDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple channel switch announcements",
+        "tags" : [ "Channel Switch Announcements" ]
+      }
+    },
+    "/api/dot11/channelswitches/announcements/organization/{organization_id}/tenant/{tenant_id}/show/{id}" : {
+      "delete" : {
+        "description" : "Deletes an announcement. It is only deleted if a tap of the tenant that the calling user can access recorded it. Alerts it raised stay. Its frames count as beacons of its access point again in signal strength comparisons. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteChannelSwitch",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Announcement ID.",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Announcement deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Announcement, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete a channel switch announcement",
+        "tags" : [ "Channel Switch Announcements" ]
+      }
+    },
+    "/api/dot11/channelswitches/announcements/show/{id}" : {
+      "get" : {
+        "description" : "Returns one announcement, with the monitored network its BSSID belongs to. It is only found if a tap of the passed tenant that the calling user can access recorded it.",
+        "operationId" : "findChannelSwitch",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Announcement ID.",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChannelSwitchDetailsResponse"
+                }
+              }
+            },
+            "description" : "Announcement found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Announcement, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get a channel switch announcement",
+        "tags" : [ "Channel Switch Announcements" ]
+      }
+    },
+    "/api/dot11/channelswitches/anomalies" : {
+      "get" : {
+        "description" : "Returns the announcements of the time range that have at least one anomaly or were not followed (outcome STAYED or BOTH_CHANNELS), with the number of announcements per anomaly and per such outcome. An announcement with several anomalies counts for each of them. Sorts by time descending unless you pass a sorting column and direction.",
+        "operationId" : "findChannelSwitchAnomalies",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Omit to sort by time.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChannelSwitchAnomalyListResponse"
+                }
+              }
+            },
+            "description" : "Announcements found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, or page size above 250."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List channel switch announcements with anomalies",
+        "tags" : [ "Channel Switch Announcements" ]
+      }
+    },
+    "/api/dot11/channelswitches/anomalies/histogram" : {
+      "get" : {
+        "description" : "Returns an object keyed by bucket timestamp with the number of announcements that have at least one anomaly or were not followed, in total and per anomaly or outcome. The bucket size is chosen automatically from the time range.",
+        "operationId" : "findChannelSwitchAnomaliesHistogram",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Histogram found. The response is an object keyed by bucket timestamp."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get histogram of channel switch announcements with anomalies",
+        "tags" : [ "Channel Switch Announcements" ]
+      }
+    },
     "/api/dot11/channelswitches/histogram" : {
       "get" : {
         "description" : "Returns an object keyed by bucket timestamp with the number of frames that announced a channel switch in each bucket and how many of them were part of an announcement with anomalies. Narrow the result with filters, a set of BSSIDs, or the BSSIDs of a monitored network. A monitored network takes precedence over the BSSID list.",
@@ -6182,6 +6575,176 @@
           }
         },
         "summary" : "Update the disconnection anomaly detection configuration of a tenant",
+        "tags" : [ "Disconnection Anomalies" ]
+      }
+    },
+    "/api/dot11/disco/anomalies/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every anomaly of the selected taps that was going on at any point inside the time range and matches the filters, not only the anomalies of one page. The frames the anomalies were found in are kept, and alerts they raised stay. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredDiscoAnomalies",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: anomaly_type, bssid, client, frame_count.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include, or * for all taps the user can access. Without it, the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Matching anomalies deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching disconnection anomalies",
+        "tags" : [ "Disconnection Anomalies" ]
+      }
+    },
+    "/api/dot11/disco/anomalies/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every anomaly in the list that a tap of the tenant that the calling user can access recorded. Other UUIDs are skipped. At most 250 UUIDs per call. The frames the anomalies were found in are kept, and alerts they raised stay. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteDiscoAnomalies",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the anomalies to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomalies deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body, an empty entry or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple disconnection anomalies",
+        "tags" : [ "Disconnection Anomalies" ]
+      }
+    },
+    "/api/dot11/disco/anomalies/organization/{organization_id}/tenant/{tenant_id}/show/{uuid}" : {
+      "delete" : {
+        "description" : "Deletes an anomaly. It is only deleted if a tap of the tenant that the calling user can access recorded it. The frames it was found in are kept, and alerts it raised stay. The detection looks at the last five minutes in every run, so an anomaly with frames from that time is recorded again. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteDiscoAnomaly",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Anomaly UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomaly deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomaly, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete a disconnection anomaly",
         "tags" : [ "Disconnection Anomalies" ]
       }
     },
@@ -48447,6 +49010,39 @@
           }
         }
       },
+      "ChannelSwitchAnomalyListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "announcements" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ChannelSwitchDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "types" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ChannelSwitchAnomalyTypeCountResponse"
+            }
+          }
+        }
+      },
+      "ChannelSwitchAnomalyTypeCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "announcements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
       "ChannelSwitchDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -48484,6 +49080,17 @@
           "id" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "interleaved_beacons" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "monitored_network_ssid" : {
+            "type" : "string"
+          },
+          "monitored_network_uuid" : {
+            "type" : "string",
+            "format" : "uuid"
           },
           "new_channel" : {
             "type" : "integer",
@@ -48530,6 +49137,18 @@
           "timestamp" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "timestamp_mismatch_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "timestamp_repetitions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "trailing_element_frames" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -54547,6 +55166,23 @@
             }
           }
         }
+      },
+      "IdListRequest" : {
+        "type" : "object",
+        "description" : "Body carrying the IDs of the records to act on.",
+        "properties" : {
+          "ids" : {
+            "type" : "array",
+            "description" : "IDs of the records.",
+            "items" : {
+              "type" : "integer",
+              "format" : "int64",
+              "description" : "IDs of the records."
+            },
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "ids" ]
       },
       "IdentityChangeFindingResponse" : {
         "type" : "object",

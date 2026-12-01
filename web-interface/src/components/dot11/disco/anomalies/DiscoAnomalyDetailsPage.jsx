@@ -1,7 +1,8 @@
 import React, {useContext, useEffect, useMemo, useState} from "react";
-import {Link, useParams} from "react-router-dom";
+import {Link, Navigate, useParams} from "react-router-dom";
 import moment from "moment";
 import numeral from "numeral";
+import {toast} from "react-toastify";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
@@ -59,6 +60,7 @@ export default function DiscoAnomalyDetailsPage() {
   const [connectionPage, setConnectionPage] = useState(1);
 
   const [revision, setRevision] = useState(new Date());
+  const [deleted, setDeleted] = useState(false);
 
   const perPage = 25;
 
@@ -187,6 +189,23 @@ export default function DiscoAnomalyDetailsPage() {
     }
   }, [uuid, organizationId, tenantId, evidenceTimeRange, connectionPage]);
 
+  const onDelete = (e) => {
+    e.preventDefault();
+
+    if (!confirm("Really delete this anomaly? It is recorded again if it is still going on.")) {
+      return;
+    }
+
+    dot11Service.deleteDiscoAnomaly(uuid, organizationId, tenantId, () => {
+      toast.success("Anomaly deleted.");
+      setDeleted(true);
+    });
+  }
+
+  if (deleted) {
+    return <Navigate to={ApiRoutes.DOT11.DISCO.ANOMALIES.INDEX} />
+  }
+
   if (loadError) {
     return (
         <div className="alert alert-warning">
@@ -225,6 +244,8 @@ export default function DiscoAnomalyDetailsPage() {
           </div>
 
           <div className="col-4 text-end">
+            {userHasPermission(user, "dot11_monitoring_manage") ?
+                <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete Anomaly</a> : null}
             <Link to={ApiRoutes.DOT11.DISCO.ANOMALIES.INDEX} className="btn btn-primary">Back to Anomalies</Link>
           </div>
         </div>
@@ -341,12 +362,6 @@ export default function DiscoAnomalyDetailsPage() {
                                            timeRange={signalTimeRange}
                                            internalLink={discoSignalLink(signalTransmitters, signalTimeRange)}
                                            helpLink="https://go.nzyme.org/signal-investigation-evidence" />
-
-                    {signalAnalysis.charts.length >= signalAnalysis.default_charts ?
-                        <p className="text-muted mb-0">
-                          The charts show the {signalAnalysis.default_charts} channels of this tap with the most
-                          important findings.
-                        </p> : null}
 
                     {signalAnalysis.charts.map((chart, i) => {
                       return (

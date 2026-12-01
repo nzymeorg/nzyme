@@ -2537,6 +2537,164 @@ public class Dot11 {
                 + (bssids == null ? "" : "AND bssid IN (<bssids>) ");
     }
 
+    private static final String CHANNEL_SWITCH_NOT_FOLLOWED_SQL = "outcome IN ('" +
+            ChannelSwitchOutcome.STAYED.name() + "', '" + ChannelSwitchOutcome.BOTH_CHANNELS.name() + "')";
+
+    private String channelSwitchAnomalySelection(FilterSqlFragment filterFragment) {
+        return channelSwitchSelection(filterFragment, null) +
+                "AND (cardinality(anomalies) > 0 OR " + CHANNEL_SWITCH_NOT_FOLLOWED_SQL + ") ";
+    }
+
+    private <T extends SqlStatement<T>> T bindChannelSwitchSelection(T statement,
+                                                                     TimeRange timeRange,
+                                                                     List<UUID> taps,
+                                                                     FilterSqlFragment filterFragment) {
+        return statement.bind("tr_from", timeRange.from())
+                .bind("tr_to", timeRange.to())
+                .bindList("taps", taps)
+                .bindMap(filterFragment.bindings());
+    }
+
+    public List<ChannelSwitchEntry> findChannelSwitchAnomalies(TimeRange timeRange,
+                                                               Filters filters,
+                                                               int limit,
+                                                               int offset,
+                                                               ChannelSwitchOrderColumn orderColumn,
+                                                               OrderDirection orderDirection,
+                                                               List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11ChannelSwitchFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindChannelSwitchSelection(handle.createQuery("SELECT * FROM dot11_channel_switches " +
+                                channelSwitchAnomalySelection(filterFragment) +
+                                "ORDER BY <order_column> <order_direction> <order_nulls>, id DESC " +
+                                "LIMIT :limit OFFSET :offset"),
+                        timeRange, taps, filterFragment)
+                        .bind("limit", limit)
+                        .bind("offset", offset)
+                        .define("order_column", orderColumn.getColumnName())
+                        .define("order_direction", orderDirection)
+                        .define("order_nulls", orderColumn.nullsSql())
+                        .mapTo(ChannelSwitchEntry.class)
+                        .list()
+        );
+    }
+
+    public long countChannelSwitchAnomalies(TimeRange timeRange, Filters filters, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return 0;
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11ChannelSwitchFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindChannelSwitchSelection(handle.createQuery("SELECT COUNT(*) FROM dot11_channel_switches " +
+                                channelSwitchAnomalySelection(filterFragment)),
+                        timeRange, taps, filterFragment)
+                        .mapTo(Long.class)
+                        .one()
+        );
+    }
+
+    public record ChannelSwitchAnomalyTypeCount(@Nullable DateTime bucket, String type, long announcements) { }
+
+    private String channelSwitchAnomalyTypesSql(FilterSqlFragment filterFragment, String bucketSql) {
+        return "(SELECT " + bucketSql + "unnest(anomalies) AS type FROM dot11_channel_switches " +
+                channelSwitchSelection(filterFragment, null) +
+                "UNION ALL SELECT " + bucketSql + "outcome AS type FROM dot11_channel_switches " +
+                channelSwitchSelection(filterFragment, null) + "AND " + CHANNEL_SWITCH_NOT_FOLLOWED_SQL + ") AS types ";
+    }
+
+    public List<ChannelSwitchAnomalyTypeCount> countChannelSwitchAnomaliesByType(TimeRange timeRange,
+                                                                                 Filters filters,
+                                                                                 List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11ChannelSwitchFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindChannelSwitchSelection(handle.createQuery("SELECT type, COUNT(*) AS announcements FROM " +
+                                channelSwitchAnomalyTypesSql(filterFragment, "") +
+                                "GROUP BY type ORDER BY announcements DESC, type"),
+                        timeRange, taps, filterFragment)
+                        .map((rs, ctx) -> new ChannelSwitchAnomalyTypeCount(
+                                null, rs.getString("type"), rs.getLong("announcements")
+                        ))
+                        .list()
+        );
+    }
+
+    public record ChannelSwitchAnomalyBucket(DateTime bucket, long announcements) { }
+
+    public List<ChannelSwitchAnomalyBucket> getChannelSwitchAnomalyHistogram(TimeRange timeRange,
+                                                                             Bucketing.BucketingConfiguration bucketing,
+                                                                             Filters filters,
+                                                                             List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11ChannelSwitchFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindChannelSwitchSelection(handle.createQuery("SELECT DATE_TRUNC(:date_trunc, created_at) AS bucket, " +
+                                "COUNT(*) AS announcements FROM dot11_channel_switches " +
+                                channelSwitchAnomalySelection(filterFragment) +
+                                "GROUP BY bucket ORDER BY bucket DESC"),
+                        timeRange, taps, filterFragment)
+                        .bind("date_trunc", bucketing.type().getDateTruncName())
+                        .map((rs, ctx) -> new ChannelSwitchAnomalyBucket(
+                                new DateTime(rs.getTimestamp("bucket")), rs.getLong("announcements")
+                        ))
+                        .list()
+        );
+    }
+
+    public List<ChannelSwitchAnomalyTypeCount> getChannelSwitchAnomalyTypeHistogram(TimeRange timeRange,
+                                                                                    Bucketing.BucketingConfiguration bucketing,
+                                                                                    Filters filters,
+                                                                                    List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11ChannelSwitchFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindChannelSwitchSelection(handle.createQuery("SELECT bucket, type, COUNT(*) AS announcements FROM " +
+                                channelSwitchAnomalyTypesSql(filterFragment,
+                                        "DATE_TRUNC(:date_trunc, created_at) AS bucket, ") +
+                                "GROUP BY bucket, type ORDER BY bucket DESC"),
+                        timeRange, taps, filterFragment)
+                        .bind("date_trunc", bucketing.type().getDateTruncName())
+                        .map((rs, ctx) -> new ChannelSwitchAnomalyTypeCount(
+                                new DateTime(rs.getTimestamp("bucket")), rs.getString("type"),
+                                rs.getLong("announcements")
+                        ))
+                        .list()
+        );
+    }
+
+    public Optional<ChannelSwitchEntry> findChannelSwitch(long id, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return Optional.empty();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT * FROM dot11_channel_switches WHERE id = :id AND tap_uuid IN (<taps>)")
+                        .bind("id", id)
+                        .bindList("taps", taps)
+                        .mapTo(ChannelSwitchEntry.class)
+                        .findOne()
+        );
+    }
+
     public List<ChannelSwitchHistogramEntry> getChannelSwitchHistogram(TimeRange timeRange,
                                                                        Bucketing.BucketingConfiguration bucketing,
                                                                        List<UUID> taps,
@@ -2609,6 +2767,36 @@ public class Dot11 {
                         timeRange, taps, filterFragment, bssids)
                         .mapTo(Long.class)
                         .one()
+        );
+    }
+
+    public int deleteChannelSwitches(List<Long> ids, List<UUID> taps) {
+        if (ids.isEmpty() || taps.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM dot11_channel_switches WHERE id IN (<ids>) " +
+                                "AND tap_uuid IN (<taps>)")
+                        .bindList("ids", ids)
+                        .bindList("taps", taps)
+                        .execute()
+        );
+    }
+
+    public int deleteChannelSwitches(TimeRange timeRange, Filters filters, List<UUID> taps, boolean anomaliesOnly) {
+        if (taps.isEmpty()) {
+            return 0;
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11ChannelSwitchFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindChannelSwitchSelection(handle.createUpdate("DELETE FROM dot11_channel_switches " +
+                                (anomaliesOnly ? channelSwitchAnomalySelection(filterFragment)
+                                        : channelSwitchSelection(filterFragment, null))),
+                        timeRange, taps, filterFragment)
+                        .execute()
         );
     }
 

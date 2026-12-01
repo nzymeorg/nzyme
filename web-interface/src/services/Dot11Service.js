@@ -387,6 +387,75 @@ class Dot11Service {
         (response) => setAnomaly(response.data), onError)
   }
 
+  deleteDiscoAnomaly(uuid, organizationId, tenantId, successCallback) {
+    RESTClient.delete(`/dot11/disco/anomalies/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        successCallback)
+  }
+
+  deleteDiscoAnomalies(uuids, organizationId, tenantId, successCallback) {
+    RESTClient.put(`/dot11/disco/anomalies/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+        {uuids: uuids}, successCallback)
+  }
+
+  deleteFilteredDiscoAnomalies(organizationId, tenantId, timeRange, filters, taps, successCallback) {
+    RESTClient.put(`/dot11/disco/anomalies/organization/${organizationId}/tenant/${tenantId}/filtered/delete?`
+        + this.filteredQuery(timeRange, filters, taps), {}, successCallback)
+  }
+
+  deleteChannelSwitches(ids, organizationId, tenantId, successCallback) {
+    RESTClient.put(`/dot11/channelswitches/announcements/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+        {ids: ids}, successCallback)
+  }
+
+  deleteFilteredChannelSwitches(organizationId, tenantId, timeRange, filters, taps, anomaliesOnly, successCallback) {
+    RESTClient.put(`/dot11/channelswitches/announcements/organization/${organizationId}/tenant/${tenantId}/filtered/delete?`
+        + this.filteredQuery(timeRange, filters, taps) + (anomaliesOnly ? "&anomalies_only=true" : ""), {},
+        successCallback)
+  }
+
+  deleteChannelSwitch(id, organizationId, tenantId, successCallback) {
+    RESTClient.delete(`/dot11/channelswitches/announcements/organization/${organizationId}/tenant/${tenantId}/show/${id}`,
+        successCallback)
+  }
+
+  findChannelSwitch(id, organizationId, tenantId, setAnnouncement, onError = undefined) {
+    RESTClient.get(`/dot11/channelswitches/announcements/show/${id}`,
+        { organization_id: organizationId, tenant_id: tenantId },
+        (response) => setAnnouncement(response.data), onError)
+  }
+
+  findChannelSwitchAnomalies(organizationId, tenantId, timeRange, filters, taps, orderColumn, orderDirection, limit, offset, setAnomalies) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/channelswitches/anomalies",
+        { organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, taps: tapsList,
+          order_column: orderColumn, order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setAnomalies(response.data))
+  }
+
+  getChannelSwitchAnomaliesHistogram(organizationId, tenantId, timeRange, filters, taps, setHistogram) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/channelswitches/anomalies/histogram",
+        { organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, taps: tapsList },
+        (response) => setHistogram(response.data))
+  }
+
+  filteredQuery(timeRange, filters, taps) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    const params = new URLSearchParams()
+    params.set("time_range", JSON.stringify(timeRange))
+    if (filters) {
+      params.set("filters", JSON.stringify(filters))
+    }
+    if (tapsList) {
+      params.set("taps", tapsList)
+    }
+
+    return params.toString()
+  }
+
   findDiscoAnomalyConnectionFrames(uuid, organizationId, tenantId, limit, offset, setFrames, onError = undefined) {
     RESTClient.get(`/dot11/disco/anomalies/show/${uuid}/frames/connection`,
         { organization_id: organizationId, tenant_id: tenantId, limit: limit, offset: offset },

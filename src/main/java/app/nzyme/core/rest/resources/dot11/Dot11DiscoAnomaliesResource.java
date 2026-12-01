@@ -10,6 +10,7 @@ import app.nzyme.core.dot11.disco.DiscoDetectionRegistryKeys;
 import app.nzyme.core.registry.RegistryChangeValidator;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.GenericConfigurationUpdateRequest;
+import app.nzyme.core.rest.requests.UUIDListRequest;
 import app.nzyme.core.rest.responses.dot11.disco.*;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.Bucketing;
@@ -206,6 +207,92 @@ public class Dot11DiscoAnomaliesResource extends Dot11BssidScopedResource {
         return Response.ok(toResponse(anomaly.get(), tapUuids, Maps.newHashMap(),
                 nzyme.getDot11().discoAnomalies().monitoredNetworksByBssid(organizationId, tenantId, false),
                 organizationId, tenantId)).build();
+    }
+
+    @DELETE
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/show/{uuid}")
+    @Operation(operationId = "deleteDiscoAnomaly", summary = "Delete a disconnection anomaly",
+            description = "Deletes an anomaly. It is only deleted if a tap of the tenant that the calling user can "
+                    + "access recorded it. The frames it was found in are kept, and alerts it raised stay. The "
+                    + "detection looks at the last five minutes in every run, so an anomaly with frames from that "
+                    + "time is recorded again. Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Anomaly deleted.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Anomaly, organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response delete(@Parameter(hidden = true) @Context SecurityContext sc,
+                           @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                           @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                           @Parameter(description = "Anomaly UUID.") @PathParam("uuid") UUID uuid) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        List<UUID> tapUuids = nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId);
+
+        if (nzyme.getDot11().discoAnomalies().delete(List.of(uuid), tapUuids) == 0) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/many/delete")
+    @Operation(operationId = "deleteDiscoAnomalies", summary = "Delete multiple disconnection anomalies",
+            description = "Deletes every anomaly in the list that a tap of the tenant that the calling user can "
+                    + "access recorded. Other UUIDs are skipped. At most 250 UUIDs per call. The frames the "
+                    + "anomalies were found in are kept, and alerts they raised stay. Requires the "
+                    + "dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Anomalies deleted.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Missing request body, an empty entry or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteMany(@Parameter(hidden = true) @Context SecurityContext sc,
+                               @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                               @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                               @RequestBody(description = "The UUIDs of the anomalies to delete.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (req == null || req.uuids() == null || req.uuids().size() > MAX_PAGE_SIZE || req.uuids().contains(null)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        nzyme.getDot11().discoAnomalies().delete(req.uuids(), nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId));
+
+        return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/filtered/delete")
+    @Operation(operationId = "deleteFilteredDiscoAnomalies", summary = "Delete all matching disconnection anomalies",
+            description = "Deletes every anomaly of the selected taps that was going on at any point inside the "
+                    + "time range and matches the filters, not only the anomalies of one page. The frames the "
+                    + "anomalies were found in are kept, and alerts they raised stay. Requires the "
+                    + "dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Matching anomalies deleted.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteFiltered(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
+                                   @Parameter(description = FILTERS_DESCRIPTION) @QueryParam("filters") String filtersParameter,
+                                   @Parameter(description = TAPS_DESCRIPTION) @QueryParam("taps") String taps) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        nzyme.getDot11().discoAnomalies().delete(
+                parseTimeRangeQueryParameter(timeRangeParameter),
+                parseFilters(filtersParameter, sc),
+                tapsOfTenant(getAuthenticatedUser(sc), taps, organizationId, tenantId)
+        );
+
+        return Response.ok().build();
     }
 
     @GET

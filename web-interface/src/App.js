@@ -113,6 +113,8 @@ import DiscoAnomalyDetailsPage from "./components/dot11/disco/anomalies/DiscoAno
 import DiscoSettingsPage from "./components/dot11/disco/DiscoSettingsPage";
 import DiscoSignalPage from "./components/dot11/disco/signal/DiscoSignalPage";
 import ChannelSwitchesPage from "./components/dot11/channelswitches/ChannelSwitchesPage";
+import ChannelSwitchAnomaliesPage from "./components/dot11/channelswitches/anomalies/ChannelSwitchAnomaliesPage";
+import ChannelSwitchAnomalyDetailsPage from "./components/dot11/channelswitches/anomalies/ChannelSwitchAnomalyDetailsPage";
 import ChannelSwitchSettingsPage from "./components/dot11/channelswitches/ChannelSwitchSettingsPage";
 import ChannelSwitchSignalPage from "./components/dot11/channelswitches/ChannelSwitchSignalPage";
 import ChannelSwitchConfigurationPage from "./components/dot11/monitoring/ChannelSwitchConfigurationPage";
@@ -943,6 +945,8 @@ function App() {
 
                                 { /* 802.11/Channel Switches. */}
                                 <Route path={ApiRoutes.DOT11.CHANNEL_SWITCHES.INDEX} element={<ChannelSwitchesPage />}/>
+                                <Route path={ApiRoutes.DOT11.CHANNEL_SWITCHES.ANOMALIES.INDEX} element={<ChannelSwitchAnomaliesPage />}/>
+                                <Route path={ApiRoutes.DOT11.CHANNEL_SWITCHES.ANOMALIES.DETAILS(':id')} element={<ChannelSwitchAnomalyDetailsPage />}/>
                                 <Route path={ApiRoutes.DOT11.CHANNEL_SWITCHES.SIGNAL} element={<ChannelSwitchSignalPage />}/>
                                 <Route element={<ProtectedRoute execute={userHasPermission(userInformation, "dot11_monitoring_manage")} />}>
                                   <Route path={ApiRoutes.DOT11.CHANNEL_SWITCHES.SETTINGS} element={<ChannelSwitchSettingsPage />}/>

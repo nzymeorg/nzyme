@@ -92,9 +92,12 @@ function TwoColumnHistogram(props) {
     const operator = element.metadataOperatorField && value.metadata
         ? value.metadata[element.metadataOperatorField] : undefined;
 
+    const field = element.metadataFilterField && value.metadata && value.metadata[element.metadataFilterField]
+        ? value.metadata[element.metadataFilterField] : element.field;
+
     return <FilterValueIcon setFilters={element.setFilters}
                             fields={element.fields}
-                            field={element.field}
+                            field={field}
                             value={selectedValue}
                             operator={operator} />
   }

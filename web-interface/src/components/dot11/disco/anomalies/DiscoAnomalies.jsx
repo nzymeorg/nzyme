@@ -6,7 +6,8 @@ import DiscoAnomaliesTable from "./DiscoAnomaliesTable";
 
 const dot11Service = new Dot11Service();
 
-export default function DiscoAnomalies({timeRange, filters, setFilters, revision, onLoaded, perPage = 25}) {
+export default function DiscoAnomalies({timeRange, filters, setFilters, revision, onLoaded, onChanged,
+                                        perPage = 25}) {
 
   const [organizationId, tenantId] = useSelectedTenant();
 
@@ -55,6 +56,17 @@ export default function DiscoAnomalies({timeRange, filters, setFilters, revision
                               orderDirection={orderDirection}
                               setOrderColumn={setOrderColumn}
                               setOrderDirection={setOrderDirection}
-                              setFilters={setFilters} />
+                              setFilters={setFilters}
+                              bulk={onChanged ? {
+                                organizationId: organizationId,
+                                tenantId: tenantId,
+                                timeRange: timeRange,
+                                filters: filters,
+                                taps: selectedTaps,
+                                onChanged: () => {
+                                  setPage(1);
+                                  onChanged();
+                                }
+                              } : null} />
 
 }

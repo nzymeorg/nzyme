@@ -470,6 +470,10 @@ const ApiRoutes = {
     },
     CHANNEL_SWITCHES: {
       INDEX: '/dot11/channelswitches',
+      ANOMALIES: {
+        INDEX: '/dot11/channelswitches/anomalies',
+        DETAILS: (id) => `/dot11/channelswitches/anomalies/show/${id}`
+      },
       SIGNAL: '/dot11/channelswitches/signal',
       SETTINGS: '/dot11/channelswitches/settings'
     }

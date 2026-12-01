@@ -20,8 +20,12 @@ import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
 import app.nzyme.core.registry.RegistryChangeValidator;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.GenericConfigurationUpdateRequest;
+import app.nzyme.core.rest.requests.IdListRequest;
 import app.nzyme.core.rest.responses.dot11.Dot11MacLinkMetadataResponse;
 import app.nzyme.core.rest.responses.dot11.channelswitches.ChannelSwitchAlertConfigurationResponse;
+import app.nzyme.core.rest.responses.dot11.channelswitches.ChannelSwitchAnomalyHistogramValueResponse;
+import app.nzyme.core.rest.responses.dot11.channelswitches.ChannelSwitchAnomalyListResponse;
+import app.nzyme.core.rest.responses.dot11.channelswitches.ChannelSwitchAnomalyTypeCountResponse;
 import app.nzyme.core.rest.responses.dot11.channelswitches.ChannelSwitchDetailsResponse;
 import app.nzyme.core.rest.responses.dot11.channelswitches.ChannelSwitchHistogramValueResponse;
 import app.nzyme.core.rest.responses.dot11.channelswitches.ChannelSwitchListResponse;
@@ -51,6 +55,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -86,6 +91,8 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
     private static final String MONITORED_NETWORK_DESCRIPTION = "UUID of a monitored network. Narrows the result to announcements of all BSSIDs of that network.";
 
     private static final String NETWORK_TAPS_DESCRIPTION = "Comma separated list of tap UUIDs to include. Omit for all taps of the network the user can access.";
+
+    private static final String ANOMALIES_ONLY_DESCRIPTION = "Only announcements that have at least one anomaly or were not followed.";
 
     private static final int MAX_PAGE_SIZE = 250;
 
@@ -180,6 +187,219 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
         return Response.ok(ChannelSwitchListResponse.create(
                 total, buildResponses(announcements, tapUuids, organizationId, tenantId)
         )).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/announcements/organization/{organization_id}/tenant/{tenant_id}/many/delete")
+    @Operation(operationId = "deleteChannelSwitches", summary = "Delete multiple channel switch announcements",
+            description = "Deletes every announcement in the list that a tap of the tenant that the calling user "
+                    + "can access recorded. Other IDs are skipped. At most 250 IDs per call. Alerts the "
+                    + "announcements raised stay. The frames of a deleted announcement count as beacons of its "
+                    + "access point again in signal strength comparisons. Requires the dot11_monitoring_manage "
+                    + "feature permission.")
+    @ApiResponse(responseCode = "200", description = "Announcements deleted.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Missing request body, an empty entry or more than 250 IDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteMany(@Parameter(hidden = true) @Context SecurityContext sc,
+                               @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                               @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                               @RequestBody(description = "The IDs of the announcements to delete.", required = true, content = @Content(mediaType = "application/json")) IdListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (req == null || req.ids() == null || req.ids().size() > MAX_PAGE_SIZE || req.ids().contains(null)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        nzyme.getDot11().deleteChannelSwitches(req.ids(), nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId));
+
+        return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/announcements/organization/{organization_id}/tenant/{tenant_id}/filtered/delete")
+    @Operation(operationId = "deleteFilteredChannelSwitches", summary = "Delete all matching channel switch announcements",
+            description = "Deletes every announcement of the selected taps that was recorded inside the time range "
+                    + "and matches the filters, not only the announcements of one page. Alerts the announcements "
+                    + "raised stay. The frames of a deleted announcement count as beacons of its access point again "
+                    + "in signal strength comparisons. With anomalies_only, only announcements that have an anomaly "
+                    + "or were not followed are deleted. Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Matching announcements deleted.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteFiltered(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = TIME_RANGE_DESCRIPTION) @QueryParam("time_range") @Valid String timeRangeParameter,
+                                   @Parameter(description = FILTERS_DESCRIPTION) @QueryParam("filters") String filtersParameter,
+                                   @Parameter(description = TAPS_DESCRIPTION) @QueryParam("taps") String taps,
+                                   @Parameter(description = ANOMALIES_ONLY_DESCRIPTION) @QueryParam("anomalies_only") boolean anomaliesOnly) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        nzyme.getDot11().deleteChannelSwitches(
+                parseTimeRangeQueryParameter(timeRangeParameter),
+                parseFilters(filtersParameter, sc),
+                tapsOfTenant(getAuthenticatedUser(sc), taps, organizationId, tenantId),
+                anomaliesOnly
+        );
+
+        return Response.ok().build();
+    }
+
+    @GET
+    @Path("/announcements/show/{id}")
+    @Operation(operationId = "findChannelSwitch", summary = "Get a channel switch announcement",
+            description = "Returns one announcement, with the monitored network its BSSID belongs to. It is only "
+                    + "found if a tap of the passed tenant that the calling user can access recorded it.")
+    @ApiResponse(responseCode = "200", description = "Announcement found.",
+            content = @Content(schema = @Schema(implementation = ChannelSwitchDetailsResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Announcement, organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response findOne(@Parameter(hidden = true) @Context SecurityContext sc,
+                            @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
+                            @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
+                            @Parameter(description = "Announcement ID.") @PathParam("id") long id) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        List<UUID> tapUuids = nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId);
+
+        Optional<ChannelSwitchEntry> announcement = nzyme.getDot11().findChannelSwitch(id, tapUuids);
+        if (announcement.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        return Response.ok(buildResponses(
+                List.of(announcement.get()),
+                tapUuids,
+                nzyme.getDot11().discoAnomalies().monitoredNetworksByBssid(organizationId, tenantId, false),
+                organizationId,
+                tenantId
+        ).get(0)).build();
+    }
+
+    @DELETE
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/announcements/organization/{organization_id}/tenant/{tenant_id}/show/{id}")
+    @Operation(operationId = "deleteChannelSwitch", summary = "Delete a channel switch announcement",
+            description = "Deletes an announcement. It is only deleted if a tap of the tenant that the calling "
+                    + "user can access recorded it. Alerts it raised stay. Its frames count as beacons of its access "
+                    + "point again in signal strength comparisons. Requires the dot11_monitoring_manage feature "
+                    + "permission.")
+    @ApiResponse(responseCode = "200", description = "Announcement deleted.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Announcement, organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response delete(@Parameter(hidden = true) @Context SecurityContext sc,
+                           @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                           @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                           @Parameter(description = "Announcement ID.") @PathParam("id") long id) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        List<UUID> tapUuids = nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId);
+
+        if (nzyme.getDot11().deleteChannelSwitches(List.of(id), tapUuids) == 0) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        return Response.ok().build();
+    }
+
+    @GET
+    @Path("/anomalies")
+    @Operation(operationId = "findChannelSwitchAnomalies", summary = "List channel switch announcements with anomalies",
+            description = "Returns the announcements of the time range that have at least one anomaly or were not "
+                    + "followed (outcome STAYED or BOTH_CHANNELS), with the number of announcements per anomaly and "
+                    + "per such outcome. An announcement with several anomalies counts for each of them. Sorts by "
+                    + "time descending unless you pass a sorting column and direction.")
+    @ApiResponse(responseCode = "200", description = "Announcements found.",
+            content = @Content(schema = @Schema(implementation = ChannelSwitchAnomalyListResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Unknown sorting column or direction, or page size above 250.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response anomalies(@Parameter(hidden = true) @Context SecurityContext sc,
+                              @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
+                              @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
+                              @Parameter(description = TIME_RANGE_DESCRIPTION) @QueryParam("time_range") @Valid String timeRangeParameter,
+                              @Parameter(description = FILTERS_DESCRIPTION) @QueryParam("filters") String filtersParameter,
+                              @Parameter(description = TAPS_DESCRIPTION) @QueryParam("taps") String taps,
+                              @Parameter(description = "Sorting column. Omit to sort by time.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                              @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
+                              @Parameter(description = "Page size. Cannot exceed 250.") @QueryParam("limit") int limit,
+                              @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        List<UUID> tapUuids = tapsOfTenant(getAuthenticatedUser(sc), taps, organizationId, tenantId);
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+        Filters filters = parseFilters(filtersParameter, sc);
+
+        ChannelSwitchOrder order = parseOrder(orderColumnParam, orderDirectionParam);
+        if (order == null || limit < 0 || limit > MAX_PAGE_SIZE || offset < 0) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        List<ChannelSwitchAnomalyTypeCountResponse> types = Lists.newArrayList();
+        for (Dot11.ChannelSwitchAnomalyTypeCount count : nzyme.getDot11()
+                .countChannelSwitchAnomaliesByType(timeRange, filters, tapUuids)) {
+            types.add(ChannelSwitchAnomalyTypeCountResponse.create(count.type(), count.announcements()));
+        }
+
+        return Response.ok(ChannelSwitchAnomalyListResponse.create(
+                nzyme.getDot11().countChannelSwitchAnomalies(timeRange, filters, tapUuids),
+                types,
+                buildResponses(nzyme.getDot11().findChannelSwitchAnomalies(
+                        timeRange, filters, limit, offset, order.column(), order.direction(), tapUuids
+                ), tapUuids, organizationId, tenantId)
+        )).build();
+    }
+
+    @GET
+    @Path("/anomalies/histogram")
+    @Operation(operationId = "findChannelSwitchAnomaliesHistogram", summary = "Get histogram of channel switch announcements with anomalies",
+            description = "Returns an object keyed by bucket timestamp with the number of announcements that have "
+                    + "at least one anomaly or were not followed, in total and per anomaly or outcome. The bucket "
+                    + "size is chosen automatically from the time range.")
+    @ApiResponse(responseCode = "200", description = "Histogram found. The response is an object keyed by bucket timestamp.",
+            content = @Content(schema = @Schema(implementation = Object.class)))
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response anomaliesHistogram(@Parameter(hidden = true) @Context SecurityContext sc,
+                                       @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
+                                       @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
+                                       @Parameter(description = TIME_RANGE_DESCRIPTION) @QueryParam("time_range") @Valid String timeRangeParameter,
+                                       @Parameter(description = FILTERS_DESCRIPTION) @QueryParam("filters") String filtersParameter,
+                                       @Parameter(description = TAPS_DESCRIPTION) @QueryParam("taps") String taps) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        List<UUID> tapUuids = tapsOfTenant(getAuthenticatedUser(sc), taps, organizationId, tenantId);
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+        Filters filters = parseFilters(filtersParameter, sc);
+        Bucketing.BucketingConfiguration bucketing = Bucketing.getConfig(timeRange);
+
+        Map<DateTime, Map<String, Long>> types = Maps.newHashMap();
+        for (Dot11.ChannelSwitchAnomalyTypeCount count : nzyme.getDot11()
+                .getChannelSwitchAnomalyTypeHistogram(timeRange, bucketing, filters, tapUuids)) {
+            types.computeIfAbsent(count.bucket(), b -> Maps.newTreeMap()).put(count.type(), count.announcements());
+        }
+
+        Map<DateTime, ChannelSwitchAnomalyHistogramValueResponse> response = Maps.newTreeMap();
+        for (Dot11.ChannelSwitchAnomalyBucket bucket : nzyme.getDot11()
+                .getChannelSwitchAnomalyHistogram(timeRange, bucketing, filters, tapUuids)) {
+            response.put(bucket.bucket(), ChannelSwitchAnomalyHistogramValueResponse.create(
+                    bucket.bucket(), bucket.announcements(), types.getOrDefault(bucket.bucket(), Map.of())
+            ));
+        }
+
+        return Response.ok(response).build();
     }
 
     @GET
@@ -339,12 +559,23 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
                                                               List<UUID> tapUuids,
                                                               UUID organizationId,
                                                               UUID tenantId) {
+        return buildResponses(entries, tapUuids, Map.of(), organizationId, tenantId);
+    }
+
+    private List<ChannelSwitchDetailsResponse> buildResponses(List<ChannelSwitchEntry> entries,
+                                                              List<UUID> tapUuids,
+                                                              Map<String, List<MonitoredSSID>> monitored,
+                                                              UUID organizationId,
+                                                              UUID tenantId) {
         Map<UUID, String> tapNames = Maps.newHashMap();
         Map<String, Dot11MacLinkMetadataResponse> macs = Maps.newHashMap();
         List<ChannelSwitchDetailsResponse> announcements = Lists.newArrayList();
         for (ChannelSwitchEntry cs : entries) {
             String tapName = tapNames.computeIfAbsent(cs.tapUuid(), uuid ->
                     nzyme.getTapManager().findTap(uuid).map(Tap::name).orElse(null));
+
+            List<MonitoredSSID> networks = monitored.get(cs.bssid());
+            MonitoredSSID network = networks == null ? null : networks.get(0);
 
             announcements.add(ChannelSwitchDetailsResponse.create(
                     cs.id(),
@@ -363,11 +594,17 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
                     cs.countMax(),
                     cs.frameCount(),
                     cs.peakFramesPerSecond(),
+                    cs.timestampRepetitions(),
+                    cs.timestampMismatchFrames(),
+                    cs.interleavedBeacons(),
+                    cs.trailingElementFrames(),
                     cs.anomalies(),
                     cs.outcome(),
                     cs.signalStrengthMin(),
                     cs.signalStrengthMax(),
-                    cs.signalStrengthAverage()
+                    cs.signalStrengthAverage(),
+                    network == null ? null : network.uuid(),
+                    network == null ? null : network.ssid()
             ));
         }
 
