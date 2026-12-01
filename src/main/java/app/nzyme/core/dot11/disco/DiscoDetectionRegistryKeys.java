@@ -21,6 +21,8 @@ public class DiscoDetectionRegistryKeys {
 
     public static final RegistryKey REPEATED_FRAMES_ENABLED =
             booleanKey("dot11_disco_detection_repeated_frames_enabled", true);
+    public static final RegistryKey REPEATED_FRAMES_IGNORE_MISSING_STATE =
+            booleanKey("dot11_disco_detection_repeated_frames_ignore_missing_state", true);
     // The tap counts at most 64 distinct sequence numbers per pair and report.
     public static final RegistryKey REPEATED_FRAMES_MINIMUM_SEQUENCE_NUMBERS =
             numberKey("dot11_disco_detection_repeated_frames_minimum_sequence_numbers", 2, 64, 5);
@@ -54,7 +56,8 @@ public class DiscoDetectionRegistryKeys {
             MONITORED_NETWORKS_ONLY, FRAME_OVERFLOW_ENABLED,
             UNPROTECTED_FRAME_ENABLED, UNPROTECTED_FRAME_IGNORE_MISSING_STATE,
             MIRRORED_FRAMES_ENABLED,
-            REPEATED_FRAMES_ENABLED, REPEATED_FRAMES_MINIMUM_SEQUENCE_NUMBERS, REPEATED_FRAMES_MINIMUM_FRAMES,
+            REPEATED_FRAMES_ENABLED, REPEATED_FRAMES_IGNORE_MISSING_STATE,
+            REPEATED_FRAMES_MINIMUM_SEQUENCE_NUMBERS, REPEATED_FRAMES_MINIMUM_FRAMES,
             SIGNAL_MISMATCH_ENABLED, SIGNAL_MISMATCH_MINIMUM_DIFFERENCE,
             AUTHENTICATION_FLOOD_ENABLED, AUTHENTICATION_FLOOD_MINIMUM_TRANSMITTERS,
             EAPOL_FLOOD_ENABLED, EAPOL_FLOOD_MINIMUM_FRAMES,

@@ -72,7 +72,20 @@ public class FrameSignalAnalysis {
                         @Nullable Integer reasonCode, @Nullable Integer newChannel, boolean isProtected,
                         long frameCount, double signal,
                         @Nullable Integer signalMin, @Nullable Integer signalMax,
-                        @Nullable Map<Integer, Long> signalHistogram, @Nullable Double reference) { }
+                        @Nullable Map<Integer, Long> signalHistogram, @Nullable Comparison comparison,
+                        boolean isMismatch) { }
+
+    public record Comparison(double average, int min, int max) {
+
+        public boolean isOutside(double signal, int threshold) {
+            return signal >= max + threshold || signal <= min - threshold;
+        }
+
+        public static boolean isMismatch(long outsideFrames, long frames) {
+            return outsideFrames > 0 && outsideFrames * 2 >= frames;
+        }
+
+    }
 
     public record Chart(UUID tapUuid, int frequency, long frameCount, boolean truncated, List<Reference> references,
                         List<Frame> frames) { }
@@ -104,8 +117,8 @@ public class FrameSignalAnalysis {
 
     private record SourceBase(String address, boolean isAccessPoint, long frameCount) { }
 
-    private record References(Map<String, Map<MinuteKey, Double>> accessPointMinutes,
-                              Map<String, Map<ChartKey, TreeMap<Long, Double>>> clientMinutes) { }
+    private record References(Map<String, Map<MinuteKey, Comparison>> accessPointMinutes,
+                              Map<String, Map<ChartKey, TreeMap<Long, Comparison>>> clientMinutes) { }
 
     private record Evaluation(List<Finding> findings, List<Source> sources) { }
 
@@ -119,26 +132,59 @@ public class FrameSignalAnalysis {
         double comparisonSum = 0;
         long mismatchFrames = 0;
         double largestDifference = 0;
+        double largestMismatch = 0;
 
-        void add(double signal, long frameCount, @Nullable Double comparedWith, int threshold) {
-            frames += frameCount;
-            signalSum += signal * frameCount;
-            signalMin = Math.min(signalMin, signal);
-            signalMax = Math.max(signalMax, signal);
+        void add(FrameRecord record, @Nullable Comparison comparison, int threshold) {
+            Map<Integer, Long> histogram = record.signalHistogram();
+            Map<Double, Long> marks = new LinkedHashMap<>();
+            if (histogram != null && !histogram.isEmpty()) {
+                histogram.forEach((signal, frameCount) -> marks.put(signal.doubleValue(), frameCount));
+            } else {
+                marks.put(record.signal(), record.frameCount());
+            }
 
-            if (comparedWith != null) {
-                double difference = signal - comparedWith;
+            long recordFrames = 0;
+            long outsideFrames = 0;
+            double largestOutside = 0;
+
+            for (Map.Entry<Double, Long> mark : marks.entrySet()) {
+                double signal = mark.getKey();
+                long frameCount = mark.getValue();
+
+                recordFrames += frameCount;
+                frames += frameCount;
+                signalSum += signal * frameCount;
+                signalMin = Math.min(signalMin, signal);
+                signalMax = Math.max(signalMax, signal);
+
+                if (comparison == null) {
+                    continue;
+                }
+
+                double difference = signal - comparison.average();
 
                 comparedFrames += frameCount;
                 comparedSignalSum += signal * frameCount;
-                comparisonSum += comparedWith * frameCount;
-
-                if (Math.abs(difference) >= threshold) {
-                    mismatchFrames += frameCount;
-                }
+                comparisonSum += comparison.average() * frameCount;
 
                 if (Math.abs(difference) > Math.abs(largestDifference)) {
                     largestDifference = difference;
+                }
+
+                if (comparison.isOutside(signal, threshold)) {
+                    outsideFrames += frameCount;
+
+                    if (Math.abs(difference) > Math.abs(largestOutside)) {
+                        largestOutside = difference;
+                    }
+                }
+            }
+
+            if (Comparison.isMismatch(outsideFrames, recordFrames)) {
+                mismatchFrames += outsideFrames;
+
+                if (Math.abs(largestOutside) > Math.abs(largestMismatch)) {
+                    largestMismatch = largestOutside;
                 }
             }
         }
@@ -156,6 +202,15 @@ public class FrameSignalAnalysis {
             if (Math.abs(other.largestDifference) > Math.abs(largestDifference)) {
                 largestDifference = other.largestDifference;
             }
+
+            if (Math.abs(other.largestMismatch) > Math.abs(largestMismatch)) {
+                largestMismatch = other.largestMismatch;
+            }
+        }
+
+        // A single frame of a record that is no mismatch can be further off than the mismatches.
+        double furthestOff() {
+            return mismatchFrames > 0 ? largestMismatch : largestDifference;
         }
 
         @Nullable
@@ -287,9 +342,13 @@ public class FrameSignalAnalysis {
 
                 List<Frame> frames = Lists.newArrayList();
                 for (FrameRecord r : truncated ? ofChart.subList(0, MAX_FRAME_RECORDS_PER_CHART) : ofChart) {
+                    Comparison comparison = comparedWith(r, sources, references);
+                    Tally ofRecord = new Tally();
+                    ofRecord.add(r, comparison, threshold);
+
                     frames.add(new Frame(r.seenAt(), r.transmitter(), r.receiver(), r.frameType(), r.reasonCode(),
                             r.newChannel(), r.isProtected(), r.frameCount(), r.signal(), r.signalMin(), r.signalMax(),
-                            r.signalHistogram(), comparedWith(r, sources, references)));
+                            r.signalHistogram(), comparison, ofRecord.mismatchFrames > 0));
                 }
 
                 List<Reference> chartReferences = Lists.newArrayList();
@@ -377,16 +436,8 @@ public class FrameSignalAnalysis {
                 continue;
             }
 
-            Tally tally = ofSource.computeIfAbsent(record.key(), k -> new Tally());
-            Double comparedWith = comparedWith(record, sources, references);
-
-            if (record.signalHistogram() != null && !record.signalHistogram().isEmpty()) {
-                for (Map.Entry<Integer, Long> mark : record.signalHistogram().entrySet()) {
-                    tally.add(mark.getKey(), mark.getValue(), comparedWith, threshold);
-                }
-            } else {
-                tally.add(record.signal(), record.frameCount(), comparedWith, threshold);
-            }
+            ofSource.computeIfAbsent(record.key(), k -> new Tally())
+                    .add(record, comparedWith(record, sources, references), threshold);
         }
 
         List<Finding> findings = Lists.newArrayList();
@@ -401,11 +452,11 @@ public class FrameSignalAnalysis {
                 findings.add(new Finding(entry.getKey().tapUuid(), entry.getKey().frequency(), source.address(),
                         tally.frames, tally.signalSum / tally.frames, tally.signalMin, tally.signalMax,
                         tally.comparedFrames, tally.comparedWith(), tally.difference(), tally.mismatchFrames,
-                        tally.largestDifference));
+                        tally.furthestOff()));
             }
 
             evaluated.add(new Source(source.address(), source.isAccessPoint(), source.frameCount(),
-                    total.comparedFrames, total.mismatchFrames, total.difference(), total.largestDifference));
+                    total.comparedFrames, total.mismatchFrames, total.difference(), total.furthestOff()));
         }
 
         findings.sort(BY_IMPORTANCE);
@@ -414,7 +465,7 @@ public class FrameSignalAnalysis {
     }
 
     @Nullable
-    private Double comparedWith(FrameRecord record, List<SourceBase> sources, References references) {
+    private Comparison comparedWith(FrameRecord record, List<SourceBase> sources, References references) {
         for (SourceBase source : sources) {
             if (!source.address().equals(record.transmitter())) {
                 continue;
@@ -427,7 +478,7 @@ public class FrameSignalAnalysis {
                         .get(new MinuteKey(record.tapUuid(), record.frequency(), minute));
             }
 
-            TreeMap<Long, Double> minutes = references.clientMinutes().getOrDefault(source.address(), Map.of())
+            TreeMap<Long, Comparison> minutes = references.clientMinutes().getOrDefault(source.address(), Map.of())
                     .get(record.key());
             if (minutes == null) {
                 return null;
@@ -437,8 +488,8 @@ public class FrameSignalAnalysis {
             long tolerance = CLIENT_COMPARISON_MINUTES * 60000L;
 
             // The minute the frame is in, or else the nearer one of the minutes before and after it.
-            Map.Entry<Long, Double> before = minutes.floorEntry(at);
-            Map.Entry<Long, Double> after = minutes.ceilingEntry(at);
+            Map.Entry<Long, Comparison> before = minutes.floorEntry(at);
+            Map.Entry<Long, Comparison> after = minutes.ceilingEntry(at);
             long distanceBefore = before == null ? Long.MAX_VALUE : Math.max(0, at - (before.getKey() + 60000L));
             long distanceAfter = after == null ? Long.MAX_VALUE : after.getKey() - at;
 
@@ -454,8 +505,8 @@ public class FrameSignalAnalysis {
 
     private References references(Handle handle, List<SourceBase> sources, List<FrameRecord> records,
                                   List<UUID> taps) {
-        Map<String, Map<MinuteKey, Double>> accessPointMinutes = Maps.newHashMap();
-        Map<String, Map<ChartKey, TreeMap<Long, Double>>> clientMinutes = Maps.newHashMap();
+        Map<String, Map<MinuteKey, Comparison>> accessPointMinutes = Maps.newHashMap();
+        Map<String, Map<ChartKey, TreeMap<Long, Comparison>>> clientMinutes = Maps.newHashMap();
 
         for (SourceBase source : sources) {
             // An access point is judged by the minute a frame was reported in, like the detection does. A client
@@ -532,8 +583,22 @@ public class FrameSignalAnalysis {
 
     public static final String BEACON_MINUTES = "beacon_minutes AS (SELECT tap_uuid, bssid, frequency, " +
             "date_trunc('minute', created_at) AS minute, SUM(signal_strength * frames) AS signal_sum, " +
-            "SUM(frames) AS frames FROM beacons GROUP BY tap_uuid, bssid, frequency, " +
-            "date_trunc('minute', created_at)) ";
+            "SUM(frames) AS frames, MIN(signal_strength) AS signal_min, MAX(signal_strength) AS signal_max " +
+            "FROM beacons GROUP BY tap_uuid, bssid, frequency, date_trunc('minute', created_at)) ";
+
+    // Expects the beacon minutes as "r".
+    public static final String REFERENCE_COLUMNS = "SUM(r.signal_sum)::float / SUM(r.frames) AS reference, " +
+            "MIN(r.signal_min) AS reference_min, MAX(r.signal_max) AS reference_max ";
+
+    // Must match Comparison. Needs :minimum_difference bound.
+    public static String outsideSql(String signal, String reference) {
+        return "(" + signal + " >= " + reference + ".reference_max + :minimum_difference OR " +
+                signal + " <= " + reference + ".reference_min - :minimum_difference)";
+    }
+
+    public static String mismatchSql(String outsideFrames, String frames) {
+        return outsideFrames + " > 0 AND " + outsideFrames + " * 2 >= " + frames;
+    }
 
     private static Query bindMinutes(Query query, Set<MinuteKey> minutes) {
         return query
@@ -649,18 +714,17 @@ public class FrameSignalAnalysis {
                 .list();
     }
 
-    private Map<MinuteKey, Double> accessPointMinutes(Handle handle, String bssid, Set<MinuteKey> minutes,
-                                                      List<UUID> taps) {
+    private Map<MinuteKey, Comparison> accessPointMinutes(Handle handle, String bssid, Set<MinuteKey> minutes,
+                                                          List<UUID> taps) {
         long first = minutes.stream().mapToLong(MinuteKey::minute).min().orElseThrow();
         long last = minutes.stream().mapToLong(MinuteKey::minute).max().orElseThrow();
 
-        Map<MinuteKey, Double> references = Maps.newHashMap();
+        Map<MinuteKey, Comparison> references = Maps.newHashMap();
 
         bindMinutes(handle.createQuery("WITH " + FRAME_MINUTES + ", " +
                         beaconsCte("{bssid} = :bssid AND {tap} IN (<taps>) AND ({tap}, {frequency}) IN (" +
                                 "SELECT tap_uuid, frequency FROM frame_minutes)") + ", " + BEACON_MINUTES +
-                        "SELECT m.tap_uuid, m.frequency, m.minute, " +
-                        "SUM(r.signal_sum)::float / SUM(r.frames) AS reference FROM frame_minutes m " +
+                        "SELECT m.tap_uuid, m.frequency, m.minute, " + REFERENCE_COLUMNS + "FROM frame_minutes m " +
                         "CROSS JOIN generate_series(0, :reference_minutes) g " +
                         "JOIN beacon_minutes r ON r.tap_uuid = m.tap_uuid AND r.frequency = m.frequency " +
                         "AND r.minute = m.minute - make_interval(mins => g) " +
@@ -675,7 +739,8 @@ public class FrameSignalAnalysis {
                 .map((rs, ctx) -> Map.entry(
                         new MinuteKey(UUID.fromString(rs.getString("tap_uuid")), rs.getInt("frequency"),
                                 rs.getTimestamp("minute").getTime()),
-                        rs.getDouble("reference")))
+                        new Comparison(rs.getDouble("reference"), rs.getInt("reference_min"),
+                                rs.getInt("reference_max"))))
                 .forEach(entry -> references.put(entry.getKey(), entry.getValue()));
 
         return references;
@@ -703,20 +768,22 @@ public class FrameSignalAnalysis {
             "WHERE p.tap_uuid IN (<taps>) AND p.client_mac = :mac AND p.created_at >= :reference_from " +
             "AND p.created_at <= :reference_to AND jsonb_typeof(e.value) = 'array'";
 
-    private Map<ChartKey, TreeMap<Long, Double>> clientMinutes(Handle handle, String mac, Set<MinuteKey> minutes,
-                                                               List<UUID> taps) {
+    private Map<ChartKey, TreeMap<Long, Comparison>> clientMinutes(Handle handle, String mac,
+                                                                   Set<MinuteKey> minutes, List<UUID> taps) {
         long first = minutes.stream().mapToLong(MinuteKey::minute).min().orElseThrow();
         long last = minutes.stream().mapToLong(MinuteKey::minute).max().orElseThrow();
         int reach = CLIENT_COMPARISON_MINUTES + 1;
 
-        Map<ChartKey, TreeMap<Long, Double>> references = Maps.newHashMap();
+        Map<ChartKey, TreeMap<Long, Comparison>> references = Maps.newHashMap();
 
         bindMinutes(handle.createQuery("WITH " + FRAME_MINUTES + ", " +
                         "wanted AS (SELECT DISTINCT m.tap_uuid, m.frequency, " +
                         "m.minute + make_interval(mins => g) AS minute FROM frame_minutes m " +
                         "CROSS JOIN generate_series(-:reach, :reach) g) " +
                         "SELECT r.tap_uuid, r.frequency, date_trunc('minute', r.seen_at) AS minute, " +
-                        "SUM(r.average * r.frames)::float / SUM(r.frames) AS average " +
+                        "SUM(r.average * r.frames)::float / SUM(r.frames) AS average, " +
+                        "MIN(COALESCE(r.signal_min, FLOOR(r.average)::int)) AS signal_min, " +
+                        "MAX(COALESCE(r.signal_max, CEIL(r.average)::int)) AS signal_max " +
                         "FROM (" + CLIENT_FRAMES + ") r " +
                         "WHERE (r.tap_uuid, r.frequency, date_trunc('minute', r.seen_at)) IN (" +
                         "SELECT tap_uuid, frequency, minute FROM wanted) " +
@@ -728,7 +795,8 @@ public class FrameSignalAnalysis {
                 .bind("reference_to", new DateTime(last).plusMinutes(reach + 1))
                 .map((rs, ctx) -> Map.entry(
                         new ChartKey(UUID.fromString(rs.getString("tap_uuid")), rs.getInt("frequency")),
-                        Map.entry(rs.getTimestamp("minute").getTime(), rs.getDouble("average"))))
+                        Map.entry(rs.getTimestamp("minute").getTime(), new Comparison(rs.getDouble("average"),
+                                rs.getInt("signal_min"), rs.getInt("signal_max")))))
                 .forEach(entry -> references.computeIfAbsent(entry.getKey(), k -> new TreeMap<>())
                         .put(entry.getValue().getKey(), entry.getValue().getValue()));
 

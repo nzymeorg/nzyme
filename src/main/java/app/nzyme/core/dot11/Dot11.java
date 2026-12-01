@@ -2830,7 +2830,7 @@ public class Dot11 {
                                 "AND created_at < :announced_before ORDER BY created_at LIMIT :limit), " +
                                 "frames AS (SELECT p.id, p.tap_uuid, p.bssid, " +
                                 "date_trunc('minute', p.created_at) AS minute, f.key::int AS frequency, " +
-                                "v.key::int AS signal FROM pending p " +
+                                "v.key::int AS signal, v.value::bigint AS frames FROM pending p " +
                                 "CROSS JOIN LATERAL jsonb_each(p.signal_histograms) f " +
                                 "CROSS JOIN LATERAL jsonb_each_text(f.value) v), " +
                                 "wanted AS (SELECT DISTINCT tap_uuid, bssid, frequency, minute FROM frames), " +
@@ -2838,7 +2838,7 @@ public class Dot11 {
                                         "IN (SELECT tap_uuid, bssid, frequency FROM wanted)") + ", " +
                                 FrameSignalAnalysis.BEACON_MINUTES + ", " +
                                 "compared AS (SELECT w.tap_uuid, w.bssid, w.frequency, w.minute, " +
-                                "SUM(r.signal_sum)::float / SUM(r.frames) AS reference FROM wanted w " +
+                                FrameSignalAnalysis.REFERENCE_COLUMNS + "FROM wanted w " +
                                 "JOIN beacon_minutes r ON r.tap_uuid = w.tap_uuid AND r.bssid = w.bssid " +
                                 "AND r.frequency = w.frequency AND r.minute <= w.minute " +
                                 "AND r.minute >= w.minute - make_interval(mins => :reference_minutes) " +
@@ -2846,8 +2846,10 @@ public class Dot11 {
                                 "HAVING SUM(r.frames) >= :minimum_reference_frames) " +
                                 "SELECT p.id, EXISTS (SELECT 1 FROM frames f JOIN compared c " +
                                 "ON c.tap_uuid = f.tap_uuid AND c.bssid = f.bssid AND c.frequency = f.frequency " +
-                                "AND c.minute = f.minute WHERE f.id = p.id " +
-                                "AND ABS(f.signal - c.reference) >= :minimum_difference) AS mismatch FROM pending p" +
+                                "AND c.minute = f.minute WHERE f.id = p.id GROUP BY f.frequency HAVING " +
+                                FrameSignalAnalysis.mismatchSql("COALESCE(SUM(f.frames) FILTER (WHERE " +
+                                        FrameSignalAnalysis.outsideSql("f.signal", "c") + "), 0)", "SUM(f.frames)") +
+                                ") AS mismatch FROM pending p" +
                                 ") AS judged WHERE cs.id = judged.id AND cs.signal_judged_at IS NULL")
                         .bindList("taps", taps)
                         .bind("now", now)

@@ -617,7 +617,7 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
         general.add(configurationEntry(ChannelSwitchAlertRegistryKeys.MONITORED_NETWORKS_ONLY,
                 "Only alert for monitored networks", configuration.monitoredNetworksOnly(), ConfigurationEntryValueType.BOOLEAN));
         general.add(configurationEntry(ChannelSwitchAlertRegistryKeys.SIGNAL_MISMATCH_MINIMUM_DIFFERENCE,
-                "Signal strength mismatch: Minimum difference to the beacons of the access point (dB)",
+                "Signal strength mismatch: Minimum distance from the range of the beacons of the access point (dB)",
                 configuration.signalMismatchMinimumDifference(), ConfigurationEntryValueType.NUMBER));
 
         List<ConfigurationEntryResponse> otherNetworks = Lists.newArrayList();

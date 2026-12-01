@@ -384,6 +384,15 @@ impl Nl {
 
     pub fn set_device_frequency(&mut self, device_name: &String, frequency: u32, width: &SupportedChannelWidth)
         -> Result<(), Error> {
+        self.set_device_frequency_announced(device_name, frequency, width, || {})
+    }
+
+    pub fn set_device_frequency_announced(&mut self,
+                                          device_name: &String,
+                                          frequency: u32,
+                                          width: &SupportedChannelWidth,
+                                          before_send: impl FnOnce())
+        -> Result<(), Error> {
         let device = match self.fetch_device_info(device_name) {
             Ok(device) => device,
             Err(e) => bail!("Could not load device with name [{}] for setting frequency: {}", device_name, e)
@@ -476,6 +485,7 @@ impl Nl {
             Err(e) => bail!("Could not construct WiPhyFreq Netlink command payload: {}", e)
         };
 
+        before_send();
         self.dot11_socket.send(self.dot11_family_id, NlmF::empty(), NlPayload::Payload(payload))?;
 
         Ok(())

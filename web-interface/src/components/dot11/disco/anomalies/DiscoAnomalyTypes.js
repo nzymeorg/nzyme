@@ -83,11 +83,11 @@ export const DISCO_ANOMALY_TYPES = {
         + `${numeral(framesToBssid(a)).format("0,0")} as the client`,
     observed: (a) => `The tap recorded ${discoFrames(a, a.frames_from_bssid)} in the name of the access point `
         + `to the client, and ${numeral(framesToBssid(a)).format("0,0")} in the name of the client to the access `
-        + `point, within seconds of each other.`,
-    meaning: "One side ends a connection. Attack tools send the frame to both sides at once, so that the "
-        + "connection ends even if one of them ignores it.",
+        + `point, with the same reason code and within seconds of each other.`,
+    meaning: "One side ends a connection. When the other side answers, it gives a reason of its own. Attack tools "
+        + "send the same frame in both names at once, so that the connection ends even if one side ignores it.",
     falsePositives: [
-      "A client answered the disconnection frame of its access point with one of its own."
+      "A client answered the disconnection frame of its access point with a frame that carried the same reason code."
     ]
   },
 
@@ -99,14 +99,17 @@ export const DISCO_ANOMALY_TYPES = {
     observed: (a) => `The tap recorded ${discoFrames(a, a.frame_count)} sent ${direction(a)}. `
         + (a.peak > 1
             ? `Up to ${numeral(a.peak).format("0,0")} of them within ten seconds had different sequence numbers.`
-            : "They all had the same sequence number."),
-    meaning: "A station sends a disconnection frame once and repeats it with the same sequence number until it "
-        + "is acknowledged, a handful of times at most. Frames with new sequence numbers are separate "
-        + "transmissions. Many of them, or many repetitions of one, is what a tool does that keeps a client off "
-        + "the network or forces it to reconnect.",
+            : "They all had the same sequence number, and many were not marked as retransmissions."),
+    meaning: "A station sends a disconnection frame once. As long as it is not acknowledged, the station sends it "
+        + "again with the same sequence number and marks it as a retransmission, some stations more than 30 times. "
+        + "All of that is one frame. Many frames with new sequence numbers, or many with the same one that are not "
+        + "marked as retransmissions, is what a tool does that keeps a client off the network or forces it to "
+        + "reconnect.",
     falsePositives: [
       "An access point steered a client to another band or access point with several frames in a row.",
-      "An access point restarted or changed its configuration and told its clients several times."
+      "An access point restarted or changed its configuration and told its clients several times.",
+      "With the exemption for reason codes 6 and 7 turned off: a station that no longer knows its peer answers "
+          + "every frame it receives from it."
     ]
   },
 
@@ -116,10 +119,11 @@ export const DISCO_ANOMALY_TYPES = {
     summary: (a) => count(a.frame_count, "frame", "frames") + " " + signalDifference(a) + " than the access point",
     observed: (a) => `The tap recorded ${discoFrames(a, a.frame_count)} sent ${direction(a)} at `
         + `${dbm(a.signal_strength)}. The beacons of this access point arrived at the same tap on the same channel `
-        + `at ${dbm(a.reference_signal_strength)}. The frames were ${signalDifference(a)}.`,
-    meaning: "Everything an access point sends comes from the same place, so its frames arrive at a tap about as "
-        + "strong as the beacons it sent just before. Frames that are much stronger or weaker were sent from "
-        + "somewhere else with the address of the access point.",
+        + `at ${dbm(a.reference_signal_strength)} on average. The frames were ${signalDifference(a)}.`,
+    meaning: "Everything an access point sends comes from the same place, so its frames arrive at a tap in the "
+        + "range of the beacons it sent just before. A single frame far outside that range is normal. When at least "
+        + "half of the frames a tap recorded within ten seconds are, they were sent from somewhere else with the "
+        + "address of the access point.",
     falsePositives: [
       "The access point sends beacons with less power or other antennas than its other frames. The difference "
           + "is then about the same every time and usually below 10 dB.",

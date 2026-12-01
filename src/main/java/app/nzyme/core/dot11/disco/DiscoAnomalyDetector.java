@@ -358,19 +358,24 @@ public class DiscoAnomalyDetector {
     }
 
     private void mirroredFrames(Scope scope, Observations observations) {
-        int rows = scope.ranked("pairs AS (SELECT tap_uuid, created_at, bssid, transmitter, receiver, " +
-                        "SUM(frame_count) AS frames, MIN(" + FIRST_SEEN + ") AS first_seen, " +
-                        "MAX(" + LAST_SEEN + ") AS last_seen, " + REASON_CODES + " AS reason_codes, " +
-                        "array_agg(DISTINCT disco_type) AS frame_types FROM dot11_disco_frames " +
+        int rows = scope.ranked("pairs AS (SELECT tap_uuid, created_at, bssid, transmitter, receiver, reason_code, " +
+                        "disco_type, SUM(frame_count) AS frames, MIN(" + FIRST_SEEN + ") AS first_seen, " +
+                        "MAX(" + LAST_SEEN + ") AS last_seen FROM dot11_disco_frames " +
                         "WHERE tap_uuid IN (<taps>) AND created_at >= :lookback AND created_at < :lookahead " +
                         "AND receiver <> :broadcast AND transmitter <> receiver " +
+                        "AND is_protected = false AND reason_code IS NOT NULL " +
                         "AND (transmitter = bssid OR receiver = bssid) <monitored_only>" +
-                        "GROUP BY tap_uuid, created_at, bssid, transmitter, receiver), ",
-                        "SELECT p.* FROM pairs p WHERE p.created_at >= :from AND p.created_at < :until " +
+                        "GROUP BY tap_uuid, created_at, bssid, transmitter, receiver, reason_code, disco_type), ",
+                        "SELECT p.tap_uuid, p.created_at, p.bssid, p.transmitter, p.receiver, " +
+                        "SUM(p.frames) AS frames, MIN(p.first_seen) AS first_seen, MAX(p.last_seen) AS last_seen, " +
+                        REASON_CODES + " AS reason_codes, array_agg(DISTINCT p.disco_type) AS frame_types " +
+                        "FROM pairs p WHERE p.created_at >= :from AND p.created_at < :until " +
                         "AND EXISTS (SELECT 1 FROM pairs m WHERE m.tap_uuid = p.tap_uuid AND m.bssid = p.bssid " +
                         "AND m.transmitter = p.receiver AND m.receiver = p.transmitter " +
+                        "AND m.reason_code = p.reason_code " +
                         "AND m.last_seen >= p.first_seen - make_interval(secs => :mirror_seconds) " +
-                        "AND m.first_seen <= p.last_seen + make_interval(secs => :mirror_seconds))",
+                        "AND m.first_seen <= p.last_seen + make_interval(secs => :mirror_seconds)) " +
+                        "GROUP BY p.tap_uuid, p.created_at, p.bssid, p.transmitter, p.receiver",
                         List.of("transmitter", "receiver"), "created_at")
                 .bind("broadcast", Dot11.BROADCAST_MAC)
                 .bind("lookback", scope.from().minusSeconds(30))
@@ -386,19 +391,28 @@ public class DiscoAnomalyDetector {
     }
 
     private void repeatedFrames(Scope scope, DiscoDetectionConfiguration config, Observations observations) {
+        String ignoredReasons = config.repeatedFramesIgnoreMissingState()
+                ? "AND NOT (d.reason_code IS NOT NULL AND d.reason_code IN (6, 7) AND d.is_protected = false " +
+                "AND d.receiver <> :broadcast) " : "";
+
         // Two adapters record the same frame on neighboring frequencies. The frame threshold counts one frequency.
+        // pair_sequence_numbers counts the frames that are left out as well.
         int rows = scope.ranked("",
                         "SELECT tap_uuid, created_at, bssid, transmitter, receiver, SUM(frame_count) AS frames, " +
-                        "MAX(pair_sequence_numbers) AS peak, MIN(" + FIRST_SEEN + ") AS first_seen, " +
+                        "LEAST(MAX(pair_sequence_numbers), SUM(frame_count)) AS peak, " +
+                        "MIN(" + FIRST_SEEN + ") AS first_seen, " +
                         "MAX(" + LAST_SEEN + ") AS last_seen, " + REASON_CODES + " AS reason_codes, " +
-                        "array_agg(DISTINCT disco_type) AS frame_types FROM (SELECT d.*, SUM(d.frame_count) OVER (" +
+                        "array_agg(DISTINCT disco_type) AS frame_types FROM (SELECT d.*, " +
+                        "SUM(d.frame_count - d.retry_frames) OVER (" +
                         "PARTITION BY d.tap_uuid, d.created_at, d.bssid, d.transmitter, d.receiver, d.frequency) " +
                         "AS frequency_frames FROM dot11_disco_frames d WHERE d.tap_uuid IN (<taps>) " +
-                        "AND d.created_at >= :from AND d.created_at < :until <monitored_only>) d " +
+                        "AND d.created_at >= :from AND d.created_at < :until " + ignoredReasons +
+                        "<monitored_only>) d " +
                         "GROUP BY tap_uuid, created_at, bssid, transmitter, receiver " +
-                        "HAVING MAX(pair_sequence_numbers) >= :minimum_sequence_numbers " +
+                        "HAVING LEAST(MAX(pair_sequence_numbers), SUM(frame_count)) >= :minimum_sequence_numbers " +
                         "OR MAX(frequency_frames) >= :minimum_frames",
                         List.of("transmitter", "receiver"), "created_at")
+                .bind("broadcast", Dot11.BROADCAST_MAC)
                 .bind("minimum_sequence_numbers", config.repeatedFramesMinimumSequenceNumbers())
                 .bind("minimum_frames", config.repeatedFramesMinimumFrames())
                 .map((rs, ctx) -> {
@@ -424,7 +438,7 @@ public class DiscoAnomalyDetector {
                                 "AND {bssid} IN (SELECT DISTINCT bssid FROM frames)") + ", " +
                         FrameSignalAnalysis.BEACON_MINUTES + ", " +
                         "compared AS (SELECT f.tap_uuid, f.created_at, f.bssid, f.frequency, " +
-                        "SUM(r.signal_sum)::float / SUM(r.frames) AS reference " +
+                        FrameSignalAnalysis.REFERENCE_COLUMNS +
                         "FROM (SELECT DISTINCT tap_uuid, created_at, bssid, frequency FROM frames) f " +
                         "JOIN beacon_minutes r ON r.tap_uuid = f.tap_uuid AND r.bssid = f.bssid " +
                         "AND r.frequency = f.frequency AND r.minute <= date_trunc('minute', f.created_at) " +
@@ -432,16 +446,20 @@ public class DiscoAnomalyDetector {
                         "GROUP BY f.tap_uuid, f.created_at, f.bssid, f.frequency " +
                         "HAVING SUM(r.frames) >= :minimum_reference_frames), " +
                         "mismatches AS (SELECT f.tap_uuid, f.created_at, f.bssid, f.receiver, f.frequency, " +
-                        "f.seen_first, f.seen_last, f.reason_code, f.disco_type, c.reference, v.signal, " +
-                        "v.frames AS signal_frames FROM frames f JOIN compared c ON c.tap_uuid = f.tap_uuid " +
+                        "f.seen_first, f.seen_last, f.reason_code, f.disco_type, c.reference, v.outside_frames, " +
+                        "v.outside_signal_sum FROM frames f JOIN compared c ON c.tap_uuid = f.tap_uuid " +
                         "AND c.created_at = f.created_at AND c.bssid = f.bssid AND c.frequency = f.frequency " +
-                        "CROSS JOIN LATERAL (SELECT e.key::float AS signal, e.value::bigint AS frames " +
+                        "CROSS JOIN LATERAL (SELECT SUM(x.frames) AS frames, " +
+                        "COALESCE(SUM(x.frames) FILTER (WHERE " + FrameSignalAnalysis.outsideSql("x.signal", "c") +
+                        "), 0) AS outside_frames, SUM(x.signal * x.frames) FILTER (WHERE " +
+                        FrameSignalAnalysis.outsideSql("x.signal", "c") + ") AS outside_signal_sum " +
+                        "FROM (SELECT e.key::float AS signal, e.value::bigint AS frames " +
                         "FROM jsonb_each_text(f.signal_histogram) e UNION ALL " +
                         "SELECT f.signal_strength_average::float, f.frame_count " +
-                        "WHERE f.signal_histogram IS NULL OR f.signal_histogram = '{}'::jsonb) v " +
-                        "WHERE ABS(v.signal - c.reference) >= :minimum_difference), ",
-                        "SELECT tap_uuid, created_at, bssid, receiver, SUM(signal_frames) AS frames, " +
-                        "SUM(signal * signal_frames)::float / SUM(signal_frames) AS signal, " +
+                        "WHERE f.signal_histogram IS NULL OR f.signal_histogram = '{}'::jsonb) x) v " +
+                        "WHERE " + FrameSignalAnalysis.mismatchSql("v.outside_frames", "v.frames") + "), ",
+                        "SELECT tap_uuid, created_at, bssid, receiver, SUM(outside_frames) AS frames, " +
+                        "SUM(outside_signal_sum)::float / SUM(outside_frames) AS signal, " +
                         "MIN(seen_first) AS first_seen, MAX(seen_last) AS last_seen, " + REASON_CODES +
                         " AS reason_codes, array_agg(DISTINCT disco_type) AS frame_types, " +
                         "MIN(reference) AS reference FROM mismatches " +

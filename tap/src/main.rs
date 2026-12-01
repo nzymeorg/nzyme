@@ -35,6 +35,8 @@ use toml::map::Map;
 use messagebus::bus::Bus;
 use wired::ethernet;
 use crate::context::context_engine::ContextEngine;
+use wireless::dot11::assigned_frequencies::{rejected_frames_gauge_name, AssignedFrequencies};
+use wireless::dot11::channel_change_guard::{self, ChannelChangeGuard};
 use wireless::dot11::channel_hopper::ChannelHopper;
 use wireless::dot11::dot11_broker::Dot11Broker;
 use wired::ethernet::ethernet_broker::EthernetBroker;
@@ -297,8 +299,17 @@ fn main() {
     
     // WiFi handler.
     let wifi_handlerbus = dot11_bus.clone();
+    let assigned_wifi_frequencies = Arc::new(AssignedFrequencies::new());
+    let wifi_channel_change_guard = Arc::new(ChannelChangeGuard::new());
+    let broker_assigned_wifi_frequencies = assigned_wifi_frequencies.clone();
+    let broker_metrics = metrics.clone();
     thread::spawn(move || {
-        Dot11Broker::new(wifi_handlerbus, configuration.performance.wifi_brokers as usize).run();
+        Dot11Broker::new(
+            wifi_handlerbus,
+            configuration.performance.wifi_brokers as usize,
+            broker_assigned_wifi_frequencies,
+            broker_metrics
+        ).run();
     });
 
     // Ethernet Capture.
@@ -456,10 +467,12 @@ fn main() {
                 });
             } else {
                 // Classic netlink/libpcap capture.
+                let capture_channel_change_guard = wifi_channel_change_guard.clone();
                 thread::spawn(move || {
                     let mut dot11_capture = dot11::capture::Capture {
                         metrics: capture_metrics.clone(),
-                        bus: capture_bus.clone()
+                        bus: capture_bus.clone(),
+                        channel_change_guard: capture_channel_change_guard
                     };
 
                     match capture_metrics.lock() {
@@ -485,7 +498,8 @@ fn main() {
     let covered_wifi_spectrum;
     let wifi_device_cycle_times;
     if let Some(wifi_interfaces) = configuration.clone().wifi_interfaces {
-        let hopper = match ChannelHopper::new(wifi_interfaces, sona_command_router_sender, telemetry_events.clone()) {
+        let hopper = match ChannelHopper::new(wifi_interfaces, sona_command_router_sender, telemetry_events.clone(),
+                                              wifi_channel_change_guard.clone(), metrics.clone()) {
             Ok(ch) => ch,
             Err(e) => {
                 error!("Could not initialize ChannelHopper: {}", e);
@@ -494,6 +508,17 @@ fn main() {
         };
         covered_wifi_spectrum = Some(hopper.get_device_assignments());
         wifi_device_cycle_times = Some(hopper.get_device_cycle_times());
+
+        assigned_wifi_frequencies.assign(&hopper.get_device_assignments());
+        match metrics.lock() {
+            Ok(mut metrics) => {
+                for interface_name in assigned_wifi_frequencies.interface_names() {
+                    metrics.set_gauge(&rejected_frames_gauge_name(&interface_name), 0);
+                    metrics.set_gauge(&channel_change_guard::rejected_frames_gauge_name(&interface_name), 0);
+                }
+            },
+            Err(e) => error!("Could not acquire mutex of metrics: {}", e)
+        }
         hopper.spawn_loop();
     } else {
         covered_wifi_spectrum = None;

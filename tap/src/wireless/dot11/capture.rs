@@ -8,12 +8,14 @@ use crate::{
     metrics::Metrics,
 };
 use crate::wireless::dot11::capture_helpers::prepare_device;
+use crate::wireless::dot11::channel_change_guard::{micros_since_epoch, rejected_frames_gauge_name, ChannelChangeGuard};
 use crate::wireless::dot11::frames::Dot11CaptureSource::Acquisition;
 use crate::wireless::dot11::frames::Dot11RawFrame;
 
 pub struct Capture {
     pub metrics: Arc<Mutex<Metrics>>,
-    pub bus: Arc<Bus>
+    pub bus: Arc<Bus>,
+    pub channel_change_guard: Arc<ChannelChangeGuard>
 }
 
 impl Capture {
@@ -57,6 +59,7 @@ impl Capture {
         }
 
         let stats = handle.stats();
+        let rejected_frames_gauge = rejected_frames_gauge_name(device_name);
 
         loop {
             let frame = match handle.next_packet() {
@@ -69,9 +72,19 @@ impl Capture {
 
             let captured_at = Instant::now();
             let length = frame.data.len();
+            // The fields are 32 bits wide on 32-bit ARM.
+            #[allow(clippy::useless_conversion)]
+            let received_at = micros_since_epoch(
+                i64::from(frame.header.ts.tv_sec), i64::from(frame.header.ts.tv_usec)
+            );
+            let rejected_frames = self.channel_change_guard.reject(device_name, received_at);
 
             match self.metrics.lock() {
                 Ok(mut metrics) => {
+                    if let Some(rejected_frames) = rejected_frames {
+                        metrics.set_gauge(&rejected_frames_gauge, i128::from(rejected_frames));
+                    }
+
                     match stats {
                         Ok(stats) => {
                             metrics.increment_processed_bytes_total(length as u32);
@@ -86,6 +99,10 @@ impl Capture {
                     }
                 },
                 Err(e) => error!("Could not acquire metrics mutex: {}", e)
+            }
+
+            if rejected_frames.is_some() {
+                continue;
             }
 
             if length < 4 {

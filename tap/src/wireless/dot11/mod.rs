@@ -2,6 +2,8 @@ pub mod capture;
 pub mod nl;
 pub mod frames;
 pub mod channel_hopper;
+pub mod assigned_frequencies;
+pub mod channel_change_guard;
 pub mod nl_consts;
 mod nl_skinny_router;
 pub mod supported_frequency;

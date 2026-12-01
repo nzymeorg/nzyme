@@ -245,6 +245,8 @@ public abstract class Dot11BssidScopedResource extends TapDataHandlingResource {
 
             List<FrameSignalFrameResponse> frames = Lists.newArrayList();
             for (FrameSignalAnalysis.Frame f : chart.frames()) {
+                FrameSignalAnalysis.Comparison comparison = f.comparison();
+
                 frames.add(FrameSignalFrameResponse.create(
                         f.timestamp(),
                         f.transmitter(),
@@ -259,8 +261,11 @@ public abstract class Dot11BssidScopedResource extends TapDataHandlingResource {
                         f.signalMin(),
                         f.signalMax(),
                         f.signalHistogram(),
-                        f.reference(),
-                        f.reference() == null ? null : f.signal() - f.reference()
+                        comparison == null ? null : comparison.average(),
+                        comparison == null ? null : comparison.min(),
+                        comparison == null ? null : comparison.max(),
+                        comparison == null ? null : f.signal() - comparison.average(),
+                        f.isMismatch()
                 ));
             }
 

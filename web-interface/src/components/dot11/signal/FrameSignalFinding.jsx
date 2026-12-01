@@ -67,6 +67,14 @@ export default function FrameSignalFinding({analysis, timeRange, setTimeRange, p
     return accessPoints > 0 ? "Signal Strength of Beacons" : "Signal Strength of Other Frames";
   }
 
+  const comparedWithRange = () => {
+    if (mixed) {
+      return "the beacons or other frames of the transmitter";
+    }
+
+    return accessPoints > 0 ? "the beacons" : "the other frames of the client";
+  }
+
   const toggle = (key) => {
     setSelection(selection.includes(key) ? selection.filter((k) => k !== key) : selection.concat([key]));
   }
@@ -171,8 +179,9 @@ export default function FrameSignalFinding({analysis, timeRange, setTimeRange, p
         })}
 
         <p className="text-muted mb-0">
-          A frame is a mismatch at a difference of {analysis.threshold} dB or more, the threshold of the Signal
-          Strength Mismatch detection.
+          The frames of a record are a mismatch when at least half of them arrived {analysis.threshold} dB or more
+          outside the range of {comparedWithRange()}. {analysis.threshold} dB is the threshold of the Signal Strength
+          Mismatch detection.
           {analysis.is_truncated ?
               ` The finding covers the latest ${numeral(analysis.max_frame_records).format("0,0")} frame records. `
               + `There are more in the selected time range.`

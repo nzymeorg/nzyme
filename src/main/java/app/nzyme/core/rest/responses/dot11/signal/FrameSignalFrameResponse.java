@@ -59,10 +59,21 @@ public abstract class FrameSignalFrameResponse {
     public abstract Double reference();
 
     @Nullable
+    @JsonProperty("reference_min")
+    public abstract Integer referenceMin();
+
+    @Nullable
+    @JsonProperty("reference_max")
+    public abstract Integer referenceMax();
+
+    @Nullable
     @JsonProperty("difference")
     public abstract Double difference();
 
-    public static FrameSignalFrameResponse create(DateTime timestamp, String transmitter, String receiver, boolean isBroadcast, String frameType, Integer reasonCode, Integer newChannel, boolean isProtected, long frameCount, double signal, Integer signalMin, Integer signalMax, Map<Integer, Long> signalHistogram, Double reference, Double difference) {
+    @JsonProperty("is_mismatch")
+    public abstract boolean isMismatch();
+
+    public static FrameSignalFrameResponse create(DateTime timestamp, String transmitter, String receiver, boolean isBroadcast, String frameType, Integer reasonCode, Integer newChannel, boolean isProtected, long frameCount, double signal, Integer signalMin, Integer signalMax, Map<Integer, Long> signalHistogram, Double reference, Integer referenceMin, Integer referenceMax, Double difference, boolean isMismatch) {
         return builder()
                 .timestamp(timestamp)
                 .transmitter(transmitter)
@@ -78,7 +89,10 @@ public abstract class FrameSignalFrameResponse {
                 .signalMax(signalMax)
                 .signalHistogram(signalHistogram)
                 .reference(reference)
+                .referenceMin(referenceMin)
+                .referenceMax(referenceMax)
                 .difference(difference)
+                .isMismatch(isMismatch)
                 .build();
     }
 
@@ -116,7 +130,13 @@ public abstract class FrameSignalFrameResponse {
 
         public abstract Builder reference(Double reference);
 
+        public abstract Builder referenceMin(Integer referenceMin);
+
+        public abstract Builder referenceMax(Integer referenceMax);
+
         public abstract Builder difference(Double difference);
+
+        public abstract Builder isMismatch(boolean isMismatch);
 
         public abstract FrameSignalFrameResponse build();
     }

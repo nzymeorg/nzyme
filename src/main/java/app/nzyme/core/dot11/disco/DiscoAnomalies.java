@@ -94,6 +94,7 @@ public class DiscoAnomalies {
                 booleanValue(DiscoDetectionRegistryKeys.UNPROTECTED_FRAME_IGNORE_MISSING_STATE, organizationId, tenantId),
                 booleanValue(DiscoDetectionRegistryKeys.MIRRORED_FRAMES_ENABLED, organizationId, tenantId),
                 booleanValue(DiscoDetectionRegistryKeys.REPEATED_FRAMES_ENABLED, organizationId, tenantId),
+                booleanValue(DiscoDetectionRegistryKeys.REPEATED_FRAMES_IGNORE_MISSING_STATE, organizationId, tenantId),
                 intValue(DiscoDetectionRegistryKeys.REPEATED_FRAMES_MINIMUM_SEQUENCE_NUMBERS, organizationId, tenantId),
                 intValue(DiscoDetectionRegistryKeys.REPEATED_FRAMES_MINIMUM_FRAMES, organizationId, tenantId),
                 booleanValue(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_ENABLED, organizationId, tenantId),

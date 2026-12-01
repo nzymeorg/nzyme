@@ -301,10 +301,11 @@ public class Dot11DiscoAnomaliesResource extends Dot11BssidScopedResource {
         frames.add(booleanEntry(DiscoDetectionRegistryKeys.UNPROTECTED_FRAME_IGNORE_MISSING_STATE, "Unprotected frame: Ignore reason codes 6 and 7", organizationId, tenantId));
         frames.add(booleanEntry(DiscoDetectionRegistryKeys.MIRRORED_FRAMES_ENABLED, "Frames in both directions", organizationId, tenantId));
         frames.add(booleanEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_ENABLED, "Repeated transmissions", organizationId, tenantId));
+        frames.add(booleanEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_IGNORE_MISSING_STATE, "Repeated transmissions: Ignore reason codes 6 and 7", organizationId, tenantId));
         frames.add(numberEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_MINIMUM_SEQUENCE_NUMBERS, "Repeated transmissions: Minimum sequence numbers within ten seconds", organizationId, tenantId));
-        frames.add(numberEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_MINIMUM_FRAMES, "Repeated transmissions: Minimum frames within ten seconds", organizationId, tenantId));
+        frames.add(numberEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_MINIMUM_FRAMES, "Repeated transmissions: Minimum frames within ten seconds, without retransmissions", organizationId, tenantId));
         frames.add(booleanEntry(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_ENABLED, "Signal strength mismatch", organizationId, tenantId));
-        frames.add(numberEntry(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_MINIMUM_DIFFERENCE, "Signal strength mismatch: Minimum difference to the beacons of the access point (dB)", organizationId, tenantId));
+        frames.add(numberEntry(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_MINIMUM_DIFFERENCE, "Signal strength mismatch: Minimum distance from the range of the beacons of the access point (dB)", organizationId, tenantId));
 
         List<ConfigurationEntryResponse> connections = Lists.newArrayList();
         connections.add(booleanEntry(DiscoDetectionRegistryKeys.AUTHENTICATION_FLOOD_ENABLED, "Authentication flood", organizationId, tenantId));

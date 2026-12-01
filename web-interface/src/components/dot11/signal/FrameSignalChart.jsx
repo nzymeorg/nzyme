@@ -136,7 +136,8 @@ const tracesOf = (chart, sources, threshold, bucketMs, dark, describeFrame) => {
     const marks = chart.frames.filter((f) => f.transmitter === source.address).flatMap(marksOf);
     const comparedWith = (mark) => mark.frame.reference === null || mark.frame.reference === undefined
         ? null : mark.frame.reference;
-    const isMismatch = (mark) => comparedWith(mark) !== null && Math.abs(mark.signal - comparedWith(mark)) >= threshold;
+    const isMismatch = (mark) => mark.frame.is_mismatch
+        && (mark.signal >= mark.frame.reference_max + threshold || mark.signal <= mark.frame.reference_min - threshold);
 
     const trace = (selected, marker, enlargement) => {
       return {
@@ -146,7 +147,7 @@ const tracesOf = (chart, sources, threshold, bucketMs, dark, describeFrame) => {
           m.exact ? numeral(m.frames).format("0,0") + (m.frames === 1 ? " frame" : " frames")
               : "average of " + numeral(m.frames).format("0,0") + (m.frames === 1 ? " frame" : " frames"),
           describeFrame(m.frame).join("<br>"),
-          comparedWith(m) === null ? "" : "<br>" + signed(m.signal - comparedWith(m)) + " dB to " + what
+          comparedWith(m) === null ? "" : "<br>" + signed(m.signal - comparedWith(m)) + " dB to the average of " + what
         ]),
         type: "scatter",
         mode: "markers",

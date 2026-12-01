@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc, thread::{sleep, self}};
+use std::{collections::HashMap, sync::{Arc, Mutex}, thread::{sleep, self}};
 
 use anyhow::{Error, bail};
 use crossbeam_channel::Sender;
@@ -14,6 +14,9 @@ use crate::wireless::dot11::sona::sona::SonaVersion;
 use crate::wireless::dot11::sona::sona_tools::extract_serial_from_interface_name;
 use crate::wireless::dot11::sona::supported_frequencies::getSonaSupportedFrequencies;
 use crate::telemetry::{EventLog, TelemetryEvent};
+use crate::helpers::timer::record_timer;
+use crate::metrics::Metrics;
+use crate::wireless::dot11::channel_change_guard::{timer_name, ChannelChangeGuard};
 use super::nl::Nl;
 
 const HOP_DWELL_MS: u64 = 1000;
@@ -21,14 +24,18 @@ const HOP_DWELL_MS: u64 = 1000;
 pub struct ChannelHopper {
     pub device_assignments: HashMap<String, Vec<SupportedFrequency>>,
     pub command_sender: Sender<AddressedSonaCommand>,
-    events: Arc<EventLog>
+    events: Arc<EventLog>,
+    channel_change_guard: Arc<ChannelChangeGuard>,
+    metrics: Arc<Mutex<Metrics>>
 }
 
 impl ChannelHopper {
 
     pub fn new(devices: HashMap<String, WifiInterface>,
                command_sender: Sender<AddressedSonaCommand>,
-               events: Arc<EventLog>) -> Result<Self, Error> {
+               events: Arc<EventLog>,
+               channel_change_guard: Arc<ChannelChangeGuard>,
+               metrics: Arc<Mutex<Metrics>>) -> Result<Self, Error> {
         // Define adapters with their channels
         let mut adapters: HashMap<String, Vec<SupportedFrequency>> = HashMap::new();
 
@@ -187,7 +194,7 @@ impl ChannelHopper {
             device_assignments.insert(device_name, frequencies);
         }
 
-        Ok(ChannelHopper { device_assignments, command_sender, events })
+        Ok(ChannelHopper { device_assignments, command_sender, events, channel_change_guard, metrics })
     }
 
     pub fn spawn_loop(&self) {
@@ -203,6 +210,9 @@ impl ChannelHopper {
 
             let sona_command_sender = self.command_sender.clone();
             let events = self.events.clone();
+            let channel_change_guard = self.channel_change_guard.clone();
+            let metrics = self.metrics.clone();
+            let channel_change_timer = timer_name(&device);
 
             thread::spawn(move || {
                 let mut nl = match Nl::new() {
@@ -246,7 +256,15 @@ impl ChannelHopper {
                                     }
                                 }
                             } else {
-                                match nl.set_device_frequency(&device, frequency, width) {
+                                let changed = nl.set_device_frequency_announced(
+                                    &device, frequency, width, || channel_change_guard.begin(&device)
+                                );
+
+                                if let Some(microseconds) = channel_change_guard.finish(&device) {
+                                    record_timer(i64::try_from(microseconds).ok(), &channel_change_timer, &metrics);
+                                }
+
+                                match changed {
                                     Ok(()) => {
                                         debug!("Device [{}] now tuned to frequency [{} Mhz / {:?}].", device, frequency, width);
                                         events.push(TelemetryEvent::Hop {

@@ -53554,6 +53554,9 @@
           "is_broadcast" : {
             "type" : "boolean"
           },
+          "is_mismatch" : {
+            "type" : "boolean"
+          },
           "is_protected" : {
             "type" : "boolean"
           },
@@ -53571,6 +53574,14 @@
           "reference" : {
             "type" : "number",
             "format" : "double"
+          },
+          "reference_max" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "reference_min" : {
+            "type" : "integer",
+            "format" : "int32"
           },
           "signal" : {
             "type" : "number",
