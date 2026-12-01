@@ -13938,7 +13938,7 @@
     },
     "/api/ethernet/assets/show/{asset_id}/profile/attributes" : {
       "get" : {
-        "description" : "Returns every attribute value ever recorded for the asset, grouped by dimension, with first and last seen timestamps and a count. Dimensions include fingerprints, protocols, inbound ports, external networks, infrastructure servers, roles and taps. Dimensions can be excluded, which the web interface does for inbound ports since those have their own paginated endpoint and can number in the thousands on a scanned host.",
+        "description" : "Returns every attribute value ever recorded for the asset, grouped by dimension, with first and last seen timestamps and a count. Dimensions include fingerprints, protocols, inbound ports, external networks, infrastructure servers, roles and taps. Dimensions can be excluded, which the web interface does for inbound ports since those have their own paginated endpoint and can number in the thousands on a scanned host. With a time range, only values last seen in it are returned. Counts and bytes are always totals since the value was first seen.",
         "operationId" : "findAssetProfileAttributes",
         "parameters" : [ {
           "description" : "Asset UUID.",
@@ -13969,6 +13969,20 @@
           "description" : "Comma-separated dimensions to leave out, like INBOUND_PORT,INBOUND_PORT_PROTOCOL.",
           "in" : "query",
           "name" : "exclude_dimensions",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma-separated dimensions to return, like ROLE,PROTOCOL_CLIENT. All dimensions if not set.",
+          "in" : "query",
+          "name" : "dimensions",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range the values were last seen in. All values if not set.",
+          "in" : "query",
+          "name" : "time_range",
           "schema" : {
             "type" : "string"
           }
@@ -14168,7 +14182,7 @@
     },
     "/api/ethernet/assets/show/{asset_id}/profile/inbound-ports" : {
       "get" : {
-        "description" : "Returns one page of the ports the asset accepted sessions on, each with the session and byte counts, first and last seen timestamps and the protocols served on it, busiest first. The totals and maximums cover every port of the asset, not only the page. Sorted by port, count, bytes, first_seen or last_seen.",
+        "description" : "Returns one page of the ports the asset accepted sessions on, each with the session and byte counts, first and last seen timestamps and the protocols served on it, busiest first. The totals and maximums cover every port of the asset, not only the page. Sorted by port, count, bytes, first_seen or last_seen. With a time range, only ports and protocols last seen in it are returned and counted. Session and byte counts are always totals since the port was first seen.",
         "operationId" : "findAssetProfileInboundPorts",
         "parameters" : [ {
           "description" : "Asset UUID.",
@@ -14194,6 +14208,13 @@
           "schema" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range the ports were last seen in. All ports if not set.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
           }
         }, {
           "description" : "Sort column: port, count, bytes, first_seen or last_seen. Defaults to count.",
@@ -14310,6 +14331,56 @@
           }
         },
         "summary" : "Get the risk signals of an asset",
+        "tags" : [ "Assets" ]
+      }
+    },
+    "/api/ethernet/assets/show/{asset_id}/profile/roles-and-protocols/organization/{organization_id}/tenant/{tenant_id}" : {
+      "delete" : {
+        "description" : "Deletes every recorded role, name resolution protocol, client and server protocol, inbound port and inbound port protocol of the asset, whenever it was last seen. A value comes back with new counts and a new first seen time when it is observed again. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "clearAssetRolesAndProtocols",
+        "parameters" : [ {
+          "description" : "Asset UUID.",
+          "in" : "path",
+          "name" : "asset_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Roles and protocols cleared."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Asset not found, or organization or tenant not accessible by the calling user."
+          }
+        },
+        "summary" : "Clear the roles and protocols of an asset",
         "tags" : [ "Assets" ]
       }
     },

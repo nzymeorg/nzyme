@@ -57,6 +57,8 @@ export default function AssetDetailsPage() {
   const ipAddressesPerPage = 10;
   const [ipAddressesPage, setIpAddressesPage] = useState(1);
 
+  const [rolesTimeRange, setRolesTimeRange] = useState(Presets.ALL_TIME);
+
   const [revision, setRevision] = useState(new Date());
 
   const [summary, setSummary] = useState(null);
@@ -340,9 +342,15 @@ export default function AssetDetailsPage() {
           <div className="col-12">
             <div className="card">
               <div className="card-body">
-                <AssetRolesCard asset={asset} organizationId={organizationId} tenantId={tenantId}
-                                attributes={attributes} summary={summary} revision={revision}
-                                onRefresh={refresh} />
+                <AssetRolesCard asset={asset}
+                                organizationId={organizationId}
+                                tenantId={tenantId}
+                                summary={summary}
+                                timeRange={rolesTimeRange}
+                                setTimeRange={setRolesTimeRange}
+                                revision={revision}
+                                onRefresh={refresh}
+                                canEdit={canManage} />
               </div>
             </div>
           </div>

@@ -6,6 +6,7 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import Paginator from "../../../misc/Paginator";
 import AssetsService from "../../../../services/ethernet/AssetsService";
 import SortableTable from "./SortableTable";
+import {toast} from "react-toastify";
 import PivotLink from "../../../shared/PivotLink";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import {filteredLink, formatBytes, formatCount, macFilter, roleTitle} from "./AssetProfileHelpers";
@@ -81,17 +82,82 @@ const pivotLink = (pivot) => (pivot
 
 const assetsService = new AssetsService();
 
-export default function AssetRolesCard({asset, organizationId, tenantId, attributes, summary, revision, onRefresh}) {
+export default function AssetRolesCard({asset, organizationId, tenantId, summary, timeRange, setTimeRange, revision,
+                                        onRefresh, canEdit}) {
 
-  if (!attributes) {
-    return (
-      <React.Fragment>
-        <CardTitleWithControls title="Roles and Protocols"
-                               refreshAction={onRefresh} />
-        <LoadingSpinner />
-      </React.Fragment>
-    )
+  const [attributes, setAttributes] = useState(null);
+  const [portsPage, setPortsPage] = useState(1);
+  const [clearing, setClearing] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+
+    setAttributes(null);
+    assetsService.getAssetProfileRolesAndProtocols(asset.uuid, organizationId, tenantId, timeRange, (data) => {
+      if (current) {
+        setAttributes(data);
+      }
+    });
+
+    return () => { current = false; };
+  }, [asset.uuid, organizationId, tenantId, timeRange, revision]);
+
+  const applyTimeRange = (range) => {
+    setPortsPage(1);
+    setTimeRange(range);
   }
+
+  const onClear = (e) => {
+    e.preventDefault();
+
+    if (!confirm("Really clear all recorded roles, protocols and inbound ports of this asset? This includes " +
+        "those outside of the selected time range. They are recorded again when they are observed again.")) {
+      return;
+    }
+
+    setClearing(true);
+    assetsService.clearAssetRolesAndProtocols(asset.uuid, organizationId, tenantId, () => {
+      toast.success("Roles and protocols cleared.");
+      onRefresh();
+    }, () => {
+      setClearing(false);
+      toast.error("Could not clear roles and protocols.");
+    });
+  }
+
+  // The ports table stays mounted while the roles load, so that it keeps its sorting.
+  return (
+    <React.Fragment>
+      <CardTitleWithControls title="Roles and Protocols"
+                             timeRange={timeRange}
+                             setTimeRange={applyTimeRange}
+                             doNotPersistTimeRange={true}
+                             refreshAction={onRefresh} />
+      <p className="text-muted">
+        The time range selects roles, protocols and ports by the time they were last seen. Counts and bytes are totals
+        since the first seen time.
+      </p>
+
+      {attributes
+        ? <RolesAndProtocols attributes={attributes} summary={summary} mac={asset.mac.address} />
+        : <LoadingSpinner />}
+
+      <h6 className="mt-3">Accepted Inbound Sessions</h6>
+      <InboundPorts asset={asset} organizationId={organizationId} tenantId={tenantId} timeRange={timeRange}
+                    page={portsPage} setPage={setPortsPage} revision={revision} />
+
+      {canEdit ?
+        <div className="mt-3">
+          <button className="btn btn-sm btn-outline-danger" disabled={clearing} onClick={onClear}>
+            Clear Roles and Protocols
+          </button>
+        </div> : null}
+    </React.Fragment>
+  )
+
+}
+
+function RolesAndProtocols({attributes, summary, mac}) {
 
   const roles = attributes.attributes["ROLE"] ? attributes.attributes["ROLE"] : [];
   const clientProtocols = attributes.attributes["PROTOCOL_CLIENT"] ? attributes.attributes["PROTOCOL_CLIENT"] : [];
@@ -120,8 +186,6 @@ export default function AssetRolesCard({asset, organizationId, tenantId, attribu
     return parts.length === 0 ? <span className="text-muted">n/a</span> : parts.join(", ");
   }
 
-  const mac = asset.mac.address;
-
   const protocolColumns = (served) => [
     { key: "value", label: "Protocol", value: (v) => v.value, render: (v) => <span>{v.value}{pivotLink(protocolPivot(v.value, served, mac))}</span> },
     { key: "count", label: "Sessions", value: (v) => v.count, render: (v) => formatCount(v.count) },
@@ -140,31 +204,25 @@ export default function AssetRolesCard({asset, organizationId, tenantId, attribu
 
   return (
     <React.Fragment>
-      <CardTitleWithControls title="Roles and Protocols"
-                             refreshAction={onRefresh} />
-
       <h6>Roles</h6>
       {roles.length === 0
-        ? <span className="text-muted">None. This asset was only observed as a client.</span>
+        ? <span className="text-muted">No roles observed in the time range.</span>
         : <SortableTable columns={roleColumns} rows={roles} rowKey={(r) => r.value} defaultColumn="count" />}
 
       <div className="row mt-3">
         <div className="col-md-6">
           <h6>Protocols Used as Client</h6>
           {clientProtocols.length === 0
-            ? <span className="text-muted">No tagged client sessions observed.</span>
+            ? <span className="text-muted">No tagged client sessions observed in the time range.</span>
             : <SortableTable columns={protocolColumns(false)} rows={clientProtocols} rowKey={(v) => v.value} defaultColumn="count" />}
         </div>
         <div className="col-md-6">
           <h6>Protocols Served</h6>
           {serverProtocols.length === 0
-            ? <span className="text-muted">No tagged inbound sessions observed.</span>
+            ? <span className="text-muted">No tagged inbound sessions observed in the time range.</span>
             : <SortableTable columns={protocolColumns(true)} rows={serverProtocols} rowKey={(v) => v.value} defaultColumn="count" />}
         </div>
       </div>
-
-      <h6 className="mt-3">Accepted Inbound Sessions</h6>
-      <InboundPorts asset={asset} organizationId={organizationId} tenantId={tenantId} revision={revision} />
     </React.Fragment>
   )
 
@@ -182,10 +240,9 @@ const inboundPortPivot = (mac, transport, port) => ({
   })
 });
 
-function InboundPorts({asset, organizationId, tenantId, revision}) {
+function InboundPorts({asset, organizationId, tenantId, timeRange, page, setPage, revision}) {
 
   const [ports, setPorts] = useState(null);
-  const [page, setPage] = useState(1);
   const [orderColumn, setOrderColumn] = useState("count");
   const [orderDirection, setOrderDirection] = useState("DESC");
 
@@ -195,17 +252,25 @@ function InboundPorts({asset, organizationId, tenantId, revision}) {
   }
 
   useEffect(() => {
+    let current = true;
+
     setPorts(null);
-    assetsService.getAssetProfileInboundPorts(asset.uuid, organizationId, tenantId, orderColumn, orderDirection,
-      PORTS_PER_PAGE, (page - 1) * PORTS_PER_PAGE, setPorts);
-  }, [asset.uuid, organizationId, tenantId, orderColumn, orderDirection, page, revision]);
+    assetsService.getAssetProfileInboundPorts(asset.uuid, organizationId, tenantId, timeRange, orderColumn,
+      orderDirection, PORTS_PER_PAGE, (page - 1) * PORTS_PER_PAGE, (data) => {
+        if (current) {
+          setPorts(data);
+        }
+      });
+
+    return () => { current = false; };
+  }, [asset.uuid, organizationId, tenantId, timeRange, orderColumn, orderDirection, page, revision]);
 
   if (!ports) {
     return <LoadingSpinner />;
   }
 
   if (ports.total === 0) {
-    return <span className="text-muted">No inbound sessions observed.</span>;
+    return <span className="text-muted">No inbound sessions observed in the time range.</span>;
   }
 
   const mac = asset.mac.address;

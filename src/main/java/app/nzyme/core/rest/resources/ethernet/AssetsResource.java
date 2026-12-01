@@ -843,7 +843,9 @@ public class AssetsResource extends TapDataHandlingResource {
                     + "first and last seen timestamps and a count. Dimensions include fingerprints, protocols, "
                     + "inbound ports, external networks, infrastructure servers, roles and taps. Dimensions can be "
                     + "excluded, which the web interface does for inbound ports since those have their own paginated "
-                    + "endpoint and can number in the thousands on a scanned host.")
+                    + "endpoint and can number in the thousands on a scanned host. With a time range, only values "
+                    + "last seen in it are returned. Counts and bytes are always totals since the value was first "
+                    + "seen.")
     @ApiResponse(responseCode = "200", description = "Attributes found.",
             content = @Content(schema = @Schema(implementation = AssetAttributesResponse.class)))
     @ApiResponse(responseCode = "404", description = "Asset not found, or organization or tenant not accessible by the calling user.", content = @Content)
@@ -851,27 +853,24 @@ public class AssetsResource extends TapDataHandlingResource {
                                       @Parameter(description = "Asset UUID.") @PathParam("asset_id") UUID assetId,
                                       @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                       @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
-                                      @Parameter(description = "Comma-separated dimensions to leave out, like INBOUND_PORT,INBOUND_PORT_PROTOCOL.") @QueryParam("exclude_dimensions") String excludeDimensions) {
+                                      @Parameter(description = "Comma-separated dimensions to leave out, like INBOUND_PORT,INBOUND_PORT_PROTOCOL.") @QueryParam("exclude_dimensions") String excludeDimensions,
+                                      @Parameter(description = "Comma-separated dimensions to return, like ROLE,PROTOCOL_CLIENT. All dimensions if not set.") @QueryParam("dimensions") String onlyDimensions,
+                                      @Parameter(description = "Time range the values were last seen in. All values if not set.") @QueryParam("time_range") @Valid String timeRangeParameter) {
         Optional<AssetEntry> asset = resolveAsset(sc, assetId, organizationId, tenantId);
         if (asset.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        Set<String> excluded = new HashSet<>();
-        if (!Strings.isNullOrEmpty(excludeDimensions)) {
-            for (String dimension : excludeDimensions.split(",")) {
-                if (!dimension.isBlank()) {
-                    excluded.add(dimension.trim().toUpperCase());
-                }
-            }
-        }
+        Set<String> excluded = dimensionNames(excludeDimensions);
+        Set<String> dimensions = dimensionNames(onlyDimensions);
+        TimeRange lastSeen = optionalTimeRange(timeRangeParameter);
 
         Map<String, Integer> externalResolved = new HashMap<>();
         InternalAddresses.Rules internalAddresses = nzyme.getEthernet().internalAddresses().of(organizationId, tenantId);
 
         Map<String, List<AssetAttributeResponse>> attributes = new LinkedHashMap<>();
         for (AssetProfiles.AttributeEntry a : nzyme.getAssetsManager().profiles()
-                .attributes(organizationId, tenantId, asset.get().mac(), excluded)) {
+                .attributes(organizationId, tenantId, asset.get().mac(), excluded, dimensions, lastSeen)) {
             L4AddressResponse l4Address = null;
             EthernetMacAddressResponse macAddress = null;
 
@@ -907,7 +906,9 @@ public class AssetsResource extends TapDataHandlingResource {
             description = "Returns one page of the ports the asset accepted sessions on, each with the session "
                     + "and byte counts, first and last seen timestamps and the protocols served on it, busiest "
                     + "first. The totals and maximums cover every port of the asset, not only the page. Sorted by "
-                    + "port, count, bytes, first_seen or last_seen.")
+                    + "port, count, bytes, first_seen or last_seen. With a time range, only ports and protocols "
+                    + "last seen in it are returned and counted. Session and byte counts are always totals since "
+                    + "the port was first seen.")
     @ApiResponse(responseCode = "200", description = "Inbound ports found.",
             content = @Content(schema = @Schema(implementation = AssetInboundPortsResponse.class)))
     @ApiResponse(responseCode = "400", description = "Invalid sort column.", content = @Content)
@@ -916,6 +917,7 @@ public class AssetsResource extends TapDataHandlingResource {
                                         @Parameter(description = "Asset UUID.") @PathParam("asset_id") UUID assetId,
                                         @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                         @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
+                                        @Parameter(description = "Time range the ports were last seen in. All ports if not set.") @QueryParam("time_range") @Valid String timeRangeParameter,
                                         @Parameter(description = "Sort column: port, count, bytes, first_seen or last_seen. Defaults to count.") @QueryParam("order_by") String orderBy,
                                         @Parameter(description = "Sort direction: ASC or DESC. Defaults to DESC.") @QueryParam("order_direction") String orderDirection,
                                         @Parameter(description = "Page size, at most 100.") @QueryParam("limit") int limit,
@@ -937,12 +939,13 @@ public class AssetsResource extends TapDataHandlingResource {
 
         AssetProfiles profiles = nzyme.getAssetsManager().profiles();
         String mac = asset.get().mac();
+        TimeRange lastSeen = optionalTimeRange(timeRangeParameter);
 
-        List<AssetProfiles.AttributeEntry> page = profiles.inboundPorts(organizationId, tenantId, mac, order, direction,
-                Math.max(1, Math.min(limit <= 0 ? 10 : limit, 100)), Math.max(0, offset));
+        List<AssetProfiles.AttributeEntry> page = profiles.inboundPorts(organizationId, tenantId, mac, lastSeen, order,
+                direction, Math.max(1, Math.min(limit <= 0 ? 10 : limit, 100)), Math.max(0, offset));
 
         Map<String, List<AssetInboundPortProtocolResponse>> protocolsByPort = new HashMap<>();
-        for (AssetProfiles.AttributeEntry p : profiles.inboundPortProtocols(organizationId, tenantId, mac,
+        for (AssetProfiles.AttributeEntry p : profiles.inboundPortProtocols(organizationId, tenantId, mac, lastSeen,
                 page.stream().map(AssetProfiles.AttributeEntry::value).toList())) {
             int separator = p.value().indexOf(' ');
             if (separator < 0) {
@@ -968,11 +971,35 @@ public class AssetsResource extends TapDataHandlingResource {
             ));
         }
 
-        AssetProfiles.InboundPortTotals totals = profiles.inboundPortTotals(organizationId, tenantId, mac);
+        AssetProfiles.InboundPortTotals totals = profiles.inboundPortTotals(organizationId, tenantId, mac, lastSeen);
 
         return Response.ok(AssetInboundPortsResponse.create(
                 totals.ports(), totals.sessions(), totals.bytes(), totals.maxSessions(), totals.maxBytes(), ports
         )).build();
+    }
+
+    @DELETE
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "ethernet_assets_manage" })
+    @Path("/show/{asset_id}/profile/roles-and-protocols/organization/{organization_id}/tenant/{tenant_id}")
+    @Operation(operationId = "clearAssetRolesAndProtocols", summary = "Clear the roles and protocols of an asset",
+            description = "Deletes every recorded role, name resolution protocol, client and server protocol, "
+                    + "inbound port and inbound port protocol of the asset, whenever it was last seen. A value "
+                    + "comes back with new counts and a new first seen time when it is observed again. "
+                    + "Requires the ethernet_assets_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Roles and protocols cleared.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Asset not found, or organization or tenant not accessible by the calling user.", content = @Content)
+    public Response clearRolesAndProtocols(@Parameter(hidden = true) @Context SecurityContext sc,
+                                           @Parameter(description = "Asset UUID.") @PathParam("asset_id") UUID assetId,
+                                           @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                           @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId) {
+        Optional<AssetEntry> asset = resolveAsset(sc, assetId, organizationId, tenantId);
+        if (asset.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        nzyme.getAssetsManager().profiles().clearRolesAndProtocols(organizationId, tenantId, asset.get().mac());
+
+        return Response.ok().build();
     }
 
     @GET
@@ -1399,6 +1426,24 @@ public class AssetsResource extends TapDataHandlingResource {
         return nzyme.getAssetsManager().findAsset(assetId, organizationId, tenantId);
     }
 
+
+    private static Set<String> dimensionNames(@Nullable String commaSeparated) {
+        Set<String> names = new HashSet<>();
+        if (!Strings.isNullOrEmpty(commaSeparated)) {
+            for (String dimension : commaSeparated.split(",")) {
+                if (!dimension.isBlank()) {
+                    names.add(dimension.trim().toUpperCase());
+                }
+            }
+        }
+
+        return names;
+    }
+
+    @Nullable
+    private TimeRange optionalTimeRange(@Nullable String timeRangeParameter) {
+        return Strings.isNullOrEmpty(timeRangeParameter) ? null : parseTimeRangeQueryParameter(timeRangeParameter);
+    }
 
     private static final Set<String> INFRASTRUCTURE_DIMENSIONS = Set.of("GATEWAY_MAC", "DNS_SERVER", "DHCP_SERVER", "NTP_SERVER");
     private static final Pattern DHCP_FINGERPRINT_PATTERN = Pattern.compile("^[0-9a-f]{64}$");

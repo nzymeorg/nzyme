@@ -71,12 +71,24 @@ export default class AssetsService {
     )
   }
 
-  getAssetProfileInboundPorts(assetId, organizationId, tenantId, orderBy, orderDirection, limit, offset, setPorts) {
+  getAssetProfileRolesAndProtocols(assetId, organizationId, tenantId, timeRange, setAttributes) {
+    RESTClient.get(`/ethernet/assets/show/${assetId}/profile/attributes`, {
+      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange,
+      dimensions: "ROLE,NAME_RESOLUTION_PROTOCOL,PROTOCOL_CLIENT,PROTOCOL_SERVER" },
+        (response) => setAttributes(response.data)
+    )
+  }
+
+  getAssetProfileInboundPorts(assetId, organizationId, tenantId, timeRange, orderBy, orderDirection, limit, offset, setPorts) {
     RESTClient.get(`/ethernet/assets/show/${assetId}/profile/inbound-ports`, {
-      organization_id: organizationId, tenant_id: tenantId, order_by: orderBy, order_direction: orderDirection,
-      limit: limit, offset: offset },
+      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, order_by: orderBy,
+      order_direction: orderDirection, limit: limit, offset: offset },
         (response) => setPorts(response.data)
     )
+  }
+
+  clearAssetRolesAndProtocols(assetId, organizationId, tenantId, onSuccess, onError) {
+    RESTClient.delete(`/ethernet/assets/show/${assetId}/profile/roles-and-protocols/organization/${organizationId}/tenant/${tenantId}`, onSuccess, onError)
   }
 
   getAssetProfileActivity(assetId, organizationId, tenantId, days, timezoneOffset, setActivity) {

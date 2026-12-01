@@ -67,6 +67,12 @@ public class AssetProfiles {
     public record ExclusionMatch(String type, UUID uuid, String name, boolean enabled, String matchedBy,
                                  long matchCount, @Nullable DateTime lastMatchedAt) {}
 
+    public static final Set<AssetAttributeDimension> ROLES_AND_PROTOCOLS_DIMENSIONS = Set.of(
+            AssetAttributeDimension.ROLE, AssetAttributeDimension.NAME_RESOLUTION_PROTOCOL,
+            AssetAttributeDimension.PROTOCOL_CLIENT, AssetAttributeDimension.PROTOCOL_SERVER,
+            AssetAttributeDimension.INBOUND_PORT, AssetAttributeDimension.INBOUND_PORT_PROTOCOL
+    );
+
     public List<ActivityCell> activityHeatmap(UUID organizationId, UUID tenantId, String mac, int days,
                                               int timezoneOffsetMinutes) {
         return nzyme.getDatabase().withHandle(handle ->
@@ -125,18 +131,29 @@ public class AssetProfiles {
     }
 
     public List<AttributeEntry> attributes(UUID organizationId, UUID tenantId, String mac, Set<String> excludedDimensions) {
+        return attributes(organizationId, tenantId, mac, excludedDimensions, Set.of(), null);
+    }
+
+    // An empty set of dimensions selects all of them.
+    public List<AttributeEntry> attributes(UUID organizationId, UUID tenantId, String mac, Set<String> excludedDimensions,
+                                           Set<String> dimensions, @Nullable TimeRange lastSeen) {
         String exclusion = excludedDimensions.isEmpty() ? "" : "AND dimension NOT IN (<excluded>) ";
+        String inclusion = dimensions.isEmpty() ? "" : "AND dimension IN (<dimensions>) ";
 
         return nzyme.getDatabase().withHandle(handle -> {
             Query query = handle.createQuery("SELECT dimension, value, count, bytes, first_seen, last_seen FROM assets_attributes " +
                             "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND mac = :mac " +
-                            exclusion + "ORDER BY dimension ASC, last_seen DESC")
+                            exclusion + inclusion + lastSeenSql(lastSeen) + "ORDER BY dimension ASC, last_seen DESC")
                     .bind("organization_id", organizationId)
                     .bind("tenant_id", tenantId)
                     .bind("mac", mac);
             if (!excludedDimensions.isEmpty()) {
                 query.bindList("excluded", new ArrayList<>(excludedDimensions));
             }
+            if (!dimensions.isEmpty()) {
+                query.bindList("dimensions", new ArrayList<>(dimensions));
+            }
+            bindLastSeen(query, lastSeen);
             return query.map((rs, ctx) -> new AttributeEntry(rs.getString("dimension"), rs.getString("value"),
                             rs.getLong("count"), rs.getLong("bytes"), dateTime(rs.getTimestamp("first_seen")),
                             dateTime(rs.getTimestamp("last_seen"))))
@@ -150,13 +167,14 @@ public class AssetProfiles {
         PORT, COUNT, BYTES, FIRST_SEEN, LAST_SEEN
     }
 
-    public InboundPortTotals inboundPortTotals(UUID organizationId, UUID tenantId, String mac) {
+    public InboundPortTotals inboundPortTotals(UUID organizationId, UUID tenantId, String mac,
+                                               @Nullable TimeRange lastSeen) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) AS ports, COALESCE(SUM(count), 0) AS sessions, " +
+                bindLastSeen(handle.createQuery("SELECT COUNT(*) AS ports, COALESCE(SUM(count), 0) AS sessions, " +
                                 "COALESCE(SUM(bytes), 0) AS bytes, COALESCE(MAX(count), 0) AS max_sessions, " +
                                 "COALESCE(MAX(bytes), 0) AS max_bytes FROM assets_attributes " +
                                 "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND mac = :mac " +
-                                "AND dimension = 'INBOUND_PORT'")
+                                "AND dimension = 'INBOUND_PORT' " + lastSeenSql(lastSeen)), lastSeen)
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bind("mac", mac)
@@ -167,7 +185,8 @@ public class AssetProfiles {
     }
 
     // Values look like "TCP/22".
-    public List<AttributeEntry> inboundPorts(UUID organizationId, UUID tenantId, String mac, InboundPortOrder order,
+    public List<AttributeEntry> inboundPorts(UUID organizationId, UUID tenantId, String mac,
+                                             @Nullable TimeRange lastSeen, InboundPortOrder order,
                                              OrderDirection direction, int limit, int offset) {
         String dir = direction == OrderDirection.ASC ? "ASC" : "DESC";
         String orderBy = switch (order) {
@@ -179,9 +198,10 @@ public class AssetProfiles {
         };
 
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT dimension, value, count, bytes, first_seen, last_seen FROM assets_attributes " +
+                bindLastSeen(handle.createQuery("SELECT dimension, value, count, bytes, first_seen, last_seen FROM assets_attributes " +
                                 "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND mac = :mac " +
-                                "AND dimension = 'INBOUND_PORT' ORDER BY " + orderBy + " LIMIT :limit OFFSET :offset")
+                                "AND dimension = 'INBOUND_PORT' " + lastSeenSql(lastSeen) +
+                                "ORDER BY " + orderBy + " LIMIT :limit OFFSET :offset"), lastSeen)
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bind("mac", mac)
@@ -195,16 +215,17 @@ public class AssetProfiles {
     }
 
     // Values look like "TCP/22 SSH".
-    public List<AttributeEntry> inboundPortProtocols(UUID organizationId, UUID tenantId, String mac, List<String> ports) {
+    public List<AttributeEntry> inboundPortProtocols(UUID organizationId, UUID tenantId, String mac,
+                                                     @Nullable TimeRange lastSeen, List<String> ports) {
         if (ports.isEmpty()) {
             return List.of();
         }
 
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT dimension, value, count, bytes, first_seen, last_seen FROM assets_attributes " +
+                bindLastSeen(handle.createQuery("SELECT dimension, value, count, bytes, first_seen, last_seen FROM assets_attributes " +
                                 "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND mac = :mac " +
                                 "AND dimension = 'INBOUND_PORT_PROTOCOL' AND split_part(value, ' ', 1) IN (<ports>) " +
-                                "ORDER BY count DESC, value ASC")
+                                lastSeenSql(lastSeen) + "ORDER BY count DESC, value ASC"), lastSeen)
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bind("mac", mac)
@@ -213,6 +234,30 @@ public class AssetProfiles {
                                 rs.getLong("count"), rs.getLong("bytes"), dateTime(rs.getTimestamp("first_seen")),
                                 dateTime(rs.getTimestamp("last_seen"))))
                         .list()
+        );
+    }
+
+    private static String lastSeenSql(@Nullable TimeRange lastSeen) {
+        return lastSeen == null ? "" : "AND last_seen >= :tr_from AND last_seen <= :tr_to ";
+    }
+
+    private static Query bindLastSeen(Query query, @Nullable TimeRange lastSeen) {
+        if (lastSeen != null) {
+            query.bind("tr_from", lastSeen.from()).bind("tr_to", lastSeen.to());
+        }
+
+        return query;
+    }
+
+    public int clearRolesAndProtocols(UUID organizationId, UUID tenantId, String mac) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM assets_attributes WHERE organization_id = :organization_id " +
+                                "AND tenant_id = :tenant_id AND mac = :mac AND dimension IN (<dimensions>)")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("mac", mac)
+                        .bindList("dimensions", ROLES_AND_PROTOCOLS_DIMENSIONS.stream().map(Enum::name).toList())
+                        .execute()
         );
     }
 
