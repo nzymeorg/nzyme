@@ -1267,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "nzyme-util"
-version = "2.0.0-alpha.21-SNAPSHOT"
+version = "2.0.0-alpha.21"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
