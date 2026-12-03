@@ -133,10 +133,13 @@ tags:
   - name: Users
     description: Tenant users, organization administrators and super administrators, their permissions and sessions.
 
-# Sidebar grouping for API browsers that support it (Scalar, Redoc).
+# Sidebar grouping for API browsers that support it (Scalar, Redoc). A tag that is in no group does not appear in
+# the sidebar at all, so every new tag has to be added here.
 x-tagGroups:
   - name: Getting Started
     tags: [Ping, Authentication, Initial Setup, User Profile]
+  - name: Overview
+    tags: [Briefing, Search, Dashboards]
   - name: Organizations and Users
     tags: [Organizations, Tenants, Users]
   - name: Taps
@@ -144,9 +147,18 @@ x-tagGroups:
   - name: Alerting
     tags: [Alerts, Monitors, Timelines, Events, Event Actions]
   - name: WiFi
-    tags: [Networks, Clients, Monitoring, Bandits, Disconnection Monitoring, Trilateration]
-  - name: Ethernet
-    tags: [Assets, L4, IP Addresses, DNS, DHCP, ARP, NAT, SSH, SOCKS, RTSP, WebRTC, Time, Portal Integrity]
+    tags: [Networks, Clients, Disconnection Monitoring, Disconnection Anomalies, Channel Switch Announcements,
+           Monitoring, Bandits, Trilateration]
+  - name: "Ethernet: Network"
+    tags: [Topology, Segmentation, L4, IP Addresses, ICMP]
+  - name: "Ethernet: Assets"
+    tags: [Assets, Asset Tags, Asset Identity, Asset Identity Exclusions, ARP, NDP, DHCP, DHCP Fingerprint Exclusions]
+  - name: "Ethernet: Protocols"
+    tags: [DNS, TLS, SSH, SOCKS, VPN, IPv6 Transition Tunnels, NAT, RTSP, WebRTC, Time]
+  - name: "Ethernet: Detections"
+    tags: [Beacons, Beacon Exclusions, DNS Tunnels, DNS Tunnel Exclusions, Recon Scans, Recon Probed Hosts,
+           Recon Exclusions, "Spoofing: ARP", "Spoofing: DHCP", "Spoofing: Name Resolution", "Spoofing: DNS",
+           Spoofing, Spoofing Exclusions, Portal Integrity]
   - name: Bluetooth
     tags: [Bluetooth]
   - name: UAV
@@ -154,4 +166,5 @@ x-tagGroups:
   - name: Context and Locations
     tags: [Context, Locations]
   - name: System
-    tags: [System, Cluster, Crypto, Database, Health, Integrations, Nzyme Connect, Metrics Exporters, Plugins, Registry]
+    tags: [System, Cluster, Crypto, Database, Database Maintenance, Health, Integrations, Nzyme Connect,
+           Metrics Exporters, Plugins, Registry]
