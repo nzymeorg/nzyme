@@ -23545,6 +23545,84 @@
         "tags" : [ "L4" ]
       }
     },
+    "/api/ethernet/l4/sessions/histograms/tags" : {
+      "get" : {
+        "description" : "Returns the tags Nzyme assigned to sessions, for example TLS or DNS, with the number of sessions and their total bytes per tag, limited to the sessions matching the filters. A session with several tags is counted for each of them and sessions without tags are not counted. Sorted by session count, most first, unless a sorting column is passed. Results are paginated.",
+        "operationId" : "findL4SessionTags",
+        "parameters" : [ {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. One of KEY (tag), VALUE1 (sessions) or VALUE2 (bytes). Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction."
+          }
+        },
+        "summary" : "Get session count per tag",
+        "tags" : [ "L4" ]
+      }
+    },
     "/api/ethernet/l4/sessions/histograms/timeline" : {
       "get" : {
         "description" : "Returns the number of sessions and the bytes they transferred per time bucket, limited to the sessions matching the filters. A session is placed in the bucket of its most recent activity. Buckets without sessions are included with zero values. The bucket size is chosen automatically from the time range.",
@@ -48946,6 +49024,12 @@
           "is_running" : {
             "type" : "boolean"
           },
+          "offloads" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CaptureOffloadResponse"
+            }
+          },
           "received" : {
             "type" : "integer",
             "format" : "int64"
@@ -48953,6 +49037,17 @@
           "updated_at" : {
             "type" : "string",
             "format" : "date-time"
+          }
+        }
+      },
+      "CaptureOffloadResponse" : {
+        "type" : "object",
+        "properties" : {
+          "feature" : {
+            "type" : "string"
+          },
+          "interface_name" : {
+            "type" : "string"
           }
         }
       },

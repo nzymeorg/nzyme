@@ -107,7 +107,7 @@ class SimpleBarChartBase extends React.Component {
           xaxis: {
             fixedrange: !interactive,
             rangeslider: { visible: false },
-            title: this.props.xaxistitle,
+            title: this.props.xaxistitle ? { text: this.props.xaxistitle } : undefined,
             linecolor: colors.lines,
             linewidth: 1,
             gridcolor: colors.grid,

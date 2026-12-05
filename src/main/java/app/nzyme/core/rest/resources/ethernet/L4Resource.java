@@ -542,6 +542,57 @@ public class L4Resource extends TapDataHandlingResource  {
     }
 
     @GET
+    @Path("/sessions/histograms/tags")
+    @Operation(operationId = "findL4SessionTags", summary = "Get session count per tag",
+            description = "Returns the tags Nzyme assigned to sessions, for example TLS or DNS, with the number of "
+                    + "sessions and their total bytes per tag, limited to the sessions matching the filters. A "
+                    + "session with several tags is counted for each of them and sessions without tags are not "
+                    + "counted. Sorted by session count, most first, unless a sorting column is passed. Results "
+                    + "are paginated.")
+    @ApiResponse(responseCode = "200", description = "Histogram found.",
+            content = @Content(schema = @Schema(implementation = ThreeColumnTableHistogramResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Unknown sorting column or direction.", content = @Content)
+    public Response sessionTags(@Parameter(hidden = true) @Context SecurityContext sc,
+                                @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
+                                @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
+                                @Parameter(description = "Sorting column. One of KEY (tag), VALUE1 (sessions) or VALUE2 (bytes). Must be passed together with the sorting direction.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                                @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
+                                @Parameter(description = "Page size. 25 if not set, 250 at most.") @QueryParam("limit") int limit,
+                                @Parameter(description = "Page offset.") @QueryParam("offset") int offset,
+                                @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String tapIds) {
+        List<UUID> taps = parseAndValidateTapIds(getAuthenticatedUser(sc), nzyme, tapIds);
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+        Filters filters = parseFilters(filtersParameter, sc);
+
+        ThreeColumnWithKeyHistogramOrderColumn orderColumn = ThreeColumnWithKeyHistogramOrderColumn.VALUE1;
+        OrderDirection orderDirection = OrderDirection.DESC;
+        if (orderColumnParam != null && orderDirectionParam != null) {
+            try {
+                orderColumn = ThreeColumnWithKeyHistogramOrderColumn.valueOf(orderColumnParam.toUpperCase());
+                orderDirection = OrderDirection.valueOf(orderDirectionParam.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                return Response.status(Response.Status.BAD_REQUEST).build();
+            }
+        }
+
+        L4.AggregationPage<StringNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+                .getSessionTags(timeRange, filters, RestHelpers.pageSize(limit), Math.max(offset, 0),
+                        orderColumn, orderDirection, taps);
+
+        List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
+        for (StringNumberNumberAggregationResult tag : page.results()) {
+            values.add(ThreeColumnTableHistogramValueResponse.create(
+                    HistogramValueStructureResponse.create(tag.key(), HistogramValueType.GENERIC, null),
+                    HistogramValueStructureResponse.create(tag.value1(), HistogramValueType.INTEGER, null),
+                    HistogramValueStructureResponse.create(tag.value2(), HistogramValueType.BYTES, null),
+                    tag.key()
+            ));
+        }
+
+        return Response.ok(ThreeColumnTableHistogramResponse.create(page.total(), true, values)).build();
+    }
+
+    @GET
     @Path("/sessions/histograms/sources/fanout/top")
     @Operation(operationId = "findL4SourceFanOut", summary = "List source addresses by fan-out",
             description = "Returns source addresses with the number of distinct destination addresses and distinct "

@@ -24,6 +24,7 @@ import L4SessionsTimelineBytesChart from "./L4SessionsTimelineBytesChart";
 import L4SessionsDurationHistogram from "./L4SessionsDurationHistogram";
 import L4SessionsSourceFanOutHistogram from "./L4SessionsSourceFanOutHistogram";
 import L4SessionsIpVersionHistogram from "./L4SessionsIpVersionHistogram";
+import L4SessionsTagsHistogram from "./L4SessionsTagsHistogram";
 import L4SessionsTopologyCard from "./L4SessionsTopologyCard";
 
 const l4Service = new L4Service();
@@ -236,7 +237,24 @@ export default function L4SessionsPage() {
           </div>
 
           <div className="row mt-3">
-            <div className="col-md-12">
+            <div className="col-md-6">
+              <div className="card">
+                <div className="card-body">
+                  <CardTitleWithControls title="Tags"
+                                         timeRange={timeRange}
+                                         refreshAction={() => setRevision(new Date())} />
+
+                  <p className="help-text">A session with several tags is counted for each of them.</p>
+
+                  <L4SessionsTagsHistogram filters={filters}
+                                           setFilters={setFilters}
+                                           timeRange={timeRange}
+                                           revision={revision} />
+                </div>
+              </div>
+            </div>
+
+            <div className="col-md-6">
               <div className="card">
                 <div className="card-body">
                   <CardTitleWithControls title="IP Versions"

@@ -11,6 +11,7 @@ import HistogramValue from "./HistogramValue";
 import Store from "../../../util/Store";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import ColumnSorting from "../../shared/ColumnSorting";
+import {escapePlotlyText} from "../../../util/Tools";
 
 function ThreeColumnHistogram(props) {
 
@@ -22,6 +23,7 @@ function ThreeColumnHistogram(props) {
   const highlightValue = props.highlightValue;
   const chartColumnValue = props.customChartColumnValue ? props.customChartColumnValue : "column_three";
   const chartColumnValueField = props.customChartColumnValueField;
+  const chartAxisTitle = props.chartAxisTitle;
 
   const columnFilterElements = props.columnFilterElements ? props.columnFilterElements : [];
 
@@ -51,7 +53,7 @@ function ThreeColumnHistogram(props) {
     const y = [];
 
     data.values.toReversed().forEach((d) => {
-      y.push(d.key_summary);
+      y.push(escapePlotlyText(d.key_summary));
       x.push(chartColumnValueField ? d[chartColumnValue].value[chartColumnValueField] : d[chartColumnValue].value);
     });
 
@@ -221,9 +223,10 @@ function ThreeColumnHistogram(props) {
 
           <div className="mt-3">
             <SimpleBarChart
-                height={100+(data.values.length*30)}
-                customMarginBottom={25}
+                height={(chartAxisTitle ? 120 : 100)+(data.values.length*30)}
+                customMarginBottom={chartAxisTitle ? 45 : 25}
                 customMarginLeft={customChartMarginLeft ? customChartMarginLeft : 110}
+                xaxistitle={chartAxisTitle}
                 finalData={formatBarChartData()}
                 hovermode="y" />
           </div>

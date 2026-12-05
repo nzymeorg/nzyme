@@ -12,6 +12,7 @@ import Store from "../../../util/Store";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import {L4_SESSIONS_FILTER_FIELDS} from "../../ethernet/l4/L4SessionFilterFields";
 import ColumnSorting from "../../shared/ColumnSorting";
+import {escapePlotlyText} from "../../../util/Tools";
 
 function TwoColumnHistogram(props) {
 
@@ -48,7 +49,7 @@ function TwoColumnHistogram(props) {
     const y = [];
 
     data.values.toReversed().forEach((d) => {
-      y.push(d.column_one.value);
+      y.push(escapePlotlyText(d.column_one.value));
       x.push(d.column_two.value);
     });
 

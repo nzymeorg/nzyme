@@ -302,6 +302,11 @@ export function sanitizeHtml(string) {
   return string.replace(reg, (match) => (map[match]));
 }
 
+// Plotly renders HTML in labels but only decodes a few entities, so the output of sanitizeHtml() would show up in them.
+export function escapePlotlyText(value) {
+  return typeof value === "string" ? value.replace(/&/g, "&amp;").replace(/</g, "&lt;") : value;
+}
+
 export function arraysAreEqual(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b)) {
     return false;
