@@ -50,6 +50,8 @@ use crate::peripherals::limina::limina::Limina;
 use crate::processor_controller::ProcessorController;
 use crate::state::state::State;
 use crate::telemetry::{EventLog, TelemetryServer};
+use crate::protocols::tools::checksum;
+use crate::wired::offloads::OffloadMonitor;
 use crate::wired::portalintegrity;
 use crate::wireless::dot11::engagement::engagement_control::EngagementControl;
 use crate::wireless::dot11::sona;
@@ -316,12 +318,14 @@ fn main() {
     let capture_buffer_size = configuration.performance.capture_buffer_size;
 
     // Ethernet Capture.
+    let mut ethernet_capture_interfaces: Vec<String> = Vec::new();
     if let Some(ethernet_interfaces) = &configuration.ethernet_interfaces {
         for (interface_name, interface_config) in ethernet_interfaces {
             if !interface_config.active {
                 info!("Skipping disabled Ethernet interface [{}].", interface_name);
                 continue;
             }
+            ethernet_capture_interfaces.push(interface_name.clone());
             let capture_metrics = metrics.clone();
             let capture_bus = ethernet_bus.clone();
             let interface_name = interface_name.clone();
@@ -629,6 +633,7 @@ fn main() {
     let runner_metrics = metrics.clone();
     thread::spawn(move || { // TODO capsule into struct
         let mut previous_permission_issues: usize = 0;
+        let mut offload_monitor = OffloadMonitor::new();
 
         loop {
             // Takes a second. Sampled before taking the lock so table reports don't wait on it.
@@ -648,6 +653,16 @@ fn main() {
             match runner_metrics.lock() {
                 Ok(mut metrics) => metrics.set_gauge(file_permissions::GAUGE_NAME, permission_issues.len() as i128),
                 Err(e) => error!("Could not acquire metrics mutex to report file permission state: {}", e)
+            }
+
+            let offloads = offload_monitor.check(&ethernet_capture_interfaces, checksum::counters().offloaded);
+            match runner_metrics.lock() {
+                Ok(mut metrics) => {
+                    for (interface, offloads) in offloads {
+                        metrics.set_capture_offloads(&interface, offloads);
+                    }
+                },
+                Err(e) => error!("Could not acquire metrics mutex to report offloads: {}", e)
             }
 
             match leaderlink_runner.lock() {

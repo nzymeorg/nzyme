@@ -470,6 +470,9 @@ public class TapsResource extends TapDataHandlingResource {
                             capture.droppedBuffer(),
                             capture.droppedInterface(),
                             capture.cycleTime(),
+                            capture.offloads() == null ? null : capture.offloads().stream()
+                                    .map(o -> CaptureOffloadResponse.create(o.interfaceName(), o.feature()))
+                                    .toList(),
                             capture.updatedAt(),
                             capture.createdAt()
                     )

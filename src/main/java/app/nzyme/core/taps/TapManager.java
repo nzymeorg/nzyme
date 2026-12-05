@@ -32,6 +32,7 @@ import java.net.UnknownHostException;
 import java.util.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class TapManager {
@@ -39,6 +40,10 @@ public class TapManager {
     private static final Logger LOG = LogManager.getLogger(TapManager.class);
 
     public static final int METRICS_RETENTION_HOURS = 24;
+
+    private static final int MAX_OFFLOADS_PER_CAPTURE = 64;
+    private static final Pattern OFFLOAD_INTERFACE = Pattern.compile("[^\\s\\p{Cntrl}]{1,15}");
+    private static final Pattern OFFLOAD_FEATURE = Pattern.compile("[a-z0-9-]{1,32}");
 
     private final NzymeNode nzyme;
     private final ObjectMapper om;
@@ -191,11 +196,15 @@ public class TapManager {
                         .mapTo(Long.class)
                         .one();
 
+                String offloadsJson = capture.offloads() == null
+                        ? null : this.om.writeValueAsString(acceptedOffloads(capture.offloads()));
+
                 if (captureCount == 0) {
                     handle.createUpdate("INSERT INTO tap_captures(tap_uuid, uuid, interface, capture_type, " +
-                                    "is_running, received, dropped_buffer, dropped_interface, updated_at, created_at) " +
+                                    "is_running, received, dropped_buffer, dropped_interface, offloads, " +
+                                    "updated_at, created_at) " +
                                     "VALUES(:tap_uuid, :uuid, :interface, :capture_type, :is_running, :received, " +
-                                    ":dropped_buffer, :dropped_interface, NOW(), NOW())")
+                                    ":dropped_buffer, :dropped_interface, :offloads::jsonb, NOW(), NOW())")
                             .bind("tap_uuid", tapUUID)
                             .bind("uuid", UUID.randomUUID())
                             .bind("interface", capture.interfaceName())
@@ -204,17 +213,20 @@ public class TapManager {
                             .bind("received", capture.received())
                             .bind("dropped_buffer", capture.droppedBuffer())
                             .bind("dropped_interface", capture.droppedInterface())
+                            .bind("offloads", offloadsJson)
                             .execute();
                 } else {
                     handle.createUpdate("UPDATE tap_captures SET capture_type = :capture_type, " +
                                     "is_running = :is_running, received = :received, dropped_buffer = :dropped_buffer, " +
-                                    "dropped_interface = :dropped_interface, updated_at = NOW() " +
+                                    "dropped_interface = :dropped_interface, offloads = :offloads::jsonb, " +
+                                    "updated_at = NOW() " +
                                     "WHERE tap_uuid = :tap_uuid AND interface = :interface")
                             .bind("capture_type", capture.captureType())
                             .bind("is_running", capture.isRunning())
                             .bind("received", capture.received())
                             .bind("dropped_buffer", capture.droppedBuffer())
                             .bind("dropped_interface", capture.droppedInterface())
+                            .bind("offloads", offloadsJson)
                             .bind("tap_uuid", tapUUID)
                             .bind("interface", capture.interfaceName())
                             .execute();
@@ -1071,6 +1083,31 @@ public class TapManager {
                         .mapTo(Boolean.class)
                         .one()
         );
+    }
+
+    public boolean isAnyCaptureOffloading(List<UUID> taps, DateTime since) {
+        if (taps.isEmpty()) {
+            return false;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT EXISTS (SELECT 1 FROM tap_captures " +
+                                "WHERE tap_uuid IN (<taps>) AND updated_at > :since " +
+                                "AND jsonb_array_length(offloads) > 0)")
+                        .bindList("taps", taps)
+                        .bind("since", since)
+                        .mapTo(Boolean.class)
+                        .one()
+        );
+    }
+
+    private static List<CaptureOffload> acceptedOffloads(List<CaptureOffloadReport> reported) {
+        return reported.stream()
+                .filter(o -> o.interfaceName() != null && OFFLOAD_INTERFACE.matcher(o.interfaceName()).matches())
+                .filter(o -> o.feature() != null && OFFLOAD_FEATURE.matcher(o.feature()).matches())
+                .limit(MAX_OFFLOADS_PER_CAPTURE)
+                .map(o -> new CaptureOffload(o.interfaceName(), o.feature()))
+                .toList();
     }
 
     public List<Capture> findCapturesOfTap(UUID tapUUID, DateTime since) {

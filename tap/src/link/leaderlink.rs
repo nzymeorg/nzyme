@@ -14,7 +14,7 @@ use crate::metrics::ChannelUtilization;
 use crate::rpi::rpi_model::detect_pi_model;
 use crate::rpi::rpi_temperature;
 use crate::telemetry::{EventLog, TelemetryEvent};
-use super::{payloads::{StatusReport, SystemMetricsReport, TotalWithAverage, ChannelReport, CaptureReport, PortalIntegrityProbeReport}};
+use super::{payloads::{StatusReport, SystemMetricsReport, TotalWithAverage, ChannelReport, CaptureReport, CaptureOffloadReport, PortalIntegrityProbeReport}};
 
 pub struct CpuLoadSample {
     pub aggregate: f32,
@@ -257,7 +257,13 @@ impl Leaderlink {
                         is_running: capture.is_running,
                         received: capture.received,
                         dropped_buffer: capture.dropped_buffer.avg,
-                        dropped_interface: capture.dropped_interface.avg
+                        dropped_interface: capture.dropped_interface.avg,
+                        offloads: capture.offloads.as_ref().map(|offloads| offloads.iter()
+                            .map(|offload| CaptureOffloadReport {
+                                interface: offload.interface.clone(),
+                                feature: offload.feature.clone()
+                            })
+                            .collect())
                     });
                 }
 

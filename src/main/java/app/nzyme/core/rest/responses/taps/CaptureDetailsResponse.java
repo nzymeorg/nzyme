@@ -5,6 +5,8 @@ import com.google.auto.value.AutoValue;
 import jakarta.annotation.Nullable;
 import org.joda.time.DateTime;
 
+import java.util.List;
+
 @AutoValue
 public abstract class CaptureDetailsResponse {
 
@@ -30,13 +32,17 @@ public abstract class CaptureDetailsResponse {
     @JsonProperty("cycle_time")
     public abstract Integer cycleTime();
 
+    @Nullable
+    @JsonProperty("offloads")
+    public abstract List<CaptureOffloadResponse> offloads();
+
     @JsonProperty("updated_at")
     public abstract DateTime updatedAt();
 
     @JsonProperty("created_at")
     public abstract DateTime createdAt();
 
-    public static CaptureDetailsResponse create(String interfaceName, String captureType, Boolean isRunning, Long received, Long droppedBuffer, Long droppedInterface, Integer cycleTime, DateTime updatedAt, DateTime createdAt) {
+    public static CaptureDetailsResponse create(String interfaceName, String captureType, Boolean isRunning, Long received, Long droppedBuffer, Long droppedInterface, Integer cycleTime, List<CaptureOffloadResponse> offloads, DateTime updatedAt, DateTime createdAt) {
         return builder()
                 .interfaceName(interfaceName)
                 .captureType(captureType)
@@ -45,6 +51,7 @@ public abstract class CaptureDetailsResponse {
                 .droppedBuffer(droppedBuffer)
                 .droppedInterface(droppedInterface)
                 .cycleTime(cycleTime)
+                .offloads(offloads)
                 .updatedAt(updatedAt)
                 .createdAt(createdAt)
                 .build();
@@ -69,6 +76,8 @@ public abstract class CaptureDetailsResponse {
         public abstract Builder droppedInterface(Long droppedInterface);
 
         public abstract Builder cycleTime(Integer cycleTime);
+
+        public abstract Builder offloads(List<CaptureOffloadResponse> offloads);
 
         public abstract Builder updatedAt(DateTime updatedAt);
 

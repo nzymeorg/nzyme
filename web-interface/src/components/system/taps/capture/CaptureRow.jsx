@@ -16,6 +16,32 @@ function CaptureRow (props) {
     }
   }
 
+  const offloading = () => {
+    if (c.capture_type !== "Ethernet") {
+      return <span className="text-muted">n/a</span>;
+    }
+
+    if (!c.offloads) {
+      return <span className="text-muted">Unknown</span>;
+    }
+
+    if (c.offloads.length === 0) {
+      return "Off";
+    }
+
+    const interfaces = [...new Set(c.offloads.map((o) => o.interface_name))];
+
+    return interfaces.map((name) => {
+      const features = c.offloads.filter((o) => o.interface_name === name).map((o) => o.feature).join(", ");
+
+      return (
+          <div key={name} className="text-danger">
+            {name === c.interface_name ? features : name + ": " + features}
+          </div>
+      );
+    });
+  }
+
   return (
     <tr>
       <td>{c.interface_name}</td>
@@ -35,6 +61,7 @@ function CaptureRow (props) {
           {numeral(c.dropped_buffer).format('0,0')}
         </Link>
       </td>
+      <td>{offloading()}</td>
     </tr>
   )
 }

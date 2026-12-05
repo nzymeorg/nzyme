@@ -8,6 +8,7 @@ use statrs::statistics::{Distribution, OrderStatistics, Data};
 
 use log::{warn, error};
 use crate::log_monitor::{LogCounts, LogMonitor};
+use crate::wired::offloads::Offload;
 use crate::messagebus::channel_names::{BluetoothChannelName, Dot11ChannelName, GenericChannelName, WiredChannelName};
 
 #[derive(Default, Clone)]
@@ -111,7 +112,8 @@ pub struct Capture {
     pub is_running: bool,
     pub received: u128,
     pub dropped_buffer: TotalWithAverage,
-    pub dropped_interface: TotalWithAverage
+    pub dropped_interface: TotalWithAverage,
+    pub offloads: Option<Vec<Offload>>
 }
 
 #[derive(Clone)]
@@ -200,8 +202,15 @@ impl Metrics {
                 is_running: false,
                 received: 0,
                 dropped_buffer: TotalWithAverage::default(),
-                dropped_interface: TotalWithAverage::default()
+                dropped_interface: TotalWithAverage::default(),
+                offloads: None
             });
+        }
+    }
+
+    pub fn set_capture_offloads(&mut self, name: &str, offloads: Option<Vec<Offload>>) {
+        if let Some(capture) = self.captures.get_mut(name) {
+            capture.offloads = offloads;
         }
     }
 

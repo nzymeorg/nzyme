@@ -50,6 +50,10 @@ impl NlSkinnyRouter {
 
     }
 
+    pub fn set_receive_buffer_size(&self, size: usize) -> Result<(), SocketError> {
+        self.socket.set_recv_buffer_size(size)
+    }
+
     // implement:
     // send()
 

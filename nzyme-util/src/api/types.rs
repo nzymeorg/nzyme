@@ -78,6 +78,13 @@ pub struct CaptureDetailsResponse {
     pub received: Option<i64>,
     pub dropped_buffer: Option<i64>,
     pub dropped_interface: Option<i64>,
+    pub offloads: Option<Vec<CaptureOffloadResponse>>,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct CaptureOffloadResponse {
+    pub interface_name: Option<String>,
+    pub feature: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]

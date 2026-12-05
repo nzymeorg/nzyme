@@ -12,8 +12,9 @@ const LEVEL = {
 const HEALTH_NAMES = {
   crypto_sync: "Crypto sync", db_clock: "DB clock", node_clock: "Node clock", tap_clock: "Tap clock",
   node_offline: "Node offline", tls_exp: "TLS expiration", tap_offline: "Tap offline", tap_tpx: "Tap throughput",
-  tap_drop: "Tap drop", tap_buffer: "Tap buffer", tap_error: "Tap error", tasks_queue_task_stuck: "Task stuck",
-  tasks_queue_task_failure: "Task failure", message_bus_message_failure: "Message failure",
+  tap_drop: "Tap drop", tap_offload: "Tap offload", tap_buffer: "Tap buffer", tap_error: "Tap error",
+  tasks_queue_task_stuck: "Task stuck", tasks_queue_task_failure: "Task failure",
+  message_bus_message_failure: "Message failure",
   message_bus_message_stuck: "Message stuck", tap_file_permissions: "Tap file permissions",
   node_file_permissions: "Node file permissions", node_heap: "Node heap", connect: "Connect",
   asset_identity_backlog: "Asset identity backlog", segmentation_lag: "Segmentation lag",

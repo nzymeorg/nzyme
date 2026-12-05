@@ -14523,4 +14523,10 @@
         </sql>
     </changeSet>
 
+    <changeSet id="add_offloads_to_tap_captures" author="lennartkoopmann">
+        <addColumn tableName="tap_captures">
+            <column name="offloads" type="jsonb" />
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

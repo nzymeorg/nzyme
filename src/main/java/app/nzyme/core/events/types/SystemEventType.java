@@ -192,6 +192,13 @@ public enum SystemEventType {
             "The state of the \"Tap Message Drop\" system health indicator has changed from a previously different state."
     ),
 
+    HEALTH_INDICATOR_TAP_OFFLOAD_TOGGLED(
+            SystemEventCategory.HEALTH_INDICATOR,
+            SystemEventScope.SYSTEM,
+            "\"Tap Offload\" Health Indicator was toggled",
+            "The state of the \"Tap Offload\" system health indicator has changed from a previously different state."
+    ),
+
     HEALTH_INDICATOR_TAP_BUFFER_TOGGLED(
             SystemEventCategory.HEALTH_INDICATOR,
             SystemEventScope.SYSTEM,

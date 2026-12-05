@@ -7,8 +7,6 @@ accept_insecure_certs = false
 active = false
 networks = [
   { cidr = "192.168.0.0/24", dns_servers = [ "192.168.0.1:53" ], injection_interface = "enp6s0" }
-  # An IPv6 network. The DNS server can be reached over IPv4 or IPv6: "[2001:db8:1200:34::53]:53" works as well.
-  # { cidr = "2001:db8:1200:34::/64", dns_servers = [ "192.168.0.1:53" ], injection_interface = "enp6s0" }
 ]
 
 # To configure official Nzyme Sona interfaces, please follow the documentation at:
@@ -38,9 +36,6 @@ supported_channels_2g = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14]
 supported_channels_5g = [36, 40, 44, 48, 52, 56, 60, 64, 173, 100, 102, 104, 106, 108, 110, 112, 136, 138, 140, 149, 151, 153, 155, 157, 159, 161, 165]
 supported_channels_6g = []
 
-# USB Bluetooth adapters can change their name (hci0) when they reset. To follow an adapter across
-# name changes, configure it by address instead: [bluetooth_interfaces."bt-08:BE:AC:4D:34:F2"]
-
 [bluetooth_interfaces.hci0]
 active = false
 bt_classic_enabled = true
@@ -63,8 +58,6 @@ ethernet_brokers = 1
 wifi_brokers = 1
 wifi_broker_buffer_capacity = 65535
 ethernet_broker_buffer_capacity = 65535
-# Size in bytes of the buffer that holds packets until the tap reads them, for each Ethernet, raw IP and WiFi
-# interface. How many packets fit depends on the interface: https://go.nzyme.org/taps-capture-buffer
 capture_buffer_size = 16777216
 bluetooth_devices_pipeline_size = 1024
 shared_protocol_processors = 2
@@ -141,17 +134,6 @@ tick_ms = 100
 context_mac_ip_retention_hours = 36 
 context_mac_hostname_retention_hours = 36
 panic_log_file_path = "/var/log/nzyme-tap/panic.log"
-
-# Treats addresses of the CGNAT range 100.64.0.0/10 as internal, for example on overlay networks like Tailscale.
-# Set it to the same value as the setting of the TCP/UDP section in the Nzyme web interface.
 cgnat_is_internal = false
-
-# Networks that are internal in addition to the private, unique local and link-local ranges, for example the global
-# IPv6 prefix of this site: [ "2001:db8:1200::/48" ]. Set it to the same value as the setting of the TCP/UDP section
-# in the Nzyme web interface.
 internal_networks = []
-
-# With offloading on a capture interface, packets reach the tap with TCP and UDP checksums that the network adapter
-# has not filled in. Set this to false if offloading is turned off on all capture interfaces. The tap then drops every
-# packet without a correct checksum, like the receiver of the packet does: https://go.nzyme.org/taps-offloading
 accept_offloaded_checksums = true

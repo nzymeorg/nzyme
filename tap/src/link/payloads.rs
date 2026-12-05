@@ -268,7 +268,14 @@ pub struct CaptureReport {
     pub is_running: bool,
     pub received: u128,
     pub dropped_buffer: u128,
-    pub dropped_interface: u128
+    pub dropped_interface: u128,
+    pub offloads: Option<Vec<CaptureOffloadReport>>
+}
+
+#[derive(Serialize)]
+pub struct CaptureOffloadReport {
+    pub interface: String,
+    pub feature: String
 }
 
 #[derive(Serialize)]

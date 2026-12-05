@@ -19,6 +19,7 @@ function CaptureConfiguration (props) {
                 <th>Received Frames / Packets / Blocks</th>
                 <th>Dropped (Interface)</th>
                 <th>Dropped (Buffer)</th>
+                <th>Offloading</th>
             </tr>
             </thead>
             <tbody>

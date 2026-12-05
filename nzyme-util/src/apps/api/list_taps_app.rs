@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 use crate::api::client::ApiClient;
 use crate::api::endpoints::taps;
 use crate::api::error::ApiError;
-use crate::api::types::{TapDetailsResponse, TapHighLevelInformationDetailsResponse};
+use crate::api::types::{CaptureDetailsResponse, TapDetailsResponse, TapHighLevelInformationDetailsResponse};
 use crate::apps::api::{connect, exit_with_api_error, or_unknown, print_json, status_label, BOLD, FG_YELLOW, RESET};
 use crate::apps::api::scopes::{discover_scopes, Scope};
 use crate::arguments::ConnectionArgs;
@@ -117,6 +117,16 @@ fn location(location_name: &Option<String>, floor_name: &Option<String>) -> Stri
     }
 }
 
+fn offloading(capture: &CaptureDetailsResponse) -> String {
+    match &capture.offloads {
+        Some(offloads) if !offloads.is_empty() => format!(", offloading on: {}", offloads.iter()
+            .map(|o| format!("{} ({})", or_unknown(&o.feature), or_unknown(&o.interface_name)))
+            .collect::<Vec<String>>()
+            .join(", ")),
+        _ => String::new()
+    }
+}
+
 fn print_tap(tap: &TapDetailsResponse) {
     let description = tap.description.as_deref().filter(|d| !d.trim().is_empty());
 
@@ -168,7 +178,7 @@ fn print_tap(tap: &TapDetailsResponse) {
         for (i, capture) in tap.captures.iter().enumerate() {
             let branch = if i + 1 == tap.captures.len() { "└─" } else { "├─" };
             println!(
-                "{}    {} {} [{}] {}: received {}, dropped {} (buffer) / {} (interface)",
+                "{}    {} {} [{}] {}: received {}, dropped {} (buffer) / {} (interface){}",
                 inner, branch,
                 or_unknown(&capture.interface_name),
                 or_unknown(&capture.capture_type),
@@ -180,6 +190,7 @@ fn print_tap(tap: &TapDetailsResponse) {
                 capture.received.map(format_count).unwrap_or_else(|| "?".to_string()),
                 capture.dropped_buffer.map(format_count).unwrap_or_else(|| "?".to_string()),
                 capture.dropped_interface.map(format_count).unwrap_or_else(|| "?".to_string()),
+                offloading(capture),
             );
         }
     }

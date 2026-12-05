@@ -12,7 +12,7 @@ public class CaptureTest {
 
     private static Capture capture(long droppedBuffer, long droppedInterface) {
         return Capture.create(UUID.randomUUID(), "eth0", "Ethernet", true, 5000L, droppedBuffer, droppedInterface,
-                0, DateTime.now(), DateTime.now());
+                0, null, DateTime.now(), DateTime.now());
     }
 
     @Test
