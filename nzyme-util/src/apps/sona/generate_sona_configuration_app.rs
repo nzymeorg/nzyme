@@ -59,7 +59,7 @@ pub fn run() {
     let split_5g = split_evenly(CHANNELS_5G, devices_5g_count);
 
     eprintln!("{BOLD}==> Generated Configuration{RESET}");
-    eprintln!("    Copy the block between the markers below into your nzyme tap");
+    eprintln!("    Copy the block between the markers below into your Nzyme tap");
     eprintln!("    configuration file. Channels are split evenly across all interfaces.\n");
 
     eprintln!("{FG_YELLOW}---------- BEGIN CONFIGURATION ----------{RESET}\n");

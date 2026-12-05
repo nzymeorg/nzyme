@@ -1,5 +1,5 @@
 /*
- * This file is part of nzyme.
+ * This file is part of Nzyme.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the Server Side Public License, version 1,
@@ -70,7 +70,7 @@ public class VersioncheckThread extends Periodical {
 
     @Override
     protected void execute() {
-        LOG.info("Starting to check for most recent nzyme version.");
+        LOG.info("Starting to check for most recent Nzyme version.");
 
         HttpUrl url;
         if (nzyme.getConfiguration().versioncheckUri().isEmpty()) {
@@ -91,7 +91,7 @@ public class VersioncheckThread extends Periodical {
             Response response = httpClient.newCall(request).execute();
 
             if (!response.isSuccessful()) {
-               LOG.error("Could not check for newest nzyme version. Expected HTTP <200> but " +
+               LOG.error("Could not check for newest Nzyme version. Expected HTTP <200> but " +
                        "received HTTP <{}>.", response.code());
                return;
             }
@@ -101,7 +101,7 @@ public class VersioncheckThread extends Periodical {
                 VersionResponse versionResponse = om.readValue(responseString, VersionResponse.class);
 
                 if (versionResponse.getVersion().greaterThan(version.getVersion())) {
-                    String text = "You are running an outdated version of nzyme: v"
+                    String text = "You are running an outdated version of Nzyme: v"
                             + version.getVersionString() + ". The currently available stable version is v"
                             + versionResponse.getFullVersionString() + " (released at " +
                             versionResponse.releasedAt + ").";
@@ -114,10 +114,10 @@ public class VersioncheckThread extends Periodical {
 
                 LOG.info("Successfully completed version check. Everything seems up to date.");
             } else {
-                LOG.error("Could not check for newest nzyme version. Received empty response. Please consult the README.");
+                LOG.error("Could not check for newest Nzyme version. Received empty response. Please consult the README.");
             }
         } catch(Exception e) {
-            LOG.error("Could not check for newest nzyme version. Please consult the README.", e);
+            LOG.error("Could not check for newest Nzyme version. Please consult the README.", e);
         }
     }
 

@@ -6,12 +6,12 @@ import java.util.Arrays;
 import java.util.Random;
 
 /*
- * This code is copied from the dev.samstevens.totp repository, which is also bundled in nzyme. This copy
+ * This code is copied from the dev.samstevens.totp repository, which is also bundled in Nzyme. This copy
  * is used to change the CODE_LENGTH parameter to increase entropy of the generated codes.
  *
  * This code is licensed under the MIT License, just like the original code.
  *
- * Copyright (c) 2019 Sam Stevens, 2023 nzyme LLC
+ * Copyright (c) 2019 Sam Stevens, 2023 Nzyme LLC
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy
  * of this software and associated documentation files (the "Software"), to deal

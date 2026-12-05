@@ -1,5 +1,5 @@
 /*
- * This file is part of nzyme.
+ * This file is part of Nzyme.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the Server Side Public License, version 1,
@@ -101,7 +101,7 @@ public class Main {
             System.exit(FAILURE);
         }
 
-        // Check if nzyme is already running.
+        // Check if Nzyme is already running.
         if (!cliArguments.isNoPidCheckMode()) {
             try {
                 if (PidFile.isAlreadyRunning(Path.of(baseConfiguration.dataDirectory()), baseConfiguration.name())) {
@@ -109,7 +109,7 @@ public class Main {
                     System.exit(FAILURE);
                 }
             } catch (IOException e) {
-                LOG.error("Could not check if nzyme is already running.", e);
+                LOG.error("Could not check if Nzyme is already running.", e);
             }
         }
 
@@ -147,7 +147,7 @@ public class Main {
         try {
             nzyme.initialize();
         } catch(Exception e) {
-            LOG.fatal("Could not initialize nzyme.", e);
+            LOG.fatal("Could not initialize Nzyme.", e);
             System.exit(FAILURE);
         }
 

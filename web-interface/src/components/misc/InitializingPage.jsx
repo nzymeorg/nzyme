@@ -12,11 +12,11 @@ function InitializingPage(props) {
 
         <AssetImage filename="loading-miller.png"
                     className="loading-miller"
-                    alt="nzyme is initializing" />
+                    alt="Nzyme is initializing" />
 
         <AssetImage filename="loading-miller_layer2.png"
                     className="loading-miller loading-miller-layer2"
-                    alt="nzyme is initializing" />
+                    alt="Nzyme is initializing" />
       </div>
   )
 

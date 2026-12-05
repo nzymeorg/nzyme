@@ -182,7 +182,7 @@ public class PostgresTasksQueueImplTest {
         PostgresTasksQueueImpl tq = (PostgresTasksQueueImpl) nzyme.getTasksQueue();
         assertEquals(countTotalTasks(nzyme), 0);
 
-        cleanDataFolder(); // This makes nzyme generate new node UUID.
+        cleanDataFolder(); // This makes Nzyme generate new node UUID.
 
         MockNzyme nzyme2 = new MockNzyme(Integer.MAX_VALUE, TimeUnit.DAYS);
         PostgresTasksQueueImpl tq2 = (PostgresTasksQueueImpl) nzyme2.getTasksQueue();
@@ -227,7 +227,7 @@ public class PostgresTasksQueueImplTest {
         PostgresTasksQueueImpl tq = (PostgresTasksQueueImpl) nzyme.getTasksQueue();
         assertEquals(countTotalTasks(nzyme), 0);
 
-        cleanDataFolder(); // This makes nzyme generate new node UUID.
+        cleanDataFolder(); // This makes Nzyme generate new node UUID.
 
         MockNzyme nzyme2 = new MockNzyme(Integer.MAX_VALUE, TimeUnit.DAYS);
         PostgresTasksQueueImpl tq2 = (PostgresTasksQueueImpl) nzyme2.getTasksQueue();

@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-The following versions of nzyme can be considered maintained and will receive timely security updates:
+The following versions of Nzyme can be considered maintained and will receive timely security updates:
 
 | Version  | Supported           |
 | -------- | ------------------- |

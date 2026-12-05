@@ -1,11 +1,11 @@
 /*
- * This file is part of nzyme.
+ * This file is part of Nzyme.
  *
- * nzyme is free software: you can redistribute it and/or modify
+ * Nzyme is free software: you can redistribute it and/or modify
  * it under the terms of the Server Side Public License, version 1,
  * as published by MongoDB, Inc.
  *
- * nzyme is distributed in the hope that it will be useful,
+ * Nzyme is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * Server Side Public License for more details.

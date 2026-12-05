@@ -15,7 +15,7 @@ import java.util.Optional;
 /*
  * Picks up a TLS certificate that was replaced on disk (tls.cert / tls.key in the crypto directory) while the node
  * is running, so automated renewal (ACME clients, `tailscale cert`, cert-manager, ...) only has to write the two
- * files. Without this, a renewed certificate on disk is only loaded at the next restart of nzyme.
+ * files. Without this, a renewed certificate on disk is only loaded at the next restart of Nzyme.
  *
  * When the certificate on disk differs from the one the HTTP server is using, this sends the same
  * CHECK_RESTART_HTTP_SERVER message that a certificate upload in the web interface sends. That handler re-runs the

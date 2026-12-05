@@ -1,5 +1,5 @@
 /*
- * This file is part of nzyme.
+ * This file is part of Nzyme.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the Server Side Public License, version 1,
@@ -305,7 +305,7 @@ public class NzymeNodeImpl implements NzymeNode {
 
     @Override
     public void initialize() {
-        LOG.info("Initializing nzyme version: {}.", version.getVersionString());
+        LOG.info("Initializing Nzyme version: {}.", version.getVersionString());
 
         LOG.info("Initializing cluster manager...");
         this.clusterManager.initialize();

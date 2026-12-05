@@ -10,7 +10,7 @@ import java.lang.annotation.RetentionPolicy;
 @Constraint(validatedBy = { SubsystemValidator.class })
 public @interface Subsystem {
 
-    String message() default "Not a valid nzyme subsystem";
+    String message() default "Not a valid Nzyme subsystem";
 
     Class<?>[] groups() default {};
 

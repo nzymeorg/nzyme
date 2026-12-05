@@ -148,7 +148,7 @@ fn main() {
     let log_buffer = Arc::new(LogBuffer::new());
     logging::initialize(&log_level, &log_monitor, &log_buffer);
 
-    info!("Starting nzyme tap version [{}].", env!("CARGO_PKG_VERSION"));
+    info!("Starting Nzyme tap version [{}].", env!("CARGO_PKG_VERSION"));
 
     // Load configuration.
     let configuration_file_path = args.configuration_file.unwrap(); // can unwrap here due to clap requirement
@@ -219,7 +219,7 @@ fn main() {
     ) {
         Ok(leaderlink) => Arc::new(Mutex::new(leaderlink)),
         Err(e) => {
-            error!("Fatal error: Could not set up conection to nzyme leader. {}", e);
+            error!("Fatal error: Could not set up conection to Nzyme leader. {}", e);
             exit(exit_code::EX_CONFIG);
         }
     };

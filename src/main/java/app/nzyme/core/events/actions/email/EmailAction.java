@@ -90,7 +90,7 @@ public class EmailAction implements Action {
         try {
             this.webInterfaceUrl = new URI(webInterfaceUrl);
         } catch (URISyntaxException e) {
-            throw new RuntimeException("Invalid nzyme web interface URL: " + webInterfaceUrl);
+            throw new RuntimeException("Invalid Nzyme web interface URL: " + webInterfaceUrl);
         }
 
         TransportStrategy parsedTransportStrategy;

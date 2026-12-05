@@ -45,7 +45,7 @@ public class ClusterManager {
         Optional<String> clusterId = nzyme.getDatabaseCoreRegistry().getValue(CLUSTER_ID_REGISTRY_KEY);
 
         if (clusterId.isEmpty()) {
-            throw new RuntimeException("No cluster ID found. This should never happen. Restart nzyme.");
+            throw new RuntimeException("No cluster ID found. This should never happen. Restart Nzyme.");
         }
 
         return UUID.fromString(clusterId.get());

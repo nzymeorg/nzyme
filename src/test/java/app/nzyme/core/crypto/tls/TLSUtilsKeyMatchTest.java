@@ -49,7 +49,7 @@ public class TLSUtilsKeyMatchTest {
                 b.build(new JcaContentSignerBuilder(sigAlg).build(kp.getPrivate())));
     }
 
-    // Round-trip the key through a PKCS#8 PEM and nzyme's own parser, like a key loaded from tls.key.
+    // Round-trip the key through a PKCS#8 PEM and Nzyme's own parser, like a key loaded from tls.key.
     private static PrivateKey viaPem(PrivateKey key) throws Exception {
         String pem = "-----BEGIN PRIVATE KEY-----\n"
                 + Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(key.getEncoded())

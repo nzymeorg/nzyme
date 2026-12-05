@@ -77,7 +77,7 @@ public class PasswordHasher {
         Timer.Context timer = hashingTimer.time();
         Argon2BytesGenerator generator = new Argon2BytesGenerator();
 
-        // We pick very expensive parameters here because there will not be a lot of parallel hashing operations in nzyme.
+        // We pick very expensive parameters here because there will not be a lot of parallel hashing operations in Nzyme.
         int iterations = 20;
         int memLimitKilobyte = 47104; // 46 MB
         int outputLength = 256;

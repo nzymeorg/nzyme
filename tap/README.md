@@ -1,4 +1,4 @@
-# The nzyme tap
+# The Nzyme tap
 
 ## Running in Jetbrains IDEs
 
@@ -44,7 +44,7 @@ you are running `nzyme-tap` on a CPU architecture or operating system that we do
 ### Considerations
 
 
-* Custom builds are not covered by nzyme support, but we will do our best to help you in the community support
+* Custom builds are not covered by Nzyme support, but we will do our best to help you in the community support
   channels.
 * It is a good idea to `git` check out a stable tag of `nzyme`. This way, you have stable documentation for
   the build you are creating. There could be inconsistencies, undocumented required configuration or missing 

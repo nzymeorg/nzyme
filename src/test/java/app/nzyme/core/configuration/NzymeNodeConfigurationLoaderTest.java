@@ -1,5 +1,5 @@
 /*
- * This file is part of nzyme.
+ * This file is part of Nzyme.
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the Server Side Public License, version 1,
@@ -40,7 +40,7 @@ public class NzymeNodeConfigurationLoaderTest extends ResourcesAccessingTest {
         String configFile = "nzyme-test-complete-valid.conf.test";
         if (System.getProperty("os.name").startsWith("Windows")) {
             configFile = "nzyme-test-complete-valid-windows.conf.test";
-            System.out.println("loading Windows nzyme configuration file");
+            System.out.println("loading Windows Nzyme configuration file");
         }
 
         NodeConfiguration c = new NodeConfigurationLoader(loadFromResourceFile(configFile), false).get();

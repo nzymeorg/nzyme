@@ -42,7 +42,7 @@ public class PidFile {
 
     /*
      * Lives in the data directory, not in the world-writable system temp directory, where any local user could
-     * place a file under the predictable name and prevent nzyme from starting.
+     * place a file under the predictable name and prevent Nzyme from starting.
      */
     private static Path getPidFile(Path dataDirectory, String nodeName) {
         return dataDirectory.resolve(nodeName + ".pid");

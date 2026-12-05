@@ -181,7 +181,7 @@ public class Crypto {
             } else {
                 // New cluster. Generate keys.
                 LOG.warn("PGP private or public key missing and automatic fetching disabled. Re-generating pair. This will " +
-                        "make existing encrypted registry values unreadable. Please consult the nzyme documentation.");
+                        "make existing encrypted registry values unreadable. Please consult the Nzyme documentation.");
 
                 try {
                     PGPKeys keys = generatePGPKeys();

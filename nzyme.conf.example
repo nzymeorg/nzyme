@@ -1,26 +1,26 @@
 # Configuration reference: https://go.nzyme.org/configuration-reference
 
-# General nzyme configuration.
+# General Nzyme configuration.
 general: {
-  # The ID or name of this nzyme instance. Must be unique and contain only alphanumeric characters, underscores and dashes.
+  # The ID or name of this Nzyme instance. Must be unique and contain only alphanumeric characters, underscores and dashes.
   name: nzyme-node-01
 
   # Path to postgreSQL database. Make sure to change username, password and database name. (This is described in the documentation)
   database_path: "postgresql://localhost:5432/nzyme?user=nzyme&password=YOUR_PASSWORD"
 
-  # Path to directory that nzyme will use to store some temporary information. (must be writable)
+  # Path to directory that Nzyme will use to store some temporary information. (must be writable)
   data_directory: /usr/share/nzyme
 
-  # Path to nzyme plugin directory.
+  # Path to Nzyme plugin directory.
   plugin_directory: /usr/share/nzyme/plugins
 
-  # Path to nzyme cryptographic key/certificate directory.
+  # Path to Nzyme cryptographic key/certificate directory.
   crypto_directory: /usr/share/nzyme/crypto
 
   # Nzyme is using NTP to compare clocks to world reference time and alert you if there is time drift. Default: pool.ntp.org
   ntp_server: pool.ntp.org
 
-  # Regularly check if this version of nzyme is outdated?
+  # Regularly check if this version of Nzyme is outdated?
   versionchecks: true
 }
 
@@ -31,7 +31,7 @@ interfaces: {
 
   # This is usually the same as the `rest_listen_uri`. Take a look at the configuration documentation to learn about
   # other use-cases. It will be interesting if you run behind a load balancer or NAT. (basically, it is the address
-  # that your web browser will use to try to connect to nzyme and it has to be reachable for it.) Must be https://.
+  # that your web browser will use to try to connect to Nzyme and it has to be reachable for it.) Must be https://.
   http_external_uri: "https://127.0.0.1:22900/"
 }
 
@@ -53,7 +53,7 @@ protocols: {
 # Miscellaneous.
 misc: {
   # Custom web interface browser title.
-  #custom_title: "nzyme - Network Defense System"
+  #custom_title: "Nzyme - Network Defense System"
 
   # URL to a custom favicon.
   #custom_favicon_url: "https://example.org/favicon.png"
