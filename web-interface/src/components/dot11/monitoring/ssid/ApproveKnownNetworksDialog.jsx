@@ -78,9 +78,9 @@ export default function ApproveKnownNetworksDialog({onClose, onComplete}) {
                           setPage={setPage}
                           perPage={perPage}
                           orderColumn={orderColumn}
-                          setOrderColumn={setOrderColumn}
+                          setOrderColumn={(column) => { setPage(1); setOrderColumn(column); }}
                           orderDirection={orderDirection}
-                          setOrderDirection={setOrderDirection} />
+                          setOrderDirection={(direction) => { setPage(1); setOrderDirection(direction); }} />
     )
   }
 

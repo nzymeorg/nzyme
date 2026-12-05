@@ -12,6 +12,8 @@ import accessPointsOfSsidLink from "./accessPointsOfSsidLink";
 import FindingsBulkActions from "../../../ethernet/assets/identity/FindingsBulkActions";
 import useRowSelection from "../../../ethernet/assets/identity/useRowSelection";
 import PivotLink from "../../../shared/PivotLink";
+import SignalStrengthRange from "./SignalStrengthRange";
+import HelpBubble from "../../../misc/HelpBubble";
 
 const dot11Service = new Dot11Service();
 
@@ -233,8 +235,12 @@ export default function KnownNetworksTable(props) {
                                    checked={selection.allSelected} onChange={selection.toggleAll} />
                         </th> : null }
                     <th>SSID {columnSorting("ssid")}</th>
-                    <th>Status {columnSorting("status")}</th>
-                    <th>Last Seen {columnSorting("last_seen")}</th>
+                    <th className="text-nowrap">Status {columnSorting("status")}</th>
+                    <th className="text-nowrap">
+                        Signal <HelpBubble link="https://go.nzyme.org/wifi-ssid-monitoring-signal" />{' '}
+                        {columnSorting("signal_strength")}
+                    </th>
+                    <th className="text-nowrap">Last Seen {columnSorting("last_seen")}</th>
                     { onChange ? <>
                         <th>&nbsp;</th>
                         <th>&nbsp;</th>
@@ -252,7 +258,7 @@ export default function KnownNetworksTable(props) {
                                            checked={selection.selected.includes(net.uuid)}
                                            onChange={() => selection.toggle(net.uuid)} />
                                 </td> : null }
-                            <td>
+                            <td className="text-break">
                                 {net.ssid}
                                 { onChange ?
                                     <PivotLink to={accessPointsOfSsidLink(net.ssid, net.last_seen)}
@@ -260,12 +266,22 @@ export default function KnownNetworksTable(props) {
                                                className="ms-2 small"
                                                icon={true} /> : null }
                             </td>
-                            <td><ApprovalStatus approved={net.is_approved} ignored={net.is_ignored} /></td>
-                            <td title={moment(net.last_seen).format()}>{moment(net.last_seen).fromNow()}</td>
+                            <td className="text-nowrap">
+                                <ApprovalStatus approved={net.is_approved} ignored={net.is_ignored} />
+                            </td>
+                            <td className="text-nowrap">
+                                <SignalStrengthRange low={net.signal_strength_low}
+                                                     high={net.signal_strength_high}
+                                                     tapName={net.signal_strength_tap_name}
+                                                     measuredAt={net.signal_strength_measured_at} />
+                            </td>
+                            <td className="text-nowrap" title={moment(net.last_seen).format()}>
+                                {moment(net.last_seen).fromNow()}
+                            </td>
                             { onChange ? <>
-                            <td>{changeStatusLink(net)}</td>
-                            <td>{ignoreLink(net)}</td>
-                            <td>
+                            <td className="text-nowrap">{changeStatusLink(net)}</td>
+                            <td className="text-nowrap">{ignoreLink(net)}</td>
+                            <td className="text-nowrap">
                                 <a href="#" onClick={(e) => onDelete(e, net)}>
                                     Delete
                                 </a>

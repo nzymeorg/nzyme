@@ -21,7 +21,12 @@ public class Dot11KnownNetworkMapper implements RowMapper<Dot11KnownNetwork> {
                 UUID.fromString(rs.getString("organization_id")),
                 UUID.fromString(rs.getString("tenant_id")),
                 new DateTime(rs.getTimestamp("first_seen")),
-                new DateTime(rs.getTimestamp("last_seen"))
+                new DateTime(rs.getTimestamp("last_seen")),
+                rs.getObject("signal_strength_low", Integer.class),
+                rs.getObject("signal_strength_high", Integer.class),
+                rs.getObject("signal_strength_tap", UUID.class),
+                rs.getTimestamp("signal_strength_measured_at") == null
+                        ? null : new DateTime(rs.getTimestamp("signal_strength_measured_at"))
         );
     }
 

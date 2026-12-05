@@ -419,6 +419,8 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.DOT11_MULTIPLE_CHANNELS_MONITOR_RUN_TIMER));
             writeTimer(MetricExternalName.DOT11_HIDDEN_ACCESS_POINT_MONITOR_RUN_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.DOT11_HIDDEN_ACCESS_POINT_MONITOR_RUN_TIMER));
+            writeTimer(MetricExternalName.DOT11_KNOWN_NETWORK_SIGNAL_STRENGTH_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.DOT11_KNOWN_NETWORK_SIGNAL_STRENGTH_TIMER));
             writeTimer(MetricExternalName.PORTAL_INTEGRITY_MONITOR_RUN_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.PORTAL_INTEGRITY_MONITOR_RUN_TIMER));
             writeTimer(MetricExternalName.DOT11_DISCO_ANOMALY_DETECTION_RUN_TIMER.database_label,

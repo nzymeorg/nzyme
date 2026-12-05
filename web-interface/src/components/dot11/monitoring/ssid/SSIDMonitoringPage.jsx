@@ -148,9 +148,9 @@ export default function SSIDMonitoringPage() {
                                       setPage={setPage}
                                       perPage={perPage}
                                       orderColumn={orderColumn}
-                                      setOrderColumn={setOrderColumn}
+                                      setOrderColumn={(column) => { setPage(1); setOrderColumn(column); }}
                                       orderDirection={orderDirection}
-                                      setOrderDirection={setOrderDirection} />
+                                      setOrderDirection={(direction) => { setPage(1); setOrderDirection(direction); }} />
 
                   {approvalDialogShown ?
                     <ApproveKnownNetworksDialog onClose={() => setApprovalDialogShown(false)}

@@ -117,18 +117,22 @@ public class Dot11 {
 
     public enum KnownSSIDOrderColumn {
 
-        SSID("ssid"),
-        STATUS("(is_approved, is_ignored)"),
-        LAST_SEEN("last_seen");
+        SSID("ssid {direction}"),
+        STATUS("(is_approved, is_ignored) {direction}"),
+        LAST_SEEN("last_seen {direction}"),
 
-        private final String columnName;
+        // A range measured at a tap that is not passed sorts like no range.
+        SIGNAL_STRENGTH("CASE WHEN signal_strength_tap = ANY(:signal_strength_taps) THEN signal_strength_high END " +
+                "{direction} NULLS LAST, id ASC");
 
-        KnownSSIDOrderColumn(String columnName) {
-            this.columnName = columnName;
+        private final String orderBy;
+
+        KnownSSIDOrderColumn(String orderBy) {
+            this.orderBy = orderBy;
         }
 
-        public String getColumnName() {
-            return columnName;
+        public String orderBy(OrderDirection direction) {
+            return orderBy.replace("{direction}", direction.name());
         }
 
     }
@@ -3740,31 +3744,25 @@ public class Dot11 {
                                                         UUID tenantId,
                                                         KnownSSIDOrderColumn orderColumn,
                                                         OrderDirection orderDirection,
+                                                        Collection<UUID> signalStrengthTaps,
                                                         int limit,
                                                         int offset) {
-        return nzyme.getDatabase().withHandle(handle ->
-                findAllKnownNetworks(handle, organizationId, tenantId, orderColumn, orderDirection, limit, offset)
-        );
-    }
+        return nzyme.getDatabase().withHandle(handle -> {
+            Query query = handle.createQuery("SELECT * FROM dot11_known_networks " +
+                            "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                            "ORDER BY <order_by> LIMIT :limit OFFSET :offset")
+                    .bind("organization_id", organizationId)
+                    .bind("tenant_id", tenantId)
+                    .bind("limit", limit)
+                    .bind("offset", offset)
+                    .define("order_by", orderColumn.orderBy(orderDirection));
 
-    public List<Dot11KnownNetwork> findAllKnownNetworks(Handle handle,
-                                                        UUID organizationId,
-                                                        UUID tenantId,
-                                                        KnownSSIDOrderColumn orderColumn,
-                                                        OrderDirection orderDirection,
-                                                        int limit,
-                                                        int offset) {
-        return handle.createQuery("SELECT * FROM dot11_known_networks " +
-                        "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
-                        "ORDER BY <order_column> <order_direction> LIMIT :limit OFFSET :offset")
-                .bind("organization_id", organizationId)
-                .bind("tenant_id", tenantId)
-                .bind("limit", limit)
-                .bind("offset", offset)
-                .define("order_column", orderColumn.getColumnName())
-                .define("order_direction", orderDirection)
-                .mapTo(Dot11KnownNetwork.class)
-                .list();
+            if (orderColumn == KnownSSIDOrderColumn.SIGNAL_STRENGTH) {
+                query.bind("signal_strength_taps", signalStrengthTaps.toArray(new UUID[0]));
+            }
+
+            return query.mapTo(Dot11KnownNetwork.class).list();
+        });
     }
 
     public List<Dot11KnownNetwork> findAllKnownNetworksByPattern(UUID organizationId,
@@ -3772,23 +3770,27 @@ public class Dot11 {
                                                                  Pattern regex,
                                                                  KnownSSIDOrderColumn orderColumn,
                                                                  OrderDirection orderDirection,
+                                                                 Collection<UUID> signalStrengthTaps,
                                                                  int limit,
                                                                  int offset) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT * FROM dot11_known_networks " +
-                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
-                                "AND ssid ~ :regex " +
-                                "ORDER BY <order_column> <order_direction> LIMIT :limit OFFSET :offset")
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
-                        .bind("regex", regex.pattern())
-                        .bind("limit", limit)
-                        .bind("offset", offset)
-                        .define("order_column", orderColumn.getColumnName())
-                        .define("order_direction", orderDirection)
-                        .mapTo(Dot11KnownNetwork.class)
-                        .list()
-        );
+        return nzyme.getDatabase().withHandle(handle -> {
+            Query query = handle.createQuery("SELECT * FROM dot11_known_networks " +
+                            "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                            "AND ssid ~ :regex " +
+                            "ORDER BY <order_by> LIMIT :limit OFFSET :offset")
+                    .bind("organization_id", organizationId)
+                    .bind("tenant_id", tenantId)
+                    .bind("regex", regex.pattern())
+                    .bind("limit", limit)
+                    .bind("offset", offset)
+                    .define("order_by", orderColumn.orderBy(orderDirection));
+
+            if (orderColumn == KnownSSIDOrderColumn.SIGNAL_STRENGTH) {
+                query.bind("signal_strength_taps", signalStrengthTaps.toArray(new UUID[0]));
+            }
+
+            return query.mapTo(Dot11KnownNetwork.class).list();
+        });
     }
 
     public Optional<Dot11KnownNetwork> findKnownNetwork(UUID uuid, UUID organizationId, UUID tenantId) {

@@ -3,10 +3,15 @@ package app.nzyme.core.dot11.monitoring.ssids;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
+import app.nzyme.core.taps.Tap;
+import app.nzyme.core.util.MetricNames;
 import app.nzyme.plugin.Subsystem;
+import com.codahale.metrics.Timer;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import jakarta.annotation.Nullable;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.jdbi.v3.core.Handle;
 import org.joda.time.DateTime;
 
@@ -21,14 +26,26 @@ import java.util.UUID;
 
 public class KnownNetworkMonitor extends DwellTimeMonitor {
 
+    private static final Logger LOG = LogManager.getLogger(KnownNetworkMonitor.class);
+
     private static final String OF_TENANT = "organization_id = :organization_id AND tenant_id = :tenant_id";
     private static final String PENDING = "NOT is_approved AND NOT is_ignored";
+
+    private static final int SIGNAL_REFRESH_MINUTES = 15;
+    private static final int SIGNAL_WINDOW_MINUTES = 60;
+    private static final int SIGNAL_MAX_PER_RUN = 1000;
+    private static final int SIGNAL_MAX_REPORTS = 100000;
+    private static final int SIGNAL_MIN_REPORTS = 10;
 
     // A list of thousands of names is joined as a set. Compared with ANY, every row would be held against each name.
     private static final String IN_SSIDS = "IN (SELECT unnest(CAST(:ssids AS text[])))";
 
+    private final Timer signalStrengthTimer;
+
     public KnownNetworkMonitor(NzymeNode nzyme) {
         super(nzyme);
+
+        this.signalStrengthTimer = nzyme.getMetrics().timer(MetricNames.DOT11_KNOWN_NETWORK_SIGNAL_STRENGTH_TIMER);
     }
 
     @Override
@@ -196,6 +213,113 @@ public class KnownNetworkMonitor extends DwellTimeMonitor {
                 alerting.attributes(),
                 Set.of("ssid")
         );
+    }
+
+    private record Unmeasured(long id, String ssid, DateTime lastSeen) { }
+
+    private record SignalStrength(UUID tap, int low, int high) { }
+
+    public void measureSignalStrength(UUID organizationId, UUID tenantId, long deadline) {
+        List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
+                .stream()
+                .map(Tap::uuid)
+                .toList();
+
+        if (taps.isEmpty()) {
+            return;
+        }
+
+        Tenant tenant = new Tenant(organizationId, tenantId, taps, 0, DateTime.now());
+
+        try (Timer.Context ignored = signalStrengthTimer.time()) {
+            for (Unmeasured entry : findSignalStrengthToMeasure(tenant)) {
+                if (System.currentTimeMillis() > deadline) {
+                    return;
+                }
+
+                Optional<Boolean> done;
+                try {
+                    done = locked(tenant, handle -> {
+                        setSignalStrength(handle, entry.id(), findSignalStrength(handle, tenant, entry));
+                        return true;
+                    });
+                } catch (Exception e) {
+                    LOG.warn("Could not measure signal strength of SSID [{}] of tenant [{}/{}]. Keeping the last one.",
+                            entry.ssid(), organizationId, tenantId, e);
+
+                    // Marked as measured, or the same one would be the first of every run.
+                    done = locked(tenant, handle -> {
+                        setSignalStrength(handle, entry.id(), Optional.empty());
+                        return true;
+                    });
+                }
+
+                if (done.isEmpty()) {
+                    return;
+                }
+            }
+        }
+    }
+
+    // One that was never measured waits since it was first seen.
+    private List<Unmeasured> findSignalStrengthToMeasure(Tenant tenant) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT id, ssid, last_seen FROM dot11_known_networks WHERE " + OF_TENANT + " " +
+                                "AND (signal_strength_measured_at IS NULL " +
+                                "OR (last_seen > signal_strength_measured_at AND signal_strength_measured_at < " +
+                                "NOW() - make_interval(mins => :refresh_minutes))) " +
+                                "ORDER BY COALESCE(signal_strength_measured_at, first_seen) ASC, id ASC LIMIT :limit")
+                        .bind("organization_id", tenant.organizationId())
+                        .bind("tenant_id", tenant.tenantId())
+                        .bind("refresh_minutes", SIGNAL_REFRESH_MINUTES)
+                        .bind("limit", SIGNAL_MAX_PER_RUN)
+                        .map((rs, ctx) -> new Unmeasured(rs.getLong("id"), rs.getString("ssid"),
+                                new DateTime(rs.getTimestamp("last_seen"))))
+                        .list()
+        );
+    }
+
+    /*
+     * The range spans the access points of the tap that received one of them best. Taps are not combined: each
+     * receives the same access point at a different strength. The limit comes before the tap filter on purpose, it
+     * bounds what an SSID with millions of reports costs. No row comparison like in findSightings: this statement
+     * reads a column that is in no index, and the planner then walks the whole index on BSSID ID and SSID. A report
+     * without a signal strength has an average of 0.
+     */
+    private Optional<SignalStrength> findSignalStrength(Handle handle, Tenant tenant, Unmeasured entry) {
+        return handle.createQuery("SELECT a.tap_uuid, MIN(a.low) AS low, MAX(a.high) AS high FROM (" +
+                        "SELECT r.tap_uuid, COUNT(*) >= :min_reports AS is_reliable, " +
+                        "percentile_cont(0.05) WITHIN GROUP (ORDER BY r.signal_strength_average) AS low, " +
+                        "percentile_cont(0.95) WITHIN GROUP (ORDER BY r.signal_strength_average) AS high FROM (" +
+                        "SELECT s.tap_uuid, s.bssid, s.signal_strength_average FROM dot11_ssids s " +
+                        "WHERE s.ssid = :ssid AND s.created_at >= :from AND s.created_at <= :to " +
+                        "ORDER BY s.created_at DESC LIMIT :max_reports) r " +
+                        "WHERE r.tap_uuid::text = ANY(:tap_ids) AND r.signal_strength_average > -150 " +
+                        "AND r.signal_strength_average < 0 GROUP BY r.tap_uuid, r.bssid) a " +
+                        "GROUP BY a.is_reliable, a.tap_uuid " +
+                        "ORDER BY a.is_reliable DESC, MAX(a.high) DESC, MIN(a.low) DESC, a.tap_uuid ASC LIMIT 1")
+                .bind("ssid", entry.ssid())
+                .bind("tap_ids", tenant.taps().stream().map(UUID::toString).toArray(String[]::new))
+                .bind("from", entry.lastSeen().minusMinutes(SIGNAL_WINDOW_MINUTES))
+                .bind("to", entry.lastSeen())
+                .bind("max_reports", SIGNAL_MAX_REPORTS)
+                .bind("min_reports", SIGNAL_MIN_REPORTS)
+                .map((rs, ctx) -> new SignalStrength(rs.getObject("tap_uuid", UUID.class),
+                        (int) Math.round(rs.getDouble("low")), (int) Math.round(rs.getDouble("high"))))
+                .findFirst();
+    }
+
+    // Empty keeps the last range.
+    private void setSignalStrength(Handle handle, long id, Optional<SignalStrength> signalStrength) {
+        handle.createUpdate("UPDATE dot11_known_networks SET signal_strength_measured_at = NOW(), " +
+                        "signal_strength_low = COALESCE(:low, signal_strength_low), " +
+                        "signal_strength_high = COALESCE(:high, signal_strength_high), " +
+                        "signal_strength_tap = COALESCE(:tap, signal_strength_tap) WHERE id = :id")
+                .bind("id", id)
+                .bindByType("low", signalStrength.map(SignalStrength::low).orElse(null), Integer.class)
+                .bindByType("high", signalStrength.map(SignalStrength::high).orElse(null), Integer.class)
+                .bindByType("tap", signalStrength.map(SignalStrength::tap).orElse(null), UUID.class)
+                .execute();
     }
 
 }

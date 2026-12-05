@@ -14529,4 +14529,13 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="add_signal_strength_to_dot11_known_networks" author="lennartkoopmann">
+        <addColumn tableName="dot11_known_networks">
+            <column name="signal_strength_low" type="integer" />
+            <column name="signal_strength_high" type="integer" />
+            <column name="signal_strength_tap" type="uuid" />
+            <column name="signal_strength_measured_at" type="timestamp with time zone" />
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

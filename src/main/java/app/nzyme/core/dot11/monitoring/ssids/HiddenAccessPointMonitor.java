@@ -43,9 +43,9 @@ public class HiddenAccessPointMonitor extends DwellTimeMonitor {
     }
 
     @Override
-    public void runForTenant(UUID organizationId, UUID tenantId, int dwellTimeMinutes, boolean eventingEnabled) {
+    public boolean runForTenant(UUID organizationId, UUID tenantId, int dwellTimeMinutes, boolean eventingEnabled) {
         try (Timer.Context ignored = runTimer.time()) {
-            super.runForTenant(organizationId, tenantId, dwellTimeMinutes, eventingEnabled);
+            return super.runForTenant(organizationId, tenantId, dwellTimeMinutes, eventingEnabled);
         }
     }
 

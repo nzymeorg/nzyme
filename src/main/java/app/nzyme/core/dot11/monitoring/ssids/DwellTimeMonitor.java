@@ -102,14 +102,15 @@ abstract class DwellTimeMonitor {
 
     protected abstract void raiseAlert(Tenant tenant, Alerting alerting, List<UUID> taps);
 
-    public void runForTenant(UUID organizationId, UUID tenantId, int dwellTimeMinutes, boolean eventingEnabled) {
+    // False if the tenant has no taps or another node is working on it.
+    public boolean runForTenant(UUID organizationId, UUID tenantId, int dwellTimeMinutes, boolean eventingEnabled) {
         List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
                 .stream()
                 .map(Tap::uuid)
                 .toList();
 
         if (taps.isEmpty()) {
-            return;
+            return false;
         }
 
         Tenant tenant = new Tenant(organizationId, tenantId, taps, dwellTimeMinutes, DateTime.now());
@@ -126,7 +127,7 @@ abstract class DwellTimeMonitor {
         if (unknown.isEmpty()) {
             LOG.debug("Monitoring of {} for tenant [{}/{}] is running on another node. Skipping.",
                     subjects(), organizationId, tenantId);
-            return;
+            return false;
         }
 
         long deadline = System.currentTimeMillis() + EVALUATION_BUDGET_MS;
@@ -140,6 +141,8 @@ abstract class DwellTimeMonitor {
         if (eventingEnabled) {
             raiseAlerts(tenant);
         }
+
+        return true;
     }
 
     // Empty if another node holds the lock of the tenant.

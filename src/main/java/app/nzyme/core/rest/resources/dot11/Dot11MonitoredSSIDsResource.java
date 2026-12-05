@@ -14,6 +14,7 @@ import app.nzyme.core.rest.responses.dot11.monitoring.ssids.KnownNetworksBulkAct
 import app.nzyme.core.rest.responses.dot11.monitoring.ssids.KnownNetworksListResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.ssids.SSIDMonitoringConfigurationResponse;
 import app.nzyme.core.registry.RegistryChangeValidator;
+import app.nzyme.core.taps.Tap;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryResponse;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryValueType;
 import app.nzyme.plugin.rest.security.PermissionLevel;
@@ -41,6 +42,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import java.util.stream.Collectors;
 
 @Path("/api/dot11/monitoring/networks")
 @Produces(MediaType.APPLICATION_JSON)
@@ -62,7 +64,9 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
     @Operation(operationId = "findMonitoredSsids", summary = "List known networks of a tenant",
             description = "Returns all networks that SSID monitoring recorded for a tenant, called known networks, "
                     + "with their approval and ignore status. Pass a regular expression to only return matching SSIDs. "
-                    + "Sorted by SSID ascending unless both sorting parameters are passed. Networks that have not "
+                    + "Sorted by SSID ascending unless both sorting parameters are passed. Networks without a "
+                    + "signal strength come last when sorting by it. The signal strength of a network is only "
+                    + "returned if the calling user has access to the tap it was measured at. Networks that have not "
                     + "been seen for 30 days are deleted automatically. The page size is limited to 250. "
                     + "Requires the dot11_monitoring_manage feature permission.",
             externalDocs = @ExternalDocumentation(description = "SSID monitoring in the Nzyme documentation",
@@ -75,7 +79,7 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
                             @Parameter(description = "Page size.") @QueryParam("limit") int limit,
                             @Parameter(description = "Page offset.") @QueryParam("offset") int offset,
                             @Parameter(description = "Optional regular expression. Only SSIDs matching it are returned.") @QueryParam("regex") @Nullable String regex,
-                            @Parameter(description = "Sorting column. One of SSID, STATUS, LAST_SEEN. Case insensitive.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                            @Parameter(description = "Sorting column. One of SSID, STATUS, LAST_SEEN, SIGNAL_STRENGTH. Case insensitive.") @QueryParam("order_column") @Nullable String orderColumnParam,
                             @Parameter(description = "Sorting direction: ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
                             @Parameter(description = "Organization UUID.") @PathParam("organization_id") @NotNull UUID organizationId,
                             @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") @NotNull UUID tenantId) {
@@ -92,12 +96,20 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
         OrderDirection orderDirection = OrderDirection.ASC;
         if (orderColumnParam != null && orderDirectionParam != null) {
             try {
-                orderColumn = Dot11.KnownSSIDOrderColumn.valueOf(orderColumnParam.toUpperCase());
-                orderDirection = OrderDirection.valueOf(orderDirectionParam.toUpperCase());
+                orderColumn = Dot11.KnownSSIDOrderColumn.valueOf(orderColumnParam.toUpperCase(Locale.ROOT));
+                orderDirection = OrderDirection.valueOf(orderDirectionParam.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 return Response.status(Response.Status.BAD_REQUEST).build();
             }
         }
+
+        Set<UUID> accessibleTaps = new HashSet<>(nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc)));
+        Map<UUID, String> tapNames = nzyme.getTapManager()
+                .findAllTapsOfTenant(organizationId, tenantId)
+                .stream()
+                .filter(tap -> accessibleTaps.contains(tap.uuid()))
+                .collect(Collectors.toMap(Tap::uuid, Tap::name));
 
         List<Dot11KnownNetwork> networks;
         long total;
@@ -110,16 +122,18 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
                 return Response.status(Response.Status.BAD_REQUEST).build();
             }
 
-            networks = nzyme.getDot11().findAllKnownNetworksByPattern(organizationId, tenantId, pattern, orderColumn, orderDirection, limit, offset);
+            networks = nzyme.getDot11().findAllKnownNetworksByPattern(organizationId, tenantId, pattern, orderColumn, orderDirection, tapNames.keySet(), limit, offset);
             total = nzyme.getDot11().countAllKnownNetworksByPattern(organizationId, tenantId, pattern);
         } else {
             // No regex supplied. Search for all.
             total = nzyme.getDot11().countAllKnownNetworks(organizationId, tenantId);
-            networks = nzyme.getDot11().findAllKnownNetworks(organizationId, tenantId, orderColumn, orderDirection, limit, offset);
+            networks = nzyme.getDot11().findAllKnownNetworks(organizationId, tenantId, orderColumn, orderDirection, tapNames.keySet(), limit, offset);
         }
 
         List<KnownNetworkDetailsResponse> result = Lists.newArrayList();
         for (Dot11KnownNetwork kn : networks) {
+            String tapName = kn.signalStrengthTap() == null ? null : tapNames.get(kn.signalStrengthTap());
+
             result.add(KnownNetworkDetailsResponse.create(
                     kn.uuid(),
                     kn.organizationId(),
@@ -128,7 +142,11 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
                     kn.isApproved(),
                     kn.isIgnored(),
                     kn.firstSeen(),
-                    kn.lastSeen()
+                    kn.lastSeen(),
+                    tapName == null ? null : kn.signalStrengthLow(),
+                    tapName == null ? null : kn.signalStrengthHigh(),
+                    tapName,
+                    kn.signalStrengthMeasuredAt()
             ));
         }
 

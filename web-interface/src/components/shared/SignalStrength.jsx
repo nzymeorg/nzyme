@@ -1,19 +1,22 @@
 import React from "react";
 
+export function signalStrengthClassName(strength) {
+  if (strength > -50) {
+    return "signal-strength-good";
+  } else if (strength <= -50 && strength >= -71) {
+    return "signal-strength-ok";
+  } else if (strength < -71) {
+    return "signal-strength-bad";
+  }
+}
+
 function SignalStrength(props) {
 
   const strength = parseFloat(props.strength);
   const selectedTapCount = props.selectedTapCount;
   const filterElement = props.filterElement;
 
-  let strengthClassName;
-  if (strength > -50) {
-    strengthClassName = "signal-strength-good";
-  } else if (strength <= -50 && strength >= -71) {
-    strengthClassName = "signal-strength-ok";
-  } else if (strength < -71) {
-    strengthClassName = "signal-strength-bad";
-  }
+  const strengthClassName = signalStrengthClassName(strength);
 
   if (selectedTapCount === null || selectedTapCount > 1) {
     return (

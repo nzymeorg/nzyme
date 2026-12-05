@@ -4,10 +4,13 @@ import app.nzyme.core.NzymeNode;
 import app.nzyme.core.periodicals.Periodical;
 import app.nzyme.core.security.authentication.db.TenantEntry;
 import app.nzyme.plugin.RegistryKey;
+import com.google.common.collect.Lists;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.joda.time.DateTime;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 public class KnownSSIDMonitor extends Periodical {
@@ -15,6 +18,11 @@ public class KnownSSIDMonitor extends Periodical {
     private static final Logger LOG = LogManager.getLogger(KnownSSIDMonitor.class);
 
     private static final int RETENTION_DAYS = 30;
+
+    private static final int SIGNAL_STRENGTH_BUDGET_MS = 15000;
+    private static final int SIGNAL_STRENGTH_TENANT_BUDGET_MS = 3000;
+
+    private int signalStrengthRuns = 0;
 
     private final NzymeNode nzyme;
     private final KnownNetworkMonitor knownNetworks;
@@ -28,6 +36,8 @@ public class KnownSSIDMonitor extends Periodical {
 
     @Override
     protected void execute() {
+        List<TenantEntry> ranFor = Lists.newArrayList();
+
         for (TenantEntry tenant : nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations()) {
             UUID organizationId = tenant.organizationUuid();
             UUID tenantId = tenant.uuid();
@@ -51,7 +61,9 @@ public class KnownSSIDMonitor extends Periodical {
             }
 
             try {
-                knownNetworks.runForTenant(organizationId, tenantId, dwellTimeMinutes, eventingEnabled);
+                if (knownNetworks.runForTenant(organizationId, tenantId, dwellTimeMinutes, eventingEnabled)) {
+                    ranFor.add(tenant);
+                }
             } catch (Exception e) {
                 LOG.error("Could not run SSID monitoring for tenant [{}/{}]. Skipping.", organizationId, tenantId, e);
             }
@@ -66,11 +78,38 @@ public class KnownSSIDMonitor extends Periodical {
             }
         }
 
+        measureSignalStrength(ranFor);
+
         try {
             nzyme.getDot11().retentionCleanKnownNetworks(DateTime.now().minusDays(RETENTION_DAYS));
             nzyme.getDot11().hiddenAccessPoints().retentionClean(DateTime.now().minusDays(RETENTION_DAYS));
         } catch (Exception e) {
             LOG.error("Could not retention clean known networks.", e);
+        }
+    }
+
+    // After the alerts of all tenants, so that measuring never delays them. Another tenant comes first in every run.
+    private void measureSignalStrength(List<TenantEntry> tenants) {
+        if (tenants.isEmpty()) {
+            return;
+        }
+
+        Collections.rotate(tenants, -(signalStrengthRuns++ % tenants.size()));
+
+        long deadline = System.currentTimeMillis() + SIGNAL_STRENGTH_BUDGET_MS;
+        for (TenantEntry tenant : tenants) {
+            long now = System.currentTimeMillis();
+            if (now > deadline) {
+                return;
+            }
+
+            try {
+                knownNetworks.measureSignalStrength(tenant.organizationUuid(), tenant.uuid(),
+                        Math.min(deadline, now + SIGNAL_STRENGTH_TENANT_BUDGET_MS));
+            } catch (Exception e) {
+                LOG.error("Could not measure signal strength of known networks of tenant [{}/{}]. Skipping.",
+                        tenant.organizationUuid(), tenant.uuid(), e);
+            }
         }
     }
 

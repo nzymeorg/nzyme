@@ -8399,7 +8399,7 @@
         "tags" : [ "Monitoring" ]
       },
       "get" : {
-        "description" : "Returns all networks that SSID monitoring recorded for a tenant, called known networks, with their approval and ignore status. Pass a regular expression to only return matching SSIDs. Sorted by SSID ascending unless both sorting parameters are passed. Networks that have not been seen for 30 days are deleted automatically. The page size is limited to 250. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Returns all networks that SSID monitoring recorded for a tenant, called known networks, with their approval and ignore status. Pass a regular expression to only return matching SSIDs. Sorted by SSID ascending unless both sorting parameters are passed. Networks without a signal strength come last when sorting by it. The signal strength of a network is only returned if the calling user has access to the tap it was measured at. Networks that have not been seen for 30 days are deleted automatically. The page size is limited to 250. Requires the dot11_monitoring_manage feature permission.",
         "externalDocs" : {
           "description" : "SSID monitoring in the Nzyme documentation",
           "url" : "https://go.nzyme.org/wifi-ssid-monitoring"
@@ -8429,7 +8429,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Sorting column. One of SSID, STATUS, LAST_SEEN. Case insensitive.",
+          "description" : "Sorting column. One of SSID, STATUS, LAST_SEEN, SIGNAL_STRENGTH. Case insensitive.",
           "in" : "query",
           "name" : "order_column",
           "schema" : {
@@ -55592,6 +55592,25 @@
           "organization_id" : {
             "type" : "string",
             "format" : "uuid"
+          },
+          "signal_strength_high" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Upper end of the signal strength of the network in dBm: the upper end of the access point that the tap received best. Null like the lower end."
+          },
+          "signal_strength_low" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Lower end of the signal strength of the network in dBm. Each access point of the network contributes the range that holds 90% of its reports in the hour before the network was last seen. This is the lower end of the weakest of them, at the tap that received the network best. Null if there is no signal strength, or if the calling user has no access to the tap."
+          },
+          "signal_strength_measured_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When Nzyme last tried to measure the signal strength. It is not the time the network was received at. Null if it has not tried yet."
+          },
+          "signal_strength_tap_name" : {
+            "type" : "string",
+            "description" : "Name of the tap the signal strength was measured at. Null like the lower end."
           },
           "ssid" : {
             "type" : "string"
