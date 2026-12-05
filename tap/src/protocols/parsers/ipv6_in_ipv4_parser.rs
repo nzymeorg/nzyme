@@ -69,6 +69,8 @@ pub mod tests {
             more_fragments: false,
             fragment_offset,
             identification: Some(1),
+            fragment_identification: None,
+            source_routed: false,
             protocol: PROTOCOL_IPV6_ENCAPSULATION,
             size: 34 + payload.len() as u32,
             payload,

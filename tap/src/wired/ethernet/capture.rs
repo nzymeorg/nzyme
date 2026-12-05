@@ -7,11 +7,13 @@ use crate::{
     messagebus::bus::Bus,
     metrics::Metrics
 };
+use crate::helpers::capture_stats::CaptureDropCounters;
 use crate::wired::packets::EthernetData;
 
 pub struct Capture {
     pub metrics: Arc<Mutex<Metrics>>,
-    pub bus: Arc<Bus>
+    pub bus: Arc<Bus>,
+    pub buffer_size: i32
 }
 
 impl Capture<> {
@@ -25,6 +27,7 @@ impl Capture<> {
                 device
                     .immediate_mode(true)
                     .promisc(true)
+                    .buffer_size(self.buffer_size)
             },
             Err(e) => {
                 error!("Could not get PCAP device handle on [{}]: {}", &device_name, e);
@@ -50,14 +53,17 @@ impl Capture<> {
             return;
         }
 
-        let stats = handle.stats();
+        let mut drops = CaptureDropCounters::of_new_handle(&self.metrics, device_name);
 
         loop {
+            drops.poll(&mut handle, device_name);
+
             let packet = match handle.next_packet() {
                 Ok(packet) => packet,
+                Err(pcap::Error::TimeoutExpired) => continue,
                 Err(e) => {
-                    debug!("Ethernet capture exception: {}", e);
-                    continue;
+                    error!("Ethernet capture on [{}] failed: {}", device_name, e);
+                    return;
                 }
             };
 
@@ -65,15 +71,8 @@ impl Capture<> {
 
             match self.metrics.lock() {
                 Ok(mut metrics) => {
-                    match stats {
-                        Ok(stats) => {
-                            metrics.increment_processed_bytes_total(len as u32);
-                            metrics.update_capture(device_name, true, stats.dropped, stats.if_dropped, true);
-                        },
-                        Err(ref e) => {
-                            error!("Could not fetch handle stats for capture [{}] metrics update: {}", device_name, e);
-                        }
-                    }
+                    metrics.increment_processed_bytes_total(len as u32);
+                    metrics.update_capture(device_name, true, Some(drops.dropped), Some(drops.if_dropped), true);
                 },
                 Err(e) => error!("Could not acquire metrics mutex: {}", e)
             }

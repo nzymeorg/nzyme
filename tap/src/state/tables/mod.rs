@@ -4,6 +4,8 @@ pub mod vpn_table;
 pub mod ipv6_transition_table;
 pub mod ssh_table;
 pub mod tcp_table;
+pub mod tcp_stream;
+pub mod tcp_sequence;
 pub mod udp_table;
 pub mod dot11_table;
 pub mod dot11_channel_switch_table;

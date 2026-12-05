@@ -7,6 +7,7 @@ use chrono::{DateTime, Utc};
 use crossbeam_channel::{bounded, tick, Receiver, Sender};
 use log::{debug, error, info};
 use pcap::{Capture, Error as PcapErr, Linktype};
+use crate::helpers::capture_stats::CaptureDropCounters;
 use crate::helpers::network::{dot11_channel_to_frequency, Nl80211Band};
 use crate::messagebus::bus::Bus;
 use crate::metrics::Metrics;
@@ -54,77 +55,21 @@ impl Dot11EngagementCapture {
             cmd_rx
         }
     }
-}
 
-impl EngagementCapture for Dot11EngagementCapture {
-
-    fn run(&self) {
-        info!("Starting WiFi engagement capture on [{}]", self.parent_interface.name);
-
+    fn capture(&self) {
         if let Err(e) = prepare_device(&self.parent_interface.name) {
             error!("Could not prepare device [{}]: {}", self.parent_interface.name, e);
             return;
         }
 
-        // Start seeker.
-        let parent_interface = self.parent_interface.clone();
-        let status = self.status.clone();
-        thread::spawn(move || {
-            if parent_interface.supported_channels_2g.is_empty()
-                && parent_interface.supported_channels_5g.is_empty()
-                && parent_interface.supported_channels_6g.is_empty() {
-
+        // Without a snapshot length, every frame takes 262,144 bytes of the capture buffer.
+        let device = match Capture::from_device(self.parent_interface.name.as_ref()) {
+            Ok(device) => device.promisc(true).immediate_mode(true).snaplen(65_535),
+            Err(e) => {
+                error!("Could not get PCAP device handle on [{}]: {}", self.parent_interface.name, e);
                 return;
             }
-
-            let mut nl = match Nl::new() {
-                Ok(nl) => nl,
-                Err(e) => {
-                    error!("Could not establish Netlink connection: {}", e);
-                    return;
-                }
-            };
-
-            let frequencies = extract_frequencies_from_interface(&parent_interface)
-                .expect(&format!("Failed to gather frequencies of device [{}]",
-                                 parent_interface.name));
-
-            loop {
-                // Do nothing if not seeking.
-                if *status.lock().expect("Lock poisoned") != Seeking {
-                    sleep(Duration::from_secs(1));
-                    continue;
-                }
-
-                // We are seeking.
-
-                for frequency in &*frequencies {
-                    if *status.lock().expect("Lock poisoned") != Seeking {
-                        /*
-                         * Abort immediately if we are no longer seeking. This avoids setting a
-                         * wrong frequency that we'll never successfully engage on.
-                         */
-                        break;
-                    }
-
-                    if let Err(e) = nl.set_device_frequency(
-                        &parent_interface.name, *frequency, &SupportedChannelWidth::Mhz20) {
-
-                        error!("Could not set seek frequency of engagement capture on [{}]: {}",
-                            parent_interface.name, e)
-                    }
-
-                    debug!("Engagement capture interface [{}] seeking frequency set to [{} MHz / {}]",
-                        parent_interface.name, frequency, &SupportedChannelWidth::Mhz20);
-                    sleep(Duration::from_millis(250));
-                }
-            }
-        });
-
-        let device = Capture::from_device(self.parent_interface.name.as_ref())
-            .unwrap()
-            .promisc(true)
-            .immediate_mode(true);
+        };
 
         let mut handle = match device.open() {
             Ok(h) => h,
@@ -140,21 +85,22 @@ impl EngagementCapture for Dot11EngagementCapture {
             return;
         }
 
-        handle = handle.setnonblock()
-            .map_err(|e| {
+        handle = match handle.setnonblock() {
+            Ok(handle) => handle,
+            Err(e) => {
                 error!("Could not set PCAP capture handle to non-blocking on [{}]: {}",
-                self.parent_interface.name, e);
-                e
-            })
-            .ok()
-            .unwrap();
+                    self.parent_interface.name, e);
+                return;
+            }
+        };
 
-        if let Err(e) = handle.filter("less 0", true) {
+        let filter = self.current_target().map_or("less 0".to_string(), |target| target_filter(&target));
+        if let Err(e) = handle.filter(&filter, true) {
             error!("Could not set filter on [{}]: {}", self.parent_interface.name, e);
             return;
         }
 
-        let stats = handle.stats();
+        let mut drops = CaptureDropCounters::of_new_handle(&self.metrics, &self.parent_interface.name);
 
         let t = tick(Duration::from_millis(100));
 
@@ -180,14 +126,16 @@ impl EngagementCapture for Dot11EngagementCapture {
                 },
 
                 recv(t) -> _ => {
+                    drops.poll(&mut handle, &self.parent_interface.name);
+
                     // Drain all frames.
                     loop {
                         let frame = match handle.next_packet() {
                             Ok(packet) => packet,
                             Err(PcapErr::NoMorePackets) | Err(PcapErr::TimeoutExpired) => break,
                             Err(e) => {
-                                error!("Engagement capture exception: {}", e);
-                                continue;
+                                error!("Engagement capture on [{}] failed: {}", self.parent_interface.name, e);
+                                return;
                             }
                         };
 
@@ -212,22 +160,14 @@ impl EngagementCapture for Dot11EngagementCapture {
 
                         match self.metrics.lock() {
                             Ok(mut metrics) => {
-                                match stats {
-                                    Ok(stats) => {
-                                        metrics.increment_processed_bytes_total(length as u32);
-                                        metrics.update_capture(
-                                            &self.parent_interface.name,
-                                            true,
-                                            stats.dropped,
-                                            stats.if_dropped,
-                                            true
-                                        );
-                                    },
-                                    Err(ref e) => { // TOOD add error
-                                        error!("Could not fetch handle stats for capture \
-                                            [{}] metrics update: {}", self.parent_interface.name, e);
-                                    }
-                                }
+                                metrics.increment_processed_bytes_total(length as u32);
+                                metrics.update_capture(
+                                    &self.parent_interface.name,
+                                    true,
+                                    Some(drops.dropped),
+                                    Some(drops.if_dropped),
+                                    true
+                                );
                             },
                             Err(e) => error!("Could not acquire metrics mutex: {}", e)
                         }
@@ -286,6 +226,84 @@ impl EngagementCapture for Dot11EngagementCapture {
             }
         }
     }
+}
+
+fn target_filter(target: &UavEngagementRequest) -> String {
+    format!("(wlan type mgt subtype beacon or wlan type mgt subtype probe-resp) and (wlan addr2 {})",
+        target.mac_address)
+}
+
+impl EngagementCapture for Dot11EngagementCapture {
+
+    fn run(&self) {
+        info!("Starting WiFi engagement capture on [{}]", self.parent_interface.name);
+
+        // Start seeker.
+        let parent_interface = self.parent_interface.clone();
+        let status = self.status.clone();
+        thread::spawn(move || {
+            if parent_interface.supported_channels_2g.is_empty()
+                && parent_interface.supported_channels_5g.is_empty()
+                && parent_interface.supported_channels_6g.is_empty() {
+
+                return;
+            }
+
+            let mut nl = match Nl::new() {
+                Ok(nl) => nl,
+                Err(e) => {
+                    error!("Could not establish Netlink connection: {}", e);
+                    return;
+                }
+            };
+
+            let frequencies = extract_frequencies_from_interface(&parent_interface)
+                .expect(&format!("Failed to gather frequencies of device [{}]",
+                                 parent_interface.name));
+
+            loop {
+                // Do nothing if not seeking.
+                if *status.lock().expect("Lock poisoned") != Seeking {
+                    sleep(Duration::from_secs(1));
+                    continue;
+                }
+
+                // We are seeking.
+
+                for frequency in &*frequencies {
+                    if *status.lock().expect("Lock poisoned") != Seeking {
+                        /*
+                         * Abort immediately if we are no longer seeking. This avoids setting a
+                         * wrong frequency that we'll never successfully engage on.
+                         */
+                        break;
+                    }
+
+                    if let Err(e) = nl.set_device_frequency(
+                        &parent_interface.name, *frequency, &SupportedChannelWidth::Mhz20) {
+
+                        error!("Could not set seek frequency of engagement capture on [{}]: {}",
+                            parent_interface.name, e)
+                    }
+
+                    debug!("Engagement capture interface [{}] seeking frequency set to [{} MHz / {}]",
+                        parent_interface.name, frequency, &SupportedChannelWidth::Mhz20);
+                    sleep(Duration::from_millis(250));
+                }
+            }
+        });
+
+        loop {
+            self.capture();
+
+            error!("WiFi engagement capture [{}] disconnected. Retrying in 5 seconds.", self.parent_interface.name);
+            match self.metrics.lock() {
+                Ok(mut metrics) => metrics.mark_capture_as_failed(&self.parent_interface.name),
+                Err(e) => error!("Could not acquire mutex of metrics: {}", e)
+            }
+            sleep(Duration::from_secs(5));
+        }
+    }
 
     fn engage_uav_target(&self, target: &UavEngagementRequest) -> Result<(), Error> {
         let status = self.current_status();
@@ -318,8 +336,7 @@ impl EngagementCapture for Dot11EngagementCapture {
             target.initial_frequency,
             target.initial_channel_width);
 
-        let filter = format!("(wlan type mgt subtype beacon or wlan type mgt subtype probe-resp) \
-            and (wlan addr2 {})", target.mac_address);
+        let filter = target_filter(target);
 
         debug!("Setting new engagement capture [{}] filter: {}",
             self.parent_interface.name, filter);

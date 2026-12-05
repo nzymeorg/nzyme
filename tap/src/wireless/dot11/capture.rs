@@ -7,6 +7,7 @@ use crate::{
     messagebus::bus::Bus,
     metrics::Metrics,
 };
+use crate::helpers::capture_stats::CaptureDropCounters;
 use crate::wireless::dot11::capture_helpers::prepare_device;
 use crate::wireless::dot11::channel_change_guard::{micros_since_epoch, rejected_frames_gauge_name, ChannelChangeGuard};
 use crate::wireless::dot11::frames::Dot11CaptureSource::Acquisition;
@@ -15,7 +16,8 @@ use crate::wireless::dot11::frames::Dot11RawFrame;
 pub struct Capture {
     pub metrics: Arc<Mutex<Metrics>>,
     pub bus: Arc<Bus>,
-    pub channel_change_guard: Arc<ChannelChangeGuard>
+    pub channel_change_guard: Arc<ChannelChangeGuard>,
+    pub buffer_size: i32
 }
 
 impl Capture {
@@ -30,9 +32,12 @@ impl Capture {
 
         let device = match pcap::Capture::from_device(device_name) {
             Ok(device) => {
+                // Without a snapshot length, every frame takes 262,144 bytes of the buffer.
                 device
                     .immediate_mode(true)
                     .promisc(true)
+                    .snaplen(65_535)
+                    .buffer_size(self.buffer_size)
             },
             Err(e) => {
                 error!("Could not get PCAP device handle on [{}]: {}", device_name, e);
@@ -58,15 +63,18 @@ impl Capture {
             return;
         }
 
-        let stats = handle.stats();
+        let mut drops = CaptureDropCounters::of_new_handle(&self.metrics, device_name);
         let rejected_frames_gauge = rejected_frames_gauge_name(device_name);
 
         loop {
+            drops.poll(&mut handle, device_name);
+
             let frame = match handle.next_packet() {
                 Ok(packet) => packet,
+                Err(pcap::Error::TimeoutExpired) => continue,
                 Err(e) => {
-                    error!("Capture exception: {}", e);
-                    continue;
+                    error!("WiFi capture on [{}] failed: {}", device_name, e);
+                    return;
                 }
             };
 
@@ -85,18 +93,8 @@ impl Capture {
                         metrics.set_gauge(&rejected_frames_gauge, i128::from(rejected_frames));
                     }
 
-                    match stats {
-                        Ok(stats) => {
-                            metrics.increment_processed_bytes_total(length as u32);
-                            metrics.update_capture(
-                                device_name, true, stats.dropped, stats.if_dropped, true
-                            );
-                        },
-                        Err(ref e) => {
-                            error!("Could not fetch handle stats for capture [{}] metrics \
-                                update: {}", device_name, e);
-                        }
-                    }
+                    metrics.increment_processed_bytes_total(length as u32);
+                    metrics.update_capture(device_name, true, Some(drops.dropped), Some(drops.if_dropped), true);
                 },
                 Err(e) => error!("Could not acquire metrics mutex: {}", e)
             }

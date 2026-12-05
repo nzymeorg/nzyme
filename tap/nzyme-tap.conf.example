@@ -63,6 +63,9 @@ ethernet_brokers = 1
 wifi_brokers = 1
 wifi_broker_buffer_capacity = 65535
 ethernet_broker_buffer_capacity = 65535
+# Size in bytes of the buffer that holds packets until the tap reads them, for each Ethernet, raw IP and WiFi
+# interface. How many packets fit depends on the interface: https://go.nzyme.org/taps-capture-buffer
+capture_buffer_size = 16777216
 bluetooth_devices_pipeline_size = 1024
 shared_protocol_processors = 2
 
@@ -147,3 +150,8 @@ cgnat_is_internal = false
 # IPv6 prefix of this site: [ "2001:db8:1200::/48" ]. Set it to the same value as the setting of the TCP/UDP section
 # in the Nzyme web interface.
 internal_networks = []
+
+# With offloading on a capture interface, packets reach the tap with TCP and UDP checksums that the network adapter
+# has not filled in. Set this to false if offloading is turned off on all capture interfaces. The tap then drops every
+# packet without a correct checksum, like the receiver of the packet does: https://go.nzyme.org/taps-offloading
+accept_offloaded_checksums = true

@@ -70,6 +70,7 @@ pub struct ConfigurationReportPerformance {
     pub wifi_brokers: i32,
     pub wifi_broker_buffer_capacity: usize,
     pub ethernet_broker_buffer_capacity: usize,
+    pub capture_buffer_size: i32,
     pub bluetooth_devices_pipeline_size: Option<i32>,
     pub shared_protocol_processors: Option<i32>
 }
@@ -80,7 +81,8 @@ pub struct ConfigurationReportMisc {
     pub context_mac_hostname_retention_hours: i32,
     pub panic_log_file_path: Option<String>,
     pub cgnat_is_internal: bool,
-    pub internal_networks: Vec<String>
+    pub internal_networks: Vec<String>,
+    pub accept_offloaded_checksums: bool
 }
 
 #[derive(Serialize)]
@@ -162,6 +164,7 @@ impl TryFrom<Configuration> for ConfigurationReport {
                 wifi_brokers: c.performance.wifi_brokers,
                 wifi_broker_buffer_capacity: c.performance.wifi_broker_buffer_capacity,
                 ethernet_broker_buffer_capacity: c.performance.ethernet_broker_buffer_capacity,
+                capture_buffer_size: c.performance.capture_buffer_size,
                 bluetooth_devices_pipeline_size: c.performance.bluetooth_devices_pipeline_size,
                 shared_protocol_processors: c.performance.shared_protocol_processors
             },
@@ -170,7 +173,8 @@ impl TryFrom<Configuration> for ConfigurationReport {
                 context_mac_hostname_retention_hours: c.misc.context_mac_hostname_retention_hours,
                 panic_log_file_path: c.misc.panic_log_file_path,
                 cgnat_is_internal: c.misc.cgnat_is_internal.unwrap_or(false),
-                internal_networks: c.misc.internal_networks
+                internal_networks: c.misc.internal_networks,
+                accept_offloaded_checksums: c.misc.accept_offloaded_checksums
             },
             protocols: ConfigurationReportProtocols {
                 wifi: ConfigurationReportProtocolsWifi {

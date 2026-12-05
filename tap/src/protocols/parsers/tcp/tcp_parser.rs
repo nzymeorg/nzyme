@@ -3,6 +3,7 @@ use byteorder::{BigEndian, ByteOrder};
 use chrono::Utc;
 use crate::wired::packets::{IpPacket, TcpFlags, TcpSegment};
 use crate::protocols::parsers::l4_key::L4Key;
+use crate::protocols::tools::checksum;
 
 #[allow(clippy::cast_possible_truncation)]
 pub fn parse(packet: IpPacket) -> Result<TcpSegment> {
@@ -116,10 +117,16 @@ pub fn parse(packet: IpPacket) -> Result<TcpSegment> {
         bail!("Total length less than combined header lengths.");
     }
 
-    let payload = packet.payload[header_length..].to_vec();
+    if !checksum::transport_is_acceptable(&packet, &packet.payload, 16) {
+        bail!("Invalid checksum.");
+    }
 
     // This payload + this header + IP header + ethernet (14)
-    let size = (payload.len() + header_length + packet.header_length + 14) as u32;
+    let size = (packet.payload.len() + packet.header_length + 14) as u32;
+
+    // No receiver read the payload of a packet that did not complete.
+    let incomplete = packet.is_incomplete();
+    let payload = if incomplete { Vec::new() } else { packet.payload[header_length..].to_vec() };
 
     Ok(TcpSegment {
         ip_ttl: packet.ttl,
@@ -144,7 +151,75 @@ pub fn parse(packet: IpPacket) -> Result<TcpSegment> {
         options_truncated,
         timestamp_value,
         timestamp_echo,
+        incomplete,
         size,
         timestamp: Utc::now()
     })
+}
+#[cfg(test)]
+mod tests {
+    use std::net::IpAddr;
+    use crate::protocols::tools::checksum::tests::{fill, leave_to_adapter, packet};
+    use super::*;
+
+    const TCP: u8 = 6;
+
+    fn addresses() -> (IpAddr, IpAddr) {
+        ("192.0.2.10".parse().unwrap(), "198.51.100.7".parse().unwrap())
+    }
+
+    fn segment(payload: &[u8]) -> Vec<u8> {
+        let mut segment = vec![0xC0, 0x00, 0x01, 0xBB, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, 0x18, 0xFF, 0xFF, 0, 0, 0, 0];
+        segment.extend_from_slice(payload);
+        segment
+    }
+
+    #[test]
+    fn segment_with_the_checksum_of_the_sender_parses() {
+        let (source, destination) = addresses();
+        let mut tcp = segment(b"GET / HTTP/1.1");
+        fill(source, destination, TCP, &mut tcp, 16);
+
+        let parsed = parse(packet(source, destination, TCP, &tcp)).unwrap();
+        assert_eq!(parsed.destination_port, 443);
+        assert_eq!(parsed.payload, b"GET / HTTP/1.1");
+        assert!(!parsed.incomplete);
+        assert_eq!(parsed.size, 14 + 20 + 20 + 14);
+    }
+
+    #[test]
+    fn segment_with_a_wrong_checksum_is_refused() {
+        let (source, destination) = addresses();
+        let mut tcp = segment(b"GET / HTTP/1.1");
+        fill(source, destination, TCP, &mut tcp, 16);
+        tcp[24] ^= 0x20;
+
+        assert!(parse(packet(source, destination, TCP, &tcp)).is_err());
+        assert!(parse(packet(source, destination, TCP, &segment(b"no checksum at all"))).is_err());
+    }
+
+    #[test]
+    fn segment_with_a_checksum_left_to_the_adapter_parses() {
+        let (source, destination) = addresses();
+        let mut tcp = segment(b"GET / HTTP/1.1");
+        leave_to_adapter(source, destination, TCP, &mut tcp, 16);
+
+        assert_eq!(parse(packet(source, destination, TCP, &tcp)).unwrap().payload, b"GET / HTTP/1.1");
+    }
+
+    #[test]
+    fn start_of_a_segment_that_did_not_complete_parses_without_payload() {
+        let (source, destination) = addresses();
+        let mut tcp = segment(&[0xAB; 3000]);
+        fill(source, destination, TCP, &mut tcp, 16);
+
+        let mut incomplete = packet(source, destination, TCP, &tcp[..1480]);
+        incomplete.more_fragments = true;
+
+        let parsed = parse(incomplete).unwrap();
+        assert_eq!(parsed.destination_port, 443);
+        assert!(parsed.incomplete);
+        assert!(parsed.payload.is_empty());
+        assert_eq!(parsed.size, 1480 + 20 + 14);
+    }
 }

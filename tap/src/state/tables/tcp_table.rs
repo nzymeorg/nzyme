@@ -1,5 +1,5 @@
 use std::{sync::{Arc}};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::{Mutex, MutexGuard};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,6 +8,8 @@ use log::{debug, error, trace, warn};
 use strum_macros::Display;
 use crate::protocols::detection::l7_tagger::{L7Tag, tag_tcp_sessions, TcpTaggingFingerprint};
 use crate::wired::packets::{TcpSegment};
+use crate::state::tables::tcp_stream::TcpStream;
+use crate::state::tables::tcp_sequence::TcpSequence;
 use crate::state::tables::tcp_table::TcpSessionState::{ClosedFin, ClosedRst, ClosedTimeout, Established, FinWait1, FinWait2, Refused, SynReceived, SynSent};
 use crate::protocols::parsers::l4_key::L4Key;
 use crate::wired::traffic_direction::TrafficDirection;
@@ -117,8 +119,10 @@ pub struct TcpSession {
     pub bytes_count_tx: u64,
     pub bytes_count_rx_incremental: u64, // New bytes since last report.
     pub bytes_count_tx_incremental: u64, // New bytes since last report.
-    pub segments_client_to_server: BTreeMap<u32, Vec<u8>>,
-    pub segments_server_to_client: BTreeMap<u32, Vec<u8>>,
+    pub stream_client_to_server: TcpStream,
+    pub stream_server_to_client: TcpStream,
+    pub sequence_client_to_server: TcpSequence,
+    pub sequence_server_to_client: TcpSequence,
     pub syn_ip_ttl: u8,
     pub syn_ip_tos: u8,
     pub syn_ip_df: Option<bool>,
@@ -188,6 +192,27 @@ impl TcpSession {
         self.bytes_count_rx + self.bytes_count_tx
     }
 
+    fn register_sequence_numbers(&mut self, segment: &TcpSegment) {
+        let (sent, received) = match segment.determine_direction(self) {
+            TrafficDirection::ClientToServer => {
+                (&mut self.sequence_client_to_server, &mut self.sequence_server_to_client)
+            },
+            TrafficDirection::ServerToClient => {
+                (&mut self.sequence_server_to_client, &mut self.sequence_client_to_server)
+            }
+        };
+
+        sent.register(segment);
+
+        if segment.flags.ack && !segment.flags.reset {
+            received.acknowledged(segment.ack_number, segment.timestamp);
+        }
+    }
+
+    fn has_ignored_reset(&self) -> bool {
+        self.sequence_client_to_server.has_ignored_reset() || self.sequence_server_to_client.has_ignored_reset()
+    }
+
 }
 
 #[derive(PartialEq, Debug, Display, Clone)]
@@ -233,7 +258,17 @@ impl TcpTable {
             Ok(mut sessions) => {
                 match sessions.get_mut(&segment.session_key) {
                     Some(session) => {
+                        // No receiver read it, so it does not move a session. Without one, it is still an attempt or a probe.
+                        if segment.incomplete {
+                            return;
+                        }
+
                         let mut timer = Timer::new();
+
+                        if !is_terminal_state(&session.state) {
+                            session.register_sequence_numbers(segment);
+                        }
+
                         let session_state = Self::determine_session_state(segment, Some(session));
 
                         if is_syn_retransmission(segment, session) {
@@ -261,8 +296,11 @@ impl TcpTable {
                             session.end_time = Some(segment.timestamp);
                         }
 
+                        let stream_limit = self.reassembly_buffer_size as usize;
+
                         match segment.determine_direction(session) {
                             TrafficDirection::ClientToServer => {
+                                session.stream_client_to_server.register(segment, stream_limit);
                                 session.segments_count_client_to_server += 1;
                                 session.latest_client_ip_id = segment.ip_id;
 
@@ -272,25 +310,15 @@ impl TcpTable {
                                 }
                             },
                             TrafficDirection::ServerToClient => {
-                                if segment.flags.syn && segment.flags.ack && session.syn_ack.is_none() {
-                                    session.syn_ack = Some(TcpSynAck::from_segment(segment));
-                                }
-                            }
-                        }
+                                session.stream_server_to_client.register(segment, stream_limit);
 
-                        if !segment.payload.is_empty() {
-                            if session.bytes_count() <= self.reassembly_buffer_size as u64 {
-                                match segment.determine_direction(session) {
-                                    TrafficDirection::ClientToServer => {
-                                        insert_session_segment(segment, &mut session.segments_client_to_server);
-                                    }
-                                    TrafficDirection::ServerToClient => {
-                                        insert_session_segment(segment, &mut session.segments_server_to_client);
+                                if segment.flags.syn && segment.flags.ack {
+                                    session.stream_client_to_server.syn_acknowledged(segment.ack_number, stream_limit);
+
+                                    if session.syn_ack.is_none() {
+                                        session.syn_ack = Some(TcpSynAck::from_segment(segment));
                                     }
                                 }
-                            } else {
-                                trace!("TCP session [{:?}] has reached maximum segment buffer size.",
-                                    session);
                             }
                         }
 
@@ -319,6 +347,12 @@ impl TcpTable {
                              */
                             let (bytes_tx, bytes_rx) = (segment.size as u64, 0);
 
+                            let mut stream_client_to_server = TcpStream::default();
+                            stream_client_to_server.register(segment, self.reassembly_buffer_size as usize);
+
+                            let mut sequence_client_to_server = TcpSequence::default();
+                            sequence_client_to_server.register(segment);
+
                             let new_session = TcpSession {
                                 session_key: segment.session_key.clone(),
                                 state: session_state.clone(),
@@ -337,8 +371,10 @@ impl TcpTable {
                                 bytes_count_tx: bytes_tx,
                                 bytes_count_rx_incremental: bytes_rx,
                                 bytes_count_tx_incremental: bytes_tx,
-                                segments_client_to_server: BTreeMap::new(),
-                                segments_server_to_client: BTreeMap::new(),
+                                stream_client_to_server,
+                                stream_server_to_client: TcpStream::default(),
+                                sequence_client_to_server,
+                                sequence_server_to_client: TcpSequence::default(),
                                 syn_ip_ttl: segment.ip_ttl,
                                 syn_ip_tos: segment.ip_tos,
                                 syn_ip_df: segment.ip_df,
@@ -615,16 +651,26 @@ impl TcpTable {
     }
 
     pub fn calculate_metrics(&self) {
-        let (sessions_size, sessions_bytes): (i128, i128) = match self.sessions.lock() {
+        let (sessions_size, sessions_bytes, sessions_with_hole, sessions_with_ignored_reset): (i128, i128, i128, i128) = match self.sessions.lock() {
             Ok(sessions) => {
                 let mut bytes: i128 = 0;
-                sessions.values().for_each(|s| bytes += s.bytes_count() as i128);
-                (sessions.len() as i128, bytes)
+                let mut with_hole: i128 = 0;
+                let mut with_ignored_reset: i128 = 0;
+                for s in sessions.values() {
+                    bytes += s.bytes_count() as i128;
+                    if s.stream_client_to_server.has_hole() || s.stream_server_to_client.has_hole() {
+                        with_hole += 1;
+                    }
+                    if !is_terminal_state(&s.state) && s.has_ignored_reset() {
+                        with_ignored_reset += 1;
+                    }
+                }
+                (sessions.len() as i128, bytes, with_hole, with_ignored_reset)
             },
             Err(e) => {
                 error!("Could not acquire mutex to calculate TCP session table sizes: {}", e);
 
-                (-1, -1)
+                (-1, -1, -1, -1)
             }
         };
 
@@ -640,6 +686,8 @@ impl TcpTable {
             Ok(mut metrics) => {
                 metrics.set_gauge("tables.tcp.sessions.size", sessions_size);
                 metrics.set_gauge("tables.tcp.sessions.bytes", sessions_bytes);
+                metrics.set_gauge("tables.tcp.sessions.reassembly.with_hole", sessions_with_hole);
+                metrics.set_gauge("tables.tcp.sessions.resets.ignored", sessions_with_ignored_reset);
                 metrics.set_gauge("tables.tcp.probes.size", probes_size);
                 metrics.set_gauge("tables.tcp.probes.dropped", self.probes_dropped.load(Ordering::Relaxed) as i128);
             },
@@ -673,18 +721,22 @@ impl TcpTable {
                 // A rejected attempt stays rejected. Some stacks send the SYN again after the reset.
                 if session.state == Refused { return Refused }
 
-                if segment.flags.reset {
-                    /*
-                     * Resets are evaluated before any ACK-based transition. A reset usually carries
-                     * the ACK flag as well and would be taken for the final ACK of the handshake.
-                     */
-                    if session.state == SynSent
-                        && matches!(segment.determine_direction(session), TrafficDirection::ServerToClient) {
-                        // SYN got a RST response from the server and no SYN ACK. Connection rejected by host.
-                        Refused
-                    } else {
-                        ClosedRst
-                    }
+                /*
+                 * Resets are evaluated before any ACK-based transition. A reset usually carries
+                 * the ACK flag as well and would be taken for the final ACK of the handshake.
+                 *
+                 * A reset can also start to count with a segment that was captured before it and is processed
+                 * after it.
+                 */
+                let reset_by_server = session.sequence_server_to_client.is_reset() || answers_syn_with_reset(segment, session);
+
+                if reset_by_server && session.state == SynSent {
+                    // SYN got a RST response from the server and no SYN ACK. Connection rejected by host.
+                    Refused
+                } else if reset_by_server || session.sequence_client_to_server.is_reset() {
+                    ClosedRst
+                } else if segment.flags.reset {
+                    session.state.clone()
                 } else if segment.flags.syn && !segment.flags.ack {
                     // Retransmitted SYN. Never advances the state.
                     session.state.clone()
@@ -791,17 +843,11 @@ pub fn reply_probe_triple(segment: &TcpSegment) -> TcpProbeTriple {
     }
 }
 
-fn insert_session_segment(segment: &TcpSegment, segments: &mut BTreeMap<u32, Vec<u8>>) {
-    match segments.get(&segment.sequence_number) {
-        Some(_) => {
-            trace!("TCP session {:?} already contains segment {}. Ignoring as \
-                                retransmission.", segment.session_key, segment.sequence_number)
-        },
-        None => {
-            // New segment. (not a retransmission of segment we already recorded)
-            segments.insert(segment.sequence_number, segment.payload.clone());
-        }
-    }
+fn answers_syn_with_reset(segment: &TcpSegment, session: &TcpSession) -> bool {
+    segment.flags.reset && segment.flags.ack
+        && session.state == SynSent
+        && matches!(segment.determine_direction(session), TrafficDirection::ServerToClient)
+        && session.sequence_client_to_server.syn_is_acknowledged_by(segment.ack_number)
 }
 
 fn is_terminal_state(state: &TcpSessionState) -> bool {
@@ -863,12 +909,42 @@ fn incremental_counter_sweep(sessions: &mut MutexGuard<HashMap<L4Key, TcpSession
     }
 }
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::wired::packets::TcpFlags;
     use std::net::Ipv4Addr;
+    use std::sync::atomic::AtomicI64;
+
+    const CLIENT_SYN: u32 = 1000;
+    const SERVER_SYN: u32 = 5000;
+
+    static CLOCK: AtomicI64 = AtomicI64::new(0);
+
+    // No two segments of a test are captured at the same time.
+    fn capture_time() -> DateTime<Utc> {
+        Utc::now() + Duration::microseconds(CLOCK.fetch_add(1, Ordering::Relaxed))
+    }
 
     fn session(port: u16, state: TcpSessionState, idle_seconds: i64) -> (L4Key, TcpSession) {
+        let (key, mut session) = session_without_handshake(port, state, idle_seconds);
+
+        let mut client_syn = segment_of(&session, TrafficDirection::ClientToServer, syn());
+        client_syn.sequence_number = CLIENT_SYN;
+        client_syn.timestamp = session.start_time;
+        session.register_sequence_numbers(&client_syn);
+
+        if session.state != SynSent {
+            let mut server_syn = segment_of(&session, TrafficDirection::ServerToClient, syn_ack());
+            server_syn.sequence_number = SERVER_SYN;
+            server_syn.ack_number = CLIENT_SYN + 1;
+            server_syn.timestamp = session.start_time;
+            session.register_sequence_numbers(&server_syn);
+        }
+
+        (key, session)
+    }
+
+    fn session_without_handshake(port: u16, state: TcpSessionState, idle_seconds: i64) -> (L4Key, TcpSession) {
         let src = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1));
         let dst = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
         let key = L4Key::new(src, 40000, dst, port);
@@ -892,8 +968,10 @@ mod tests {
             bytes_count_tx: 60,
             bytes_count_rx_incremental: 0,
             bytes_count_tx_incremental: 60,
-            segments_client_to_server: BTreeMap::new(),
-            segments_server_to_client: BTreeMap::new(),
+            stream_client_to_server: TcpStream::default(),
+            stream_server_to_client: TcpStream::default(),
+            sequence_client_to_server: TcpSequence::default(),
+            sequence_server_to_client: TcpSequence::default(),
             syn_ip_ttl: 64,
             syn_ip_tos: 0,
             syn_ip_df: Some(true),
@@ -929,7 +1007,7 @@ mod tests {
         sessions.get(&key).unwrap().state.clone()
     }
 
-    fn segment(flags: TcpFlags, options: Vec<u8>) -> TcpSegment {
+    pub fn segment(flags: TcpFlags, options: Vec<u8>) -> TcpSegment {
         TcpSegment {
             sequence_number: 1,
             ack_number: 0,
@@ -953,12 +1031,13 @@ mod tests {
             options_truncated: false,
             timestamp_value: None,
             timestamp_echo: None,
+            incomplete: false,
             size: 54,
-            timestamp: Utc::now()
+            timestamp: capture_time()
         }
     }
 
-    fn flags(syn: bool, ack: bool, fin: bool, reset: bool, psh: bool, urg: bool) -> TcpFlags {
+    pub fn flags(syn: bool, ack: bool, fin: bool, reset: bool, psh: bool, urg: bool) -> TcpFlags {
         TcpFlags { syn, ack, fin, reset, psh, urg, ece: false, cwr: false }
     }
 
@@ -998,10 +1077,39 @@ mod tests {
 
     fn drive(session: &mut TcpSession, segments: Vec<(TrafficDirection, TcpFlags)>) -> TcpSessionState {
         for (direction, flags) in segments {
-            let segment = segment_of(session, direction, flags);
-            session.state = TcpTable::determine_session_state(&segment, Some(session));
+            let (sent, received, syn) = match direction {
+                TrafficDirection::ClientToServer => {
+                    (&session.sequence_client_to_server, &session.sequence_server_to_client, CLIENT_SYN)
+                },
+                TrafficDirection::ServerToClient => {
+                    (&session.sequence_server_to_client, &session.sequence_client_to_server, SERVER_SYN)
+                }
+            };
+
+            let sequence_number = if flags.syn { syn } else { sent.next().unwrap_or(0) };
+            let ack_number = if flags.ack { received.next().unwrap_or(0) } else { 0 };
+
+            let mut segment = segment_of(session, direction, flags);
+            segment.sequence_number = sequence_number;
+            segment.ack_number = ack_number;
+
+            process(session, &segment);
         }
 
+        session.state.clone()
+    }
+
+    fn process_next(session: &mut TcpSession, next: impl Fn(&TcpSession) -> TcpSegment) -> TcpSessionState {
+        let segment = next(session);
+        process(session, &segment)
+    }
+
+    fn process(session: &mut TcpSession, segment: &TcpSegment) -> TcpSessionState {
+        if !is_terminal_state(&session.state) {
+            session.register_sequence_numbers(segment);
+        }
+
+        session.state = TcpTable::determine_session_state(segment, Some(session));
         session.state.clone()
     }
 
@@ -1159,9 +1267,35 @@ mod tests {
     #[test]
     fn reset_from_server_refuses_syn() {
         assert_eq!(after_syn(vec![server(rst_ack())]), Refused);
-        assert_eq!(after_syn(vec![server(rst())]), Refused);
-
         assert_eq!(after_syn(vec![client(syn()), server(rst_ack())]), Refused);
+    }
+
+    #[test]
+    fn reset_that_does_not_acknowledge_the_syn_is_no_refusal() {
+        assert_eq!(after_syn(vec![server(rst())]), SynSent);
+
+        for acknowledged in [0, CLIENT_SYN, CLIENT_SYN + 2] {
+            let (_, mut s) = session(1, SynSent, 0);
+            let mut reset = segment_of(&s, TrafficDirection::ServerToClient, rst_ack());
+            reset.ack_number = acknowledged;
+
+            assert_eq!(process(&mut s, &reset), SynSent);
+            assert!(s.has_ignored_reset());
+        }
+    }
+
+    #[test]
+    fn reset_that_acknowledges_payload_of_the_syn_refuses() {
+        let (_, mut s) = session_without_handshake(1, SynSent, 0);
+        let mut syn_with_payload = segment_of(&s, TrafficDirection::ClientToServer, syn());
+        syn_with_payload.sequence_number = CLIENT_SYN;
+        syn_with_payload.payload = b"hello".to_vec();
+        s.register_sequence_numbers(&syn_with_payload);
+
+        let mut reset = segment_of(&s, TrafficDirection::ServerToClient, rst_ack());
+        reset.ack_number = CLIENT_SYN + 6;
+
+        assert_eq!(process(&mut s, &reset), Refused);
     }
 
     #[test]
@@ -1197,6 +1331,94 @@ mod tests {
         assert_eq!(after_syn(vec![server(syn_ack()), client(ack()), server(rst())]), ClosedRst);
         assert_eq!(after_syn(vec![server(syn_ack()), client(ack()), server(rst_ack())]), ClosedRst);
         assert_eq!(after_syn(vec![server(syn_ack()), client(ack()), client(rst_ack())]), ClosedRst);
+    }
+
+    fn reset_of(session: &TcpSession, direction: TrafficDirection, sequence_number: u32) -> TcpSegment {
+        let mut reset = segment_of(session, direction, rst());
+        reset.sequence_number = sequence_number;
+        reset
+    }
+
+    fn data_of(session: &TcpSession, direction: TrafficDirection, sequence_number: u32, payload: &[u8]) -> TcpSegment {
+        let mut data = segment_of(session, direction, psh_ack());
+        data.sequence_number = sequence_number;
+        data.ack_number = match direction {
+            TrafficDirection::ClientToServer => SERVER_SYN + 1,
+            TrafficDirection::ServerToClient => CLIENT_SYN + 1
+        };
+        data.payload = payload.to_vec();
+        data
+    }
+
+    #[test]
+    fn reset_with_another_sequence_number_keeps_the_session() {
+        let first = CLIENT_SYN + 1;
+
+        for sequence_number in [first + 1, first + 1000, first - 1, CLIENT_SYN, 0, first.wrapping_add(1 << 31)] {
+            let (_, mut s) = session(1, Established, 0);
+
+            assert_eq!(process_next(&mut s, |s| reset_of(s, TrafficDirection::ClientToServer, sequence_number)), Established);
+            assert!(s.has_ignored_reset());
+
+            assert_eq!(process_next(&mut s, |s| data_of(s, TrafficDirection::ClientToServer, first, b"GET /")), Established);
+            assert_eq!(process_next(&mut s, |s| reset_of(s, TrafficDirection::ClientToServer, first + 5)), ClosedRst);
+            assert!(!s.has_ignored_reset());
+        }
+    }
+
+    #[test]
+    fn reset_from_the_server_with_another_sequence_number_keeps_the_session() {
+        let (_, mut s) = session(1, Established, 0);
+
+        assert_eq!(process_next(&mut s, |s| reset_of(s, TrafficDirection::ServerToClient, SERVER_SYN + 100)), Established);
+        assert_eq!(process_next(&mut s, |s| reset_of(s, TrafficDirection::ServerToClient, CLIENT_SYN + 1)), Established);
+        assert_eq!(process_next(&mut s, |s| reset_of(s, TrafficDirection::ServerToClient, SERVER_SYN + 1)), ClosedRst);
+    }
+
+    #[test]
+    fn reset_counts_once_the_segment_sent_ahead_of_it_is_processed() {
+        let (_, mut s) = session(1, Established, 0);
+        let first = CLIENT_SYN + 1;
+
+        let data = data_of(&s, TrafficDirection::ClientToServer, first, b"GET /");
+        let reset = reset_of(&s, TrafficDirection::ClientToServer, first + 5);
+
+        assert_eq!(process(&mut s, &reset), Established);
+        assert_eq!(process(&mut s, &data), ClosedRst);
+    }
+
+    #[test]
+    fn reset_does_not_count_by_a_segment_sent_after_it() {
+        let first = CLIENT_SYN + 1;
+
+        for reset_first in [true, false] {
+            let (_, mut s) = session(1, Established, 0);
+
+            let reset = reset_of(&s, TrafficDirection::ClientToServer, first + 5);
+            let data = data_of(&s, TrafficDirection::ClientToServer, first, b"GET /");
+
+            if reset_first {
+                assert_eq!(process(&mut s, &reset), Established);
+                assert_eq!(process(&mut s, &data), Established);
+            } else {
+                assert_eq!(process(&mut s, &data), Established);
+                assert_eq!(process(&mut s, &reset), Established);
+            }
+
+            assert!(s.has_ignored_reset());
+        }
+    }
+
+    #[test]
+    fn reset_in_a_segment_with_an_acknowledgment_does_not_move_the_other_direction() {
+        let (_, mut s) = session(1, Established, 0);
+
+        let mut decoy = segment_of(&s, TrafficDirection::ClientToServer, rst_ack());
+        decoy.sequence_number = CLIENT_SYN + 500;
+        decoy.ack_number = SERVER_SYN + 900;
+        assert_eq!(process(&mut s, &decoy), Established);
+
+        assert_eq!(process_next(&mut s, |s| reset_of(s, TrafficDirection::ServerToClient, SERVER_SYN + 1)), ClosedRst);
     }
 
     #[test]

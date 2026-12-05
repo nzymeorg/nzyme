@@ -88,7 +88,9 @@ impl TlsSession {
 
 #[cfg(test)]
 pub mod tests {
-    use std::collections::{BTreeMap, HashSet};
+    use std::collections::HashSet;
+    use crate::state::tables::tcp_stream::TcpStream;
+    use crate::state::tables::tcp_sequence::TcpSequence;
     use chrono::TimeZone;
     use crate::protocols::detection::taggers::network_protocols::tls_tagger::{ClientHello, ServerHello, TlsAlert, TlsDirection};
     use crate::state::tables::tcp_table::TcpSessionState;
@@ -120,8 +122,10 @@ pub mod tests {
             bytes_count_tx: 1500,
             bytes_count_rx_incremental: 0,
             bytes_count_tx_incremental: 0,
-            segments_client_to_server: BTreeMap::new(),
-            segments_server_to_client: BTreeMap::new(),
+            stream_client_to_server: TcpStream::default(),
+            stream_server_to_client: TcpStream::default(),
+            sequence_client_to_server: TcpSequence::default(),
+            sequence_server_to_client: TcpSequence::default(),
             syn_ip_ttl: 64,
             syn_ip_tos: 0,
             syn_ip_df: Some(true),

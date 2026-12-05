@@ -57,6 +57,9 @@ pub fn parse(ip: IpPacket) -> Result<Icmpv6Message> {
 
     match icmp_type {
         130 | 131 | 132 | 143 | 151 | 152 | 153 => Ok(Icmpv6Message::Ignored),
+        // No receiver acted on the start of a packet that did not complete.
+        ROUTER_SOLICITATION | ROUTER_ADVERTISEMENT | NEIGHBOR_SOLICITATION | NEIGHBOR_ADVERTISEMENT if ip.is_incomplete() =>
+            Ok(Icmpv6Message::Ignored),
         ROUTER_SOLICITATION | ROUTER_ADVERTISEMENT | NEIGHBOR_SOLICITATION | NEIGHBOR_ADVERTISEMENT =>
             Ok(Icmpv6Message::Ndp(parse_ndp(ip)?)),
         _ => Ok(Icmpv6Message::Icmp(parse_icmp(ip)?))
@@ -357,6 +360,8 @@ mod tests {
             more_fragments: false,
             fragment_offset: 0,
             identification: None,
+            fragment_identification: None,
+            source_routed: false,
             protocol: 58,
             payload,
             size: 0,
@@ -492,6 +497,20 @@ mod tests {
         assert_eq!(p.router, Some(false));
         assert_eq!(p.solicited, Some(true));
         assert_eq!(p.overrides, Some(true));
+    }
+
+    #[test]
+    fn neighbor_discovery_at_the_start_of_a_packet_that_did_not_complete_is_ignored() {
+        let advertisement = vec![ROUTER_ADVERTISEMENT, 0, 0, 0, 64, 0, 0x07, 0x08, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert!(matches!(parse(ip(advertisement.clone())), Ok(Icmpv6Message::Ndp(_))));
+
+        let mut incomplete = ip(advertisement);
+        incomplete.more_fragments = true;
+        assert!(matches!(parse(incomplete), Ok(Icmpv6Message::Ignored)));
+
+        let mut echo = ip(vec![128, 0, 0, 0, 0, 1, 0, 2]);
+        echo.more_fragments = true;
+        assert!(matches!(parse(echo), Ok(Icmpv6Message::Icmp(_))));
     }
 
     #[test]

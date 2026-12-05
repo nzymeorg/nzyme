@@ -55,8 +55,8 @@ pub enum L7Tag {
  * Everything a TCP session exposes to the taggers that can change over the lifetime of the
  * session. A session is only re-tagged when this fingerprint differs from the one recorded at
  * its previous tagging run. Idle sessions (no new segments, no state change) are skipped
- * entirely, including the segment reassembly, which is the common case for long-lived
- * connections. If you add a session field that a tagger reads, add it here.
+ * entirely, which is the common case for long-lived connections. If you add a session field
+ * that a tagger reads, add it here.
  */
 #[derive(Debug, Clone, PartialEq)]
 pub struct TcpTaggingFingerprint {
@@ -95,25 +95,14 @@ pub fn tag_tcp_sessions(sessions: &mut MutexGuard<HashMap<L4Key, TcpSession>>,
             continue;
         }
 
-        let mut client_to_server_data: Vec<u8> = vec![];
-        let mut server_to_client_data: Vec<u8> = vec![];
-
-        for segment_data in session.segments_client_to_server.values() {
-            client_to_server_data.extend(segment_data);
-        }
-
-        for segment_data in session.segments_server_to_client.values() {
-            server_to_client_data.extend(segment_data);
-        }
-
         /*
          * The taggers should always be written extremely defensively and never throw any panics.
          * However, to increase reliability, we catch and log any panics that may still occur
          * because nobody is perfect.
          */
         let result = panic::catch_unwind(|| tag_all_tcp(
-            &client_to_server_data,
-            &server_to_client_data,
+            session.stream_client_to_server.assembled(),
+            session.stream_server_to_client.assembled(),
             session,
             &bus,
             &metrics

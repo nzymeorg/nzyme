@@ -22,11 +22,20 @@ impl TotalWithAverage {
 
     pub fn accumulate(&mut self, raw: u32) {
         let delta = match self.last_raw {
+            // A Sona counts since it was powered on, so its first reading is where counting starts.
             None => 0,
-            Some(prev) => raw.saturating_sub(prev),
+            Some(prev) => raw.saturating_sub(prev)
         };
         self.last_raw = Some(raw);
         self.increment(delta);
+    }
+
+    pub fn start_from_zero(&mut self) {
+        self.last_raw = Some(0);
+    }
+
+    pub fn start_from_next_reading(&mut self) {
+        self.last_raw = None;
     }
 
     pub fn increment(&mut self, x: u32) {
@@ -196,11 +205,18 @@ impl Metrics {
         }
     }
 
+    pub fn start_capture_drop_counters_from_zero(&mut self, name: &str) {
+        if let Some(capture) = self.captures.get_mut(name) {
+            capture.dropped_buffer.start_from_zero();
+            capture.dropped_interface.start_from_zero();
+        }
+    }
+
     pub fn update_capture(&mut self,
                           name: &str,
                           is_running: bool,
-                          dropped_buffer: u32,
-                          dropped_interface: u32,
+                          dropped_buffer: Option<u32>,
+                          dropped_interface: Option<u32>,
                           increased_received: bool) {
         match self.captures.get_mut(name) {
             Some(capture) => {
@@ -210,11 +226,11 @@ impl Metrics {
                     capture.received = capture.received + 1;
                 }
 
-                if dropped_buffer > 0 {
+                if let Some(dropped_buffer) = dropped_buffer {
                     capture.dropped_buffer.accumulate(dropped_buffer);
                 }
 
-                if dropped_interface > 0 {
+                if let Some(dropped_interface) = dropped_interface {
                     capture.dropped_interface.accumulate(dropped_interface);
                 }
             },
@@ -226,7 +242,12 @@ impl Metrics {
 
     pub fn mark_capture_as_failed(&mut self, name: &str) {
         match self.captures.get_mut(name) {
-            Some(capture) => capture.is_running = false,
+            Some(capture) => {
+                capture.is_running = false;
+
+                capture.dropped_buffer.start_from_next_reading();
+                capture.dropped_interface.start_from_next_reading();
+            },
             None => {
                 error!("Capture [{}] not found during attempted metric update. Ignoring.", name);
             }
@@ -517,6 +538,90 @@ impl MetricsAggregator {
 
             thread::sleep(Duration::from_secs(AVERAGE_INTERVAL.try_into().unwrap()));
         }
+    }
+
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accumulate_takes_the_first_reading_as_where_counting_starts() {
+        let mut dropped = TotalWithAverage::default();
+        dropped.accumulate(130);
+        dropped.accumulate(130);
+        dropped.accumulate(140);
+        assert_eq!(dropped.total, 10);
+    }
+
+    #[test]
+    fn accumulate_counts_the_first_reading_of_a_counter_that_starts_from_zero() {
+        let mut dropped = TotalWithAverage::default();
+        dropped.start_from_zero();
+        dropped.accumulate(50);
+        dropped.accumulate(50);
+        dropped.accumulate(80);
+        assert_eq!(dropped.total, 80);
+    }
+
+    #[test]
+    fn a_new_capture_handle_counts_from_zero_again() {
+        let mut dropped = TotalWithAverage::default();
+        dropped.start_from_zero();
+        dropped.accumulate(500);
+        dropped.start_from_zero();
+        dropped.accumulate(20);
+        assert_eq!(dropped.total, 520);
+    }
+
+    #[test]
+    fn accumulate_does_not_count_a_counter_that_steps_back() {
+        let mut dropped = TotalWithAverage::default();
+        dropped.accumulate(100);
+        dropped.accumulate(130);
+        dropped.accumulate(3);
+        dropped.accumulate(5);
+        assert_eq!(dropped.total, 32);
+    }
+
+    #[test]
+    fn the_first_reading_after_a_reconnect_is_where_counting_starts_again() {
+        let mut dropped = TotalWithAverage::default();
+        dropped.accumulate(100);
+        dropped.accumulate(130);
+        dropped.start_from_next_reading();
+        dropped.accumulate(400);
+        dropped.accumulate(410);
+        assert_eq!(dropped.total, 40);
+    }
+
+    #[test]
+    fn a_capture_counts_drops_after_readings_of_zero() {
+        let mut metrics = Metrics::new(Arc::new(LogMonitor::default()));
+        metrics.register_new_capture("sona-test", CaptureType::WiFi);
+
+        metrics.update_capture("sona-test", true, None, None, true);
+        metrics.update_capture("sona-test", true, Some(0), None, false);
+        metrics.update_capture("sona-test", true, None, None, true);
+        metrics.update_capture("sona-test", true, Some(50), None, false);
+        metrics.update_capture("sona-test", true, Some(80), None, false);
+
+        assert_eq!(metrics.captures.get("sona-test").unwrap().dropped_buffer.total, 80);
+    }
+
+    #[test]
+    fn a_capture_that_failed_takes_its_next_reading_as_where_counting_starts() {
+        let mut metrics = Metrics::new(Arc::new(LogMonitor::default()));
+        metrics.register_new_capture("sona-test", CaptureType::WiFi);
+
+        metrics.update_capture("sona-test", true, Some(10), None, false);
+        metrics.update_capture("sona-test", true, Some(30), None, false);
+        metrics.mark_capture_as_failed("sona-test");
+        metrics.update_capture("sona-test", true, Some(5), None, false);
+        metrics.update_capture("sona-test", true, Some(9), None, false);
+
+        assert_eq!(metrics.captures.get("sona-test").unwrap().dropped_buffer.total, 24);
     }
 
 }

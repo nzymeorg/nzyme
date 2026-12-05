@@ -23,10 +23,11 @@ function TapDropProcedure(props) {
             </li>
             <li>
               <SolutionCounter counter="2.3" /> <Conditional text="If" /> capture reports dropped packets in the buffer,
-              the buffer might be too small. Try increasing the capture buffer size in the tap configuration file.
-            </li>
-            <li>
-              <SolutionCounter counter="2.3" /> Restart tap to reset dropped package counters
+              the buffer might be too small. Turn
+              off <a href="https://go.nzyme.org/taps-offloading" target="_blank" rel="noopener">offloading</a> on
+              the interface and try increasing
+              the <a href="https://go.nzyme.org/taps-capture-buffer" target="_blank" rel="noopener">capture buffer size</a> in
+              the tap configuration file.
             </li>
           </ol>
         </li>

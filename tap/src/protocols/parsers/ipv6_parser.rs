@@ -5,7 +5,7 @@ use anyhow::{bail, Result};
 use byteorder::{BigEndian, ByteOrder};
 use chrono::{DateTime, Utc};
 use crate::helpers::network::to_ipv6_address;
-use crate::wired::packets::{EthernetPacket, IpPacket};
+use crate::wired::packets::{EthernetPacket, FragmentIdentification, IpPacket};
 
 pub const HEADER_LENGTH: usize = 40;
 
@@ -77,70 +77,160 @@ fn parse(packet: &[u8],
         bail!("Invalid payload length.");
     }
 
-    let mut next_header = packet[6];
-    let mut cursor = HEADER_LENGTH;
-    let mut more_fragments = false;
-    let mut fragment_offset: u16 = 0;
-
-    loop {
-        let extension_length = match next_header {
-            HOP_BY_HOP | ROUTING | DESTINATION_OPTIONS | MOBILITY | HOST_IDENTITY | SHIM6 => {
-                if cursor + 2 > total_length {
-                    bail!("Truncated extension header.");
-                }
-
-                // In units of eight bytes, not counting the first eight.
-                (packet[cursor + 1] as usize + 1) * 8
-            },
-            AUTHENTICATION => {
-                if cursor + 2 > total_length {
-                    bail!("Truncated extension header.");
-                }
-
-                // In units of four bytes, minus two.
-                (packet[cursor + 1] as usize + 2) * 4
-            },
-            FRAGMENT => 8,
-            _ => break
-        };
-
-        if cursor + extension_length > total_length {
-            bail!("Truncated extension header.");
-        }
-
-        if next_header == FRAGMENT {
-            let offset_and_flags = BigEndian::read_u16(&packet[cursor + 2..cursor + 4]);
-            fragment_offset = offset_and_flags >> 3;
-            more_fragments = offset_and_flags & 0x0001 != 0;
-        }
-
-        next_header = packet[cursor];
-        cursor += extension_length;
-
-        // What follows the fragment header of a later fragment is data, not another header.
-        if fragment_offset > 0 {
-            break;
-        }
-    }
+    let headers = walk_extension_headers(packet, packet[6], HEADER_LENGTH, total_length)?;
 
     Ok(IpPacket {
         source_mac,
         destination_mac,
-        header_length: cursor,
+        header_length: headers.end,
         total_length,
         source_address,
         destination_address,
         ttl: hop_limit,
-        protocol: next_header,
-        payload: packet[cursor..total_length].to_vec(),
+        protocol: headers.next_header,
+        payload: packet[headers.end..total_length].to_vec(),
         size: packet.len() as u32,
         timestamp,
         ip_tos: traffic_class,
         df: None,
-        more_fragments,
-        fragment_offset,
-        identification: None
+        more_fragments: headers.fragment.as_ref().is_some_and(|f| f.more_fragments),
+        fragment_offset: headers.fragment.as_ref().map_or(0, |f| f.offset),
+        identification: None,
+        fragment_identification: headers.fragment.map(|f| FragmentIdentification::Ipv6(f.identification)),
+        source_routed: headers.source_routed
     })
+}
+
+struct ExtensionHeaders {
+    next_header: u8,
+    end: usize,
+    fragment: Option<Fragment>,
+    atomic_fragment: bool,
+    source_routed: bool
+}
+
+struct Fragment {
+    identification: u32,
+    // In units of eight bytes.
+    offset: u16,
+    more_fragments: bool
+}
+
+/*
+ * Stops behind the fragment header of a fragment. What follows it is a piece of the packet, and any
+ * header in that piece is only read once the packet is whole.
+ */
+fn walk_extension_headers(data: &[u8], mut next_header: u8, mut cursor: usize, end: usize) -> Result<ExtensionHeaders> {
+    let mut atomic_fragment = false;
+    let mut rejected_option = false;
+    let mut source_routed = false;
+
+    loop {
+        let extension_length = match next_header {
+            HOP_BY_HOP | ROUTING | DESTINATION_OPTIONS | MOBILITY | HOST_IDENTITY | SHIM6 => {
+                if cursor + 2 > end {
+                    bail!("Truncated extension header.");
+                }
+
+                // In units of eight bytes, not counting the first eight.
+                (data[cursor + 1] as usize + 1) * 8
+            },
+            AUTHENTICATION => {
+                if cursor + 2 > end {
+                    bail!("Truncated extension header.");
+                }
+
+                // In units of four bytes, minus two.
+                (data[cursor + 1] as usize + 2) * 4
+            },
+            FRAGMENT => 8,
+            _ => return Ok(ExtensionHeaders { next_header, end: cursor, fragment: None, atomic_fragment, source_routed })
+        };
+
+        if cursor + extension_length > end {
+            bail!("Truncated extension header.");
+        }
+
+        let header = cursor;
+        cursor += extension_length;
+
+        if matches!(next_header, HOP_BY_HOP | DESTINATION_OPTIONS) && has_option_that_receivers_reject(&data[header + 2..cursor]) {
+            rejected_option = true;
+        }
+
+        // Segments left.
+        if next_header == ROUTING && data[header + 3] > 0 {
+            source_routed = true;
+        }
+
+        if next_header == FRAGMENT {
+            let offset_and_flags = BigEndian::read_u16(&data[header + 2..header + 4]);
+            let fragment = Fragment {
+                identification: BigEndian::read_u32(&data[header + 4..header + 8]),
+                offset: offset_and_flags >> 3,
+                more_fragments: offset_and_flags & 0x0001 != 0
+            };
+
+            if fragment.offset > 0 || fragment.more_fragments {
+                if rejected_option {
+                    bail!("Fragment behind an option that receivers reject.");
+                }
+
+                return Ok(ExtensionHeaders {
+                    next_header: data[header],
+                    end: cursor,
+                    fragment: Some(fragment),
+                    atomic_fragment,
+                    source_routed
+                });
+            }
+
+            atomic_fragment = true;
+        }
+
+        next_header = data[header];
+    }
+}
+
+// A receiver discards a packet with an option it does not know, unless the type of the option starts with 00 (RFC 8200, 4.2).
+fn has_option_that_receivers_reject(mut options: &[u8]) -> bool {
+    while let Some(&option_type) = options.first() {
+        if option_type >> 6 != 0 {
+            return true;
+        }
+
+        // Pad1 is the type alone.
+        let length = match (option_type, options.get(1)) {
+            (0, _) => 1,
+            (_, Some(length)) => 2 + usize::from(*length),
+            (_, None) => return true
+        };
+
+        if length > options.len() {
+            return true;
+        }
+
+        options = &options[length..];
+    }
+
+    false
+}
+
+pub struct UpperLayer {
+    pub protocol: u8,
+    // In the reassembled data.
+    pub payload_start: usize,
+    pub source_routed: bool
+}
+
+pub fn upper_layer_of_reassembled(next_header: u8, data: &[u8]) -> Result<UpperLayer> {
+    let headers = walk_extension_headers(data, next_header, 0, data.len())?;
+
+    if headers.fragment.is_some() || headers.atomic_fragment {
+        bail!("Fragment header in a reassembled packet.");
+    }
+
+    Ok(UpperLayer { protocol: headers.next_header, payload_start: headers.end, source_routed: headers.source_routed })
 }
 
 #[cfg(test)]
@@ -148,7 +238,12 @@ mod tests {
     use std::net::IpAddr;
     use crate::protocols::parsers::tcp::tcp_parser;
     use crate::protocols::parsers::udp_parser;
+    use crate::protocols::tools::checksum;
     use super::*;
+
+    fn addresses() -> (IpAddr, IpAddr) {
+        ("2001:db8::1".parse().unwrap(), "2001:db8::2".parse().unwrap())
+    }
 
     fn header(next_header: u8, payload: &[u8]) -> Vec<u8> {
         let mut p = vec![0x6A, 0xB0, 0, 0, (payload.len() >> 8) as u8, payload.len() as u8, next_header, 57];
@@ -249,14 +344,21 @@ mod tests {
 
     #[test]
     fn transport_parsers_take_ipv6_packets() {
-        let ip = parse_raw(&header(17, &[0x14, 0xE9, 0x14, 0xE9, 0, 12, 0, 0, 1, 2, 3, 4]), Utc::now()).unwrap();
+        let (source, destination) = addresses();
+        let mut udp = vec![0x14, 0xE9, 0x14, 0xE9, 0, 12, 0, 0, 1, 2, 3, 4];
+        checksum::tests::fill(source, destination, 17, &mut udp, 6);
+
+        let ip = parse_raw(&header(17, &udp), Utc::now()).unwrap();
         let datagram = udp_parser::parse(ip).unwrap();
         assert_eq!(datagram.source_port, 5353);
         assert_eq!(datagram.payload, vec![1, 2, 3, 4]);
         assert_eq!(datagram.size, 4 + 8 + 40 + 14);
 
+        let mut tcp = vec![0xC0, 0x00, 0x01, 0xBB, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, 0x02, 0xFF, 0xFF, 0, 0, 0, 0];
+        checksum::tests::fill(source, destination, 6, &mut tcp, 16);
+
         let mut payload = vec![6, 0, 1, 4, 0, 0, 0, 0];
-        payload.extend_from_slice(&[0xC0, 0x00, 0x01, 0xBB, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, 0x02, 0xFF, 0xFF, 0, 0, 0, 0]);
+        payload.extend_from_slice(&tcp);
         let ip = parse_raw(&header(60, &payload), Utc::now()).unwrap();
         let segment = tcp_parser::parse(ip).unwrap();
         assert_eq!(segment.destination_port, 443);
@@ -266,6 +368,24 @@ mod tests {
         assert_eq!(segment.ip_id, None);
         assert_eq!(segment.size, 20 + 48 + 14);
         assert_eq!(segment.source_address, "2001:db8::1".parse::<IpAddr>().unwrap());
+    }
+
+    #[test]
+    fn routing_header_with_segments_left_marks_the_packet() {
+        let tcp = [0xC0, 0x00, 0x01, 0xBB, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, 0x02, 0xFF, 0xFF, 0, 0, 0, 0];
+
+        for (segments_left, source_routed) in [(1, true), (0, false)] {
+            let mut payload = vec![6, 2, 4, segments_left, 0, 0, 0, 0];
+            payload.extend_from_slice(&"2001:db8::99".parse::<std::net::Ipv6Addr>().unwrap().octets());
+            payload.extend_from_slice(&tcp);
+
+            let ip = parse_raw(&header(ROUTING, &payload), Utc::now()).unwrap();
+            assert_eq!(ip.protocol, 6);
+            assert_eq!(ip.source_routed, source_routed);
+
+            // The checksum was computed for the address in the routing header.
+            assert_eq!(tcp_parser::parse(ip).is_ok(), source_routed);
+        }
     }
 
     #[test]

@@ -3,13 +3,16 @@ package app.nzyme.core.monitoring.health.indicators;
 import app.nzyme.core.events.types.SystemEventType;
 import app.nzyme.core.monitoring.health.Indicator;
 import app.nzyme.core.monitoring.health.db.IndicatorStatus;
-import app.nzyme.core.taps.Capture;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.taps.TapManager;
+import org.joda.time.DateTime;
 
 import java.util.List;
+import java.util.UUID;
 
 public class TapDropIndicator extends Indicator {
+
+    private static final int WINDOW_MINUTES = 5;
 
     private final TapManager tapManager;
 
@@ -19,14 +22,10 @@ public class TapDropIndicator extends Indicator {
 
     @Override
     protected IndicatorStatus doRun() {
-        List<Tap> taps = tapManager.findAllTapsOfAllUsers();
+        List<UUID> taps = tapManager.findAllTapsOfAllUsers().stream().map(Tap::uuid).toList();
 
-        for (Tap tap : taps) {
-            for (Capture capture : tapManager.findActiveCapturesOfTap(tap.uuid())) {
-                if (capture.isDropping()) {
-                    return IndicatorStatus.red(this);
-                }
-            }
+        if (tapManager.isAnyCaptureDropping(taps, DateTime.now().minusMinutes(WINDOW_MINUTES))) {
+            return IndicatorStatus.red(this);
         }
 
         return IndicatorStatus.green(this);

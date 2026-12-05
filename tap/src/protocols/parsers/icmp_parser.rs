@@ -117,6 +117,8 @@ mod tests {
             more_fragments: false,
             fragment_offset: 0,
             identification: Some(0),
+            fragment_identification: None,
+            source_routed: false,
             protocol: 1,
             payload,
             size: 0,

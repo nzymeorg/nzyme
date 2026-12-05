@@ -224,7 +224,8 @@ function TapDetailsPage () {
         <div className="col-md-12">
           <div className="card">
             <div className="card-body">
-              <h3>Capture Configuration</h3>
+              <CardTitleWithControls title="Capture Configuration"
+                                     helpLink="https://go.nzyme.org/taps-dropped-packets"/>
 
               <CaptureConfiguration tap={tap} />
             </div>

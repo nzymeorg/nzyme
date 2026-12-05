@@ -42,6 +42,8 @@ pub const TELEMETRY_DEFAULT_TICK_MS: u64 = 100;
 pub const TELEMETRY_MIN_TICK_MS: u64 = 20;
 pub const TELEMETRY_MAX_TICK_MS: u64 = 5000;
 
+pub const CAPTURE_BUFFER_SIZE_MIN: i32 = 2 * 1024 * 1024;
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct General {
     pub leader_secret: String,
@@ -136,6 +138,7 @@ pub struct Performance {
     pub wifi_brokers: i32,
     pub wifi_broker_buffer_capacity: usize,
     pub ethernet_broker_buffer_capacity: usize,
+    pub capture_buffer_size: i32,
     pub bluetooth_devices_pipeline_size: Option<i32>,
     pub shared_protocol_processors: Option<i32>
 }
@@ -146,7 +149,8 @@ pub struct Misc {
     pub context_mac_hostname_retention_hours: i32,
     pub panic_log_file_path: Option<String>,
     pub cgnat_is_internal: Option<bool>,
-    pub internal_networks: Vec<String>
+    pub internal_networks: Vec<String>,
+    pub accept_offloaded_checksums: bool
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -321,6 +325,11 @@ pub fn load(path: String) -> Result<Configuration, Error> {
     if doc.performance.ethernet_broker_buffer_capacity == 0 {
         bail!("Configuration variable `ethernet_broker_buffer_capacity` must be set to a value \
             greater than 0.");
+    }
+
+    if doc.performance.capture_buffer_size < CAPTURE_BUFFER_SIZE_MIN {
+        bail!("Configuration variable `capture_buffer_size` must be set to a value of at least {}.",
+            CAPTURE_BUFFER_SIZE_MIN);
     }
 
     if let Some(size) = doc.performance.bluetooth_devices_pipeline_size {

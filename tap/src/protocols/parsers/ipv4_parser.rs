@@ -4,7 +4,8 @@ use anyhow::{bail, Result};
 use byteorder::{BigEndian, ByteOrder};
 use chrono::{DateTime, Utc};
 use crate::helpers::network::to_ipv4_address;
-use crate::wired::packets::{EthernetPacket, IpPacket};
+use crate::protocols::tools::checksum;
+use crate::wired::packets::{EthernetPacket, FragmentIdentification, IpPacket};
 
 pub fn parse_from_ethernet(packet: &Arc<EthernetPacket>) -> Result<IpPacket> {
     if packet.data.is_empty() {
@@ -28,11 +29,19 @@ fn parse(packet: &[u8],
          source_mac: Option<String>,
          destination_mac: Option<String>,
          timestamp: DateTime<Utc>) -> Result<IpPacket> {
+    if packet.is_empty() || packet[0] >> 4 != 4 {
+        bail!("Not an IPv4 packet.");
+    }
+
     let ihl = (packet[0] & 0x0F) as usize;
     let header_length = ihl.checked_mul(4)
         .ok_or_else(|| anyhow::anyhow!("Header length overflow."))?;
 
-    if packet.len() < header_length || packet.len() < 20 {
+    if header_length < 20 {
+        bail!("Invalid header length.");
+    }
+
+    if packet.len() < header_length {
         bail!("Payload too short.");
     }
 
@@ -54,6 +63,10 @@ fn parse(packet: &[u8],
     let more_fragments = (flags_frag & 0x2000) != 0;
     // In units of eight bytes.
     let fragment_offset = flags_frag & 0x1FFF;
+
+    if !checksum::ipv4_header_is_valid(&packet[..header_length]) {
+        bail!("Invalid header checksum.");
+    }
 
     let ttl = packet[8];
     let protocol = packet[9];
@@ -79,7 +92,9 @@ fn parse(packet: &[u8],
         df: Some(df),
         more_fragments,
         fragment_offset,
-        identification: Some(identification)
+        identification: Some(identification),
+        fragment_identification: Some(FragmentIdentification::Ipv4(identification)),
+        source_routed: false
     })
 }
 
@@ -91,8 +106,36 @@ mod tests {
         let total = 20 + payload.len();
         let mut p = vec![0x45, 0, (total >> 8) as u8, total as u8, 0x12, 0x34, (flags_frag >> 8) as u8, flags_frag as u8,
                          64, protocol, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2];
+        let sum: u32 = p.chunks(2).map(|word| u32::from(BigEndian::read_u16(word))).sum();
+        let checksum = !(((sum & 0xFFFF) + (sum >> 16)) as u16);
+        p[10..12].copy_from_slice(&checksum.to_be_bytes());
         p.extend_from_slice(payload);
         p
+    }
+
+    #[test]
+    fn packet_with_wrong_header_checksum_is_refused() {
+        let mut fragment = header(0x2000, 17, &[0, 53, 0, 53, 0, 8, 0, 0]);
+        fragment[10] ^= 0xFF;
+        assert!(parse_raw(&fragment, Utc::now()).is_err());
+
+        let mut whole = header(0x4000, 17, &[0, 53, 0, 53, 0, 8, 0, 0]);
+        assert!(parse_raw(&whole, Utc::now()).is_ok());
+        whole[10] ^= 0xFF;
+        assert!(parse_raw(&whole, Utc::now()).is_err());
+    }
+
+    #[test]
+    fn packet_of_another_version_or_with_a_short_header_is_refused() {
+        let mut other_version = header(0x4000, 17, &[0; 8]);
+        other_version[0] = 0x55;
+        assert!(parse_raw(&other_version, Utc::now()).is_err());
+
+        let mut short_header = header(0x4000, 17, &[0; 8]);
+        short_header[0] = 0x44;
+        assert!(parse_raw(&short_header, Utc::now()).is_err());
+
+        assert!(parse_raw(&[], Utc::now()).is_err());
     }
 
     #[test]

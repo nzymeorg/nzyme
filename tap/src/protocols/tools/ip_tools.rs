@@ -1,7 +1,8 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
-use std::sync::{Arc, OnceLock};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use chrono::Utc;
 use cidr::IpCidr;
 use log::{debug, error, trace};
 use crate::messagebus::bus::Bus;
@@ -11,14 +12,59 @@ use crate::protocols::parsers::udp_parser;
 use crate::protocols::parsers::icmp_parser;
 use crate::protocols::parsers::icmpv6_parser::{self, Icmpv6Message};
 use crate::protocols::parsers::ipv6_in_ipv4_parser;
+use crate::protocols::tools::ip_reassembly::{IpReassembler, ReassemblyMetrics};
 use crate::to_pipeline;
-use crate::wired::packets::{IpPacket, Ipv6TransitionObservation};
+use crate::wired::packets::{FragmentIdentification, IpPacket, Ipv6TransitionObservation};
 use crate::wired::types;
 
-pub static DROPPED_FRAGMENTS_IPV4: AtomicU64 = AtomicU64::new(0);
-pub static DROPPED_FRAGMENTS_IPV6: AtomicU64 = AtomicU64::new(0);
+static UNREAD_FRAGMENTS_IPV4: AtomicU64 = AtomicU64::new(0);
+
+static REASSEMBLER: LazyLock<Mutex<IpReassembler>> = LazyLock::new(|| Mutex::new(IpReassembler::default()));
+
+// IpReassembler::due(), so that packets that are not fragments only take the lock when there is something to do.
+static REASSEMBLY_DUE: AtomicI64 = AtomicI64::new(i64::MAX);
+
+fn reassembler() -> MutexGuard<'static, IpReassembler> {
+    match REASSEMBLER.lock() {
+        Ok(reassembler) => reassembler,
+        Err(poisoned) => {
+            // The Ethernet brokers catch panics and go on. One in here must not end reassembly for good.
+            error!("IP reassembly state was left behind by a panic. Starting over.");
+            let mut reassembler = poisoned.into_inner();
+            reassembler.start_over();
+            REASSEMBLER.clear_poison();
+            reassembler
+        }
+    }
+}
+
+pub fn reassembly_metrics() -> ReassemblyMetrics {
+    let mut metrics = {
+        let mut reassembler = reassembler();
+        let metrics = reassembler.metrics(Utc::now());
+        REASSEMBLY_DUE.store(reassembler.due(), Ordering::Relaxed);
+        metrics
+    };
+
+    metrics.counters.dropped_fragments_ipv4 += UNREAD_FRAGMENTS_IPV4.load(Ordering::Relaxed);
+    metrics
+}
 
 pub fn route_ip_packet(packet: IpPacket, bus: &Arc<Bus>) {
+    if packet.timestamp.timestamp_millis() >= REASSEMBLY_DUE.load(Ordering::Relaxed) {
+        let incomplete = {
+            let mut reassembler = reassembler();
+            reassembler.expire(packet.timestamp);
+            let incomplete = reassembler.take_incomplete();
+            REASSEMBLY_DUE.store(reassembler.due(), Ordering::Relaxed);
+            incomplete
+        };
+
+        for packet in incomplete {
+            route_to_protocol(packet, bus);
+        }
+    }
+
     // Counted with its fragments, which carry tunneled data like any other packet of the tunnel.
     if packet.protocol == ipv6_in_ipv4_parser::PROTOCOL_IPV6_ENCAPSULATION && packet.source_address.is_ipv4() {
         match ipv6_in_ipv4_parser::parse(packet) {
@@ -38,15 +84,42 @@ pub fn route_ip_packet(packet: IpPacket, bus: &Arc<Bus>) {
         return;
     }
 
-    // Only the first fragment carries a transport header. Fragments are not reassembled.
-    if packet.fragment_offset > 0 {
-        let counter = if packet.source_address.is_ipv4() { &DROPPED_FRAGMENTS_IPV4 } else { &DROPPED_FRAGMENTS_IPV6 };
-        counter.fetch_add(1, Ordering::Relaxed);
-        trace!("Dropping IP fragment at offset [{}] from [{}] to [{}].",
-            packet.fragment_offset, packet.source_address, packet.destination_address);
-        return;
-    }
+    let packet = if packet.more_fragments || packet.fragment_offset > 0 {
+        // The protocol of an IPv6 packet is only known once it is whole.
+        let ipv4 = matches!(packet.fragment_identification, Some(FragmentIdentification::Ipv4(_)));
+        if ipv4 && types::ProtocolType::try_from(packet.protocol).is_err() {
+            UNREAD_FRAGMENTS_IPV4.fetch_add(1, Ordering::Relaxed);
+            return;
+        }
 
+        trace!("IP fragment at offset [{}] from [{}] to [{}].",
+            packet.fragment_offset, packet.source_address, packet.destination_address);
+
+        // The lock is not held while packets are routed.
+        let (whole, incomplete) = {
+            let mut reassembler = reassembler();
+            let whole = reassembler.offer(packet);
+            let incomplete = reassembler.take_incomplete();
+            REASSEMBLY_DUE.store(reassembler.due(), Ordering::Relaxed);
+            (whole, incomplete)
+        };
+
+        for packet in incomplete {
+            route_to_protocol(packet, bus);
+        }
+
+        match whole {
+            Some(whole) => whole,
+            None => return
+        }
+    } else {
+        packet
+    };
+
+    route_to_protocol(packet, bus);
+}
+
+fn route_to_protocol(packet: IpPacket, bus: &Arc<Bus>) {
     match types::ProtocolType::try_from(packet.protocol) {
         Ok(protocol_type) => {
             match protocol_type {

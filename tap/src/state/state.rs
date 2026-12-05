@@ -2,10 +2,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use clokwerk::{Scheduler, TimeUnits};
 use log::{error, info};
-use std::sync::atomic::Ordering;
 use crate::state::arp_state::ArpState;
 use crate::metrics::Metrics;
-use crate::protocols::tools::ip_tools::{DROPPED_FRAGMENTS_IPV4, DROPPED_FRAGMENTS_IPV6};
+use crate::protocols::tools::checksum;
+use crate::protocols::tools::ip_tools::reassembly_metrics;
 
 pub struct State {
     pub arp: Arc<Mutex<ArpState>>,
@@ -53,12 +53,24 @@ impl State {
     }
 
     fn calculate_packet_metrics(metrics: &Arc<Mutex<Metrics>>) {
+        // Also ends the packets that waited too long while no fragment arrived.
+        let reassembly = reassembly_metrics();
+        let checksums = checksum::counters();
+
         match metrics.lock() {
             Ok(mut metrics) => {
-                metrics.set_gauge("packets.ipv4.fragments.dropped",
-                    DROPPED_FRAGMENTS_IPV4.load(Ordering::Relaxed) as i128);
-                metrics.set_gauge("packets.ipv6.fragments.dropped",
-                    DROPPED_FRAGMENTS_IPV6.load(Ordering::Relaxed) as i128);
+                metrics.set_gauge("packets.ipv4.fragments.dropped", i128::from(reassembly.counters.dropped_fragments_ipv4));
+                metrics.set_gauge("packets.ipv6.fragments.dropped", i128::from(reassembly.counters.dropped_fragments_ipv6));
+                metrics.set_gauge("packets.reassembly.completed", i128::from(reassembly.counters.completed));
+                metrics.set_gauge("packets.reassembly.timed_out", i128::from(reassembly.counters.timed_out));
+                metrics.set_gauge("packets.reassembly.evicted", i128::from(reassembly.counters.evicted));
+                metrics.set_gauge("packets.reassembly.discarded", i128::from(reassembly.counters.discarded));
+                metrics.set_gauge("packets.reassembly.pending", reassembly.pending_packets as i128);
+                metrics.set_gauge("packets.reassembly.pending_bytes", reassembly.pending_bytes as i128);
+                metrics.set_gauge("packets.checksums.ipv4.invalid", i128::from(checksums.invalid_ipv4_headers));
+                metrics.set_gauge("packets.checksums.tcp.invalid", i128::from(checksums.invalid_tcp));
+                metrics.set_gauge("packets.checksums.udp.invalid", i128::from(checksums.invalid_udp));
+                metrics.set_gauge("packets.checksums.offloaded", i128::from(checksums.offloaded));
             },
             Err(e) => error!("Could not acquire metrics mutex: {}", e)
         }

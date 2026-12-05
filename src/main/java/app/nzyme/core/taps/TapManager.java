@@ -1052,6 +1052,27 @@ public class TapManager {
         return summaries;
     }
 
+    public boolean isAnyCaptureDropping(List<UUID> taps, DateTime since) {
+        if (taps.isEmpty()) {
+            return false;
+        }
+
+        // Every gauge value is what a capture dropped between two reports of its tap.
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT EXISTS (SELECT 1 FROM tap_metrics_gauges " +
+                                "WHERE tap_uuid IN (<taps>) AND created_at > :since " +
+                                "AND (metric_name LIKE 'captures.%.dropped_buffer' " +
+                                "OR metric_name LIKE 'captures.%.dropped_if') " +
+                                "GROUP BY tap_uuid, metric_name " +
+                                "HAVING SUM(metric_value) > :dropping_threshold)")
+                        .bindList("taps", taps)
+                        .bind("since", since)
+                        .bind("dropping_threshold", Capture.DROPPING_THRESHOLD)
+                        .mapTo(Boolean.class)
+                        .one()
+        );
+    }
+
     public List<Capture> findCapturesOfTap(UUID tapUUID, DateTime since) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT * FROM tap_captures WHERE tap_uuid = :tap_uuid AND updated_at > :last_seen")

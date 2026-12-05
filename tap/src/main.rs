@@ -191,6 +191,7 @@ fn main() {
 
     protocols::tools::ip_tools::set_cgnat_is_internal(configuration.misc.cgnat_is_internal.unwrap_or(false));
     protocols::tools::ip_tools::set_internal_networks(&configuration.misc.internal_networks);
+    protocols::tools::checksum::set_accept_offloaded(configuration.misc.accept_offloaded_checksums);
 
     // Install panic logger.
     logging::install_panic_logger(configuration.misc.panic_log_file_path.clone()
@@ -312,6 +313,8 @@ fn main() {
         ).run();
     });
 
+    let capture_buffer_size = configuration.performance.capture_buffer_size;
+
     // Ethernet Capture.
     if let Some(ethernet_interfaces) = &configuration.ethernet_interfaces {
         for (interface_name, interface_config) in ethernet_interfaces {
@@ -325,7 +328,8 @@ fn main() {
             thread::spawn(move || {
                 let mut ethernet_capture = ethernet::capture::Capture {
                     metrics: capture_metrics.clone(),
-                    bus: capture_bus
+                    bus: capture_bus,
+                    buffer_size: capture_buffer_size
                 };
 
                 match capture_metrics.lock() {
@@ -361,7 +365,8 @@ fn main() {
             thread::spawn(move || {
                 let mut rawip_capture = wired::rawip::capture::Capture {
                     metrics: capture_metrics.clone(),
-                    bus: capture_bus
+                    bus: capture_bus,
+                    buffer_size: capture_buffer_size
                 };
 
                 match capture_metrics.lock() {
@@ -472,7 +477,8 @@ fn main() {
                     let mut dot11_capture = dot11::capture::Capture {
                         metrics: capture_metrics.clone(),
                         bus: capture_bus.clone(),
-                        channel_change_guard: capture_channel_change_guard
+                        channel_change_guard: capture_channel_change_guard,
+                        buffer_size: capture_buffer_size
                     };
 
                     match capture_metrics.lock() {

@@ -103,7 +103,7 @@ impl Capture {
             match self.metrics.lock() {
                 Ok(mut metrics) => {
                     if discovered_on.is_some() {
-                        metrics.update_capture(interface_name, true, 0, 0, false);
+                        metrics.update_capture(interface_name, true, None, None, false);
                     } else {
                         metrics.mark_capture_as_failed(interface_name);
                     }
@@ -280,7 +280,7 @@ impl Capture {
             match self.metrics.lock() {
                 Ok(mut metrics) => {
                     metrics.increment_processed_bytes_total(device.estimate_struct_size());
-                    metrics.update_capture(interface_name, true, 0, 0, true);
+                    metrics.update_capture(interface_name, true, None, None, true);
                 },
                 Err(e) => error!("Could not acquire metrics mutex: {}", e)
             }

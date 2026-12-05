@@ -154,6 +154,13 @@ pub struct NdpPacket {
     pub timestamp: DateTime<Utc>
 }
 
+// The addresses do not tell the version: IPv4-mapped IPv6 ones are recorded as IPv4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FragmentIdentification {
+    Ipv4(u16),
+    Ipv6(u32)
+}
+
 #[derive(Debug)]
 pub struct IpPacket {
     pub source_mac: Option<String>,
@@ -168,10 +175,19 @@ pub struct IpPacket {
     pub more_fragments: bool,
     pub fragment_offset: u16,
     pub identification: Option<u16>,
+    pub fragment_identification: Option<FragmentIdentification>,
+    pub source_routed: bool,
     pub protocol: u8,
     pub payload: Vec<u8>,
     pub size: u32,
     pub timestamp: DateTime<Utc>
+}
+
+impl IpPacket {
+    // Past reassembly, only the start of a packet that did not complete still has the marks of a fragment.
+    pub fn is_incomplete(&self) -> bool {
+        self.more_fragments
+    }
 }
 
 #[derive(Debug)]
@@ -198,6 +214,7 @@ pub struct TcpSegment {
     pub options_truncated: bool,
     pub timestamp_value: Option<u32>,
     pub timestamp_echo: Option<u32>,
+    pub incomplete: bool,
     pub size: u32,
     pub timestamp: DateTime<Utc>
 }
