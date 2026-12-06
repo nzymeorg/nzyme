@@ -4,22 +4,22 @@ use log::error;
 use crate::wired::packets::SocksTunnel;
 use crate::protocols::parsers::l4_key::L4Key;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::socks_tunnels_report;
 use crate::metrics::Metrics;
 use crate::state::tables::table_helpers::clear_mutex_hashmap;
 
 pub struct SocksTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     tunnels: Mutex<HashMap<L4Key, SocksTunnel>>
 }
 
 impl SocksTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
-            leaderlink,
+            reports,
             metrics,
             tunnels: Mutex::new(HashMap::new())
         }
@@ -60,15 +60,7 @@ impl SocksTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("socks/tunnels", report) {
-                            error!("Could not submit SOCKS tunnels report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for SOCKS tunnels \
-                                        report submission: {}", e)
-                }
+                self.reports.submit("socks/tunnels", report);
             },
             Err(e) => {
                 error!("Could not acquire SOCKS tunnels table mutex for report generation: {}", e);

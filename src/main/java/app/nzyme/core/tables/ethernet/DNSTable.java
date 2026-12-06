@@ -78,7 +78,7 @@ public class DNSTable implements DataTable {
         try (Timer.Context ignored = totalReportTimer.time()) {
             InternalAddresses.Rules internalAddresses = tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tapUuid);
 
-            tablesService.getNzyme().getDatabase().useHandle(handle -> {
+            tablesService.getNzyme().getDatabase().useTransaction(handle -> {
                 try (Timer.Context ignored2 = statisticsReportTimer.time()) {
                     registerStatistics(handle, tapUuid, report.ips(), timestamp);
                 }

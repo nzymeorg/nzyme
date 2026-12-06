@@ -11,7 +11,7 @@ use crate::state::tables::ssh_table::SshTable;
 use crate::state::tables::tls_table::TlsTable;
 use crate::state::tables::tcp_table::{TcpTable, DEFAULT_HANDSHAKE_TIMEOUT_SECONDS};
 use crate::state::tables::udp_table::UdpTable;
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::messagebus::bus::Bus;
 
 use crate::metrics::Metrics;
@@ -59,7 +59,7 @@ pub struct Tables {
 impl Tables {
 
     pub fn new(metrics: Arc<Mutex<Metrics>>,
-               leaderlink: Arc<Mutex<Leaderlink>>,
+               reports: Arc<ReportQueue>,
                ethernet_bus: Arc<Bus>,
                engagement_control: Arc<EngagementControl>,
                configuration: &Configuration,
@@ -75,16 +75,16 @@ impl Tables {
             .is_some_and(|map| map.values().any(|i| i.active));
 
         Tables {
-            dot11: Arc::new(Mutex::new(Dot11Table::new(leaderlink.clone(), metrics.clone()))),
-            bluetooth: Arc::new(Mutex::new(BluetoothTable::new(leaderlink.clone(), metrics.clone()))),
-            arp: Arc::new(Mutex::new(ArpTable::new(leaderlink.clone(), metrics.clone()))),
-            icmp: Arc::new(Mutex::new(IcmpTable::new(leaderlink.clone(), metrics.clone()))),
-            ndp: Arc::new(Mutex::new(NdpTable::new(leaderlink.clone(), metrics.clone()))),
-            dhcp: Arc::new(Mutex::new(DhcpTable::new(leaderlink.clone(), metrics.clone()))),
-            dns: Arc::new(Mutex::new(DnsTable::new(leaderlink.clone(), metrics.clone()))),
-            nameres: Arc::new(Mutex::new(NameResolutionTable::new(leaderlink.clone(), metrics.clone()))),
+            dot11: Arc::new(Mutex::new(Dot11Table::new(reports.clone(), metrics.clone()))),
+            bluetooth: Arc::new(Mutex::new(BluetoothTable::new(reports.clone(), metrics.clone()))),
+            arp: Arc::new(Mutex::new(ArpTable::new(reports.clone(), metrics.clone()))),
+            icmp: Arc::new(Mutex::new(IcmpTable::new(reports.clone(), metrics.clone()))),
+            ndp: Arc::new(Mutex::new(NdpTable::new(reports.clone(), metrics.clone()))),
+            dhcp: Arc::new(Mutex::new(DhcpTable::new(reports.clone(), metrics.clone()))),
+            dns: Arc::new(Mutex::new(DnsTable::new(reports.clone(), metrics.clone()))),
+            nameres: Arc::new(Mutex::new(NameResolutionTable::new(reports.clone(), metrics.clone()))),
             tcp: Arc::new(Mutex::new(TcpTable::new(
-                leaderlink.clone(),
+                reports.clone(),
                 ethernet_bus.clone(),
                 metrics.clone(),
                 configuration.protocols.tcp.reassembly_buffer_size,
@@ -92,17 +92,17 @@ impl Tables {
                 configuration.protocols.tcp.handshake_timeout_seconds
                     .unwrap_or(DEFAULT_HANDSHAKE_TIMEOUT_SECONDS)
             ))),
-            udp: Arc::new(Mutex::new(UdpTable::new(leaderlink.clone(), ethernet_bus.clone(), metrics.clone()))),
-            ssh: Arc::new(Mutex::new(SshTable::new(leaderlink.clone(), metrics.clone()))),
-            tls: Arc::new(Mutex::new(TlsTable::new(leaderlink.clone(), metrics.clone()))),
-            socks: Arc::new(Mutex::new(SocksTable::new(leaderlink.clone(), metrics.clone()))),
-            ntp: Arc::new(Mutex::new(NtpTable::new(leaderlink.clone(), metrics.clone()))),
-            rtsp: Arc::new(Mutex::new(RtspTable::new(leaderlink.clone(), metrics.clone()))),
-            stun: Arc::new(Mutex::new(StunTable::new(leaderlink.clone(), metrics.clone()))),
-            webrtc: Arc::new(Mutex::new(WebRtcTable::new(leaderlink.clone(), metrics.clone()))),
-            vpn: Arc::new(Mutex::new(VpnTable::new(leaderlink.clone(), metrics.clone()))),
-            ipv6_transition: Arc::new(Mutex::new(Ipv6TransitionTable::new(leaderlink.clone(), metrics.clone()))),
-            uav: Arc::new(Mutex::new(UavTable::new(leaderlink.clone(), metrics.clone(), engagement_control))),
+            udp: Arc::new(Mutex::new(UdpTable::new(reports.clone(), ethernet_bus.clone(), metrics.clone()))),
+            ssh: Arc::new(Mutex::new(SshTable::new(reports.clone(), metrics.clone()))),
+            tls: Arc::new(Mutex::new(TlsTable::new(reports.clone(), metrics.clone()))),
+            socks: Arc::new(Mutex::new(SocksTable::new(reports.clone(), metrics.clone()))),
+            ntp: Arc::new(Mutex::new(NtpTable::new(reports.clone(), metrics.clone()))),
+            rtsp: Arc::new(Mutex::new(RtspTable::new(reports.clone(), metrics.clone()))),
+            stun: Arc::new(Mutex::new(StunTable::new(reports.clone(), metrics.clone()))),
+            webrtc: Arc::new(Mutex::new(WebRtcTable::new(reports.clone(), metrics.clone()))),
+            vpn: Arc::new(Mutex::new(VpnTable::new(reports.clone(), metrics.clone()))),
+            ipv6_transition: Arc::new(Mutex::new(Ipv6TransitionTable::new(reports.clone(), metrics.clone()))),
+            uav: Arc::new(Mutex::new(UavTable::new(reports.clone(), metrics.clone(), engagement_control))),
             has_ethernet,
             has_dot11,
             has_bluetooth,

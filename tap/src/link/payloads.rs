@@ -53,7 +53,14 @@ pub struct ConfigurationReport {
     pub general: ConfigurationReportGeneral,
     pub performance: ConfigurationReportPerformance,
     pub misc: ConfigurationReportMisc,
+    pub journal: ConfigurationReportJournal,
     pub protocols: ConfigurationReportProtocols,
+}
+
+#[derive(Serialize)]
+pub struct ConfigurationReportJournal {
+    pub directory: String,
+    pub max_size_bytes: u64
 }
 
 #[derive(Serialize)]
@@ -175,6 +182,10 @@ impl TryFrom<Configuration> for ConfigurationReport {
                 cgnat_is_internal: c.misc.cgnat_is_internal.unwrap_or(false),
                 internal_networks: c.misc.internal_networks,
                 accept_offloaded_checksums: c.misc.accept_offloaded_checksums
+            },
+            journal: ConfigurationReportJournal {
+                directory: c.journal.directory,
+                max_size_bytes: c.journal.max_size_bytes
             },
             protocols: ConfigurationReportProtocols {
                 wifi: ConfigurationReportProtocolsWifi {

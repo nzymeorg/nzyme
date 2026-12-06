@@ -1,5 +1,6 @@
 package app.nzyme.core.assets.identity;
 
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.assets.identity.db.AssetIdentityExclusionEntry;
 import app.nzyme.core.assets.identity.db.IdentityChange;
@@ -73,16 +74,39 @@ public class IdentityChangeDetector {
     private record Asset(long id, String mac, DateTime firstSeen) { }
 
     public void runForTenant(UUID organizationId, UUID tenantId, AssetIdentityConfiguration config) {
+        runForTenant(organizationId, tenantId, config, null);
+    }
+
+    public void replayForTenant(UUID organizationId,
+                                UUID tenantId,
+                                AssetIdentityConfiguration config,
+                                DetectionReplay.Budget budget) {
+        nzyme.getTablesService().backfills().replay().replayWindows(
+                "assets_identity_change",
+                organizationId,
+                tenantId,
+                () -> DetectionReplay.stepOf(config.changeWindowHours() * 60),
+                budget,
+                moment -> runForTenant(organizationId, tenantId, config, moment)
+        );
+    }
+
+    // Null is now. For a moment in the past, what is known about an asset is read as it was known then. False if
+    // another node was running this detection for the tenant.
+    public boolean runForTenant(UUID organizationId,
+                                UUID tenantId,
+                                AssetIdentityConfiguration config,
+                                @Nullable DateTime moment) {
         if (!config.changeDetectionEnabled()) {
             LOG.debug("Identity change detection disabled for tenant [{}/{}]. Skipping.", organizationId, tenantId);
-            return;
+            return true;
         }
 
-        DateTime until = DateTime.now();
+        DateTime until = moment == null ? DateTime.now() : moment;
         DateTime since = until.minusHours(config.changeWindowHours());
         DateTime maximumFirstSeen = until.minusHours(config.changeMinimumAssetAgeHours());
 
-        nzyme.getDatabase().useTransaction(handle -> {
+        return nzyme.getDatabase().inTransaction(handle -> {
             boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
                     .bind("key", "assets_identity_change:" + organizationId + ":" + tenantId)
                     .mapTo(Boolean.class)
@@ -91,16 +115,21 @@ public class IdentityChangeDetector {
             if (!locked) {
                 LOG.debug("Identity change detection for tenant [{}/{}] is running on another node. Skipping.",
                         organizationId, tenantId);
-                return;
+                return false;
             }
 
-            List<Asset> candidates = readCandidates(handle, organizationId, tenantId, since, maximumFirstSeen);
+            List<Asset> candidates = readCandidates(handle, organizationId, tenantId, since, until, maximumFirstSeen);
             if (candidates.isEmpty()) {
-                return;
+                return true;
             }
 
             Map<String, IdentityChangeFindingEntry> activeFindings = Maps.newHashMap();
             for (IdentityChangeFindingEntry finding : identity.findActiveChangeFindingsOfTenant(handle, organizationId, tenantId, since)) {
+                // A finding that began after the time that is looked at belongs to a later episode.
+                if (finding.firstSeen().isAfter(until)) {
+                    continue;
+                }
+
                 activeFindings.put(finding.mac(), finding);
             }
 
@@ -109,8 +138,8 @@ public class IdentityChangeDetector {
             Map<Long, Long> exclusionMatches = Maps.newHashMap();
 
             for (List<Asset> chunk : Lists.partition(candidates, CHUNK_SIZE)) {
-                Map<String, Map<String, List<Value>>> attributes = readAttributes(handle, organizationId, tenantId, chunk);
-                Map<String, List<Value>> hostnames = readHostnames(handle, chunk);
+                Map<String, Map<String, List<Value>>> attributes = readAttributes(handle, organizationId, tenantId, chunk, until);
+                Map<String, List<Value>> hostnames = readHostnames(handle, chunk, until);
 
                 for (Asset asset : chunk) {
                     try {
@@ -156,7 +185,8 @@ public class IdentityChangeDetector {
                             if (config.changeAlertOnNew()) {
                                 raiseNewFindingAlert(handle, created, organizationId, tenantId);
                             }
-                        } else {
+                        } else if (!finding.lastSeen().isAfter(until)) {
+                            // Not if the finding was seen later than the time that is looked at: it knows more.
                             identity.updateChangeFinding(handle, finding.id(), score, changes, previousFingerprint,
                                     newFingerprint, lastSeen);
                         }
@@ -170,12 +200,14 @@ public class IdentityChangeDetector {
             for (Map.Entry<Long, Long> match : exclusionMatches.entrySet()) {
                 identity.exclusions().recordMatches(handle, match.getKey(), match.getValue());
             }
+
+            return true;
         });
     }
 
     // An asset whose first ledger entry is recent has no known identity to change, however long it has been seen.
     private List<Asset> readCandidates(Handle handle, UUID organizationId, UUID tenantId, DateTime since,
-                                       DateTime maximumFirstSeen) {
+                                       DateTime until, DateTime maximumFirstSeen) {
         List<String> dimensions = Lists.newArrayList();
         for (AssetAttributeDimension dimension : DIMENSIONS.keySet()) {
             dimensions.add(dimension.name());
@@ -190,8 +222,10 @@ public class IdentityChangeDetector {
                         "AND at.tenant_id = a.tenant_id AND at.mac = a.mac AND at.first_seen <= :maximum_first_seen) " +
                         "AND (EXISTS (SELECT 1 FROM assets_attributes AS at WHERE at.organization_id = a.organization_id " +
                         "AND at.tenant_id = a.tenant_id AND at.mac = a.mac AND at.dimension IN (<dimensions>) " +
-                        "AND at.first_seen >= :since) " +
-                        "OR EXISTS (SELECT 1 FROM assets_hostnames AS h WHERE h.asset_id = a.id AND h.first_seen >= :since))")
+                        "AND at.first_seen >= :since AND at.first_seen <= :until) " +
+                        "OR EXISTS (SELECT 1 FROM assets_hostnames AS h WHERE h.asset_id = a.id " +
+                        "AND h.first_seen >= :since AND h.first_seen <= :until))")
+                .bind("until", until)
                 .bind("organization_id", organizationId)
                 .bind("tenant_id", tenantId)
                 .bind("maximum_first_seen", maximumFirstSeen)
@@ -205,8 +239,9 @@ public class IdentityChangeDetector {
                 .collect(Collectors.toList());
     }
 
+    // What was first seen after `until` is left out, and nothing counts as seen later than that.
     private Map<String, Map<String, List<Value>>> readAttributes(Handle handle, UUID organizationId, UUID tenantId,
-                                                                 List<Asset> assets) {
+                                                                 List<Asset> assets, DateTime until) {
         List<String> dimensions = Lists.newArrayList();
         for (AssetAttributeDimension dimension : DIMENSIONS.keySet()) {
             dimensions.add(dimension.name());
@@ -215,9 +250,11 @@ public class IdentityChangeDetector {
         dimensions.add(AssetAttributeDimension.INBOUND_PORT.name());
 
         Map<String, Map<String, List<Value>>> result = Maps.newHashMap();
-        handle.createQuery("SELECT mac, dimension, value, first_seen, last_seen FROM assets_attributes " +
+        handle.createQuery("SELECT mac, dimension, value, first_seen, LEAST(last_seen, :until) AS last_seen " +
+                        "FROM assets_attributes " +
                         "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
-                        "AND mac IN (<macs>) AND dimension IN (<dimensions>)")
+                        "AND mac IN (<macs>) AND dimension IN (<dimensions>) AND first_seen <= :until")
+                .bind("until", until)
                 .bind("organization_id", organizationId)
                 .bind("tenant_id", tenantId)
                 .bindList("macs", assets.stream().map(Asset::mac).collect(Collectors.toList()))
@@ -232,15 +269,18 @@ public class IdentityChangeDetector {
         return result;
     }
 
-    private Map<String, List<Value>> readHostnames(Handle handle, List<Asset> assets) {
+    private Map<String, List<Value>> readHostnames(Handle handle, List<Asset> assets, DateTime until) {
         Map<Long, String> macsById = Maps.newHashMap();
         for (Asset asset : assets) {
             macsById.put(asset.id, asset.mac);
         }
 
         Map<String, List<Value>> result = Maps.newHashMap();
-        handle.createQuery("SELECT asset_id, hostname, MIN(first_seen) AS first_seen, MAX(last_seen) AS last_seen " +
-                        "FROM assets_hostnames WHERE asset_id IN (<ids>) GROUP BY asset_id, hostname")
+        handle.createQuery("SELECT asset_id, hostname, MIN(first_seen) AS first_seen, " +
+                        "LEAST(MAX(last_seen), :until) AS last_seen " +
+                        "FROM assets_hostnames WHERE asset_id IN (<ids>) AND first_seen <= :until " +
+                        "GROUP BY asset_id, hostname")
+                .bind("until", until)
                 .bindList("ids", Lists.newArrayList(macsById.keySet()))
                 .map((rs, ctx) -> Map.entry(rs.getLong("asset_id"), new Value(rs.getString("hostname"),
                         new DateTime(rs.getTimestamp("first_seen")), new DateTime(rs.getTimestamp("last_seen")))))

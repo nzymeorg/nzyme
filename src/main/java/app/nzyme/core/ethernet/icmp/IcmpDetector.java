@@ -8,6 +8,7 @@ import app.nzyme.core.ethernet.icmp.db.IcmpRedirectEntry;
 import app.nzyme.core.ethernet.icmp.db.IcmpTracerouteEntry;
 import app.nzyme.core.ethernet.icmp.db.IcmpTunnelEntry;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.plugin.Subsystem;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -64,34 +65,54 @@ public class IcmpDetector {
         this.icmp = nzyme.getEthernet().icmp();
     }
 
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        nzyme.getTablesService().backfills().replay().replayWindows(
+                "icmp",
+                organizationId,
+                tenantId,
+                () -> DetectionReplay.stepOf(icmp.getConfiguration(organizationId, tenantId).detectionWindowMinutes()),
+                budget,
+                moment -> runForTenant(organizationId, tenantId, moment)
+        );
+    }
+
     public void runForTenant(UUID organizationId, UUID tenantId) {
+        runForTenant(organizationId, tenantId, null);
+    }
+
+    // Null is now. False if another node was running this detection for the tenant.
+    public boolean runForTenant(UUID organizationId, UUID tenantId, @Nullable DateTime moment) {
+        DateTime now = moment == null ? DateTime.now() : moment;
+
         IcmpConfiguration config = icmp.getConfiguration(organizationId, tenantId);
 
-        icmp.retentionCleanDetections(organizationId, tenantId,
-                DateTime.now().minusDays(config.detectionRetentionTimeDays()));
+        if (moment == null) {
+            icmp.retentionCleanDetections(organizationId, tenantId,
+                    DateTime.now().minusDays(config.detectionRetentionTimeDays()));
+        }
 
         if (!config.redirectDetectionEnabled() && !config.tracerouteDetectionEnabled() && !config.tunnelDetectionEnabled()) {
-            return;
+            return true;
         }
 
         List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
                 .stream().map(Tap::uuid).collect(Collectors.toList());
 
         if (taps.isEmpty()) {
-            return;
+            return true;
         }
 
-        DateTime until = DateTime.now();
+        DateTime until = now;
         DateTime since = until.minusMinutes(config.detectionWindowMinutes());
 
-        nzyme.getDatabase().useTransaction(handle -> {
+        return nzyme.getDatabase().inTransaction(handle -> {
             boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
                     .bind("key", "icmp_detection:" + organizationId + ":" + tenantId)
                     .mapTo(Boolean.class)
                     .one();
 
             if (!locked) {
-                return;
+                return false;
             }
 
             Map<IcmpExclusionEntry, IcmpExclusionMatcher> exclusions = icmp.exclusions()
@@ -121,6 +142,8 @@ public class IcmpDetector {
                     icmp.exclusions().recordMatches(handle, match.getKey(), match.getValue());
                 }
             }, e -> LOG.error("Could not record ICMP exclusion matches for tenant [{}/{}].", organizationId, tenantId, e));
+
+            return true;
         });
     }
 
@@ -294,7 +317,7 @@ public class IcmpDetector {
                     }
 
                     Optional<IcmpTracerouteEntry> existing = icmp.findActiveTraceroute(
-                            handle, organizationId, tenantId, sourceAddress, destinationAddress, since
+                            handle, organizationId, tenantId, sourceAddress, destinationAddress, since, until
                     );
 
                     if (existing.isPresent()) {
@@ -335,7 +358,7 @@ public class IcmpDetector {
                 }
 
                 Optional<IcmpTracerouteEntry> existing = icmp.findActiveTraceroute(
-                        handle, organizationId, tenantId, ramp.sourceAddress(), ramp.destinationAddress(), since
+                        handle, organizationId, tenantId, ramp.sourceAddress(), ramp.destinationAddress(), since, until
                 );
 
                 if (existing.isPresent()) {
@@ -490,7 +513,7 @@ public class IcmpDetector {
                     DateTime lastSeen = new DateTime(row.get("last_seen"));
 
                     Optional<IcmpTunnelEntry> existing = icmp.findActiveTunnel(
-                            handle, organizationId, tenantId, sourceAddress, destinationAddress, since
+                            handle, organizationId, tenantId, sourceAddress, destinationAddress, since, until
                     );
 
                     if (existing.isPresent()) {

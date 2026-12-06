@@ -8,6 +8,7 @@ import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.plugin.Subsystem;
 import app.nzyme.core.assets.identity.db.DuplicateMacDestination;
 import com.google.common.collect.Lists;
@@ -58,22 +59,44 @@ public class DuplicateMacDetector {
                             List<String> signatures) { }
 
     public void runForTenant(UUID organizationId, UUID tenantId, AssetIdentityConfiguration config) {
+        runForTenant(organizationId, tenantId, config, null);
+    }
+
+    public void replayForTenant(UUID organizationId,
+                                UUID tenantId,
+                                AssetIdentityConfiguration config,
+                                DetectionReplay.Budget budget) {
+        nzyme.getTablesService().backfills().replay().replayWindows(
+                "assets_duplicate_mac",
+                organizationId,
+                tenantId,
+                () -> DetectionReplay.stepOf(config.duplicateWindowMinutes()),
+                budget,
+                moment -> runForTenant(organizationId, tenantId, config, moment)
+        );
+    }
+
+    // Null is now. False if another node was running this detection for the tenant.
+    public boolean runForTenant(UUID organizationId,
+                                UUID tenantId,
+                                AssetIdentityConfiguration config,
+                                @Nullable DateTime moment) {
         if (!config.duplicateDetectionEnabled()) {
             LOG.debug("Duplicate MAC detection disabled for tenant [{}/{}]. Skipping.", organizationId, tenantId);
-            return;
+            return true;
         }
 
         List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
                 .stream().map(Tap::uuid).collect(Collectors.toList());
 
         if (taps.isEmpty()) {
-            return;
+            return true;
         }
 
-        DateTime until = DateTime.now();
+        DateTime until = moment == null ? DateTime.now() : moment;
         DateTime since = until.minusMinutes(config.duplicateWindowMinutes());
 
-        nzyme.getDatabase().useTransaction(handle -> {
+        return nzyme.getDatabase().inTransaction(handle -> {
             boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
                     .bind("key", "assets_identity_duplicate:" + organizationId + ":" + tenantId)
                     .mapTo(Boolean.class)
@@ -82,13 +105,18 @@ public class DuplicateMacDetector {
             if (!locked) {
                 LOG.debug("Duplicate MAC detection for tenant [{}/{}] is running on another node. Skipping.",
                         organizationId, tenantId);
-                return;
+                return false;
             }
 
             Map<String, List<StackRow>> byMac = readStacks(handle, taps, since, until, config.duplicateMinimumSessions(), null);
 
             Map<String, DuplicateMacFindingEntry> activeFindings = Maps.newHashMap();
             for (DuplicateMacFindingEntry finding : identity.findActiveDuplicateFindingsOfTenant(handle, organizationId, tenantId, since)) {
+                // A finding that began after the time that is looked at belongs to a later episode.
+                if (finding.firstSeen().isAfter(until)) {
+                    continue;
+                }
+
                 activeFindings.put(finding.mac(), finding);
             }
 
@@ -131,9 +159,11 @@ public class DuplicateMacDetector {
                             raiseFindingAlert(created, AlertOrigin.taps(created.tapUuids()), organizationId, tenantId);
                         }
                     } else {
-                        // Rebuilt over the whole lifetime of the finding so counts keep growing.
+                        // Rebuilt over the whole lifetime of the finding so counts keep growing. The finding may have
+                        // been seen later than the time that is looked at, when that time is in the past.
+                        DateTime lifetimeUntil = finding.lastSeen().isAfter(until) ? finding.lastSeen() : until;
                         List<StackRow> lifetime = conflicting(
-                                readStacks(handle, taps, finding.firstSeen(), until, config.duplicateMinimumSessions(), mac)
+                                readStacks(handle, taps, finding.firstSeen(), lifetimeUntil, config.duplicateMinimumSessions(), mac)
                                         .getOrDefault(mac, List.of()),
                                 config.duplicateRequireStrongDifference()
                         );
@@ -173,6 +203,8 @@ public class DuplicateMacDetector {
             for (Map.Entry<Long, Long> match : exclusionMatches.entrySet()) {
                 identity.exclusions().recordMatches(handle, match.getKey(), match.getValue());
             }
+
+            return true;
         });
     }
 

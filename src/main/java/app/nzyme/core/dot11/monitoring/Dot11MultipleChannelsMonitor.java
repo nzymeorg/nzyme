@@ -1,5 +1,6 @@
 package app.nzyme.core.dot11.monitoring;
 
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
@@ -29,6 +30,8 @@ import java.util.stream.Collectors;
 
 public class Dot11MultipleChannelsMonitor extends Periodical {
 
+    private static final String REPLAY_NAME = "dot11_multiple_channels";
+
     private static final Logger LOG = LogManager.getLogger(Dot11MultipleChannelsMonitor.class);
 
     private static final int MAX_SIGHTINGS = 50000;
@@ -48,20 +51,38 @@ public class Dot11MultipleChannelsMonitor extends Periodical {
     @Override
     protected void execute() {
         try (Timer.Context ignored = runTimer.time()) {
-            DateTime since = DateTime.now().minusMinutes(MultipleChannelsRule.WINDOW_MINUTES);
+            DateTime until = DateTime.now();
+            DateTime since = until.minusMinutes(MultipleChannelsRule.WINDOW_MINUTES);
 
-            for (Dot11.TenantId tenant : nzyme.getDot11().findTenantsMonitoringMultipleChannels()) {
+            List<Dot11.TenantId> tenants = nzyme.getDot11().findTenantsMonitoringMultipleChannels();
+            for (Dot11.TenantId tenant : tenants) {
                 try {
-                    check(tenant, since);
+                    check(tenant, since, until);
                 } catch (Exception e) {
                     LOG.error("Could not check channels of monitored networks of tenant [{}/{}].",
+                            tenant.organizationId(), tenant.tenantId(), e);
+                }
+            }
+
+            // What a tap delivered late was recorded before the minutes that are looked at above.
+            DetectionReplay replay = nzyme.getTablesService().backfills().replay();
+            DetectionReplay.Budget budget = DetectionReplay.Budget.of(this);
+            for (Dot11.TenantId tenant : DetectionReplay.inTurn(tenants)) {
+                try {
+                    replay.replayWindows(REPLAY_NAME, tenant.organizationId(), tenant.tenantId(),
+                            () -> DetectionReplay.stepOf(MultipleChannelsRule.WINDOW_MINUTES), budget, moment -> {
+                                check(tenant, moment.minusMinutes(MultipleChannelsRule.WINDOW_MINUTES), moment);
+                                return true;
+                            });
+                } catch (Exception e) {
+                    LOG.error("Could not check channels of monitored networks over late data of tenant [{}/{}].",
                             tenant.organizationId(), tenant.tenantId(), e);
                 }
             }
         }
     }
 
-    private void check(Dot11.TenantId tenant, DateTime since) {
+    private void check(Dot11.TenantId tenant, DateTime since, DateTime until) {
         Map<UUID, Tap> taps = nzyme.getTapManager()
                 .findAllTapsOfTenant(tenant.organizationId(), tenant.tenantId())
                 .stream()
@@ -74,27 +95,27 @@ public class Dot11MultipleChannelsMonitor extends Periodical {
             }
 
             try {
-                check(network, taps, since);
+                check(network, taps, since, until);
             } catch (Exception e) {
                 LOG.error("Could not check channels of monitored network [{}].", network.uuid(), e);
             }
         }
     }
 
-    private void check(MonitoredSSID network, Map<UUID, Tap> taps, DateTime since) {
+    private void check(MonitoredSSID network, Map<UUID, Tap> taps, DateTime since, DateTime until) {
         List<UUID> tapIds = List.copyOf(taps.keySet());
         List<String> bssids = nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(network.id())
                 .stream()
                 .map(MonitoredBSSID::bssid)
                 .toList();
 
-        List<String> candidates = nzyme.getDot11().findBssidsDeclaringSeveralFrequencies(tapIds, bssids, since);
+        List<String> candidates = nzyme.getDot11().findBssidsDeclaringSeveralFrequencies(tapIds, bssids, since, until);
         if (candidates.isEmpty()) {
             return;
         }
 
         List<Dot11.DeclaredFrequency> declared = nzyme.getDot11().findDeclaredFrequencies(
-                tapIds, candidates, since, MultipleChannelsRule.MINIMUM_BEACONS_PER_REPORT, MAX_SIGHTINGS
+                tapIds, candidates, since, until, MultipleChannelsRule.MINIMUM_BEACONS_PER_REPORT, MAX_SIGHTINGS
         );
 
         if (declared.size() == MAX_SIGHTINGS) {

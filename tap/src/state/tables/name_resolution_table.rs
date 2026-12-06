@@ -5,7 +5,7 @@ use chrono::{DateTime, Duration, Utc};
 use log::error;
 use crate::helpers::network::is_mac_address_multicast;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::name_resolution_responses_report;
 use crate::metrics::Metrics;
 use crate::state::tables::table_helpers::clear_mutex_hashmap;
@@ -49,7 +49,7 @@ struct RecentQuery {
 }
 
 pub struct NameResolutionTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     responses: Mutex<HashMap<ResponseKey, ResponseAggregate>>,
     recent_queries: Mutex<HashMap<(NameResolutionProtocol, String), Vec<RecentQuery>>>
@@ -57,9 +57,9 @@ pub struct NameResolutionTable {
 
 impl NameResolutionTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         NameResolutionTable {
-            leaderlink,
+            reports,
             metrics,
             responses: Mutex::new(HashMap::new()),
             recent_queries: Mutex::new(HashMap::new())
@@ -220,15 +220,7 @@ impl NameResolutionTable {
         );
 
         if let Some(report) = report {
-            match self.leaderlink.lock() {
-                Ok(link) => {
-                    if let Err(e) = link.send_report("nameres/responses", report) {
-                        error!("Could not submit name resolution responses report: {}", e);
-                    }
-                },
-                Err(e) => error!("Could not acquire leader link lock for name resolution responses \
-                    report submission: {}", e)
-            }
+            self.reports.submit("nameres/responses", report);
         }
 
         clear_mutex_hashmap(&self.responses);

@@ -1,5 +1,10 @@
 package app.nzyme.core.security.authentication;
 
+import java.util.Set;
+import java.util.HashSet;
+import java.nio.charset.StandardCharsets;
+import com.google.common.hash.Hashing;
+import com.google.common.hash.HashCode;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.crypto.Crypto;
 import app.nzyme.core.floorplans.db.TenantLocationEntry;
@@ -52,17 +57,17 @@ public class AuthenticationService {
                             throw new IllegalArgumentException("Key is empty.");
                         }
 
-                        try {
-                            return new String(
-                                    nzyme.getCrypto().decryptWithClusterKey(
-                                            BaseEncoding.base64().decode(secret)
-                                    )
-                            );
-                        } catch (Crypto.CryptoOperationException e) {
-                            throw new RuntimeException(e);
-                        }
+                        return decryptTapSecret(secret);
                     }
                 });
+    }
+
+    private String decryptTapSecret(String encryptedSecret) {
+        try {
+            return new String(nzyme.getCrypto().decryptWithClusterKey(BaseEncoding.base64().decode(encryptedSecret)));
+        } catch (Crypto.CryptoOperationException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     public void initialize() {
@@ -1039,10 +1044,56 @@ public class AuthenticationService {
         return Optional.empty();
     }
 
+    /*
+     * Asked for every request with a secret that no tap has, which anyone can send. The secrets of taps that were
+     * deleted lately are decrypted once a minute at most and compared as hashes. A tap that was deleted longer ago
+     * is told that its secret is not accepted, and gives up after a day instead of at once. Deleting a tap sets
+     * `updated_at`, which is what "lately" is read from.
+     */
+    public boolean isSecretOfDeletedTap(String secret) {
+        return deletedTapSecrets().hashes().contains(Hashing.sha256().hashString(secret, StandardCharsets.UTF_8));
+    }
+
+    private synchronized DeletedTapSecrets deletedTapSecrets() {
+        DeletedTapSecrets known = deletedTapSecrets;
+        if (known != null && known.loadedAt().isAfter(DateTime.now().minusSeconds(DELETED_TAP_SECRETS_SECONDS))) {
+            return known;
+        }
+
+        List<String> secrets = nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT secret FROM taps WHERE deleted = true AND updated_at > :since " +
+                                "ORDER BY updated_at DESC LIMIT :limit")
+                        .bind("since", DateTime.now().minusDays(DELETED_TAP_SECRETS_DAYS))
+                        .bind("limit", DELETED_TAP_SECRETS_LIMIT)
+                        .mapTo(String.class)
+                        .list()
+        );
+
+        Set<HashCode> hashes = new HashSet<>();
+        for (String encryptedSecret : secrets) {
+            try {
+                hashes.add(Hashing.sha256().hashString(decryptTapSecret(encryptedSecret), StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                throw new RuntimeException("Could not decrypt tap key.", e);
+            }
+        }
+
+        deletedTapSecrets = new DeletedTapSecrets(hashes, DateTime.now());
+        return deletedTapSecrets;
+    }
+
+    private static final int DELETED_TAP_SECRETS_SECONDS = 60;
+    private static final int DELETED_TAP_SECRETS_DAYS = 30;
+    private static final int DELETED_TAP_SECRETS_LIMIT = 1000;
+
+    private record DeletedTapSecrets(Set<HashCode> hashes, DateTime loadedAt) { }
+
+    private volatile DeletedTapSecrets deletedTapSecrets;
+
     public void deleteTap(UUID organizationId, UUID tenantId, UUID tapId) {
         nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE taps SET deleted = true WHERE organization_id = :organization_id " +
-                                "AND tenant_id = :tenant_id AND uuid = :uuid")
+                handle.createUpdate("UPDATE taps SET deleted = true, updated_at = NOW() " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND uuid = :uuid")
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bind("uuid", tapId)

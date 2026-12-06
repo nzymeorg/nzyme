@@ -6,7 +6,7 @@ use log::{error, info};
 use strum_macros::Display;
 use crate::helpers::timer::{record_timer, Timer};
 use crate::wired::packets::Datagram;
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::udp_conversations_report;
 use crate::messagebus::bus::Bus;
 use crate::metrics::Metrics;
@@ -39,7 +39,7 @@ const ORIENT_BY_BYTES_MIN_TOTAL: u64 = 50_000;
 const ORIENT_BY_BYTES_MAJORITY: f64 = 0.70;
 
 pub struct UdpTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     ethernet_bus: Arc<Bus>,
     metrics: Arc<Mutex<Metrics>>,
     conversations: Mutex<HashMap<L4Key, UdpConversation>>,
@@ -295,11 +295,11 @@ pub enum UdpConversationState {
 
 impl UdpTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>,
+    pub fn new(reports: Arc<ReportQueue>,
                ethernet_bus: Arc<Bus>,
                metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
-            leaderlink,
+            reports,
             ethernet_bus,
             metrics,
             conversations: Mutex::new(HashMap::new()),
@@ -451,15 +451,7 @@ impl UdpTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("udp/conversations", report) {
-                            error!("Could not submit UDP conversations report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for UDP conversations \
-                        report submission: {}", e)
-                }
+                self.reports.submit("udp/conversations", report);
 
                 // Delete all closed conversations.
                 conversations.retain(|_key, c| c.state != UdpConversationState::Closed);

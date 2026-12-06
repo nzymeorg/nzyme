@@ -1,6 +1,7 @@
 //! `nzyme-util tap top`: a top-like live view of what a tap is doing, fed by the tap's loopback telemetry
 //! socket. The same screen shows a live feed or, with `--replay`, a recording of one.
 
+pub mod journal;
 mod protocol;
 mod source;
 mod state;

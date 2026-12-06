@@ -6,6 +6,8 @@ case "$1" in
   purge)
     rm -rf /var/log/nzyme-tap
     rm -f /var/log/nzyme-tap-panic.log
+    # The journal holds what the tap recorded and could not deliver.
+    rm -rf /var/lib/nzyme-tap
     ;;
 esac
 

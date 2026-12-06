@@ -1,9 +1,11 @@
 package app.nzyme.core.tables.ethernet;
 
+import app.nzyme.core.taps.intake.StorageErrors;
+import com.google.common.collect.Lists;
+import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.assets.AssetInformation;
-import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.ethernet.l4.udp.UdpConversationState;
 import app.nzyme.core.ethernet.l4.udp.db.UdpConversationEntry;
 import app.nzyme.core.integrations.geoip.GeoIpLookupResult;
@@ -15,7 +17,6 @@ import app.nzyme.core.tables.TablesService;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.core.util.Tools;
-import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -67,24 +68,23 @@ public class UDPTable implements DataTable {
     }
 
     public void handleReport(UUID tapUuid, DateTime timestamp, UdpConversationsReport report) {
+        // Stored before the tap gets its answer: a tap discards a report once a node has accepted it.
         try (Timer.Context ignored = totalReportTimer.time()) {
-            tablesService.getProcessorPool().submit(() -> {
-                Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
-                if (tap.isEmpty()) {
-                    throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
+            if (tap.isEmpty()) {
+                throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            }
+
+            InternalAddresses.Rules internalAddresses = tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get());
+
+            tablesService.getNzyme().getDatabase().useHandle(handle -> {
+                try (Timer.Context ignored2 = conversationsReportTimer.time()) {
+                    writeConversations(handle, tap.get(), timestamp, report.conversations(), internalAddresses);
                 }
 
-                InternalAddresses.Rules internalAddresses = tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get());
-
-                tablesService.getNzyme().getDatabase().useHandle(handle -> {
-                    try (Timer.Context ignored2 = conversationsReportTimer.time()) {
-                        writeConversations(handle, tap.get(), timestamp, report.conversations(), internalAddresses);
-                    }
-
-                    try (Timer.Context ignored2 = assetRegistrationTimer.time()) {
-                        registerAssets(handle, tap.get(), timestamp, report.conversations());
-                    }
-                });
+                try (Timer.Context ignored2 = assetRegistrationTimer.time()) {
+                    registerAssets(handle, tap.get(), timestamp, report.conversations());
+                }
             });
         }
     }
@@ -94,6 +94,9 @@ public class UDPTable implements DataTable {
                                     DateTime timestamp,
                                     List<UdpConversationReport> conversations,
                                     InternalAddresses.Rules internalAddresses) {
+        // Not the time of the report. See the TCP table.
+        DateTime receivedAt = DateTime.now();
+
         PreparedBatch upsertBatch = handle.prepareBatch("INSERT INTO l4_sessions(tap_uuid, l4_type, " +
                 "session_key, untimed_session_key, source_mac, source_address, source_address_is_site_local, " +
                 "source_address_is_loopback, source_address_is_multicast, source_port, destination_mac, " +
@@ -270,7 +273,7 @@ public class UDPTable implements DataTable {
                         .bind("destination_address_geo_latitude", destinationGeo.map(g -> g.geo().latitude()).orElse(null))
                         .bind("destination_address_geo_longitude", destinationGeo.map(g -> g.geo().longitude()).orElse(null))
                         .bind("tags", tags)
-                        .bind("created_at", timestamp)
+                        .bind("created_at", receivedAt)
                         .add();
 
                 totalRxBytes += conversation.bytesCountRxIncremental();
@@ -303,6 +306,7 @@ public class UDPTable implements DataTable {
                         null
                 );
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not handle UDP conversation.", e);
             }
         }
@@ -310,6 +314,7 @@ public class UDPTable implements DataTable {
         try {
             upsertBatch.execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write UDP conversations.", e);
         }
 
@@ -335,17 +340,12 @@ public class UDPTable implements DataTable {
                     .bind("timestamp", timestamp)
                     .execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write UDP statistics.", e);
         }
     }
 
     private void registerAssets(Handle handle, Tap tap, DateTime timestamp, List<UdpConversationReport> conversations) {
-        PreparedBatch insertBatch = handle.prepareBatch("INSERT INTO assets(uuid, organization_id, tenant_id, " +
-                "mac, first_seen, last_seen, seen_udp, updated_at, created_at) VALUES(:uuid, " +
-                ":organization_id, :tenant_id, :mac, :first_seen, :last_seen, true, NOW(), NOW())");
-        PreparedBatch updateBatch = handle.prepareBatch("UPDATE assets SET last_seen = :last_seen, " +
-                "seen_udp = true, updated_at = NOW() WHERE id = :id");
-
         // We may have multiple sessions from the same client MAC. Pre-process and aggregate.
         Map<String, AssetInformation> assets = Maps.newHashMap();
         for (UdpConversationReport conversation : conversations) {
@@ -380,49 +380,14 @@ public class UDPTable implements DataTable {
             }
         }
 
-        for (AssetInformation assetInfo : assets.values()) {
-            try {
-                Optional<AssetEntry> asset = tablesService.getNzyme().getAssetsManager()
-                        .findAssetByMac(assetInfo.mac(), tap.organizationId(), tap.tenantId());
+        // In the order of the MAC addresses, like every table does it, so that the reports of two taps that are
+        // stored at the same time do not wait for each other's rows.
+        List<AssetInformation> ordered = Lists.newArrayList(assets.values());
+        ordered.sort(Comparator.comparing(AssetInformation::mac));
 
-                if (asset.isPresent()) {
-                    // We have an existing asset.
-                    updateBatch
-                            .bind("id", asset.get().id())
-                            .bind("last_seen", assetInfo.lastSeen())
-                            .add();
-                } else {
-                    // First time we are seeing this asset.
-                    UUID uuid = UUID.randomUUID();
-                    insertBatch
-                            .bind("uuid", uuid)
-                            .bind("organization_id", tap.organizationId())
-                            .bind("tenant_id", tap.tenantId())
-                            .bind("mac", assetInfo.mac())
-                            .bind("first_seen", assetInfo.firstSeen())
-                            .bind("last_seen", assetInfo.lastSeen())
-                            .add();
-
-                    // Handle new asset.
-                    tablesService.getNzyme().getAssetsManager().onNewAsset(
-                            Subsystem.ETHERNET,
-                            uuid,
-                            assetInfo.mac(),
-                            tap.organizationId(),
-                            tap.tenantId(),
-                            tap.uuid()
-                    );
-                }
-            } catch (Exception e) {
-                LOG.error("Could not register asset from UDP conversations.", e);
-            }
-        }
-
-        try {
-            updateBatch.execute();
-            insertBatch.execute();
-        } catch(Exception e) {
-            LOG.error("Could not write assets from UDP conversations.", e);
+        for (AssetInformation assetInfo : ordered) {
+            tablesService.getNzyme().getAssetsManager().registerSeen(
+                    handle, tap, assetInfo.mac(), assetInfo.firstSeen(), assetInfo.lastSeen(), AssetManager.SeenBy.UDP);
         }
     }
 

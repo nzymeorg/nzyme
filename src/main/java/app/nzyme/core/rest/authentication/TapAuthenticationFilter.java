@@ -17,6 +17,8 @@
 
 package app.nzyme.core.rest.authentication;
 
+import app.nzyme.core.taps.intake.ReportIntake;
+import org.joda.time.DateTime;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.security.authentication.db.TapPermissionEntry;
 import com.google.common.net.HttpHeaders;
@@ -88,13 +90,47 @@ public class TapAuthenticationFilter implements ContainerRequestFilter {
                     }
 
                 });
+
+                rejectLateReportWithoutRoom(requestContext);
+            } else if (nzyme.getAuthenticationService().isSecretOfDeletedTap(tapSecret)) {
+                // Tells the tap that waiting will not help, unlike a secret that is not known (yet).
+                LOG.debug("Rejected tap secret of a deleted tap.");
+                requestContext.abortWith(Response.status(Response.Status.GONE).build());
             } else {
                 LOG.warn("Rejected attempted authentication using invalid tap secret.");
                 abortWithUnauthorized(requestContext);
             }
         } catch (Exception e) {
+            // The secret was not found wrong: it could not be checked, for example without a database.
             LOG.info("Could not authenticate using tap secret.", e);
-            abortWithUnauthorized(requestContext);
+            requestContext.abortWith(Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .header(HttpHeaders.RETRY_AFTER, ReportIntake.retryAfterSeconds())
+                    .build());
+        }
+    }
+
+    // Before the body is read and parsed, which is most of the work of a request that is turned away.
+    private void rejectLateReportWithoutRoom(ContainerRequestContext requestContext) {
+        if (!requestContext.getUriInfo().getPath().contains("api/taps/tables")) {
+            return;
+        }
+
+        DateTime generatedAt;
+        try {
+            generatedAt = ReportIntake.parseGeneratedAt(
+                    requestContext.getHeaderString(ReportIntake.GENERATED_AT_HEADER),
+                    requestContext.getHeaderString(ReportIntake.AGE_HEADER),
+                    DateTime.now()
+            );
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+
+        ReportIntake intake = nzyme.getTablesService().intake();
+        if (generatedAt != null && ReportIntake.isLate(generatedAt, DateTime.now()) && !intake.hasRoomForLateReports()) {
+            requestContext.abortWith(Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .header(HttpHeaders.RETRY_AFTER, ReportIntake.retryAfterSeconds())
+                    .build());
         }
     }
 

@@ -7,7 +7,7 @@ use log::{error, info};
 use sha2::Sha256;
 use strum_macros::Display;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::uavs_report;
 use crate::metrics::Metrics;
 use crate::protocols::detection::taggers::remoteid::messages::{RemoteIdType, UavRemoteIdMessage, UavType};
@@ -20,7 +20,7 @@ use crate::wireless::dot11::supported_frequency::SupportedChannelWidth;
 pub struct UavTable {
     uavs: Mutex<HashMap<String, Uav>>,
     metrics: Arc<Mutex<Metrics>>,
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     engagement_control: Arc<EngagementControl>
 }
 
@@ -81,12 +81,12 @@ pub struct OperatorLocationReport {
 
 impl UavTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>,
+    pub fn new(reports: Arc<ReportQueue>,
                metrics: Arc<Mutex<Metrics>>,
                engagement_control: Arc<EngagementControl>) -> Self {
         UavTable {
             uavs: Mutex::new(HashMap::new()),
-            leaderlink,
+            reports,
             metrics,
             engagement_control
         }
@@ -200,15 +200,7 @@ impl UavTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("uav/uavs", report) {
-                            error!("Could not submit UAVs report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for UAVs \
-                                        report submission: {}", e)
-                }
+                self.reports.submit("uav/uavs", report);
 
             },
             Err(e) => {

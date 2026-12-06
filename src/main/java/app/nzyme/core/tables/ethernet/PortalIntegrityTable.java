@@ -1,5 +1,6 @@
 package app.nzyme.core.tables.ethernet;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.ethernet.portalintegrity.PortalIntegrity;
 import app.nzyme.core.ethernet.portalintegrity.PortalIntegrityJudge;
@@ -195,6 +196,7 @@ public class PortalIntegrityTable implements DataTable {
             try {
                 recordControlUrl(tapUuid, organizationId, tenantId, reportUuid, report, judgedHops);
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not record the control URL of portal integrity report [{}] of tap [{}].",
                         reportUuid, tapUuid, e);
             }

@@ -7,6 +7,7 @@ import app.nzyme.core.ethernet.spoofing.db.NameResolutionSpoofingFindingEntry;
 import app.nzyme.core.ethernet.spoofing.db.SpoofingExclusionEntry;
 import app.nzyme.core.rest.resources.taps.reports.tables.nameres.NameResolutionVictimReport;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
@@ -77,36 +78,56 @@ public class NameResolutionSpoofingDetector {
         DateTime lastSeen;
     }
 
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        nzyme.getTablesService().backfills().replay().replayWindows(
+                "spoofing_nameres",
+                organizationId,
+                tenantId,
+                () -> DetectionReplay.stepOf(spoofing.getConfiguration(organizationId, tenantId).nameresDetectionWindowMinutes()),
+                budget,
+                moment -> runForTenant(organizationId, tenantId, moment)
+        );
+    }
+
     public void runForTenant(UUID organizationId, UUID tenantId) {
+        runForTenant(organizationId, tenantId, null);
+    }
+
+    // Null is now. False if another node was running this detection for the tenant.
+    public boolean runForTenant(UUID organizationId, UUID tenantId, @Nullable DateTime moment) {
+        DateTime now = moment == null ? DateTime.now() : moment;
+
         SpoofingConfiguration config = spoofing.getConfiguration(organizationId, tenantId);
 
-        spoofing.retentionCleanNameResolutionFindings(
-                organizationId, tenantId, DateTime.now().minusDays(config.nameresRetentionTimeDays())
-        );
+        if (moment == null) {
+            spoofing.retentionCleanNameResolutionFindings(
+                    organizationId, tenantId, DateTime.now().minusDays(config.nameresRetentionTimeDays())
+            );
 
-        spoofing.retentionCleanNameResolutionResponses(
-                nzyme.getTapManager().findAllTapUuidsIncludingDeleted(organizationId, tenantId),
-                DateTime.now().minusDays(config.nameresResponsesRetentionTimeDays())
-        );
+            spoofing.retentionCleanNameResolutionResponses(
+                    nzyme.getTapManager().findAllTapUuidsIncludingDeleted(organizationId, tenantId),
+                    DateTime.now().minusDays(config.nameresResponsesRetentionTimeDays())
+            );
+        }
 
         List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
                 .stream().map(Tap::uuid).collect(Collectors.toList());
 
         if (taps.isEmpty()) {
             LOG.debug("Tenant [{}/{}] has no taps. Skipping name resolution spoofing detection.", organizationId, tenantId);
-            return;
+            return true;
         }
 
         if (!config.nameresDetectionEnabled()) {
             LOG.debug("Name resolution spoofing detection disabled for tenant [{}/{}]. Skipping.", organizationId, tenantId);
-            return;
+            return true;
         }
 
-        DateTime until = DateTime.now();
+        DateTime until = now;
         DateTime since = until.minusMinutes(config.nameresDetectionWindowMinutes());
 
         try (Timer.Context ignored = runTimer.time()) {
-            nzyme.getDatabase().useTransaction(handle -> {
+            return nzyme.getDatabase().inTransaction(handle -> {
                 // Only one node of a cluster processes a tenant at a time.
                 boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
                         .bind("key", "spoofing_nameres_detection:" + organizationId + ":" + tenantId)
@@ -116,7 +137,7 @@ public class NameResolutionSpoofingDetector {
                 if (!locked) {
                     LOG.debug("Name resolution spoofing detection for tenant [{}/{}] is running on another node. " +
                             "Skipping.", organizationId, tenantId);
-                    return;
+                    return false;
                 }
 
                 Map<String, ResponderActivity> responders = aggregate(readRows(handle, taps, since, until));
@@ -124,7 +145,9 @@ public class NameResolutionSpoofingDetector {
                 LOG.debug("Analyzing [{}] name resolution responders of tenant [{}/{}].",
                         responders.size(), organizationId, tenantId);
 
-                processResponders(handle, responders, config, since, organizationId, tenantId);
+                processResponders(handle, responders, config, since, until, organizationId, tenantId);
+
+                return true;
             });
         }
     }
@@ -173,6 +196,7 @@ public class NameResolutionSpoofingDetector {
                                    Map<String, ResponderActivity> responders,
                                    SpoofingConfiguration config,
                                    DateTime since,
+                                   DateTime until,
                                    UUID organizationId,
                                    UUID tenantId) {
         if (responders.isEmpty()) {
@@ -182,6 +206,11 @@ public class NameResolutionSpoofingDetector {
         Map<String, NameResolutionSpoofingFindingEntry> activeFindings = Maps.newHashMap();
         for (NameResolutionSpoofingFindingEntry finding : spoofing.findActiveNameResolutionFindingsOfTenant(
                 handle, organizationId, tenantId, since)) {
+            // A finding that began after the time that is looked at belongs to a later episode.
+            if (finding.firstSeen().isAfter(until)) {
+                continue;
+            }
+
             activeFindings.put(finding.responderMac(), finding);
         }
 

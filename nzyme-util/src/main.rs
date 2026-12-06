@@ -141,6 +141,10 @@ fn main() {
                     None => tap::run_top(address, record),
                 }
             }
+            TapSubcommand::Journal(journal) => {
+                // $ nzyme-util tap journal
+                tap::journal::run(journal);
+            }
         },
 
         None => {

@@ -261,15 +261,17 @@ public class HiddenAccessPoints {
         return result.stream().findFirst();
     }
 
-    public void touch(Handle handle, UUID organizationId, UUID tenantId, Collection<String> bssids) {
+    public void touch(Handle handle, UUID organizationId, UUID tenantId, Collection<String> bssids, DateTime seenAt) {
         if (bssids.isEmpty()) {
             return;
         }
 
         // Rows are locked in the order of their ID, like the actions of users do it, so that the two cannot deadlock.
-        handle.createUpdate("UPDATE " + TABLE + " SET last_seen = NOW() WHERE id IN (SELECT id FROM " + TABLE + " " +
+        handle.createUpdate("UPDATE " + TABLE + " SET last_seen = GREATEST(last_seen, :seen_at) " +
+                        "WHERE id IN (SELECT id FROM " + TABLE + " " +
                         "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
                         "AND bssid IN (SELECT unnest(CAST(:bssids AS text[]))) ORDER BY id FOR UPDATE)")
+                .bind("seen_at", seenAt)
                 .bind("organization_id", organizationId)
                 .bind("tenant_id", tenantId)
                 .bind("bssids", bssids.toArray(new String[0]))
@@ -277,11 +279,16 @@ public class HiddenAccessPoints {
     }
 
     // False if the access point is known already or the list of the tenant is full.
-    public boolean create(Handle handle, UUID organizationId, UUID tenantId, String bssid, Collection<UUID> alertTaps) {
+    public boolean create(Handle handle,
+                          UUID organizationId,
+                          UUID tenantId,
+                          String bssid,
+                          Collection<UUID> alertTaps,
+                          DateTime seenAt) {
         return handle.createUpdate("INSERT INTO " + TABLE + "(uuid, organization_id, tenant_id, bssid, " +
                         "is_approved, is_ignored, sibling_ssids, revealed_ssids, alert_taps, first_seen, last_seen) " +
                         "SELECT :uuid, :organization_id, :tenant_id, :bssid, false, false, '{}', '{}', :alert_taps, " +
-                        "NOW(), NOW() WHERE (SELECT COUNT(*) FROM " + TABLE + " WHERE organization_id = " +
+                        ":seen_at, :seen_at WHERE (SELECT COUNT(*) FROM " + TABLE + " WHERE organization_id = " +
                         ":organization_id AND tenant_id = :tenant_id) < :maximum " +
                         "ON CONFLICT (organization_id, tenant_id, bssid) DO NOTHING")
                 .bind("uuid", UUID.randomUUID())
@@ -289,6 +296,7 @@ public class HiddenAccessPoints {
                 .bind("tenant_id", tenantId)
                 .bind("bssid", bssid)
                 .bind("alert_taps", alertTaps.toArray(new UUID[0]))
+                .bind("seen_at", seenAt)
                 .bind("maximum", MAX_ENTRIES_PER_TENANT)
                 .execute() > 0;
     }

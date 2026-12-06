@@ -9,6 +9,7 @@ import TapOfflineConsequence from "./consequences/TapOfflineConsequence";
 import TapThroughputConsequence from "./consequences/TapThroughputConsequence";
 import TapDropConsequence from "./consequences/TapDropConsequence";
 import TapOffloadConsequence from "./consequences/TapOffloadConsequence";
+import TapJournalConsequence from "./consequences/TapJournalConsequence";
 import TapBufferConsequence from "./consequences/TapBufferConsequence";
 import TapErrorConsequence from "./consequences/TapErrorConsequence";
 import TapFilePermissionsConsequence from "./consequences/TapFilePermissionsConsequence";
@@ -72,6 +73,7 @@ function Consequences(props) {
         <TLSExpirationConsequence show={consequences.includes("tls_exp")} />
         <TapDropConsequence show={consequences.includes("tap_drop")} />
         <TapOffloadConsequence show={consequences.includes("tap_offload")} />
+        <TapJournalConsequence show={consequences.includes("tap_journal")} />
         <TapBufferConsequence show={consequences.includes("tap_buffer")} />
         <TapErrorConsequence show={consequences.includes("tap_error")} />
         <TapFilePermissionsConsequence show={consequences.includes("tap_file_permissions")} />

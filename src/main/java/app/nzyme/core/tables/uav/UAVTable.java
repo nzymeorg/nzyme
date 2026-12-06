@@ -8,6 +8,7 @@ import app.nzyme.core.shared.Classification;
 import app.nzyme.core.tables.DataTable;
 import app.nzyme.core.tables.TablesService;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.ReportIntake;
 import app.nzyme.core.uav.UavRegistryKeys;
 import app.nzyme.core.uav.db.UavEntry;
 import app.nzyme.core.uav.db.UavTypeEntry;
@@ -31,6 +32,8 @@ public class UAVTable implements DataTable {
 
     private static final Logger LOG = LogManager.getLogger(UAVTable.class);
 
+    private static final int TIMELINE_GAP_MINUTES = 5;
+
     private final TablesService tablesService;
 
     private final Timer totalReportTimer;
@@ -42,7 +45,7 @@ public class UAVTable implements DataTable {
                 .timer(MetricNames.UAV_TOTAL_REPORT_PROCESSING_TIMER);
     }
 
-    public void handleReport(UUID tapUuid, DateTime ignored, UavsReport report) {
+    public void handleReport(UUID tapUuid, DateTime timestamp, UavsReport report) {
         Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
 
         if (tap.isEmpty()) {
@@ -53,13 +56,13 @@ public class UAVTable implements DataTable {
 
         tablesService.getNzyme().getDatabase().useHandle(handle -> {
             try(Timer.Context ignored2 = totalReportTimer.time()) {
-                writeUavs(handle, tap.get(), report.uavs());
-                alertUavs(tap.get(), report.uavs());
+                writeUavs(handle, tap.get(), timestamp, report.uavs());
+                ReportIntake.afterStored(() -> alertUavs(tap.get(), report.uavs()));
             }
         });
     }
 
-    private void writeUavs(Handle handle, Tap tap, List<UavReport> uavs) {
+    private void writeUavs(Handle handle, Tap tap, DateTime reportedAt, List<UavReport> uavs) {
         PreparedBatch insertBatch = handle.prepareBatch("INSERT INTO uavs(tap_uuid, identifier, " +
                 "designation, uav_type, detection_source, id_serial, id_registration, id_utm, id_session, " +
                 "operator_id, rssi_average, operational_status, latitude, longitude, ground_track, speed, " +
@@ -358,7 +361,10 @@ public class UAVTable implements DataTable {
                 Optional<Long> timelineId = handle.createQuery("SELECT id FROM uavs_timelines " +
                                 "WHERE uav_identifier = :uav_identifier " +
                                 "AND tenant_id = :tenant_id AND organization_id = :organization_id " +
-                                "AND seen_to >= NOW() - INTERVAL '5 minutes'")
+                                "AND seen_to >= :active_since AND seen_from <= :reported_at " +
+                                "ORDER BY seen_to DESC LIMIT 1")
+                        .bind("active_since", reportedAt.minusMinutes(TIMELINE_GAP_MINUTES))
+                        .bind("reported_at", reportedAt)
                         .bind("uav_identifier", uav.identifier())
                         .bind("organization_id", tap.organizationId())
                         .bind("tenant_id", tap.tenantId())
@@ -367,7 +373,7 @@ public class UAVTable implements DataTable {
 
                 if (timelineId.isPresent()) {
                     // Update existing timeline.
-                    handle.createUpdate("UPDATE uavs_timelines SET seen_to = :seen_to WHERE id = :id")
+                    handle.createUpdate("UPDATE uavs_timelines SET seen_to = GREATEST(seen_to, :seen_to) WHERE id = :id")
                             .bind("seen_to", latestVectorTimestamp)
                             .bind("id", timelineId.get())
                             .execute();

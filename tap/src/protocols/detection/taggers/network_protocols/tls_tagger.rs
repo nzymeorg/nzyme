@@ -494,6 +494,8 @@ fn parse_server_hello(body: &[u8], record_version: TlsVersion) -> Option<(Server
     Some((hello, random, session_id))
 }
 
+const MAX_SERVER_NAME_LEN: usize = 255;
+
 fn parse_server_name(data: &[u8]) -> Option<String> {
     let mut list = Cursor::new(Cursor::new(data).vec_u16()?);
 
@@ -502,6 +504,8 @@ fn parse_server_name(data: &[u8]) -> Option<String> {
         let name = list.vec_u16()?;
 
         if name_type == SNI_TYPE_HOST_NAME {
+            // A host name is 253 bytes at most. The field takes 65,535, and whatever is in it would be stored.
+            let name = &name[..name.len().min(MAX_SERVER_NAME_LEN)];
             return Some(String::from_utf8_lossy(name).into_owned());
         }
     }

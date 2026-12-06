@@ -31,6 +31,7 @@ use configuration::Configuration;
 use state::tables::tables::Tables;
 use link::leaderlink::Leaderlink;
 use log::{error, info, warn};
+use nix::sys::signal::{SigSet, Signal};
 use toml::map::Map;
 use messagebus::bus::Bus;
 use wired::ethernet;
@@ -44,6 +45,7 @@ use wireless::{bluetooth, dot11};
 use crate::android::debug::android_debug::AndroidDebugListener;
 use crate::helpers::network::Channel;
 use crate::link::payloads::{ConfigurationReport, PrintedConfiguration};
+use crate::link::report_queue::ReportQueue;
 use crate::log_buffer::LogBuffer;
 use crate::log_monitor::LogMonitor;
 use crate::peripherals::limina::limina::Limina;
@@ -189,6 +191,14 @@ fn main() {
         exit(exit_code::EX_OK);
     }
 
+    // Blocked before any thread exists, so that the thread started below is the only one to receive them.
+    let mut stop_signals = SigSet::empty();
+    stop_signals.add(Signal::SIGTERM);
+    stop_signals.add(Signal::SIGINT);
+    if let Err(e) = stop_signals.thread_block() {
+        error!("Could not take over stop signals. Undelivered reports will not be journaled when the tap stops. {}", e);
+    }
+
     wired::interfaces::print_devices();
 
     protocols::tools::ip_tools::set_cgnat_is_internal(configuration.misc.cgnat_is_internal.unwrap_or(false));
@@ -224,6 +234,27 @@ fn main() {
         }
     };
 
+    let reports = match ReportQueue::new(&configuration, metrics.clone(), telemetry_events.clone()) {
+        Ok(reports) => reports,
+        Err(e) => {
+            error!("Fatal error: Could not set up report delivery to Nzyme leader. {}", e);
+            exit(exit_code::EX_CONFIG);
+        }
+    };
+    reports.spawn();
+
+    let stopping_reports = reports.clone();
+    thread::spawn(move || {
+        match stop_signals.wait() {
+            Ok(signal) => {
+                info!("Received {}. Stopping.", signal);
+                stopping_reports.flush();
+                exit(exit_code::EX_OK);
+            },
+            Err(e) => error!("Could not wait for stop signals: {}", e)
+        }
+    });
+
     // Launch limina if enabled.
     if configuration.general.limina == Some(true) {
         let limina = Limina::new(metrics.clone());
@@ -240,7 +271,7 @@ fn main() {
 
     let tables = Arc::new(Tables::new(
         metrics.clone(),
-        leaderlink.clone(),
+        reports.clone(),
         ethernet_bus.clone(),
         engagement_control,
         &configuration,
@@ -582,7 +613,7 @@ fn main() {
 
             let name = name.clone();
             let portalmetrics = metrics.clone();
-            let portallink = leaderlink.clone();
+            let portallink = reports.clone();
             let portalconfig = config.clone();
             let portalname = name.clone();
             thread::spawn(move || {

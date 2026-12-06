@@ -4,22 +4,22 @@ use log::error;
 use crate::wired::packets::SshSession;
 use crate::protocols::parsers::l4_key::L4Key;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::ssh_sessions_report;
 use crate::metrics::Metrics;
 use crate::state::tables::table_helpers::clear_mutex_hashmap;
 
 pub struct SshTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     sessions: Mutex<HashMap<L4Key, SshSession>>
 }
 
 impl SshTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
-            leaderlink,
+            reports,
             metrics,
             sessions: Mutex::new(HashMap::new())
         }
@@ -60,15 +60,7 @@ impl SshTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("ssh/sessions", report) {
-                            error!("Could not submit SSH sessions report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for SSH sessions \
-                                        report submission: {}", e)
-                }
+                self.reports.submit("ssh/sessions", report);
             },
             Err(e) => {
                 error!("Could not acquire SSH sessions table mutex for report generation: {}", e);

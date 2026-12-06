@@ -4,22 +4,22 @@ use log::{error};
 use crate::wireless::bluetooth::bluetooth_device_advertisement::BluetoothDeviceAdvertisement;
 use crate::wireless::bluetooth::detection::device_tagger::tag_device_advertisement;
 use crate::wireless::bluetooth::tables::bluetooth_device::BluetoothDevice;
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::bluetooth_devices_report;
 use crate::metrics::Metrics;
 
 pub struct BluetoothTable {
     metrics: Arc<Mutex<Metrics>>,
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     devices: Mutex<HashMap<String, BluetoothDevice>>
 }
 
 impl BluetoothTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
             metrics,
-            leaderlink,
+            reports,
             devices: Mutex::new(HashMap::new())
         }
     }
@@ -82,14 +82,7 @@ impl BluetoothTable {
                 };
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("bluetooth/devices", report) {
-                            error!("Could not submit Bluetooth devices report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire Bluetooth table lock for report submission: {}", e)
-                }
+                self.reports.submit("bluetooth/devices", report);
 
                 // Clean up.
                 devices.clear();

@@ -3,6 +3,9 @@ package app.nzyme.core.tables.dot11;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
+import app.nzyme.core.detection.alerts.ObservationTime;
+import app.nzyme.core.taps.intake.ReportIntake;
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.dot11.Dot11;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchRules;
 import app.nzyme.core.dot11.disco.ConnectionFrameType;
@@ -36,11 +39,15 @@ import jakarta.annotation.Nullable;
 import java.sql.Types;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public class Dot11Table implements DataTable {
 
     private static final Logger LOG = LogManager.getLogger(Dot11Table.class);
+
+    private static final String SSID_SAVEPOINT = "ssid";
+    private static final int CHECKS_WAIT_SECONDS = 30;
 
     private final TablesService tablesService;
     private final ObjectMapper om;
@@ -82,34 +89,37 @@ public class Dot11Table implements DataTable {
                 return;
             }
 
-            try (Timer.Context ignored2 = bssidReportTimer.time()) {
-                writeBSSIDs(tap.get(), timestamp, report.bssids(), tap.get().organizationId(), tap.get().tenantId());
-            }
+            // Alerts are raised once the report is stored.
+            tablesService.getNzyme().getDatabase().useTransaction(handle -> {
+                try (Timer.Context ignored2 = bssidReportTimer.time()) {
+                    writeBSSIDs(handle, tap.get(), timestamp, report.bssids(), tap.get().organizationId(), tap.get().tenantId());
+                }
 
-            try (Timer.Context ignored2 = clientsReportTimer.time()) {
-                writeClients(tap.get(), timestamp, report.clients());
-            }
+                try (Timer.Context ignored2 = clientsReportTimer.time()) {
+                    writeClients(handle, tap.get(), timestamp, report.clients());
+                }
 
-            try (Timer.Context ignored2 = discoReportTimer.time()) {
-                writeDisco(tap.get(), timestamp, report.disco());
-            }
+                try (Timer.Context ignored2 = discoReportTimer.time()) {
+                    writeDisco(handle, tap.get(), timestamp, report.disco());
+                }
 
-            try (Timer.Context ignored2 = connectionFramesReportTimer.time()) {
-                writeConnectionFrames(tap.get(), timestamp, report.connectionFrames());
-                writeFrameOverflows(tap.get(), timestamp, report.disco().overflow(), report.connectionFrameOverflow());
-            }
+                try (Timer.Context ignored2 = connectionFramesReportTimer.time()) {
+                    writeConnectionFrames(handle, tap.get(), timestamp, report.connectionFrames());
+                    writeFrameOverflows(handle, tap.get(), timestamp, report.disco().overflow(), report.connectionFrameOverflow());
+                }
 
-            try (Timer.Context ignored2 = channelSwitchReportTimer.time()) {
-                writeChannelSwitches(tap.get(), timestamp, report.channelSwitches());
-            }
+                try (Timer.Context ignored2 = channelSwitchReportTimer.time()) {
+                    writeChannelSwitches(handle, tap.get(), timestamp, report.channelSwitches());
+                }
 
-            try (Timer.Context ignored2 = alertTimer.time()) {
-                handleAlerts(tap.get(), report.alerts());
-            }
+                try (Timer.Context ignored2 = alertTimer.time()) {
+                    ReportIntake.afterStored(() -> handleAlerts(tap.get(), report.alerts()));
+                }
+            });
         }
     }
 
-    private void writeClients(Tap tap, DateTime timestamp, Map<String, Dot11ClientReport> clients) {
+    private void writeClients(Handle handle, Tap tap, DateTime timestamp, Map<String, Dot11ClientReport> clients) {
         Map<String, MonitoredProbeRequestEntry> monitoredProbeRequests = tablesService.getNzyme().getDot11()
                 .findAllMonitoredProbeRequests(tap.organizationId(), tap.tenantId(), Integer.MAX_VALUE, 0)
                 .stream()
@@ -119,68 +129,64 @@ public class Dot11Table implements DataTable {
             String clientMac = entry.getKey();
             Dot11ClientReport report = entry.getValue();
 
-            long clientDatabaseId = tablesService.getNzyme().getDatabase().withHandle(handle ->
-                    handle.createQuery("INSERT INTO dot11_clients(tap_uuid, client_mac, client_mac_is_randomized, " +
-                                    "wildcard_probe_requests, signal_strength_average, signal_strength_max, " +
-                                    "signal_strength_min, signal_by_frequency, created_at) VALUES(:tap_uuid, " +
-                                    ":client_mac, :client_mac_is_randomized, :wildcard_probe_requests, " +
-                                    ":signal_strength_average, :signal_strength_max, :signal_strength_min, " +
-                                    ":signal_by_frequency::jsonb, :created_at) RETURNING id")
-                            .bind("tap_uuid", tap.uuid())
-                            .bind("client_mac", clientMac)
-                            .bind("client_mac_is_randomized", Tools.macAddressIsRandomized(clientMac))
-                            .bind("wildcard_probe_requests", report.wildcardProbeRequests())
-                            .bind("signal_strength_average", report.signalStrength().average())
-                            .bind("signal_strength_min", report.signalStrength().min())
-                            .bind("signal_strength_max", report.signalStrength().max())
-                            .bind("signal_by_frequency", signalByFrequencyJson(report.signalByFrequency()))
-                            .bind("created_at", timestamp)
-                            .mapTo(Long.class)
-                            .one()
+            long clientDatabaseId = handle.createQuery("INSERT INTO dot11_clients(tap_uuid, client_mac, " +
+                            "client_mac_is_randomized, wildcard_probe_requests, signal_strength_average, " +
+                            "signal_strength_max, signal_strength_min, signal_by_frequency, created_at) " +
+                            "VALUES(:tap_uuid, :client_mac, :client_mac_is_randomized, " +
+                            ":wildcard_probe_requests, :signal_strength_average, :signal_strength_max, " +
+                            ":signal_strength_min, :signal_by_frequency::jsonb, :created_at) RETURNING id")
+                    .bind("tap_uuid", tap.uuid())
+                    .bind("client_mac", clientMac)
+                    .bind("client_mac_is_randomized", Tools.macAddressIsRandomized(clientMac))
+                    .bind("wildcard_probe_requests", report.wildcardProbeRequests())
+                    .bind("signal_strength_average", report.signalStrength().average())
+                    .bind("signal_strength_min", report.signalStrength().min())
+                    .bind("signal_strength_max", report.signalStrength().max())
+                    .bind("signal_by_frequency", signalByFrequencyJson(report.signalByFrequency()))
+                    .bind("created_at", timestamp)
+                    .mapTo(Long.class)
+                    .one();
+
+            PreparedBatch batch = handle.prepareBatch(
+                    "INSERT INTO dot11_client_probereq_ssids(client_id, ssid, frame_count, tap_uuid) " +
+                            "VALUES(:client_id, :ssid, :frame_count, :tap_uuid)"
             );
 
-            tablesService.getNzyme().getDatabase().useHandle(handle -> {
-                PreparedBatch batch = handle.prepareBatch(
-                        "INSERT INTO dot11_client_probereq_ssids(client_id, ssid, frame_count, tap_uuid) " +
-                                "VALUES(:client_id, :ssid, :frame_count, :tap_uuid)"
-                );
+            for (Map.Entry<String, Long> pr : report.probeRequestSSIDs().entrySet()) {
+                String ssid = Tools.sanitizeSSID(pr.getKey());
 
-                for (Map.Entry<String, Long> pr : report.probeRequestSSIDs().entrySet()) {
-                    String ssid = Tools.sanitizeSSID(pr.getKey());
+                // Check if we are monitoring for this probe request SSID and raise alert if so.
+                if (monitoredProbeRequests.containsKey(ssid)) {
+                    // Raise alert.
+                    Map<String, String> attributes = Maps.newHashMap();
+                    attributes.put("ssid", ssid);
+                    attributes.put("client_mac", clientMac);
 
-                    // Check if we are monitoring for this probe request SSID and raise alert if so.
-                    if (monitoredProbeRequests.containsKey(ssid)) {
-                        // Raise alert.
-                        Map<String, String> attributes = Maps.newHashMap();
-                        attributes.put("ssid", ssid);
-                        attributes.put("client_mac", clientMac);
-
-                        tablesService.getNzyme().getDetectionAlertService().raiseAlert(
-                                tap.organizationId(),
-                                tap.tenantId(),
-                                null,
-                                AlertOrigin.tap(tap.uuid()),
-                                DetectionType.DOT11_PROBEREQ,
-                                Subsystem.DOT11,
-                                "Monitored probe request for SSID \"" + ssid + "\" detected in range.",
-                                attributes,
-                                Set.of("ssid")
-                        );
-                    }
-
-                    batch.bind("client_id", clientDatabaseId)
-                            .bind("ssid", ssid)
-                            .bind("frame_count", pr.getValue())
-                            .bind("tap_uuid", tap.uuid())
-                            .add();
+                    ReportIntake.afterStored(() -> tablesService.getNzyme().getDetectionAlertService().raiseAlert(
+                            tap.organizationId(),
+                            tap.tenantId(),
+                            null,
+                            AlertOrigin.tap(tap.uuid()),
+                            DetectionType.DOT11_PROBEREQ,
+                            Subsystem.DOT11,
+                            "Monitored probe request for SSID \"" + ssid + "\" detected in range.",
+                            attributes,
+                            Set.of("ssid")
+                    ));
                 }
 
-                batch.execute();
-            });
+                batch.bind("client_id", clientDatabaseId)
+                        .bind("ssid", ssid)
+                        .bind("frame_count", pr.getValue())
+                        .bind("tap_uuid", tap.uuid())
+                        .add();
+            }
+
+            batch.execute();
         }
     }
 
-    public void writeBSSIDs(Tap tap, DateTime timestamp,
+    private void writeBSSIDs(Handle handle, Tap tap, DateTime timestamp,
                             Map<String, Dot11BSSIDReport> bssids,
                             UUID organizationId,
                             UUID tenantId) {
@@ -189,416 +195,443 @@ public class Dot11Table implements DataTable {
         List<String> monitoredSSIDNames = Lists.newArrayList();
         NzymeNode nzyme = tablesService.getNzyme();
 
-        nzyme.getDatabase().useHandle(handle -> {
-            for (MonitoredSSID s : nzyme.getDot11().findAllMonitoredSSIDs(tap.organizationId(), tap.tenantId())) {
-                if (!s.isEnabled()) {
-                    continue;
-                }
-
-                monitoredSSIDNames.add(s.ssid());
-
-                Map<String, PreLoadedMonitoredBSSID> preLoadedBSSIDs = Maps.newHashMap();
-                for (MonitoredBSSID b : nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(s.id())) {
-                    List<String> fingerprints = Lists.newArrayList();
-                    for (MonitoredFingerprint f : nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(b.id())) {
-                        fingerprints.add(f.fingerprint());
-                    }
-
-                    // Two requests at the same time can have stored a BSSID twice. Both rows count.
-                    PreLoadedMonitoredBSSID existing = preLoadedBSSIDs.get(b.bssid());
-                    if (existing != null) {
-                        fingerprints.addAll(existing.fingerprints());
-                    }
-
-                    preLoadedBSSIDs.put(b.bssid(), PreLoadedMonitoredBSSID.create(b.bssid(), fingerprints));
-                }
-
-                List<Integer> preLoadedChannels = Lists.newArrayList();
-                for (MonitoredChannel c : nzyme.getDot11().findMonitoredChannelsOfMonitoredNetwork(s.id())) {
-                    preLoadedChannels.add((int) c.frequency());
-                }
-
-                List<String> preLoadedSecuritySuites = Lists.newArrayList();
-                for (MonitoredSecuritySuite ss : nzyme.getDot11().findMonitoredSecuritySuitesOfMonitoredNetwork(s.id())) {
-                    preLoadedSecuritySuites.add(ss.securitySuite());
-                }
-
-                monitoredSSIDs.put(s.ssid(), PreLoadedMonitoredSSID.create(
-                        s.id(),
-                        s.uuid(),
-                        s.ssid(),
-                        preLoadedBSSIDs,
-                        preLoadedChannels,
-                        preLoadedSecuritySuites,
-                        s.enabledUnexpectedBSSID(),
-                        s.enabledUnexpectedChannel(),
-                        s.enabledUnexpectedSecuritySuites(),
-                        s.enabledUnexpectedFingerprint(),
-                        s.enabledUnexpectedSignalTracks(),
-                        s.enabledSimilarLookingSSID(),
-                        s.enabledSSIDSubstring(),
-                        s.detectionConfigSimilarLookingSSIDThreshold(),
-                        s.enabledSimilarLookingSSID()
-                                ? Sets.newHashSet(nzyme.getDot11().findAllowedSimilarSSIDs(s.id())) : Set.of()
-                ));
+        for (MonitoredSSID s : nzyme.getDot11().findAllMonitoredSSIDs(tap.organizationId(), tap.tenantId())) {
+            if (!s.isEnabled()) {
+                continue;
             }
 
+            monitoredSSIDNames.add(s.ssid());
 
-            List<Dot11BanditDescription> bandits = Lists.newArrayList();
-            if (nzyme.getDot11().builtInBanditAlertsEnabled(organizationId, tenantId)) {
-                bandits.addAll(Dot11Bandits.BUILT_IN);
+            Map<String, PreLoadedMonitoredBSSID> preLoadedBSSIDs = Maps.newHashMap();
+            for (MonitoredBSSID b : nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(s.id())) {
+                List<String> fingerprints = Lists.newArrayList();
+                for (MonitoredFingerprint f : nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(b.id())) {
+                    fingerprints.add(f.fingerprint());
+                }
+
+                // Two requests at the same time can have stored a BSSID twice. Both rows count.
+                PreLoadedMonitoredBSSID existing = preLoadedBSSIDs.get(b.bssid());
+                if (existing != null) {
+                    fingerprints.addAll(existing.fingerprints());
+                }
+
+                preLoadedBSSIDs.put(b.bssid(), PreLoadedMonitoredBSSID.create(b.bssid(), fingerprints));
             }
-            for (CustomBanditDescription bandit : nzyme.getDot11()
-                    .findAllCustomBandits(organizationId, tenantId, Integer.MAX_VALUE, 0)) {
-                List<String> fingerprints = nzyme.getDot11().findFingerprintsOfCustomBandit(bandit.id());
 
-                bandits.add(Dot11BanditDescription.create(
-                        bandit.uuid().toString(),
-                        true,
-                        bandit.name(),
-                        bandit.description(),
-                        fingerprints
-                ));
+            List<Integer> preLoadedChannels = Lists.newArrayList();
+            for (MonitoredChannel c : nzyme.getDot11().findMonitoredChannelsOfMonitoredNetwork(s.id())) {
+                preLoadedChannels.add((int) c.frequency());
             }
 
-            List<SSIDProcessingTask> ssidProcessingTasks = Lists.newArrayList();
+            List<String> preLoadedSecuritySuites = Lists.newArrayList();
+            for (MonitoredSecuritySuite ss : nzyme.getDot11().findMonitoredSecuritySuitesOfMonitoredNetwork(s.id())) {
+                preLoadedSecuritySuites.add(ss.securitySuite());
+            }
 
-            for (Map.Entry<String, Dot11BSSIDReport> entry : bssids.entrySet()) {
-                String bssid = entry.getKey();
-                Dot11BSSIDReport report = entry.getValue();
+            monitoredSSIDs.put(s.ssid(), PreLoadedMonitoredSSID.create(
+                    s.id(),
+                    s.uuid(),
+                    s.ssid(),
+                    preLoadedBSSIDs,
+                    preLoadedChannels,
+                    preLoadedSecuritySuites,
+                    s.enabledUnexpectedBSSID(),
+                    s.enabledUnexpectedChannel(),
+                    s.enabledUnexpectedSecuritySuites(),
+                    s.enabledUnexpectedFingerprint(),
+                    s.enabledUnexpectedSignalTracks(),
+                    s.enabledSimilarLookingSSID(),
+                    s.enabledSSIDSubstring(),
+                    s.detectionConfigSimilarLookingSSIDThreshold(),
+                    s.enabledSimilarLookingSSID()
+                            ? Sets.newHashSet(nzyme.getDot11().findAllowedSimilarSSIDs(s.id())) : Set.of()
+            ));
+        }
 
-                String[] fingerprintsArr = report.fingerprints().toArray(new String[0]);
 
-                // A name that is empty once sanitized is no name. Its frames belong to the hidden network.
-                long hiddenSSIDFrames = count(report.hiddenSSIDFrames());
-                List<Dot11AdvertisedNetworkReport> hiddenNetworks = Lists.newArrayList();
-                if (report.hiddenNetwork() != null) {
-                    hiddenNetworks.add(report.hiddenNetwork());
-                }
-                for (Map.Entry<String, Dot11AdvertisedNetworkReport> network : report.advertisedNetworks().entrySet()) {
-                    if (Tools.sanitizeSSID(network.getKey()).isEmpty()) {
-                        hiddenSSIDFrames += count(network.getValue().beaconAdvertisements())
-                                + count(network.getValue().probeResponseAdvertisements());
-                        hiddenNetworks.add(network.getValue());
-                    }
-                }
+        List<Dot11BanditDescription> bandits = Lists.newArrayList();
+        if (nzyme.getDot11().builtInBanditAlertsEnabled(organizationId, tenantId)) {
+            bandits.addAll(Dot11Bandits.BUILT_IN);
+        }
+        for (CustomBanditDescription bandit : nzyme.getDot11()
+                .findAllCustomBandits(organizationId, tenantId, Integer.MAX_VALUE, 0)) {
+            List<String> fingerprints = nzyme.getDot11().findFingerprintsOfCustomBandit(bandit.id());
 
-                HiddenNetwork hiddenNetwork = HiddenNetwork.of(hiddenNetworks, om);
-                checkHiddenNetworks(nzyme, monitoredSSIDs, bssid, hiddenNetworks, tap);
+            bandits.add(Dot11BanditDescription.create(
+                    bandit.uuid().toString(),
+                    true,
+                    bandit.name(),
+                    bandit.description(),
+                    fingerprints
+            ));
+        }
 
-                long bssidDatabaseId = handle.createQuery(
-                        "INSERT INTO dot11_bssids(tap_uuid, bssid, oui, " +
-                                "signal_strength_average, signal_strength_max, signal_strength_min, " +
-                                "hidden_ssid_frames, fingerprints, declared_frequencies, " +
-                                "hidden_beacon_advertisements, hidden_proberesp_advertisements, " +
-                                "hidden_channel_statistics, hidden_signal_histogram, hidden_declared_frequencies, " +
-                                "created_at) VALUES(:tap_uuid, :bssid, NULL, " +
-                                ":signal_strength_average, :signal_strength_max, :signal_strength_min, " +
-                                ":hidden_ssid_frames, :fingerprints, CAST(:declared_frequencies AS jsonb), " +
-                                ":hidden_beacon_advertisements, :hidden_proberesp_advertisements, " +
-                                "CAST(:hidden_channel_statistics AS jsonb), CAST(:hidden_signal_histogram AS jsonb), " +
-                                "CAST(:hidden_declared_frequencies AS jsonb), :created_at) RETURNING id")
-                        .bind("hidden_beacon_advertisements", hiddenNetwork.beaconAdvertisements())
-                        .bind("hidden_proberesp_advertisements", hiddenNetwork.probeResponseAdvertisements())
-                        .bind("hidden_channel_statistics", hiddenNetwork.channelStatistics())
-                        .bind("hidden_signal_histogram", hiddenNetwork.signalHistogram())
-                        .bind("hidden_declared_frequencies", hiddenNetwork.declaredFrequencies())
-                        .bind("tap_uuid", tap.uuid())
-                        .bind("bssid", bssid)
-                        .bind("signal_strength_average", report.signalStrength().average())
-                        .bind("signal_strength_max", report.signalStrength().max())
-                        .bind("signal_strength_min", report.signalStrength().min())
-                        .bind("hidden_ssid_frames", hiddenSSIDFrames)
-                        .bindBySqlType("fingerprints", fingerprintsArr, Types.ARRAY)
-                        .bind("declared_frequencies", declaredFrequenciesJson(
-                                declaredFrequencies(report.declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_BSSID)
-                        ))
-                        .bind("created_at", timestamp)
-                        .mapTo(Long.class)
-                        .one();
+        List<SSIDProcessingTask> ssidProcessingTasks = Lists.newArrayList();
 
-                // Check BSSID Fingerprints.
-                for (String fingerprint : report.fingerprints()) {
-                    // Is this a known bandit fingerprint?
-                    for (Dot11BanditDescription bandit : bandits) {
-                        if (bandit.fingerprints() != null && bandit.fingerprints().contains(fingerprint)) {
-                            Map<String, String> attributes = Maps.newHashMap();
-                            attributes.put("fingerprint", fingerprint);
-                            attributes.put("bssid", bssid);
-                            attributes.put("tap_uuid", tap.uuid().toString());
-                            attributes.put("bandit_name", bandit.name());
-                            attributes.put("bandit_description", bandit.description());
-                            attributes.put("bandit_is_custom", String.valueOf(bandit.isCustom()));
+        for (Map.Entry<String, Dot11BSSIDReport> entry : bssids.entrySet()) {
+            String bssid = entry.getKey();
+            Dot11BSSIDReport report = entry.getValue();
 
-                            tablesService.getNzyme().getDetectionAlertService().raiseAlert(
-                                    tap.organizationId(),
-                                    tap.tenantId(),
-                                    null,
-                                    AlertOrigin.tap(tap.uuid()),
-                                    DetectionType.DOT11_BANDIT_CONTACT,
-                                    Subsystem.DOT11,
-                                    "Bandit \"" + bandit.name() + "\" advertising BSSID \"" + bssid + "\" " +
-                                            "detected in range.",
-                                    attributes,
-                                    Set.of("bssid", "fingerprint", "bandit_is_custom")
-                            );
-                        }
-                    }
-                }
+            String[] fingerprintsArr = report.fingerprints().toArray(new String[0]);
 
-                // BSSID Clients.
-                PreparedBatch bssidClientsBatch = handle.prepareBatch(
-                        "INSERT INTO dot11_bssid_clients(bssid_id, client_mac, tx_frames, " +
-                                "tx_bytes, rx_frames, rx_bytes, signal_strength_average, " +
-                                "signal_strength_min, signal_strength_max, signal_by_frequency) " +
-                                "VALUES(:bssid_id, :client_mac, :tx_frames, :tx_bytes, :rx_frames, :rx_bytes, " +
-                                ":signal_strength_average, :signal_strength_min, :signal_strength_max, " +
-                                ":signal_by_frequency::jsonb)");
-
-                for (Map.Entry<String, Dot11ClientStatisticsReport> client : report.clients().entrySet()) {
-                    String mac = client.getKey();
-                    Dot11ClientStatisticsReport stats = client.getValue();
-                    Dot11SignalStrengthReport signal = stats.signalStrength() != null
-                            && isSignalStrength(stats.signalStrength()) ? stats.signalStrength() : null;
-
-                    if (!bssid.equals(mac)) { // Don't record BSSID itself.
-                        bssidClientsBatch
-                                .bind("bssid_id", bssidDatabaseId)
-                                .bind("client_mac", mac)
-                                .bind("tx_frames", stats.txFrames())
-                                .bind("tx_bytes", stats.txBytes())
-                                .bind("rx_frames", stats.rxFrames())
-                                .bind("rx_bytes", stats.rxBytes())
-                                .bind("signal_strength_average", signal == null ? null : signal.average())
-                                .bind("signal_strength_min", signal == null ? null : signal.min())
-                                .bind("signal_strength_max", signal == null ? null : signal.max())
-                                .bind("signal_by_frequency", signalByFrequencyJson(stats.signalByFrequency()))
-                                .add();
-                    }
-                }
-                bssidClientsBatch.execute();
-
-                // Pre-process all SSIDs.
-                for (Map.Entry<String, Dot11AdvertisedNetworkReport> ssidEntry : report.advertisedNetworks().entrySet()) {
-                    ssidProcessingTasks.add(SSIDProcessingTask.create(
-                            bssid, ssidEntry.getKey(), ssidEntry.getValue(), bssidDatabaseId, tap, timestamp
-                    ));
+            // A name that is empty once sanitized is no name. Its frames belong to the hidden network.
+            long hiddenSSIDFrames = count(report.hiddenSSIDFrames());
+            List<Dot11AdvertisedNetworkReport> hiddenNetworks = Lists.newArrayList();
+            if (report.hiddenNetwork() != null) {
+                hiddenNetworks.add(report.hiddenNetwork());
+            }
+            for (Map.Entry<String, Dot11AdvertisedNetworkReport> network : report.advertisedNetworks().entrySet()) {
+                if (Tools.sanitizeSSID(network.getKey()).isEmpty()) {
+                    hiddenSSIDFrames += count(network.getValue().beaconAdvertisements())
+                            + count(network.getValue().probeResponseAdvertisements());
+                    hiddenNetworks.add(network.getValue());
                 }
             }
 
-            // Write all SSIDs.
-            CountDownLatch latch = new CountDownLatch(ssidProcessingTasks.size());
-            for (SSIDProcessingTask ssidProcessingTask : ssidProcessingTasks) {
-                tablesService.getProcessorPool().submit(() -> {
-                    writeSSID(nzyme, handle, monitoredSSIDNames, monitoredSSIDs, ssidProcessingTask);
+            HiddenNetwork hiddenNetwork = HiddenNetwork.of(hiddenNetworks, om);
+            ReportIntake.afterStored(() -> checkHiddenNetworks(nzyme, monitoredSSIDs, bssid, hiddenNetworks, tap));
 
-                    latch.countDown();
-                });
-            }
-
-            // Wait for SSID processing to finish.
-            try {
-                latch.await();
-            } catch (InterruptedException e) {
-                LOG.error("SSID writer process interrupted.", e);
-            }
-        });
-    }
-
-    private void writeSSID(NzymeNode nzyme,
-                           Handle handle,
-                           List<String> monitoredSSIDNames,
-                           Map<String, PreLoadedMonitoredSSID> monitoredSSIDs,
-                           SSIDProcessingTask task) {
-
-        try {
-            // Replace all non-printable characters.
-            final String ssid = Tools.sanitizeSSID(task.ssid());
-
-            /*
-             * If all characters were sanitized away, this is a hidden SSID.
-             * (some access points build hidden SSIDs this way)
-             */
-            if (ssid.isEmpty()) {
-                return;
-            }
-
-            Double[] ratesArr = task.ssidReport().rates().toArray(new Double[0]);
-            String[] infraArr = task.ssidReport().infrastructureTypes().toArray(new String[0]);
-            Boolean[] wpsArr = task.ssidReport().wps().toArray(new Boolean[0]);
-            String[] fingerprintsArr = task.ssidReport().fingerprints().toArray(new String[0]);
-            String securitySettingsJson = om.writeValueAsString(task.ssidReport().security());
-            Map<Integer, Long> declaredFrequencies = declaredFrequencies(
-                    task.ssidReport().declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_SSID
-            );
-
-            Long ssidDatabaseId = handle.createQuery(
-                    "INSERT INTO dot11_ssids(bssid_id, tap_uuid, ssid, bssid, " +
+            long bssidDatabaseId = handle.createQuery(
+                    "INSERT INTO dot11_bssids(tap_uuid, bssid, oui, " +
                             "signal_strength_average, signal_strength_max, signal_strength_min, " +
-                            "beacon_advertisements, proberesp_advertisements, rates, infrastructure_types, " +
-                            "has_wps, security_settings, fingerprints, declared_frequencies, created_at) " +
-                            "VALUES(:bssid_id, :tap_uuid, :ssid, :bssid, :signal_strength_average, " +
-                            ":signal_strength_max, :signal_strength_min, :beacon_advertisements, " +
-                            ":proberesp_advertisements, :rates::double precision[], :infrastructure_types::text[], " +
-                            ":has_wps::bool[], :security_settings::jsonb, :fingerprints, " +
-                            "CAST(:declared_frequencies AS jsonb), :created_at) RETURNING *")
-                    .bind("bssid_id", task.bssidDatabaseId())
-                    .bind("tap_uuid", task.tap().uuid())
-                    .bind("ssid", ssid)
-                    .bind("bssid", task.bssid())
-                    .bind("signal_strength_average", task.ssidReport().signalStrength().average())
-                    .bind("signal_strength_max", task.ssidReport().signalStrength().max())
-                    .bind("signal_strength_min", task.ssidReport().signalStrength().min())
-                    .bind("beacon_advertisements", task.ssidReport().beaconAdvertisements())
-                    .bind("proberesp_advertisements", task.ssidReport().probeResponseAdvertisements())
-                    .bind("security_settings", securitySettingsJson)
-                    .bindBySqlType("rates", ratesArr, Types.ARRAY)
-                    .bindBySqlType("infrastructure_types", infraArr, Types.ARRAY)
-                    .bindBySqlType("has_wps", wpsArr, Types.ARRAY)
+                            "hidden_ssid_frames, fingerprints, declared_frequencies, " +
+                            "hidden_beacon_advertisements, hidden_proberesp_advertisements, " +
+                            "hidden_channel_statistics, hidden_signal_histogram, hidden_declared_frequencies, " +
+                            "created_at) VALUES(:tap_uuid, :bssid, NULL, " +
+                            ":signal_strength_average, :signal_strength_max, :signal_strength_min, " +
+                            ":hidden_ssid_frames, :fingerprints, CAST(:declared_frequencies AS jsonb), " +
+                            ":hidden_beacon_advertisements, :hidden_proberesp_advertisements, " +
+                            "CAST(:hidden_channel_statistics AS jsonb), CAST(:hidden_signal_histogram AS jsonb), " +
+                            "CAST(:hidden_declared_frequencies AS jsonb), :created_at) RETURNING id")
+                    .bind("hidden_beacon_advertisements", hiddenNetwork.beaconAdvertisements())
+                    .bind("hidden_proberesp_advertisements", hiddenNetwork.probeResponseAdvertisements())
+                    .bind("hidden_channel_statistics", hiddenNetwork.channelStatistics())
+                    .bind("hidden_signal_histogram", hiddenNetwork.signalHistogram())
+                    .bind("hidden_declared_frequencies", hiddenNetwork.declaredFrequencies())
+                    .bind("tap_uuid", tap.uuid())
+                    .bind("bssid", bssid)
+                    .bind("signal_strength_average", report.signalStrength().average())
+                    .bind("signal_strength_max", report.signalStrength().max())
+                    .bind("signal_strength_min", report.signalStrength().min())
+                    .bind("hidden_ssid_frames", hiddenSSIDFrames)
                     .bindBySqlType("fingerprints", fingerprintsArr, Types.ARRAY)
-                    .bind("declared_frequencies", declaredFrequenciesJson(declaredFrequencies))
-                    .bind("created_at", task.timestamp())
+                    .bind("declared_frequencies", declaredFrequenciesJson(
+                            declaredFrequencies(report.declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_BSSID)
+                    ))
+                    .bind("created_at", timestamp)
                     .mapTo(Long.class)
                     .one();
 
-            // Channel Statistics.
-            PreparedBatch statsBatch = handle.prepareBatch(
-                    "INSERT INTO dot11_channels(ssid_id, frequency, " +
-                            "frame_type, stats_bytes, stats_frames) VALUES(:ssid_id, " +
-                            ":frequency, :frame_type, :stats_bytes, :stats_frames)");
-            for (Map.Entry<Long, Map<String, Dot11ChannelStatisticsReport>> cs : task.ssidReport().channelStatistics().entrySet()) {
-                long frequency = cs.getKey();
-                for (Map.Entry<String, Dot11ChannelStatisticsReport> ft : cs.getValue().entrySet()) {
-                    String frameType = ft.getKey();
-                    Dot11ChannelStatisticsReport stats = ft.getValue();
+            // Check BSSID Fingerprints.
+            for (String fingerprint : report.fingerprints()) {
+                // Is this a known bandit fingerprint?
+                for (Dot11BanditDescription bandit : bandits) {
+                    if (bandit.fingerprints() != null && bandit.fingerprints().contains(fingerprint)) {
+                        Map<String, String> attributes = Maps.newHashMap();
+                        attributes.put("fingerprint", fingerprint);
+                        attributes.put("bssid", bssid);
+                        attributes.put("tap_uuid", tap.uuid().toString());
+                        attributes.put("bandit_name", bandit.name());
+                        attributes.put("bandit_description", bandit.description());
+                        attributes.put("bandit_is_custom", String.valueOf(bandit.isCustom()));
 
-                    statsBatch
-                            .bind("ssid_id", ssidDatabaseId)
-                            .bind("frequency", frequency)
-                            .bind("frame_type", frameType.toLowerCase())
-                            .bind("stats_bytes", stats.bytes())
-                            .bind("stats_frames", stats.frames())
+                        ReportIntake.afterStored(() -> tablesService.getNzyme().getDetectionAlertService().raiseAlert(
+                                tap.organizationId(),
+                                tap.tenantId(),
+                                null,
+                                AlertOrigin.tap(tap.uuid()),
+                                DetectionType.DOT11_BANDIT_CONTACT,
+                                Subsystem.DOT11,
+                                "Bandit \"" + bandit.name() + "\" advertising BSSID \"" + bssid + "\" " +
+                                        "detected in range.",
+                                attributes,
+                                Set.of("bssid", "fingerprint", "bandit_is_custom")
+                        ));
+                    }
+                }
+            }
+
+            // BSSID Clients.
+            PreparedBatch bssidClientsBatch = handle.prepareBatch(
+                    "INSERT INTO dot11_bssid_clients(bssid_id, client_mac, tx_frames, " +
+                            "tx_bytes, rx_frames, rx_bytes, signal_strength_average, " +
+                            "signal_strength_min, signal_strength_max, signal_by_frequency) " +
+                            "VALUES(:bssid_id, :client_mac, :tx_frames, :tx_bytes, :rx_frames, :rx_bytes, " +
+                            ":signal_strength_average, :signal_strength_min, :signal_strength_max, " +
+                            ":signal_by_frequency::jsonb)");
+
+            for (Map.Entry<String, Dot11ClientStatisticsReport> client : report.clients().entrySet()) {
+                String mac = client.getKey();
+                Dot11ClientStatisticsReport stats = client.getValue();
+                Dot11SignalStrengthReport signal = stats.signalStrength() != null
+                        && isSignalStrength(stats.signalStrength()) ? stats.signalStrength() : null;
+
+                if (!bssid.equals(mac)) { // Don't record BSSID itself.
+                    bssidClientsBatch
+                            .bind("bssid_id", bssidDatabaseId)
+                            .bind("client_mac", mac)
+                            .bind("tx_frames", stats.txFrames())
+                            .bind("tx_bytes", stats.txBytes())
+                            .bind("rx_frames", stats.rxFrames())
+                            .bind("rx_bytes", stats.rxBytes())
+                            .bind("signal_strength_average", signal == null ? null : signal.average())
+                            .bind("signal_strength_min", signal == null ? null : signal.min())
+                            .bind("signal_strength_max", signal == null ? null : signal.max())
+                            .bind("signal_by_frequency", signalByFrequencyJson(stats.signalByFrequency()))
                             .add();
                 }
             }
-            statsBatch.execute();
+            bssidClientsBatch.execute();
 
-            // Write channel signal histogram.
-            PreparedBatch histoBatch = handle.prepareBatch(
-                    "INSERT INTO dot11_channel_histograms(ssid_id, frequency, " +
-                            "signal_strength, frame_count) VALUES(:ssid_id, :frequency, " +
-                            ":signal_strength, :frame_count)");
-            for (Map.Entry<Long, Map<Long, Long>> channel : task.ssidReport().signalHistogram().entrySet()) {
-                long frequency = channel.getKey();
-                for (Map.Entry<Long, Long> histo : channel.getValue().entrySet()) {
-                    histoBatch
-                            .bind("ssid_id", ssidDatabaseId)
-                            .bind("frequency", frequency)
-                            .bind("signal_strength", histo.getKey())
-                            .bind("frame_count", histo.getValue())
-                            .add();
-                }
+            // Pre-process all SSIDs.
+            for (Map.Entry<String, Dot11AdvertisedNetworkReport> ssidEntry : report.advertisedNetworks().entrySet()) {
+                ssidProcessingTasks.add(SSIDProcessingTask.create(
+                        bssid, ssidEntry.getKey(), ssidEntry.getValue(), bssidDatabaseId, tap, timestamp
+                ));
             }
-            histoBatch.execute();
+        }
 
-            /*
-             * Check if this SSID is similar to any monitored SSIDs or includes a monitored substring. Skip
-             * other monitored SSIDs because they are considered trusted.
-             */
-            JaroWinkler jaroWinkler = new JaroWinkler();
-            for (PreLoadedMonitoredSSID monitoredSSID : monitoredSSIDs.values()) {
-                if (!monitoredSSIDNames.contains(ssid)) {
-                    // Similar looking SSIDs.
-                    if (monitoredSSID.enabledSimilarLookingSSID()
-                            && !monitoredSSID.allowedSimilarSSIDs().contains(ssid)) {
-                        double similarity = jaroWinkler
-                                .similarity(monitoredSSID.ssid().toLowerCase(), ssid.toLowerCase()) * 100.0;
+        // One after the other: a savepoint covers everything that follows it on the connection.
+        List<SSIDCheck> checks = Lists.newArrayList();
+        for (SSIDProcessingTask task : ssidProcessingTasks) {
+            StorageErrors.isolated(handle, SSID_SAVEPOINT,
+                    () -> writeSSID(handle, task).ifPresent(checks::add),
+                    e -> LOG.error("Could not write SSID of BSSID [{}] that tap [{}] reported. Skipping it.",
+                            task.bssid(), tap.uuid(), e));
+        }
 
-                        if (similarity > monitoredSSID.detectionConfigSimilarLookingSSIDThreshold()) {
+        ReportIntake.afterStored(() -> checkSSIDs(nzyme, monitoredSSIDNames, monitoredSSIDs, checks));
+    }
+
+    private Optional<SSIDCheck> writeSSID(Handle handle, SSIDProcessingTask task) {
+        // Replace all non-printable characters.
+        final String ssid = Tools.sanitizeSSID(task.ssid());
+
+        /*
+         * If all characters were sanitized away, this is a hidden SSID.
+         * (some access points build hidden SSIDs this way)
+         */
+        if (ssid.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Double[] ratesArr = task.ssidReport().rates().toArray(new Double[0]);
+        String[] infraArr = task.ssidReport().infrastructureTypes().toArray(new String[0]);
+        Boolean[] wpsArr = task.ssidReport().wps().toArray(new Boolean[0]);
+        String[] fingerprintsArr = task.ssidReport().fingerprints().toArray(new String[0]);
+        String securitySettingsJson = om.writeValueAsString(task.ssidReport().security());
+        Map<Integer, Long> declaredFrequencies = declaredFrequencies(
+                task.ssidReport().declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_SSID
+        );
+
+        Long ssidDatabaseId = handle.createQuery(
+                "INSERT INTO dot11_ssids(bssid_id, tap_uuid, ssid, bssid, " +
+                        "signal_strength_average, signal_strength_max, signal_strength_min, " +
+                        "beacon_advertisements, proberesp_advertisements, rates, infrastructure_types, " +
+                        "has_wps, security_settings, fingerprints, declared_frequencies, created_at) " +
+                        "VALUES(:bssid_id, :tap_uuid, :ssid, :bssid, :signal_strength_average, " +
+                        ":signal_strength_max, :signal_strength_min, :beacon_advertisements, " +
+                        ":proberesp_advertisements, :rates::double precision[], :infrastructure_types::text[], " +
+                        ":has_wps::bool[], :security_settings::jsonb, :fingerprints, " +
+                        "CAST(:declared_frequencies AS jsonb), :created_at) RETURNING *")
+                .bind("bssid_id", task.bssidDatabaseId())
+                .bind("tap_uuid", task.tap().uuid())
+                .bind("ssid", ssid)
+                .bind("bssid", task.bssid())
+                .bind("signal_strength_average", task.ssidReport().signalStrength().average())
+                .bind("signal_strength_max", task.ssidReport().signalStrength().max())
+                .bind("signal_strength_min", task.ssidReport().signalStrength().min())
+                .bind("beacon_advertisements", task.ssidReport().beaconAdvertisements())
+                .bind("proberesp_advertisements", task.ssidReport().probeResponseAdvertisements())
+                .bind("security_settings", securitySettingsJson)
+                .bindBySqlType("rates", ratesArr, Types.ARRAY)
+                .bindBySqlType("infrastructure_types", infraArr, Types.ARRAY)
+                .bindBySqlType("has_wps", wpsArr, Types.ARRAY)
+                .bindBySqlType("fingerprints", fingerprintsArr, Types.ARRAY)
+                .bind("declared_frequencies", declaredFrequenciesJson(declaredFrequencies))
+                .bind("created_at", task.timestamp())
+                .mapTo(Long.class)
+                .one();
+
+        // Channel Statistics.
+        PreparedBatch statsBatch = handle.prepareBatch(
+                "INSERT INTO dot11_channels(ssid_id, frequency, " +
+                        "frame_type, stats_bytes, stats_frames) VALUES(:ssid_id, " +
+                        ":frequency, :frame_type, :stats_bytes, :stats_frames)");
+        for (Map.Entry<Long, Map<String, Dot11ChannelStatisticsReport>> cs : task.ssidReport().channelStatistics().entrySet()) {
+            long frequency = cs.getKey();
+            for (Map.Entry<String, Dot11ChannelStatisticsReport> ft : cs.getValue().entrySet()) {
+                String frameType = ft.getKey();
+                Dot11ChannelStatisticsReport stats = ft.getValue();
+
+                statsBatch
+                        .bind("ssid_id", ssidDatabaseId)
+                        .bind("frequency", frequency)
+                        .bind("frame_type", frameType.toLowerCase())
+                        .bind("stats_bytes", stats.bytes())
+                        .bind("stats_frames", stats.frames())
+                        .add();
+            }
+        }
+        statsBatch.execute();
+
+        // Write channel signal histogram.
+        PreparedBatch histoBatch = handle.prepareBatch(
+                "INSERT INTO dot11_channel_histograms(ssid_id, frequency, " +
+                        "signal_strength, frame_count) VALUES(:ssid_id, :frequency, " +
+                        ":signal_strength, :frame_count)");
+        for (Map.Entry<Long, Map<Long, Long>> channel : task.ssidReport().signalHistogram().entrySet()) {
+            long frequency = channel.getKey();
+            for (Map.Entry<Long, Long> histo : channel.getValue().entrySet()) {
+                histoBatch
+                        .bind("ssid_id", ssidDatabaseId)
+                        .bind("frequency", frequency)
+                        .bind("signal_strength", histo.getKey())
+                        .bind("frame_count", histo.getValue())
+                        .add();
+            }
+        }
+        histoBatch.execute();
+
+        return Optional.of(new SSIDCheck(ssid, declaredFrequencies, task));
+    }
+
+    /*
+     * In the pool, after the report is stored and its connection is given back. A report that waits for the pool
+     * while it holds locks and a connection waits for good if a check needs one of them.
+     */
+    private void checkSSIDs(NzymeNode nzyme,
+                            List<String> monitoredSSIDNames,
+                            Map<String, PreLoadedMonitoredSSID> monitoredSSIDs,
+                            List<SSIDCheck> checks) {
+        CountDownLatch latch = new CountDownLatch(checks.size());
+        for (SSIDCheck check : checks) {
+            tablesService.getProcessorPool().submit(ObservationTime.keep(() -> {
+                try {
+                    checkSSID(nzyme, monitoredSSIDNames, monitoredSSIDs, check);
+                } catch (Exception e) {
+                    LOG.error("Could not check SSID of BSSID [{}].", check.task().bssid(), e);
+                } finally {
+                    latch.countDown();
+                }
+            }));
+        }
+
+        // The tap gets its answer when the checks are through, which keeps reports from piling up in the pool. Not
+        // for longer than the tap waits for an answer: the checks go on, and the report is stored either way.
+        try {
+            if (!latch.await(CHECKS_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                LOG.warn("Checks of <{}> SSIDs of a tap report take longer than <{}> seconds. Not waiting for them.",
+                        checks.size(), CHECKS_WAIT_SECONDS);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private record SSIDCheck(String ssid, Map<Integer, Long> declaredFrequencies, SSIDProcessingTask task) { }
+
+    private void checkSSID(NzymeNode nzyme,
+                           List<String> monitoredSSIDNames,
+                           Map<String, PreLoadedMonitoredSSID> monitoredSSIDs,
+                           SSIDCheck check) {
+        String ssid = check.ssid();
+
+        /*
+         * Check if this SSID is similar to any monitored SSIDs or includes a monitored substring. Skip
+         * other monitored SSIDs because they are considered trusted.
+         */
+        JaroWinkler jaroWinkler = new JaroWinkler();
+        for (PreLoadedMonitoredSSID monitoredSSID : monitoredSSIDs.values()) {
+            if (!monitoredSSIDNames.contains(ssid)) {
+                // Similar looking SSIDs.
+                if (monitoredSSID.enabledSimilarLookingSSID()
+                        && !monitoredSSID.allowedSimilarSSIDs().contains(ssid)) {
+                    double similarity = jaroWinkler
+                            .similarity(monitoredSSID.ssid().toLowerCase(), ssid.toLowerCase()) * 100.0;
+
+                    if (similarity > monitoredSSID.detectionConfigSimilarLookingSSIDThreshold()) {
+                        Map<String, String> attributes = Maps.newHashMap();
+                        attributes.put("similar_ssid", ssid);
+                        attributes.put("similarity", String.valueOf(similarity));
+                        attributes.put("similarity_threshold",
+                                String.valueOf(monitoredSSID.detectionConfigSimilarLookingSSIDThreshold()));
+
+                        nzyme.getDetectionAlertService().raiseAlert(
+                                check.task().tap().organizationId(),
+                                check.task().tap().tenantId(),
+                                monitoredSSID.uuid(),
+                                AlertOrigin.tap(check.task().tap().uuid()),
+                                DetectionType.DOT11_MONITOR_SIMILAR_LOOKING_SSID,
+                                Subsystem.DOT11,
+                                "SSID \"" + ssid + "\" looking similar to monitored network SSID " +
+                                        "\"" + monitoredSSID.ssid() + "\"",
+                                attributes,
+                                Set.of("similar_ssid")
+                        );
+                    }
+                }
+
+                // Restricted substrings.
+                if (monitoredSSID.enabledSSIDSubstring()) {
+                    // Pull all restricted substrings.
+                    for (RestrictedSSIDSubstring rss :
+                            nzyme.getDot11().findAllRestrictedSSIDSubstrings(monitoredSSID.id())) {
+                        if (ssid.toLowerCase().contains(rss.substring().toLowerCase())) {
                             Map<String, String> attributes = Maps.newHashMap();
-                            attributes.put("similar_ssid", ssid);
-                            attributes.put("similarity", String.valueOf(similarity));
-                            attributes.put("similarity_threshold",
-                                    String.valueOf(monitoredSSID.detectionConfigSimilarLookingSSIDThreshold()));
+                            attributes.put("ssid", ssid);
+                            attributes.put("restricted_substring", rss.substring());
 
                             nzyme.getDetectionAlertService().raiseAlert(
-                                    task.tap().organizationId(),
-                                    task.tap().tenantId(),
+                                    check.task().tap().organizationId(),
+                                    check.task().tap().tenantId(),
                                     monitoredSSID.uuid(),
-                                    AlertOrigin.tap(task.tap().uuid()),
-                                    DetectionType.DOT11_MONITOR_SIMILAR_LOOKING_SSID,
+                                    AlertOrigin.tap(check.task().tap().uuid()),
+                                    DetectionType.DOT11_MONITOR_SSID_SUBSTRING,
                                     Subsystem.DOT11,
-                                    "SSID \"" + ssid + "\" looking similar to monitored network SSID " +
-                                            "\"" + monitoredSSID.ssid() + "\"",
+                                    "SSID \"" + ssid + "\" contains restricted " +
+                                            "substring \"" + rss.substring() + "\"",
                                     attributes,
-                                    Set.of("similar_ssid")
+                                    Set.of("ssid", "restricted_substring")
                             );
                         }
                     }
-
-                    // Restricted substrings.
-                    if (monitoredSSID.enabledSSIDSubstring()) {
-                        // Pull all restricted substrings.
-                        for (RestrictedSSIDSubstring rss :
-                                nzyme.getDot11().findAllRestrictedSSIDSubstrings(monitoredSSID.id())) {
-                            if (ssid.toLowerCase().contains(rss.substring().toLowerCase())) {
-                                Map<String, String> attributes = Maps.newHashMap();
-                                attributes.put("ssid", ssid);
-                                attributes.put("restricted_substring", rss.substring());
-
-                                nzyme.getDetectionAlertService().raiseAlert(
-                                        task.tap().organizationId(),
-                                        task.tap().tenantId(),
-                                        monitoredSSID.uuid(),
-                                        AlertOrigin.tap(task.tap().uuid()),
-                                        DetectionType.DOT11_MONITOR_SSID_SUBSTRING,
-                                        Subsystem.DOT11,
-                                        "SSID \"" + ssid + "\" contains restricted " +
-                                                "substring \"" + rss.substring() + "\"",
-                                        attributes,
-                                        Set.of("ssid", "restricted_substring")
-                                );
-                            }
-                        }
-                    }
                 }
             }
+        }
 
-            // Network Monitoring / Alerting.
-            PreLoadedMonitoredSSID monitoredSSID = monitoredSSIDs.get(ssid);
-            if (monitoredSSID != null) {
-                // This is a monitored SSID.
+        // Network Monitoring / Alerting.
+        PreLoadedMonitoredSSID monitoredSSID = monitoredSSIDs.get(ssid);
+        if (monitoredSSID != null) {
+            // This is a monitored SSID.
 
-                PreLoadedMonitoredBSSID monitoredBSSID = monitoredSSID.bssids().get(task.bssid());
-                if (monitoredBSSID == null) {
-                    if (monitoredSSID.enabledUnexpectedBSSID()) {
-                        // Unexpected BSSID.
-                        Map<String, String> attributes = Maps.newHashMap();
-                        attributes.put("bssid", task.bssid());
+            PreLoadedMonitoredBSSID monitoredBSSID = monitoredSSID.bssids().get(check.task().bssid());
+            if (monitoredBSSID == null) {
+                if (monitoredSSID.enabledUnexpectedBSSID()) {
+                    // Unexpected BSSID.
+                    Map<String, String> attributes = Maps.newHashMap();
+                    attributes.put("bssid", check.task().bssid());
 
-                        nzyme.getDetectionAlertService().raiseAlert(
-                                task.tap().organizationId(),
-                                task.tap().tenantId(),
-                                monitoredSSID.uuid(),
-                                AlertOrigin.tap(task.tap().uuid()),
-                                DetectionType.DOT11_MONITOR_BSSID,
-                                Subsystem.DOT11,
-                                "Monitored network \"" + monitoredSSID.ssid() + "\" advertised with " +
-                                        "unexpected BSSID \"" + task.bssid() + "\"",
-                                attributes,
-                                Set.of("bssid")
-                        );
-                    }
-                } else {
-                    checkFingerprints(nzyme, monitoredSSID, monitoredBSSID, task.bssid(),
-                            task.ssidReport().fingerprints(), task.tap());
+                    nzyme.getDetectionAlertService().raiseAlert(
+                            check.task().tap().organizationId(),
+                            check.task().tap().tenantId(),
+                            monitoredSSID.uuid(),
+                            AlertOrigin.tap(check.task().tap().uuid()),
+                            DetectionType.DOT11_MONITOR_BSSID,
+                            Subsystem.DOT11,
+                            "Monitored network \"" + monitoredSSID.ssid() + "\" advertised with " +
+                                    "unexpected BSSID \"" + check.task().bssid() + "\"",
+                            attributes,
+                            Set.of("bssid")
+                    );
                 }
-
-                checkChannels(nzyme, monitoredSSID, declaredFrequencies.keySet(), task.tap());
-                checkSecuritySuites(nzyme, monitoredSSID, task.ssidReport().security(), task.tap());
+            } else {
+                checkFingerprints(nzyme, monitoredSSID, monitoredBSSID, check.task().bssid(),
+                        check.task().ssidReport().fingerprints(), check.task().tap());
             }
-        } catch(Exception e) {
-            LOG.error("Could not write SSID.", e);
+
+            checkChannels(nzyme, monitoredSSID, check.declaredFrequencies().keySet(), check.task().tap());
+            checkSecuritySuites(nzyme, monitoredSSID, check.task().ssidReport().security(), check.task().tap());
         }
     }
 
@@ -728,7 +761,7 @@ public class Dot11Table implements DataTable {
     private static final int MAX_CONNECTION_FRAMES_PER_REPORT = 5000;
     private static final long MAX_FRAME_AGE_MS = 120000;
 
-    private void writeDisco(Tap tap, DateTime timestamp, Dot11DiscoReport disco) {
+    private void writeDisco(Handle handle, Tap tap, DateTime timestamp, Dot11DiscoReport disco) {
         List<Dot11DiscoFrameReport> frames = disco.frames();
         if (frames.isEmpty()) {
             return;
@@ -750,50 +783,48 @@ public class Dot11Table implements DataTable {
             return;
         }
 
-        tablesService.getNzyme().getDatabase().useHandle(handle -> {
-            PreparedBatch batch = handle.prepareBatch(
-                    "INSERT INTO dot11_disco_frames(tap_uuid, disco_type, transmitter, receiver, bssid, " +
-                            "reason_code, is_protected, frequency, signal_strength_min, signal_strength_max, " +
-                            "signal_strength_average, frame_count, retry_frames, pair_sequence_numbers, " +
-                            "integrity_frames, order_frames, signal_histogram, first_seen, last_seen, created_at) " +
-                            "VALUES(:tap_uuid, :disco_type, " +
-                            ":transmitter, :receiver, :bssid, :reason_code, :is_protected, :frequency, " +
-                            ":signal_strength_min, :signal_strength_max, :signal_strength_average, :frame_count, " +
-                            ":retry_frames, :pair_sequence_numbers, :integrity_frames, :order_frames, " +
-                            ":signal_histogram::jsonb, :first_seen, :last_seen, :created_at)"
-            );
+        PreparedBatch batch = handle.prepareBatch(
+                "INSERT INTO dot11_disco_frames(tap_uuid, disco_type, transmitter, receiver, bssid, " +
+                        "reason_code, is_protected, frequency, signal_strength_min, signal_strength_max, " +
+                        "signal_strength_average, frame_count, retry_frames, pair_sequence_numbers, " +
+                        "integrity_frames, order_frames, signal_histogram, first_seen, last_seen, created_at) " +
+                        "VALUES(:tap_uuid, :disco_type, " +
+                        ":transmitter, :receiver, :bssid, :reason_code, :is_protected, :frequency, " +
+                        ":signal_strength_min, :signal_strength_max, :signal_strength_average, :frame_count, " +
+                        ":retry_frames, :pair_sequence_numbers, :integrity_frames, :order_frames, " +
+                        ":signal_histogram::jsonb, :first_seen, :last_seen, :created_at)"
+        );
 
-            for (Dot11DiscoFrameReport frame : valid) {
-                Dot11SignalStrengthReport signal = frame.signalStrength();
+        for (Dot11DiscoFrameReport frame : valid) {
+            Dot11SignalStrengthReport signal = frame.signalStrength();
 
-                batch.bind("tap_uuid", tap.uuid())
-                        .bind("disco_type", frame.discoType())
-                        .bind("transmitter", frame.transmitter().toUpperCase())
-                        .bind("receiver", frame.receiver().toUpperCase())
-                        .bind("bssid", frame.bssid().toUpperCase())
-                        .bind("reason_code", frame.isProtected() ? null : frame.reasonCode())
-                        .bind("is_protected", frame.isProtected())
-                        .bind("frequency", frame.frequency())
-                        .bind("signal_strength_min", signal == null ? null : signal.min())
-                        .bind("signal_strength_max", signal == null ? null : signal.max())
-                        .bind("signal_strength_average", signal == null ? null : signal.average())
-                        .bind("frame_count", frame.frameCount())
-                        .bind("retry_frames", frame.retryFrames())
-                        .bind("pair_sequence_numbers", frame.pairSequenceNumbers())
-                        .bind("integrity_frames", frame.integrityFrames())
-                        .bind("order_frames", frame.orderFrames())
-                        .bind("signal_histogram", signalHistogramJson(frame.signalHistogram()))
-                        .bind("first_seen", timestamp.minus(Math.min(frame.oldestFrameAgeMs(), MAX_FRAME_AGE_MS)))
-                        .bind("last_seen", timestamp.minus(Math.min(frame.newestFrameAgeMs(), MAX_FRAME_AGE_MS)))
-                        .bind("created_at", timestamp)
-                        .add();
-            }
+            batch.bind("tap_uuid", tap.uuid())
+                    .bind("disco_type", frame.discoType())
+                    .bind("transmitter", frame.transmitter().toUpperCase())
+                    .bind("receiver", frame.receiver().toUpperCase())
+                    .bind("bssid", frame.bssid().toUpperCase())
+                    .bind("reason_code", frame.isProtected() ? null : frame.reasonCode())
+                    .bind("is_protected", frame.isProtected())
+                    .bind("frequency", frame.frequency())
+                    .bind("signal_strength_min", signal == null ? null : signal.min())
+                    .bind("signal_strength_max", signal == null ? null : signal.max())
+                    .bind("signal_strength_average", signal == null ? null : signal.average())
+                    .bind("frame_count", frame.frameCount())
+                    .bind("retry_frames", frame.retryFrames())
+                    .bind("pair_sequence_numbers", frame.pairSequenceNumbers())
+                    .bind("integrity_frames", frame.integrityFrames())
+                    .bind("order_frames", frame.orderFrames())
+                    .bind("signal_histogram", signalHistogramJson(frame.signalHistogram()))
+                    .bind("first_seen", timestamp.minus(Math.min(frame.oldestFrameAgeMs(), MAX_FRAME_AGE_MS)))
+                    .bind("last_seen", timestamp.minus(Math.min(frame.newestFrameAgeMs(), MAX_FRAME_AGE_MS)))
+                    .bind("created_at", timestamp)
+                    .add();
+        }
 
-            batch.execute();
-        });
+        batch.execute();
     }
 
-    private void writeConnectionFrames(Tap tap, DateTime timestamp, List<Dot11ConnectionFrameReport> frames) {
+    private void writeConnectionFrames(Handle handle, Tap tap, DateTime timestamp, List<Dot11ConnectionFrameReport> frames) {
         if (frames.isEmpty()) {
             return;
         }
@@ -814,42 +845,40 @@ public class Dot11Table implements DataTable {
             return;
         }
 
-        tablesService.getNzyme().getDatabase().useHandle(handle -> {
-            PreparedBatch batch = handle.prepareBatch(
-                    "INSERT INTO dot11_connection_frames(tap_uuid, frame_type, transmitter, receiver, bssid, " +
-                            "algorithm, transaction, status_code, frequency, signal_strength_min, " +
-                            "signal_strength_max, signal_strength_average, frame_count, retry_frames, first_seen, " +
-                            "last_seen, created_at) VALUES(:tap_uuid, :frame_type, :transmitter, :receiver, :bssid, " +
-                            ":algorithm, :transaction, :status_code, :frequency, :signal_strength_min, " +
-                            ":signal_strength_max, :signal_strength_average, :frame_count, :retry_frames, " +
-                            ":first_seen, :last_seen, :created_at)"
-            );
+        PreparedBatch batch = handle.prepareBatch(
+                "INSERT INTO dot11_connection_frames(tap_uuid, frame_type, transmitter, receiver, bssid, " +
+                        "algorithm, transaction, status_code, frequency, signal_strength_min, " +
+                        "signal_strength_max, signal_strength_average, frame_count, retry_frames, first_seen, " +
+                        "last_seen, created_at) VALUES(:tap_uuid, :frame_type, :transmitter, :receiver, :bssid, " +
+                        ":algorithm, :transaction, :status_code, :frequency, :signal_strength_min, " +
+                        ":signal_strength_max, :signal_strength_average, :frame_count, :retry_frames, " +
+                        ":first_seen, :last_seen, :created_at)"
+        );
 
-            for (Dot11ConnectionFrameReport frame : valid) {
-                Dot11SignalStrengthReport signal = frame.signalStrength();
+        for (Dot11ConnectionFrameReport frame : valid) {
+            Dot11SignalStrengthReport signal = frame.signalStrength();
 
-                batch.bind("tap_uuid", tap.uuid())
-                        .bind("frame_type", frame.frameType())
-                        .bind("transmitter", frame.transmitter().toUpperCase())
-                        .bind("receiver", frame.receiver().toUpperCase())
-                        .bind("bssid", frame.bssid().toUpperCase())
-                        .bind("algorithm", frame.algorithm())
-                        .bind("transaction", frame.transaction())
-                        .bind("status_code", frame.statusCode())
-                        .bind("frequency", frame.frequency())
-                        .bind("signal_strength_min", signal == null ? null : signal.min())
-                        .bind("signal_strength_max", signal == null ? null : signal.max())
-                        .bind("signal_strength_average", signal == null ? null : signal.average())
-                        .bind("frame_count", frame.frameCount())
-                        .bind("retry_frames", frame.retryFrames())
-                        .bind("first_seen", timestamp.minus(Math.min(frame.oldestFrameAgeMs(), MAX_FRAME_AGE_MS)))
-                        .bind("last_seen", timestamp.minus(Math.min(frame.newestFrameAgeMs(), MAX_FRAME_AGE_MS)))
-                        .bind("created_at", timestamp)
-                        .add();
-            }
+            batch.bind("tap_uuid", tap.uuid())
+                    .bind("frame_type", frame.frameType())
+                    .bind("transmitter", frame.transmitter().toUpperCase())
+                    .bind("receiver", frame.receiver().toUpperCase())
+                    .bind("bssid", frame.bssid().toUpperCase())
+                    .bind("algorithm", frame.algorithm())
+                    .bind("transaction", frame.transaction())
+                    .bind("status_code", frame.statusCode())
+                    .bind("frequency", frame.frequency())
+                    .bind("signal_strength_min", signal == null ? null : signal.min())
+                    .bind("signal_strength_max", signal == null ? null : signal.max())
+                    .bind("signal_strength_average", signal == null ? null : signal.average())
+                    .bind("frame_count", frame.frameCount())
+                    .bind("retry_frames", frame.retryFrames())
+                    .bind("first_seen", timestamp.minus(Math.min(frame.oldestFrameAgeMs(), MAX_FRAME_AGE_MS)))
+                    .bind("last_seen", timestamp.minus(Math.min(frame.newestFrameAgeMs(), MAX_FRAME_AGE_MS)))
+                    .bind("created_at", timestamp)
+                    .add();
+        }
 
-            batch.execute();
-        });
+        batch.execute();
     }
 
     private static boolean isValidDiscoFrame(Dot11DiscoFrameReport frame) {
@@ -874,7 +903,7 @@ public class Dot11Table implements DataTable {
     private static final int MAX_FRAME_OVERFLOWS_PER_REPORT = 1000;
     private static final Set<String> DISCO_FRAME_TYPES = Set.of("DEAUTHENTICATION", "DISASSOCIATION");
 
-    private void writeFrameOverflows(Tap tap, DateTime timestamp, List<Dot11FrameOverflowReport> disco,
+    private void writeFrameOverflows(Handle handle, Tap tap, DateTime timestamp, List<Dot11FrameOverflowReport> disco,
                                      List<Dot11FrameOverflowReport> connection) {
         List<Dot11FrameOverflowReport> valid = Lists.newArrayList();
         disco.stream().filter(o -> isValidFrameOverflow(o) && DISCO_FRAME_TYPES.contains(o.frameType()))
@@ -898,26 +927,24 @@ public class Dot11Table implements DataTable {
         }
 
         List<Dot11FrameOverflowReport> overflows = valid;
-        tablesService.getNzyme().getDatabase().useHandle(handle -> {
-            PreparedBatch batch = handle.prepareBatch(
-                    "INSERT INTO dot11_frame_overflows(tap_uuid, frame_type, bssid, frame_count, first_seen, " +
-                            "last_seen, created_at) VALUES(:tap_uuid, :frame_type, :bssid, :frame_count, " +
-                            ":first_seen, :last_seen, :created_at)"
-            );
+        PreparedBatch batch = handle.prepareBatch(
+                "INSERT INTO dot11_frame_overflows(tap_uuid, frame_type, bssid, frame_count, first_seen, " +
+                        "last_seen, created_at) VALUES(:tap_uuid, :frame_type, :bssid, :frame_count, " +
+                        ":first_seen, :last_seen, :created_at)"
+        );
 
-            for (Dot11FrameOverflowReport overflow : overflows) {
-                batch.bind("tap_uuid", tap.uuid())
-                        .bind("frame_type", overflow.frameType())
-                        .bind("bssid", overflow.bssid().toUpperCase())
-                        .bind("frame_count", overflow.frameCount())
-                        .bind("first_seen", timestamp.minus(Math.min(overflow.oldestFrameAgeMs(), MAX_FRAME_AGE_MS)))
-                        .bind("last_seen", timestamp.minus(Math.min(overflow.newestFrameAgeMs(), MAX_FRAME_AGE_MS)))
-                        .bind("created_at", timestamp)
-                        .add();
-            }
+        for (Dot11FrameOverflowReport overflow : overflows) {
+            batch.bind("tap_uuid", tap.uuid())
+                    .bind("frame_type", overflow.frameType())
+                    .bind("bssid", overflow.bssid().toUpperCase())
+                    .bind("frame_count", overflow.frameCount())
+                    .bind("first_seen", timestamp.minus(Math.min(overflow.oldestFrameAgeMs(), MAX_FRAME_AGE_MS)))
+                    .bind("last_seen", timestamp.minus(Math.min(overflow.newestFrameAgeMs(), MAX_FRAME_AGE_MS)))
+                    .bind("created_at", timestamp)
+                    .add();
+        }
 
-            batch.execute();
-        });
+        batch.execute();
     }
 
     private static boolean isValidFrameOverflow(Dot11FrameOverflowReport overflow) {
@@ -1021,7 +1048,7 @@ public class Dot11Table implements DataTable {
 
     private static final int MAX_CHANNEL_SWITCHES_PER_REPORT = 1000;
 
-    private void writeChannelSwitches(Tap tap, DateTime timestamp, List<Dot11ChannelSwitchReport> channelSwitches) {
+    private void writeChannelSwitches(Handle handle, Tap tap, DateTime timestamp, List<Dot11ChannelSwitchReport> channelSwitches) {
         if (channelSwitches.isEmpty()) {
             return;
         }
@@ -1045,63 +1072,63 @@ public class Dot11Table implements DataTable {
             return;
         }
 
-        tablesService.getNzyme().getDatabase().useHandle(handle -> {
-            PreparedBatch batch = handle.prepareBatch(
-                    "INSERT INTO dot11_channel_switches(tap_uuid, bssid, frame_type, announcement_type, " +
-                            "switch_mode, frequency, new_operating_class, new_channel, new_frequency, count_min, " +
-                            "count_max, frame_count, peak_frames_per_second, timestamp_repetitions, " +
-                            "timestamp_mismatch_frames, interleaved_beacons, trailing_element_frames, anomalies, " +
-                            "signal_strength_min, signal_strength_max, signal_strength_average, " +
-                            "signal_histograms, signal_judged_at, created_at) " +
-                            "VALUES(:tap_uuid, :bssid, :frame_type, :announcement_type, :switch_mode, :frequency, " +
-                            ":new_operating_class, :new_channel, :new_frequency, :count_min, :count_max, " +
-                            ":frame_count, :peak_frames_per_second, :timestamp_repetitions, " +
-                            ":timestamp_mismatch_frames, :interleaved_beacons, :trailing_element_frames, " +
-                            ":anomalies, :signal_strength_min, :signal_strength_max, :signal_strength_average, " +
-                            ":signal_histograms::jsonb, :signal_judged_at, :created_at)"
+        PreparedBatch batch = handle.prepareBatch(
+                "INSERT INTO dot11_channel_switches(tap_uuid, bssid, frame_type, announcement_type, " +
+                        "switch_mode, frequency, new_operating_class, new_channel, new_frequency, count_min, " +
+                        "count_max, frame_count, peak_frames_per_second, timestamp_repetitions, " +
+                        "timestamp_mismatch_frames, interleaved_beacons, trailing_element_frames, anomalies, " +
+                        "signal_strength_min, signal_strength_max, signal_strength_average, " +
+                        "signal_histograms, signal_judged_at, created_at) " +
+                        "VALUES(:tap_uuid, :bssid, :frame_type, :announcement_type, :switch_mode, :frequency, " +
+                        ":new_operating_class, :new_channel, :new_frequency, :count_min, :count_max, " +
+                        ":frame_count, :peak_frames_per_second, :timestamp_repetitions, " +
+                        ":timestamp_mismatch_frames, :interleaved_beacons, :trailing_element_frames, " +
+                        ":anomalies, :signal_strength_min, :signal_strength_max, :signal_strength_average, " +
+                        ":signal_histograms::jsonb, :signal_judged_at, :created_at)"
+        );
+
+        for (Dot11ChannelSwitchReport cs : valid) {
+            Dot11SignalStrengthReport signal = cs.signalStrength();
+            String signalHistograms = cs.signalHistogram().isEmpty() ? null : om.writeValueAsString(
+                    cs.signalHistogram().entrySet().stream().collect(Collectors.toMap(
+                            Map.Entry::getKey, e -> new TreeMap<>(e.getValue()), (a, b) -> a, TreeMap::new
+                    ))
             );
+            String[] anomalies = ChannelSwitchRules.anomalies(cs).stream()
+                    .map(Enum::name)
+                    .toArray(String[]::new);
 
-            for (Dot11ChannelSwitchReport cs : valid) {
-                Dot11SignalStrengthReport signal = cs.signalStrength();
-                String signalHistograms = cs.signalHistogram().isEmpty() ? null : om.writeValueAsString(
-                        cs.signalHistogram().entrySet().stream().collect(Collectors.toMap(
-                                Map.Entry::getKey, e -> new TreeMap<>(e.getValue()), (a, b) -> a, TreeMap::new
-                        ))
-                );
-                String[] anomalies = ChannelSwitchRules.anomalies(cs).stream()
-                        .map(Enum::name)
-                        .toArray(String[]::new);
+            batch.bind("tap_uuid", tap.uuid())
+                    .bind("bssid", cs.bssid().toUpperCase())
+                    .bind("frame_type", cs.frameType())
+                    .bind("announcement_type", cs.announcementType())
+                    .bind("switch_mode", cs.switchMode())
+                    .bind("frequency", cs.frequency())
+                    .bind("new_operating_class", cs.newOperatingClass())
+                    .bind("new_channel", cs.newChannel())
+                    .bind("new_frequency", ChannelSwitchRules.newFrequency(cs))
+                    .bind("count_min", cs.countMin())
+                    .bind("count_max", cs.countMax())
+                    .bind("frame_count", cs.frameCount())
+                    .bind("peak_frames_per_second", cs.peakFramesPerSecond())
+                    .bind("timestamp_repetitions", cs.timestampRepetitions())
+                    .bind("timestamp_mismatch_frames", cs.timestampMismatchFrames())
+                    .bind("interleaved_beacons", cs.interleavedBeacons())
+                    .bind("trailing_element_frames", cs.trailingElementFrames())
+                    .bindBySqlType("anomalies", anomalies, Types.ARRAY)
+                    .bind("signal_strength_min", signal == null ? null : signal.min())
+                    .bind("signal_strength_max", signal == null ? null : signal.max())
+                    .bind("signal_strength_average", signal == null ? null : signal.average())
+                    .bind("signal_histograms", signalHistograms)
+                    // Without the signal strength of its frames, there is nothing to judge later. Stamped with
+                    // now and not with the time of the report, which can be long ago: the alert pass looks at
+                    // what was judged lately.
+                    .bind("signal_judged_at", signalHistograms == null ? DateTime.now() : null)
+                    .bind("created_at", timestamp)
+                    .add();
+        }
 
-                batch.bind("tap_uuid", tap.uuid())
-                        .bind("bssid", cs.bssid().toUpperCase())
-                        .bind("frame_type", cs.frameType())
-                        .bind("announcement_type", cs.announcementType())
-                        .bind("switch_mode", cs.switchMode())
-                        .bind("frequency", cs.frequency())
-                        .bind("new_operating_class", cs.newOperatingClass())
-                        .bind("new_channel", cs.newChannel())
-                        .bind("new_frequency", ChannelSwitchRules.newFrequency(cs))
-                        .bind("count_min", cs.countMin())
-                        .bind("count_max", cs.countMax())
-                        .bind("frame_count", cs.frameCount())
-                        .bind("peak_frames_per_second", cs.peakFramesPerSecond())
-                        .bind("timestamp_repetitions", cs.timestampRepetitions())
-                        .bind("timestamp_mismatch_frames", cs.timestampMismatchFrames())
-                        .bind("interleaved_beacons", cs.interleavedBeacons())
-                        .bind("trailing_element_frames", cs.trailingElementFrames())
-                        .bindBySqlType("anomalies", anomalies, Types.ARRAY)
-                        .bind("signal_strength_min", signal == null ? null : signal.min())
-                        .bind("signal_strength_max", signal == null ? null : signal.max())
-                        .bind("signal_strength_average", signal == null ? null : signal.average())
-                        .bind("signal_histograms", signalHistograms)
-                        // Without the signal strength of its frames, there is nothing left to judge later.
-                        .bind("signal_judged_at", signalHistograms == null ? timestamp : null)
-                        .bind("created_at", timestamp)
-                        .add();
-            }
-
-            batch.execute();
-        });
+        batch.execute();
     }
 
     private static final int MAX_SIGNAL_FREQUENCIES = 8;

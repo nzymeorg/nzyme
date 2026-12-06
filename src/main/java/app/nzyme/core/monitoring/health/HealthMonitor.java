@@ -50,6 +50,7 @@ public class HealthMonitor {
                 .add(new TapThroughputIndicator(nzyme.getTapManager()))
                 .add(new TapDropIndicator(nzyme.getTapManager()))
                 .add(new TapOffloadIndicator(nzyme.getTapManager()))
+                .add(new TapJournalIndicator(nzyme.getTapManager()))
                 .add(new TapBufferIndicator(nzyme.getTapManager()))
                 .add(new TapErrorIndicator(nzyme.getTapManager()))
                 .add(new TapFilePermissionsIndicator(nzyme.getTapManager()))

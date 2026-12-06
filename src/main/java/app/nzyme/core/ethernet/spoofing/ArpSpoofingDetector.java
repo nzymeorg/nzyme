@@ -6,6 +6,7 @@ import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.ethernet.spoofing.db.ArpSpoofingFindingEntry;
 import app.nzyme.core.ethernet.spoofing.db.SpoofingExclusionEntry;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
@@ -75,14 +76,34 @@ public class ArpSpoofingDetector {
     private record Increment(long claimCount, long replyCount, long unsolicitedCount, long broadcastCount,
                              long ownerClaimCount, Set<UUID> taps, @Nullable DateTime lastSeen) { }
 
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        nzyme.getTablesService().backfills().replay().replayWindows(
+                "spoofing_arp",
+                organizationId,
+                tenantId,
+                () -> DetectionReplay.stepOf(spoofing.getConfiguration(organizationId, tenantId).arpDetectionWindowMinutes()),
+                budget,
+                moment -> runForTenant(organizationId, tenantId, moment)
+        );
+    }
+
     public void runForTenant(UUID organizationId, UUID tenantId) {
+        runForTenant(organizationId, tenantId, null);
+    }
+
+    // Null is now. False if another node was running this detection for the tenant.
+    public boolean runForTenant(UUID organizationId, UUID tenantId, @Nullable DateTime moment) {
+        DateTime now = moment == null ? DateTime.now() : moment;
+
         SpoofingConfiguration config = spoofing.getConfiguration(organizationId, tenantId);
 
-        spoofing.retentionCleanArpFindings(organizationId, tenantId, DateTime.now().minusDays(config.arpRetentionTimeDays()));
+        if (moment == null) {
+            spoofing.retentionCleanArpFindings(organizationId, tenantId, DateTime.now().minusDays(config.arpRetentionTimeDays()));
+        }
 
         if (!config.arpDetectionEnabled()) {
             LOG.debug("ARP spoofing detection disabled for tenant [{}/{}]. Skipping.", organizationId, tenantId);
-            return;
+            return true;
         }
 
         List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
@@ -90,15 +111,15 @@ public class ArpSpoofingDetector {
 
         if (taps.isEmpty()) {
             LOG.debug("Tenant [{}/{}] has no taps. Skipping ARP spoofing detection.", organizationId, tenantId);
-            return;
+            return true;
         }
 
-        DateTime until = DateTime.now();
+        DateTime until = now;
         DateTime since = until.minusMinutes(config.arpDetectionWindowMinutes());
         DateTime lookbackSince = until.minusHours(config.arpOwnerLookbackHours());
 
         try (Timer.Context ignored = runTimer.time()) {
-            nzyme.getDatabase().useTransaction(handle -> {
+            return nzyme.getDatabase().inTransaction(handle -> {
                 // Only one node of a cluster processes a tenant at a time.
                 boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
                         .bind("key", "spoofing_arp_detection:" + organizationId + ":" + tenantId)
@@ -108,7 +129,7 @@ public class ArpSpoofingDetector {
                 if (!locked) {
                     LOG.debug("ARP spoofing detection for tenant [{}/{}] is running on another node. Skipping.",
                             organizationId, tenantId);
-                    return;
+                    return false;
                 }
 
                 List<Conflict> conflicts = readConflicts(handle, taps, config, since, until, lookbackSince);
@@ -124,6 +145,8 @@ public class ArpSpoofingDetector {
                 LOG.debug("Analyzing [{}] ARP and NDP conflicts of tenant [{}/{}].", conflicts.size(), organizationId, tenantId);
 
                 processConflicts(handle, conflicts, config, taps, since, until, lookbackSince, organizationId, tenantId);
+
+                return true;
             });
         }
     }
@@ -228,6 +251,11 @@ public class ArpSpoofingDetector {
 
         Map<String, ArpSpoofingFindingEntry> activeFindings = Maps.newHashMap();
         for (ArpSpoofingFindingEntry finding : spoofing.findActiveArpFindingsOfTenant(handle, organizationId, tenantId, since)) {
+            // A finding that began after the time that is looked at belongs to a later episode.
+            if (finding.firstSeen().isAfter(until)) {
+                continue;
+            }
+
             activeFindings.put(identity(finding.address(), finding.spooferMac()), finding);
         }
 

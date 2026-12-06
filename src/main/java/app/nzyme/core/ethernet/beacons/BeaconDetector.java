@@ -8,6 +8,7 @@ import app.nzyme.core.ethernet.beacons.db.BeaconEntry;
 import app.nzyme.core.ethernet.beacons.db.BeaconExclusionEntry;
 import app.nzyme.core.ethernet.beacons.db.BeaconSourceEntry;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.core.util.Tools;
 import com.codahale.metrics.Timer;
@@ -34,6 +35,8 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 public class BeaconDetector {
+
+    private static final String REPLAY_NAME = "beacons";
 
     private static final Logger LOG = LogManager.getLogger(BeaconDetector.class);
 
@@ -157,6 +160,49 @@ public class BeaconDetector {
         try (Timer.Context ignored = runTimer.time()) {
             if (runDetection(config, taps, since, activitySince, until, organizationId, tenantId)) {
                 lastRuns.put(runKey, until);
+            }
+        }
+    }
+
+    /*
+     * A run only looks at pairs that were active since the run before it. What a tap delivered late was active
+     * before that. This run looks at every pair that was active since the late data began, over the same time a run
+     * over current data looks at. Late data from before that time is not searched for beacons.
+     */
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        DetectionReplay replay = nzyme.getTablesService().backfills().replay();
+
+        List<DetectionReplay.Span> spans = replay.pending(REPLAY_NAME, organizationId, tenantId);
+        if (spans.isEmpty() || budget.isUsedUp()) {
+            return;
+        }
+
+        BeaconsConfiguration config = beacons.getConfiguration(organizationId, tenantId);
+        List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
+                .stream().map(Tap::uuid).collect(Collectors.toList());
+
+        if (!config.detectionEnabled() || config.enabledSources().isEmpty() || taps.isEmpty()) {
+            replay.skip(REPLAY_NAME, organizationId, tenantId);
+            return;
+        }
+
+        DateTime until = DateTime.now();
+        DateTime since = until.minusMinutes(config.detectionWindowMinutes());
+
+        DateTime activitySince = until;
+        for (DetectionReplay.Span span : spans) {
+            activitySince = span.from().isBefore(activitySince) ? span.from() : activitySince;
+        }
+
+        if (!runDetection(config, taps, since, later(since, activitySince.minus(ACTIVITY_MARGIN)), until, organizationId, tenantId)) {
+            return;
+        }
+
+        for (DetectionReplay.Span span : spans) {
+            if (span.delivered()) {
+                replay.finish(REPLAY_NAME, span.backfillId(), span.until());
+            } else if (span.evaluableUntil().isAfter(span.from())) {
+                replay.advance(REPLAY_NAME, span.backfillId(), span.evaluableUntil());
             }
         }
     }

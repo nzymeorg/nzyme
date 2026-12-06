@@ -1,5 +1,6 @@
 package app.nzyme.core.timelines.resolvers.dot11.ssid;
 
+import app.nzyme.core.detection.alerts.ObservationTime;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.timelines.TimelineAddressType;
 import app.nzyme.core.timelines.TimelineEventType;
@@ -26,7 +27,7 @@ public class Dot11SSIDActiveChannelResolver extends TimelineResolver {
     }
 
     public Optional<ResolverResult> resolve(String bssid, String ssid, List<UUID> taps) {
-        DateTime now = DateTime.now();
+        DateTime now = ObservationTime.now();
 
         Optional<Integer> currentChannel = nzyme.getDot11().findMostActiveChannelOfSSID(
                 TimeRange.create(now.minusMinutes(EVENT_HORIZON_MINUTES), now, false),

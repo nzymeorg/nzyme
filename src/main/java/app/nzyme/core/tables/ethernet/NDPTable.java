@@ -1,5 +1,6 @@
 package app.nzyme.core.tables.ethernet;
 
+import com.google.common.collect.Lists;
 import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.ethernet.ndp.NDP;
@@ -50,12 +51,12 @@ public class NDPTable implements DataTable {
 
     public void handleReport(UUID tapUuid, DateTime timestamp, NdpReport report) {
         try (Timer.Context ignored = totalReportTimer.time()) {
-            tablesService.getNzyme().getDatabase().useHandle(handle -> {
-                Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
-                if (tap.isEmpty()) {
-                    throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
-                }
+            Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
+            if (tap.isEmpty()) {
+                throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            }
 
+            List<AssetManager.NewAsset> newAssets = tablesService.getNzyme().getDatabase().inTransaction(handle -> {
                 PreparedBatch messages = handle.prepareBatch("INSERT INTO ndp_messages(tap_uuid, message_type, " +
                         "source_mac, destination_mac, source_address, destination_address, hop_limit, " +
                         "target_address, source_link_layer_address, target_link_layer_address, router, solicited, " +
@@ -147,15 +148,15 @@ public class NDPTable implements DataTable {
                 messages.execute();
                 advertisements.execute();
 
-                registerAssets(handle, tap.get(), report);
+                return registerAssets(handle, tap.get(), report);
             });
-        } catch (Exception e) {
-            LOG.error("Could not write NDP report of tap [{}].", tapUuid, e);
+
+            tablesService.getNzyme().getAssetsManager().onNewAssets(tap.get(), newAssets);
         }
     }
 
     // A message that arrived with another hop limit than 255 was routed: its MAC address is the router's.
-    private void registerAssets(Handle handle, Tap tap, NdpReport report) {
+    private List<AssetManager.NewAsset> registerAssets(Handle handle, Tap tap, NdpReport report) {
         Map<String, DateTime[]> senders = new TreeMap<>();
         AssetProfileBatch profile = new AssetProfileBatch(
                 tap, tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap)
@@ -181,12 +182,17 @@ public class NDPTable implements DataTable {
             sender(senders, profile, ra.sourceMac(), ra.hopLimit(), ra.packetCount(), ra.firstSeen(), ra.lastSeen());
         }
 
+        // The senders are in the order of their MAC addresses, like every table registers assets.
+        List<AssetManager.NewAsset> created = Lists.newArrayList();
         for (Map.Entry<String, DateTime[]> sender : senders.entrySet()) {
-            tablesService.getNzyme().getAssetsManager().registerSeen(
-                    handle, tap, sender.getKey(), sender.getValue()[0], sender.getValue()[1], AssetManager.SeenBy.NDP);
+            tablesService.getNzyme().getAssetsManager()
+                    .upsertSeen(handle, tap, sender.getKey(), sender.getValue()[0], sender.getValue()[1], AssetManager.SeenBy.NDP)
+                    .ifPresent(created::add);
         }
 
         profile.flush(handle);
+
+        return created;
     }
 
     private static void sender(Map<String, DateTime[]> senders,

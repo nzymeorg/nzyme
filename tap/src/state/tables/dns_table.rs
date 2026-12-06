@@ -10,7 +10,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use log::error;
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::payloads::DNSLogReport;
 use crate::state::tables::table_helpers;
 use crate::state::tables::table_helpers::{clear_mutex_hashmap, clear_mutex_vector};
@@ -18,7 +18,7 @@ use crate::wired::packets::DNSPacket;
 use crate::wired::types::DNSType;
 
 pub struct DnsTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     ips: Mutex<HashMap<IpAddr, DnsStatistics>>,
     metrics: Arc<Mutex<Metrics>>,
     query_log: Mutex<Vec<DNSQueryLog>>,
@@ -67,9 +67,9 @@ pub struct DNSResponseLog {
 
 impl DnsTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         DnsTable {
-            leaderlink,
+            reports,
             ips: Mutex::new(HashMap::new()),
             query_log: Mutex::new(Vec::new()),
             response_log: Mutex::new(Vec::new()),
@@ -279,14 +279,7 @@ impl DnsTable {
         };
 
         // Send report.
-        match self.leaderlink.lock() {
-            Ok(link) => {
-                if let Err(e) = link.send_report("dns/summary", report) {
-                    error!("Could not submit DNS report: {}", e);
-                }
-            },
-            Err(e) => error!("Could not acquire DNS table lock for report submission: {}", e)
-        }
+        self.reports.submit("dns/summary", report);
 
         // Clean up.
         clear_mutex_hashmap(&self.ips);

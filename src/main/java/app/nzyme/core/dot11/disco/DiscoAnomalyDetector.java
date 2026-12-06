@@ -1,12 +1,15 @@
 package app.nzyme.core.dot11.disco;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
+import app.nzyme.core.detection.alerts.ObservationTime;
 import app.nzyme.core.dot11.Dot11;
 import app.nzyme.core.dot11.signal.FrameSignalAnalysis;
 import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
@@ -35,6 +38,7 @@ public class DiscoAnomalyDetector {
 
     private static final int MAX_CATCH_UP_MINUTES = 30;
     private static final String EVALUATED_UNTIL_KEY = "dot11_disco_detection_evaluated_until";
+    private static final String REPLAY_NAME = "dot11_disco_anomalies";
 
     private static final int STATEMENT_TIMEOUT_MS = 20000;
 
@@ -154,65 +158,166 @@ public class DiscoAnomalyDetector {
         Map<String, List<MonitoredSSID>> monitored = nzyme.getDot11().discoAnomalies()
                 .monitoredNetworksByBssid(organizationId, tenantId, true);
 
+        // The frames of a tap that delivers late are older than what is evaluated here. See replayForTenant.
+        Set<UUID> replaying = nzyme.getTablesService().backfills().replay()
+                .tapsInReplay(REPLAY_NAME, organizationId, tenantId);
+        List<UUID> liveTaps = taps.keySet().stream().filter(tap -> !replaying.contains(tap)).collect(Collectors.toList());
+
         if (!config.anyEnabled() || (config.monitoredNetworksOnly() && monitored.isEmpty())
-                || !hasFrames(Lists.newArrayList(taps.keySet()), from, until)) {
+                || liveTaps.isEmpty() || !hasFrames(liveTaps, from, until)) {
             markEvaluated(until, organizationId, tenantId);
             return;
         }
 
         try (Timer.Context ignored = runTimer.time()) {
-            boolean evaluated = nzyme.getDatabase().inTransaction(handle -> {
-                boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
-                        .bind("key", "dot11_disco_anomalies:" + organizationId + ":" + tenantId)
-                        .mapTo(Boolean.class)
-                        .one();
-
-                if (!locked) {
-                    LOG.debug("Disconnection anomaly detection for tenant [{}/{}] is running on another node. " +
-                            "Skipping.", organizationId, tenantId);
-                    return false;
-                }
-
-                handle.execute("SET LOCAL statement_timeout = " + STATEMENT_TIMEOUT_MS);
-
-                Scope scope = new Scope(handle, Lists.newArrayList(taps.keySet()), from, until,
-                        monitored.keySet().toArray(new String[0]), config.monitoredNetworksOnly());
-
-                Observations observations = new Observations();
-                if (config.unprotectedFrameEnabled()) {
-                    unprotectedFrames(scope, config, observations);
-                }
-                if (config.mirroredFramesEnabled()) {
-                    mirroredFrames(scope, observations);
-                }
-                if (config.repeatedFramesEnabled()) {
-                    repeatedFrames(scope, config, observations);
-                }
-                if (config.signalMismatchEnabled()) {
-                    signalMismatches(scope, config, observations);
-                }
-                if (config.authenticationFloodEnabled()) {
-                    authenticationFloods(scope, config, observations);
-                }
-                if (config.eapolFloodEnabled()) {
-                    eapolFloods(scope, config, observations);
-                }
-                if (config.eapFailureEnabled()) {
-                    eapFailures(scope, config, observations);
-                }
-                if (config.frameOverflowEnabled()) {
-                    frameOverflows(scope, observations);
-                }
-
-                apply(handle, observations, organizationId, tenantId, taps, monitored);
-
-                return true;
-            });
-
-            if (evaluated) {
+            if (evaluate(liveTaps, from, until, config, monitored, taps, organizationId, tenantId)) {
                 markEvaluated(until, organizationId, tenantId);
             }
         }
+    }
+
+    /*
+     * Evaluates the frames a tap delivered late, tap by tap and oldest first, until the tap is where the evaluation
+     * of current frames stands and takes part in that again.
+     */
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        DetectionReplay replay = nzyme.getTablesService().backfills().replay();
+
+        List<DetectionReplay.Span> spans = replay.pending(REPLAY_NAME, organizationId, tenantId);
+        if (spans.isEmpty()) {
+            return;
+        }
+
+        Map<UUID, Tap> taps = Maps.newHashMap();
+        for (Tap tap : nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)) {
+            taps.put(tap.uuid(), tap);
+        }
+
+        DiscoDetectionConfiguration config = nzyme.getDot11().discoAnomalies()
+                .getConfiguration(organizationId, tenantId);
+
+        Map<String, List<MonitoredSSID>> monitored = nzyme.getDot11().discoAnomalies()
+                .monitoredNetworksByBssid(organizationId, tenantId, true);
+
+        if (!config.anyEnabled() || (config.monitoredNetworksOnly() && monitored.isEmpty())) {
+            replay.skip(REPLAY_NAME, organizationId, tenantId);
+            return;
+        }
+
+        DateTime liveUntil = nzyme.getDatabaseCoreRegistry()
+                .getValue(EVALUATED_UNTIL_KEY, organizationId, tenantId)
+                .map(value -> new DateTime(Long.parseLong(value)))
+                .orElse(null);
+
+        for (DetectionReplay.Span span : spans) {
+            DateTime target = (span.delivered() && liveUntil != null ? liveUntil : span.evaluableUntil())
+                    .withSecondOfMinute(0).withMillisOfSecond(0);
+
+            if (taps.containsKey(span.tapUuid())) {
+                List<UUID> tap = List.of(span.tapUuid());
+                DateTime from = span.fromOrLivePosition(liveUntil).withSecondOfMinute(0).withMillisOfSecond(0);
+
+                while (from.isBefore(target)) {
+                    if (budget.isUsedUp()) {
+                        return;
+                    }
+
+                    DateTime chunkStart = from;
+                    DateTime chunkEnd = from.plusMinutes(MAX_CATCH_UP_MINUTES).isBefore(target)
+                            ? from.plusMinutes(MAX_CATCH_UP_MINUTES) : target;
+
+                    if (hasFrames(tap, chunkStart, chunkEnd)) {
+                        boolean[] evaluated = new boolean[]{false};
+                        try {
+                            ObservationTime.runAt(chunkEnd, () -> evaluated[0] = evaluate(
+                                    tap, chunkStart, chunkEnd, config, monitored, taps, organizationId, tenantId
+                            ));
+                        } catch (Exception e) {
+                            // A database that is away for a moment is no reason to give up these frames.
+                            if (StorageErrors.willPass(e)) {
+                                LOG.warn("Could not evaluate late frames of tap [{}] between [{}] and [{}]. Trying " +
+                                        "again with the next run.", span.tapUuid(), chunkStart, chunkEnd, e);
+                                return;
+                            }
+
+                            // Moved past, or the tap would never take part in the evaluation of current frames again.
+                            LOG.error("Could not evaluate late frames of tap [{}] between [{}] and [{}]. Skipping " +
+                                    "that time.", span.tapUuid(), chunkStart, chunkEnd, e);
+                            evaluated[0] = true;
+                        }
+
+                        if (!evaluated[0]) {
+                            return;
+                        }
+                    }
+
+                    replay.advance(REPLAY_NAME, span.backfillId(), chunkEnd);
+                    from = chunkEnd;
+                }
+            }
+
+            if (span.delivered()) {
+                replay.finish(REPLAY_NAME, span.backfillId(), target);
+            }
+        }
+    }
+
+    // Answers false if another node was evaluating this tenant.
+    private boolean evaluate(List<UUID> scopeTaps,
+                             DateTime from,
+                             DateTime until,
+                             DiscoDetectionConfiguration config,
+                             Map<String, List<MonitoredSSID>> monitored,
+                             Map<UUID, Tap> taps,
+                             UUID organizationId,
+                             UUID tenantId) {
+        return nzyme.getDatabase().inTransaction(handle -> {
+            boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
+                    .bind("key", "dot11_disco_anomalies:" + organizationId + ":" + tenantId)
+                    .mapTo(Boolean.class)
+                    .one();
+
+            if (!locked) {
+                LOG.debug("Disconnection anomaly detection for tenant [{}/{}] is running on another node. " +
+                        "Skipping.", organizationId, tenantId);
+                return false;
+            }
+
+            handle.execute("SET LOCAL statement_timeout = " + STATEMENT_TIMEOUT_MS);
+
+            Scope scope = new Scope(handle, scopeTaps, from, until,
+                    monitored.keySet().toArray(new String[0]), config.monitoredNetworksOnly());
+
+            Observations observations = new Observations();
+            if (config.unprotectedFrameEnabled()) {
+                unprotectedFrames(scope, config, observations);
+            }
+            if (config.mirroredFramesEnabled()) {
+                mirroredFrames(scope, observations);
+            }
+            if (config.repeatedFramesEnabled()) {
+                repeatedFrames(scope, config, observations);
+            }
+            if (config.signalMismatchEnabled()) {
+                signalMismatches(scope, config, observations);
+            }
+            if (config.authenticationFloodEnabled()) {
+                authenticationFloods(scope, config, observations);
+            }
+            if (config.eapolFloodEnabled()) {
+                eapolFloods(scope, config, observations);
+            }
+            if (config.eapFailureEnabled()) {
+                eapFailures(scope, config, observations);
+            }
+            if (config.frameOverflowEnabled()) {
+                frameOverflows(scope, observations);
+            }
+
+            apply(handle, observations, organizationId, tenantId, taps, monitored);
+
+            return true;
+        });
     }
 
     private DateTime evaluationStart(DateTime until, UUID organizationId, UUID tenantId) {

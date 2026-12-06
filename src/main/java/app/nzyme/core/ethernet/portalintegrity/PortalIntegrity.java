@@ -1,5 +1,7 @@
 package app.nzyme.core.ethernet.portalintegrity;
 
+import app.nzyme.core.taps.intake.ReportIntake;
+import app.nzyme.core.detection.alerts.ObservationTime;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.ethernet.Ethernet;
@@ -221,6 +223,12 @@ public class PortalIntegrity {
                                   int ipVersion,
                                   UUID reportUuid,
                                   PortalIntegrityJudge.Observation observation) {
+        /*
+         * A report that a tap delivers late shows what the control URL answered, but not that the probe is running
+         * now, and a burst of them is not how often the probe reports.
+         */
+        boolean late = ReportIntake.isLate(ObservationTime.now(), DateTime.now());
+
         nzyme.getDatabase().useHandle(handle ->
                 handle.createUpdate("INSERT INTO portal_integrity_control_urls AS c (uuid, organization_id, " +
                                 "tenant_id, tap_uuid, probe_name, control_url, ip_version, last_report_uuid, " +
@@ -238,9 +246,11 @@ public class PortalIntegrity {
                                 "AND ip_version = :ip_version) " +
                                 "ON CONFLICT (tap_uuid, probe_name, control_url, ip_version) DO UPDATE SET " +
                                 "last_report_uuid = EXCLUDED.last_report_uuid, " +
-                                "last_report_at = EXCLUDED.last_report_at, " +
-                                "report_interval_seconds = LEAST(:maximum_interval, GREATEST(0, EXTRACT(EPOCH FROM " +
-                                "(EXCLUDED.last_report_at - c.last_report_at))::bigint))::integer, " +
+                                "last_report_at = CASE WHEN :late THEN c.last_report_at " +
+                                "ELSE EXCLUDED.last_report_at END, " +
+                                "report_interval_seconds = CASE WHEN :late THEN c.report_interval_seconds " +
+                                "ELSE LEAST(:maximum_interval, GREATEST(0, EXTRACT(EPOCH FROM " +
+                                "(EXCLUDED.last_report_at - c.last_report_at))::bigint))::integer END, " +
                                 "last_error = EXCLUDED.last_error, last_hop_count = EXCLUDED.last_hop_count, " +
                                 "last_portal_presented = EXCLUDED.last_portal_presented, " +
                                 "last_final_url = EXCLUDED.last_final_url, " +
@@ -262,6 +272,7 @@ public class PortalIntegrity {
                         .bind("last_final_certificate", observation.finalCertificate())
                         .bind("maximum", MAX_CONTROL_URLS_PER_TAP)
                         .bind("maximum_interval", MAX_REPORT_INTERVAL_SECONDS)
+                        .bind("late", late)
                         .execute()
         );
     }

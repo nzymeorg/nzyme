@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Utc};
 use log::error;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::icmp_report;
 use crate::metrics::Metrics;
 use crate::state::tables::table_helpers::clear_mutex_vector;
@@ -12,7 +12,7 @@ use crate::wired::packets::IcmpPacket;
 
 // Queries and replies are aggregated per key within a report period; error messages are kept per packet.
 pub struct IcmpTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     summaries: Mutex<HashMap<IcmpSummaryKey, IcmpSummary>>,
     errors: Mutex<Vec<Arc<IcmpPacket>>>
@@ -43,9 +43,9 @@ pub struct IcmpSummary {
 
 impl IcmpTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         IcmpTable {
-            leaderlink,
+            reports,
             metrics,
             summaries: Mutex::new(HashMap::new()),
             errors: Mutex::new(Vec::new())
@@ -144,14 +144,7 @@ impl IcmpTable {
             &self.metrics
         );
 
-        match self.leaderlink.lock() {
-            Ok(link) => {
-                if let Err(e) = link.send_report("icmp/packets", report) {
-                    error!("Could not submit ICMP report: {}", e);
-                }
-            },
-            Err(e) => error!("Could not acquire leader link lock for ICMP report submission: {}", e)
-        }
+        self.reports.submit("icmp/packets", report);
 
         clear_mutex_vector(&self.errors);
     }

@@ -14538,4 +14538,104 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="create_tap_report_receipts" author="lennartkoopmann">
+        <createTable tableName="tap_report_receipts">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="report_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="stored" type="boolean">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="tap_report_receipts" columnNames="tap_uuid, report_id"
+                             constraintName="tap_report_receipts_tap_uuid_report_id_key" />
+        <createIndex tableName="tap_report_receipts" indexName="tap_report_receipts_created_at_idx">
+            <column name="created_at" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_tap_backfills" author="lennartkoopmann">
+        <createTable tableName="tap_backfills">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="data_from" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="data_until" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="started_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_report_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="completed_at" type="timestamptz" />
+        </createTable>
+
+        <sql>
+            CREATE UNIQUE INDEX tap_backfills_open_tap_uuid_key ON tap_backfills (tap_uuid) WHERE completed_at IS NULL;
+        </sql>
+        <createIndex tableName="tap_backfills" indexName="tap_backfills_tenant_completed_at_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+            <column name="completed_at" />
+        </createIndex>
+        <createIndex tableName="tap_backfills" indexName="tap_backfills_tap_uuid_data_from_idx">
+            <column name="tap_uuid" />
+            <column name="data_from" />
+        </createIndex>
+
+        <createTable tableName="tap_backfill_replays">
+            <column name="backfill_id" type="bigint">
+                <constraints nullable="false" foreignKeyName="tap_backfill_replays_backfill_id_fkey"
+                             references="tap_backfills(id)" deleteCascade="true" />
+            </column>
+            <column name="detector" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="replayed_until" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="finished_at" type="timestamptz" />
+        </createTable>
+
+        <addPrimaryKey tableName="tap_backfill_replays" columnNames="backfill_id, detector"
+                       constraintName="tap_backfill_replays_pkey" />
+    </changeSet>
+
+    <changeSet id="rename_tap_backfills_index_and_constraint" author="lennartkoopmann">
+        <sql>
+            ALTER INDEX tap_backfills_tenant_completed_at_idx RENAME TO tap_backfills_organization_id_tenant_id_completed_at_idx;
+            ALTER TABLE tap_backfill_replays RENAME CONSTRAINT tap_backfill_replays_backfill_id_fkey TO link_tap_backfill_replays2tap_backfills;
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_detection_alert_timeline_alert_seen_to_index" author="lennartkoopmann">
+        <createIndex tableName="detection_alert_timeline" indexName="detection_alert_timeline_detection_alert_id_seen_to_idx">
+            <column name="detection_alert_id" />
+            <column name="seen_to" />
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

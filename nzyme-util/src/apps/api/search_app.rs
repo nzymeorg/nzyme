@@ -564,7 +564,7 @@ fn needles_of(query: &str, interpretations: &[SearchInterpretationResponse]) -> 
 
 /// Results hold what devices on the network sent: names of networks, hosts and devices. None of it may reach the
 /// terminal as a control sequence, or turn the direction of the text around.
-fn clean(text: &str) -> String {
+pub fn clean(text: &str) -> String {
     text.chars()
         .map(|c| match c {
             '\n' | '\r' | '\t' => ' ',

@@ -33,7 +33,7 @@ public enum TableClass {
                     "dot11_timeline_events", "bluetooth_devices", "uavs",
                     "uavs_timelines", "uavs_vectors", "tap_metrics_gauges", "tap_metrics_timers",
                     "node_metrics_gauges", "node_metrics_timers", "tap_captures_frequencies", "events",
-                    "database_maintenance_log")
+                    "database_maintenance_log", "tap_report_receipts")
     ),
 
     HOT(
@@ -51,7 +51,8 @@ public enum TableClass {
                     "dot11_disco_anomalies",
                     "detection_alerts", "detection_alert_attributes", "detection_alert_timeline", "certificates",
                     "spoofing_dhcp_detection_state", "dashboard_displays", "segmentation_findings",
-                    "segmentation_engine_state", "segmentation_exclusions", "portal_integrity_control_urls")
+                    "segmentation_engine_state", "segmentation_exclusions", "portal_integrity_control_urls",
+                    "tap_backfills", "tap_backfill_replays")
     );
 
     private final String key;

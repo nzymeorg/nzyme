@@ -1,5 +1,7 @@
 package app.nzyme.core.assets.identity;
 
+import app.nzyme.core.taps.intake.DetectionReplay;
+import java.util.List;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.periodicals.Periodical;
 import app.nzyme.core.security.authentication.db.TenantEntry;
@@ -36,7 +38,9 @@ public class AssetIdentityThread extends Periodical {
 
     @Override
     protected void execute() {
-        for (TenantEntry tenant : nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations()) {
+        List<TenantEntry> tenants = nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations();
+
+        for (TenantEntry tenant : tenants) {
             UUID organizationId = tenant.organizationUuid();
             UUID tenantId = tenant.uuid();
 
@@ -68,6 +72,21 @@ public class AssetIdentityThread extends Periodical {
             } catch (Exception e) {
                 LOG.error("Could not run MAC change detection for tenant [{}/{}]. Skipping.",
                         organizationId, tenantId, e);
+            }
+        }
+
+        // MAC changes are found from a queue of assets by the time they were first seen, which late assets join.
+        DetectionReplay.Budget budget = DetectionReplay.Budget.of(this);
+        for (TenantEntry tenant : DetectionReplay.inTurn(tenants)) {
+            try {
+                AssetIdentityConfiguration config = nzyme.getAssetsManager().identity()
+                        .getConfiguration(tenant.organizationUuid(), tenant.uuid());
+
+                duplicateDetector.replayForTenant(tenant.organizationUuid(), tenant.uuid(), config, budget);
+                changeDetector.replayForTenant(tenant.organizationUuid(), tenant.uuid(), config, budget);
+            } catch (Exception e) {
+                LOG.error("Could not run asset identity detection over late data of tenant [{}/{}]. Skipping.",
+                        tenant.organizationUuid(), tenant.uuid(), e);
             }
         }
     }

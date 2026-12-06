@@ -78,7 +78,7 @@ public class HiddenAccessPointMonitor extends DwellTimeMonitor {
         Set<String> known = Sets.newHashSet();
         hidden.findByBssids(handle, seen, tenant.organizationId(), tenant.tenantId())
                 .forEach(entry -> known.add(entry.bssid()));
-        hidden.touch(handle, tenant.organizationId(), tenant.tenantId(), known);
+        hidden.touch(handle, tenant.organizationId(), tenant.tenantId(), known, tenant.now());
 
         return known;
     }
@@ -102,7 +102,7 @@ public class HiddenAccessPointMonitor extends DwellTimeMonitor {
 
     @Override
     protected boolean create(Handle handle, Tenant tenant, String bssid, List<UUID> alertTaps) {
-        return hidden.create(handle, tenant.organizationId(), tenant.tenantId(), bssid, alertTaps);
+        return hidden.create(handle, tenant.organizationId(), tenant.tenantId(), bssid, alertTaps, tenant.now());
     }
 
     @Override

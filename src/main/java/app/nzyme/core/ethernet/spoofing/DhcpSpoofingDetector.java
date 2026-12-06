@@ -1,8 +1,10 @@
 package app.nzyme.core.ethernet.spoofing;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
+import app.nzyme.core.detection.alerts.ObservationTime;
 import app.nzyme.core.ethernet.ndp.NDP;
 import app.nzyme.core.ethernet.dhcp.db.DHCPServerResponseEntry;
 import app.nzyme.core.ethernet.dhcp.db.DHCPServerResponses;
@@ -10,6 +12,7 @@ import app.nzyme.core.ethernet.spoofing.db.DhcpSpoofingFindingEntry;
 import app.nzyme.core.ethernet.spoofing.db.DhcpSpoofingServerEntry;
 import app.nzyme.core.ethernet.spoofing.db.SpoofingExclusionEntry;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
@@ -22,6 +25,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jdbi.v3.core.Handle;
 import org.joda.time.DateTime;
+import org.joda.time.Duration;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -33,6 +37,9 @@ public class DhcpSpoofingDetector {
     private static final int SETTLE_MINUTES = 2;
 
     private static final int INITIAL_LOOKBACK_HOURS = 24;
+
+    private static final String REPLAY_NAME = "spoofing_dhcp";
+    private static final Duration REPLAY_CHUNK = Duration.standardHours(1);
 
     private static final String TRUST_SOURCE_LEARNED = "LEARNED";
 
@@ -175,13 +182,7 @@ public class DhcpSpoofingDetector {
 
         try (Timer.Context ignored = runTimer.time()) {
             nzyme.getDatabase().useTransaction(handle -> {
-                // Only one node of a cluster processes a tenant at a time.
-                boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
-                        .bind("key", "spoofing_dhcp_detection:" + organizationId + ":" + tenantId)
-                        .mapTo(Boolean.class)
-                        .one();
-
-                if (!locked) {
+                if (!lock(handle, organizationId, tenantId)) {
                     LOG.debug("DHCP spoofing detection for tenant [{}/{}] is running on another node. Skipping.",
                             organizationId, tenantId);
                     return;
@@ -198,20 +199,18 @@ public class DhcpSpoofingDetector {
                     return;
                 }
 
-                List<Transaction> transactions = readTransactions(handle, taps, after, until);
-                List<Transaction> advertisements = readRouterAdvertisements(handle, taps, after, until);
-                if (advertisements.size() >= MAX_ROUTER_ADVERTISEMENTS) {
-                    LOG.warn("Tenant [{}/{}] has more than {} different router advertisements in one run. The rest "
-                            + "is not judged. This is what a router advertisement flood looks like.",
-                            organizationId, tenantId, MAX_ROUTER_ADVERTISEMENTS);
+                /*
+                 * What a tap delivers late was recorded before the point this run has reached. Such a tap is left to
+                 * replayForTenant until it has caught up, so that each of its transactions is counted once. Read
+                 * under the lock, because a replay that finishes hands the tap over at exactly this point.
+                 */
+                Set<UUID> replaying = nzyme.getTablesService().backfills().replay()
+                        .tapsInReplay(REPLAY_NAME, organizationId, tenantId);
+                List<UUID> liveTaps = taps.stream().filter(tap -> !replaying.contains(tap)).collect(Collectors.toList());
+
+                if (!liveTaps.isEmpty()) {
+                    process(handle, liveTaps, after, until, config, ipv6LearningStartedAt, organizationId, tenantId);
                 }
-                transactions.addAll(advertisements);
-
-                LOG.debug("Analyzing [{}] DHCP transactions with server responses of tenant [{}/{}].",
-                        transactions.size(), organizationId, tenantId);
-
-                Map<String, ServerActivity> activity = aggregate(transactions);
-                processServers(handle, activity, config, until, ipv6LearningStartedAt, organizationId, tenantId);
 
                 spoofing.setDhcpProcessedUntil(handle, organizationId, tenantId, until);
             });
@@ -219,6 +218,120 @@ public class DhcpSpoofingDetector {
 
         // After the transaction, so that the routers this run trusted are in.
         nzyme.getEthernet().internalAddresses().syncLearnedNetworks(organizationId, tenantId);
+    }
+
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        DetectionReplay replay = nzyme.getTablesService().backfills().replay();
+
+        if (replay.pending(REPLAY_NAME, organizationId, tenantId).isEmpty()) {
+            return;
+        }
+
+        SpoofingConfiguration config = spoofing.getConfiguration(organizationId, tenantId);
+        if (!config.dhcpDetectionEnabled()) {
+            replay.skip(REPLAY_NAME, organizationId, tenantId);
+            return;
+        }
+
+        boolean progress = true;
+        while (progress && !budget.isUsedUp()) {
+            progress = false;
+
+            for (DetectionReplay.Span span : replay.pending(REPLAY_NAME, organizationId, tenantId)) {
+                try {
+                    progress |= nzyme.getDatabase().inTransaction(handle ->
+                            replayChunk(handle, span, config, false, organizationId, tenantId));
+                } catch (Exception e) {
+                    // A database that is away for a moment is no reason to give up an hour of transactions.
+                    if (StorageErrors.willPass(e)) {
+                        LOG.warn("Could not judge late DHCP transactions of tap [{}] from [{}]. Trying again with " +
+                                "the next run.", span.tapUuid(), span.from(), e);
+                        return;
+                    }
+
+                    // Moved past, or the tap would never take part in the run over current data again.
+                    LOG.error("Could not judge late DHCP transactions of tap [{}] from [{}]. Skipping an hour of them.",
+                            span.tapUuid(), span.from(), e);
+                    progress |= nzyme.getDatabase().inTransaction(handle ->
+                            replayChunk(handle, span, config, true, organizationId, tenantId));
+                }
+            }
+        }
+
+        nzyme.getEthernet().internalAddresses().syncLearnedNetworks(organizationId, tenantId);
+    }
+
+    // The next hour of what a tap delivered late. Answers whether anything was done.
+    private boolean replayChunk(Handle handle,
+                                DetectionReplay.Span span,
+                                SpoofingConfiguration config,
+                                boolean skip,
+                                UUID organizationId,
+                                UUID tenantId) {
+        // Only one node of a cluster processes a tenant at a time.
+        if (!lock(handle, organizationId, tenantId)) {
+            return false;
+        }
+
+        DetectionReplay replay = nzyme.getTablesService().backfills().replay();
+        DateTime liveUntil = spoofing.findDhcpProcessedUntil(handle, organizationId, tenantId).orElse(null);
+
+        // A tap that has caught up is handed back where the run over current data stands.
+        DateTime target = span.delivered() && liveUntil != null ? liveUntil : span.until().minusMinutes(SETTLE_MINUTES);
+        DateTime from = span.fromOrLivePosition(liveUntil);
+        DateTime chunkEnd = from.plus(REPLAY_CHUNK);
+        DateTime until = chunkEnd.isBefore(target) ? chunkEnd : target;
+
+        boolean advanced = false;
+        if (until.isAfter(from)) {
+            if (!skip) {
+                DateTime ipv6LearningStartedAt = spoofing.ipv6LearningStartedAt(handle, organizationId, tenantId);
+                ObservationTime.runAt(until, () -> process(handle, List.of(span.tapUuid()), from, until, config,
+                        ipv6LearningStartedAt, organizationId, tenantId));
+            }
+            advanced = true;
+        }
+
+        if (span.delivered() && !until.isBefore(target)) {
+            replay.finish(handle, REPLAY_NAME, span.backfillId(), target);
+            advanced = true;
+        } else if (until.isAfter(from)) {
+            replay.advance(handle, REPLAY_NAME, span.backfillId(), until);
+        }
+
+        return advanced;
+    }
+
+    private boolean lock(Handle handle, UUID organizationId, UUID tenantId) {
+        return handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
+                .bind("key", "spoofing_dhcp_detection:" + organizationId + ":" + tenantId)
+                .mapTo(Boolean.class)
+                .one();
+    }
+
+    private void process(Handle handle,
+                         List<UUID> taps,
+                         DateTime after,
+                         DateTime until,
+                         SpoofingConfiguration config,
+                         DateTime ipv6LearningStartedAt,
+                         UUID organizationId,
+                         UUID tenantId) {
+        List<Transaction> transactions = readTransactions(handle, taps, after, until);
+        List<Transaction> advertisements = readRouterAdvertisements(handle, taps, after, until);
+        if (advertisements.size() >= MAX_ROUTER_ADVERTISEMENTS) {
+            LOG.warn("Tenant [{}/{}] has more than {} different router advertisements in one run. The rest "
+                    + "is not judged. This is what a router advertisement flood looks like.",
+                    organizationId, tenantId, MAX_ROUTER_ADVERTISEMENTS);
+        }
+        transactions.addAll(advertisements);
+
+        LOG.debug("Analyzing [{}] DHCP transactions with server responses of tenant [{}/{}].",
+                transactions.size(), organizationId, tenantId);
+
+        Map<String, ServerActivity> activity = aggregate(transactions);
+
+        processServers(handle, activity, config, until, ipv6LearningStartedAt, organizationId, tenantId);
     }
 
     /*

@@ -180,6 +180,7 @@ pub struct LinkPathState {
     pub last_error: Option<String>,
     pub last_at: Option<Instant>,
     pub last_failure_at: Option<Instant>,
+    pub last_age_ms: Option<u64>,
 }
 
 pub struct CycleTableState {
@@ -347,7 +348,7 @@ impl TopState {
                 let link = self.links.entry(report.path).or_insert_with(|| LinkPathState {
                     ok: 0, failed: 0, last_ok: true, last_status: None, last_rtt_ms: 0, max_rtt_ms: 0,
                     last_bytes: 0, total_bytes: 0, rtt_history: History::new(120), last_error: None,
-                    last_at: None, last_failure_at: None,
+                    last_at: None, last_failure_at: None, last_age_ms: None,
                 });
                 if report.ok { link.ok += 1 } else { link.failed += 1 }
                 link.last_ok = report.ok;
@@ -358,6 +359,7 @@ impl TopState {
                 link.total_bytes += report.bytes;
                 link.rtt_history.push(report.rtt_ms as f64);
                 link.last_at = Some(now);
+                link.last_age_ms = report.age_ms;
                 if !report.ok {
                     link.last_failure_at = Some(now);
                     link.last_error = report.error.or_else(|| report.status.map(|s| format!("HTTP {}", s)));
@@ -614,8 +616,8 @@ mod tests {
         let now = Instant::now();
         let mut state = TopState::new();
         state.apply(hello(), now);
-        state.apply(Frame::Report(Report { t: 1, path: "tcp/sessions".into(), ok: true, status: Some(200), rtt_ms: 30, bytes: 500, error: None }), now);
-        state.apply(Frame::Report(Report { t: 2, path: "tcp/sessions".into(), ok: false, status: None, rtt_ms: 2000, bytes: 500, error: Some("timeout".into()) }), now);
+        state.apply(Frame::Report(Report { t: 1, path: "tcp/sessions".into(), ok: true, status: Some(200), rtt_ms: 30, bytes: 500, error: None, age_ms: Some(7_200_000) }), now);
+        state.apply(Frame::Report(Report { t: 2, path: "tcp/sessions".into(), ok: false, status: None, rtt_ms: 2000, bytes: 500, error: Some("timeout".into()), age_ms: None }), now);
         state.apply(Frame::Cycle(Cycle { t: 3, total_ms: 120, tables: vec![CycleTable { name: "tcp".into(), ms: 100 }] }), now);
 
         let link = &state.links["tcp/sessions"];

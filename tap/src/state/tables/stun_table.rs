@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Duration, Utc};
 use log::error;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::nat_traversal_report;
 use crate::metrics::Metrics;
 use crate::protocols::parsers::l4_key::L4Key;
@@ -13,7 +13,7 @@ use crate::protocols::parsers::stun_tagger::{canonical_ice_ufrag, StunFlow, Stun
 const STALE_AFTER_MINUTES: i64 = 1;
 
 pub struct StunTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     negotiations: Mutex<HashMap<L4Key, NegotiationFlow>>,
     discoveries: Mutex<HashMap<L4Key, DiscoveryFlow>>,
@@ -58,9 +58,9 @@ pub struct DiscoveryFlow {
 
 impl StunTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
-            leaderlink,
+            reports,
             metrics,
             negotiations: Mutex::new(HashMap::new()),
             discoveries: Mutex::new(HashMap::new()),
@@ -109,15 +109,7 @@ impl StunTable {
             &self.metrics
         );
 
-        match self.leaderlink.lock() {
-            Ok(link) => {
-                if let Err(e) = link.send_report("nat/traversal", report_json) {
-                    error!("Could not submit NAT traversal report: {}", e);
-                }
-            }
-            Err(e) => error!("Could not acquire leader link lock for NAT traversal report \
-                              submission: {}", e),
-        }
+        self.reports.submit("nat/traversal", report_json);
     }
 
     pub fn calculate_metrics(&self) {

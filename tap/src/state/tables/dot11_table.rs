@@ -16,7 +16,7 @@ use crate::state::tables::dot11_channel_switch_table::{sent_on, ChannelSwitchFra
 use crate::state::tables::dot11_frame_tables::{ConnectionFrames, DiscoFrames, DiscoType};
 use crate::state::tables::table_helpers::{clear_mutex_hashmap, clear_mutex_vector};
 use crate::wireless::dot11::frames::{DisconnectionFrameDetails, Dot11Capabilities, Dot11ChannelSwitchActionFrame, Dot11ConnectionFrame, Dot11DeauthenticationFrame, Dot11DisassociationFrame, Dot11ProbeResponseFrame, PmfMode, RadiotapHeader, TaggedParameters};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::metrics::Metrics;
 use crate::link::payloads::{Dot11AlertReport, Dot11DiscoReport, FrequencySignalStrengthReport, PmfReport};
 use crate::wireless::dot11::frames::{Dot11BeaconFrame, Dot11DataFrame, Dot11DataFrameDirection, Dot11ProbeRequestFrame, FrameSubType, InfraStructureType, SecurityInformation};
@@ -25,7 +25,7 @@ const KNOWN_ACCESS_POINT_MINIMUM_AGE: Duration = Duration::from_secs(300);
 pub const MAX_DECLARED_FREQUENCIES_PER_NETWORK: usize = 16;
 
 pub struct Dot11Table {
-    pub leaderlink: Arc<Mutex<Leaderlink>>,
+    pub reports: Arc<ReportQueue>,
     pub metrics: Arc<Mutex<Metrics>>,
     pub bssids: Mutex<HashMap<String, Bssid>>,
     pub clients: Mutex<HashMap<String, Client>>,
@@ -214,7 +214,7 @@ impl AdvertisedNetwork {
 }
 
 impl Dot11Table {
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
             bssids: Mutex::new(HashMap::new()),
             clients: Mutex::new(HashMap::new()),
@@ -223,7 +223,7 @@ impl Dot11Table {
             channel_switches: Mutex::new(ChannelSwitchTable::default()),
             alerts: Mutex::new(Vec::new()),
             dropped_declared_frequencies: AtomicU64::new(0),
-            leaderlink,
+            reports,
             metrics
         }
     }
@@ -823,14 +823,7 @@ impl Dot11Table {
         };
 
         // Send report.
-        match self.leaderlink.lock() {
-            Ok(link) => {
-                if let Err(e) = link.send_report("dot11/summary", report) {
-                    error!("Could not submit 802.11 report: {}", e);
-                }
-            },
-            Err(e) => error!("Could not acquire 802.11 table lock for report submission: {}", e)
-        }
+        self.reports.submit("dot11/summary", report);
 
         // Clean up.
         clear_mutex_hashmap(&self.bssids);

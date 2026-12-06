@@ -1,5 +1,6 @@
 package app.nzyme.core.timelines;
 
+import app.nzyme.core.detection.alerts.ObservationTime;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.timelines.db.TimelineActivityHistogram;
 import app.nzyme.core.timelines.db.TimelineActivityHistogramBucket;
@@ -478,8 +479,10 @@ public class Timelines {
                 handle.createQuery("SELECT * FROM dot11_timeline_events " +
                                 "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
                                 "AND address_type = :address_type AND address = :address " +
-                                "AND event_type = :event_type " +
+                                "AND event_type = :event_type AND timestamp <= :until " +
                                 "ORDER BY timestamp DESC LIMIT 1")
+                        // Not always now: timelines are also calculated for the time of data a tap delivered late.
+                        .bind("until", ObservationTime.now())
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bind("address_type", addressType)
@@ -487,6 +490,28 @@ public class Timelines {
                         .bind("event_type", eventType)
                         .mapTo(TimelineEventEntry.class)
                         .findOne()
+        );
+    }
+
+    public boolean hasEventBetween(UUID organizationId,
+                                   UUID tenantId,
+                                   TimelineAddressType addressType,
+                                   String address,
+                                   DateTime from,
+                                   DateTime to) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT EXISTS (SELECT 1 FROM dot11_timeline_events " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                "AND address_type = :address_type AND address = :address " +
+                                "AND timestamp > :from AND timestamp <= :to)")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("address_type", addressType)
+                        .bind("address", address)
+                        .bind("from", from)
+                        .bind("to", to)
+                        .mapTo(Boolean.class)
+                        .one()
         );
     }
 

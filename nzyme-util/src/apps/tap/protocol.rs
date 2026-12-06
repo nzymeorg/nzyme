@@ -187,6 +187,7 @@ pub struct Report {
     pub rtt_ms: u64,
     pub bytes: u64,
     pub error: Option<String>,
+    pub age_ms: Option<u64>,
 }
 
 #[derive(Deserialize, Clone, Debug, Default)]

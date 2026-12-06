@@ -1,5 +1,7 @@
 package app.nzyme.core.dot11.disco;
 
+import app.nzyme.core.taps.intake.DetectionReplay;
+import java.util.List;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.periodicals.Periodical;
 import app.nzyme.core.security.authentication.db.TenantEntry;
@@ -20,11 +22,23 @@ public class DiscoAnomalyThread extends Periodical {
 
     @Override
     protected void execute() {
-        for (TenantEntry tenant : nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations()) {
+        List<TenantEntry> tenants = nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations();
+
+        for (TenantEntry tenant : tenants) {
             try {
                 detector.runForTenant(tenant.organizationUuid(), tenant.uuid());
             } catch (Exception e) {
                 LOG.error("Could not run disconnection anomaly detection for tenant [{}/{}]. Skipping.",
+                        tenant.organizationUuid(), tenant.uuid(), e);
+            }
+        }
+
+        DetectionReplay.Budget budget = DetectionReplay.Budget.of(this);
+        for (TenantEntry tenant : DetectionReplay.inTurn(tenants)) {
+            try {
+                detector.replayForTenant(tenant.organizationUuid(), tenant.uuid(), budget);
+            } catch (Exception e) {
+                LOG.error("Could not run disconnection anomaly detection over late data of tenant [{}/{}]. Skipping.",
                         tenant.organizationUuid(), tenant.uuid(), e);
             }
         }

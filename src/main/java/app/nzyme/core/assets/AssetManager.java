@@ -1,5 +1,6 @@
 package app.nzyme.core.assets;
 
+import app.nzyme.core.taps.intake.ReportIntake;
 import app.nzyme.core.assets.identity.AssetIdentity;
 import app.nzyme.core.assets.profile.AssetProfiles;
 import app.nzyme.core.assets.tags.AssetTags;
@@ -399,6 +400,9 @@ public class AssetManager {
     }
 
     public enum SeenBy {
+        ARP("seen_arp"),
+        TCP("seen_tcp"),
+        UDP("seen_udp"),
         DHCP("seen_dhcp"),
         NDP("seen_ndp");
 
@@ -409,14 +413,30 @@ public class AssetManager {
         }
     }
 
+    public record NewAsset(UUID uuid, String mac) { }
+
     public void registerSeen(Handle handle, Tap tap, String mac, DateTime firstSeen, DateTime lastSeen, SeenBy seenBy) {
+        upsertSeen(handle, tap, mac, firstSeen, lastSeen, seenBy).ifPresent(asset -> onNewAssets(tap, List.of(asset)));
+    }
+
+    /*
+     * One statement, so that reports of two taps that see the same new asset at the same time do not fail each
+     * other. Answers the asset if this created it. Whoever calls this within a transaction announces new assets
+     * with onNewAssets after it, and calls it in the order of the MAC addresses, so that two transactions do not wait
+     * for each other's rows.
+     */
+    public Optional<NewAsset> upsertSeen(Handle handle, Tap tap, String mac, DateTime firstSeen, DateTime lastSeen, SeenBy seenBy) {
         UUID uuid = UUID.randomUUID();
+
+        firstSeen = withinWhatATapCanReport(firstSeen);
+        lastSeen = withinWhatATapCanReport(lastSeen);
 
         boolean inserted = handle.createQuery("INSERT INTO assets(uuid, organization_id, tenant_id, mac, " +
                         "first_seen, last_seen, " + seenBy.column + ", updated_at, created_at) " +
                         "VALUES(:uuid, :organization_id, :tenant_id, :mac, :first_seen, :last_seen, true, " +
                         "NOW(), NOW()) " +
                         "ON CONFLICT (mac, organization_id, tenant_id) DO UPDATE SET " +
+                        "first_seen = LEAST(assets.first_seen, EXCLUDED.first_seen), " +
                         "last_seen = GREATEST(assets.last_seen, EXCLUDED.last_seen), " +
                         seenBy.column + " = true, updated_at = NOW() " +
                         "RETURNING (xmax = 0) AS inserted")
@@ -429,9 +449,39 @@ public class AssetManager {
                 .mapTo(Boolean.class)
                 .one();
 
-        if (inserted) {
-            onNewAsset(Subsystem.ETHERNET, uuid, mac, tap.organizationId(), tap.tenantId(), tap.uuid());
+        return inserted ? Optional.of(new NewAsset(uuid, mac)) : Optional.empty();
+    }
+
+    /*
+     * The times in a report are the clock of the tap. They are kept, the earliest and the latest of all reports,
+     * so a time far off would stay for good.
+     */
+    public static DateTime withinWhatATapCanReport(DateTime time) {
+        DateTime now = DateTime.now();
+
+        if (time.isAfter(now)) {
+            return now;
         }
+
+        DateTime earliest = now.minus(ReportIntake.MAX_REPORT_AGE);
+        return time.isBefore(earliest) ? earliest : time;
+    }
+
+    // Once the report that brought the assets is stored: no alert for an asset that was not kept in the end.
+    public void onNewAssets(Tap tap, List<NewAsset> assets) {
+        if (assets.isEmpty()) {
+            return;
+        }
+
+        ReportIntake.afterStored(() -> {
+            for (NewAsset asset : assets) {
+                try {
+                    onNewAsset(Subsystem.ETHERNET, asset.uuid(), asset.mac(), tap.organizationId(), tap.tenantId(), tap.uuid());
+                } catch (Exception e) {
+                    LOG.error("Could not raise alert for new asset [{}] with MAC address [{}].", asset.uuid(), asset.mac(), e);
+                }
+            }
+        });
     }
 
     public boolean newAssetAlertEnabled(UUID organizationId, UUID tenantId) {

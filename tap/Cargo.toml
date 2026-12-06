@@ -41,7 +41,13 @@ conf-files = [
     "etc/nzyme/nzyme-tap.conf"
 ]
 
+[workspace]
+members = ["journal"]
+
 [dependencies]
+nzyme-tap-journal = { path = "journal" }
+flate2 = "1.1.0"
+nix = { version = "0.31.3", features = ["signal", "time"] }
 pcap = "2.5.0"
 byteorder = "1.5.0"
 log = "0.4.35"
@@ -92,6 +98,9 @@ rustls = { version = "0.23", features = ["ring"] }
 x509-parser = "0.18.1"
 url = "2.5.9"
 serde_with = { version = "3.25.0", features = ["base64"] }
+
+[dev-dependencies]
+tempfile = "3.24.0"
 
 [features]
 fuzzing = []

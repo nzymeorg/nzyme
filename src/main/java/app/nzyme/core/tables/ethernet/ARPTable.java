@@ -1,15 +1,16 @@
 package app.nzyme.core.tables.ethernet;
 
+import java.util.Comparator;
+import com.google.common.collect.Lists;
+import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.assets.AssetInformation;
-import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.rest.resources.taps.reports.tables.arp.ArpPacketReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.arp.ArpPacketsReport;
 import app.nzyme.core.tables.DataTable;
 import app.nzyme.core.tables.TablesService;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.MetricNames;
-import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
 import com.google.common.collect.Maps;
 import org.apache.logging.log4j.LogManager;
@@ -44,19 +45,19 @@ public class ARPTable implements DataTable {
 
     public void handleReport(UUID tapUuid, DateTime timestamp, ArpPacketsReport report) {
         try (Timer.Context ignored = totalReportTimer.time()) {
-            tablesService.getNzyme().getDatabase().useHandle(handle -> {
-                Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
-                if (tap.isEmpty()) {
-                    throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
-                }
+            Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
+            if (tap.isEmpty()) {
+                throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            }
 
+            List<AssetManager.NewAsset> newAssets = tablesService.getNzyme().getDatabase().inTransaction(handle -> {
                 PreparedBatch insertBatch = handle.prepareBatch("INSERT INTO arp_packets(uuid, tap_uuid, " +
                         "ethernet_source_mac, ethernet_destination_mac, hardware_type, protocol_type, operation, " +
                         "arp_sender_mac, arp_sender_address, arp_target_mac, arp_target_address, size, " +
                         "timestamp, created_at) VALUES(:uuid, :tap_uuid, :ethernet_source_mac, " +
                         ":ethernet_destination_mac, :hardware_type, :protocol_type, :operation, :arp_sender_mac, " +
                         ":arp_sender_address::inet, :arp_target_mac, :arp_target_address::inet, :size, " +
-                        ":timestamp, NOW())");
+                        ":timestamp, :created_at)");
 
                 for (ArpPacketReport packet : report.packets()) {
                     insertBatch
@@ -73,13 +74,15 @@ public class ARPTable implements DataTable {
                             .bind("arp_target_address", packet.arpTargetAddress())
                             .bind("size", packet.size())
                             .bind("timestamp", packet.timestamp())
+                            .bind("created_at", timestamp)
                             .add();
                 }
 
                 insertBatch.execute();
 
+                List<AssetManager.NewAsset> created;
                 try (Timer.Context ignored1 = assetRegistrationTimer.time()) {
-                    registerAssets(handle, tap.get(), timestamp, report.packets());
+                    created = registerAssets(handle, tap.get(), timestamp, report.packets());
                 }
 
                 AssetProfileBatch profile = new AssetProfileBatch(
@@ -91,18 +94,16 @@ public class ARPTable implements DataTable {
                     profile.tap(packet.ethernetSourceMac(), packet.timestamp(), 1);
                 }
                 profile.flush(handle);
+
+                return created;
             });
+
+            tablesService.getNzyme().getAssetsManager().onNewAssets(tap.get(), newAssets);
         }
     }
 
-    private void registerAssets(Handle handle, Tap tap, DateTime timestamp, List<ArpPacketReport> conversations) {
+    private List<AssetManager.NewAsset> registerAssets(Handle handle, Tap tap, DateTime timestamp, List<ArpPacketReport> conversations) {
         // Aggregate sources to avoid updating same asset over and over again.
-
-        PreparedBatch insertBatch = handle.prepareBatch("INSERT INTO assets(uuid, organization_id, tenant_id, " +
-                "mac, first_seen, last_seen, seen_arp, updated_at, created_at) VALUES(:uuid, " +
-                ":organization_id, :tenant_id, :mac, :first_seen, :last_seen, true, NOW(), NOW())");
-        PreparedBatch updateBatch = handle.prepareBatch("UPDATE assets SET last_seen = :last_seen, " +
-                "seen_arp = true, updated_at = NOW() WHERE id = :id");
 
         Map<String, AssetInformation> assets = Maps.newHashMap();
         for (ArpPacketReport conversation : conversations) {
@@ -140,50 +141,19 @@ public class ARPTable implements DataTable {
             }
         }
 
-        for (AssetInformation assetInfo : assets.values()) {
-            try {
-                Optional<AssetEntry> asset = tablesService.getNzyme().getAssetsManager()
-                        .findAssetByMac(assetInfo.mac(), tap.organizationId(), tap.tenantId());
+        // In the order of the MAC addresses, like every table does it, so that the reports of two taps that are
+        // stored at the same time do not wait for each other's rows.
+        List<AssetInformation> ordered = Lists.newArrayList(assets.values());
+        ordered.sort(Comparator.comparing(AssetInformation::mac));
 
-                if (asset.isPresent()) {
-                    // We have an existing asset.
-                    updateBatch
-                            .bind("id", asset.get().id())
-                            .bind("last_seen", assetInfo.lastSeen())
-                            .add();
-                } else {
-                    // First time we are seeing this asset.
-                    UUID uuid = UUID.randomUUID();
-                    insertBatch
-                            .bind("uuid", uuid)
-                            .bind("organization_id", tap.organizationId())
-                            .bind("tenant_id", tap.tenantId())
-                            .bind("mac", assetInfo.mac())
-                            .bind("first_seen", assetInfo.firstSeen())
-                            .bind("last_seen", assetInfo.lastSeen())
-                            .add();
-
-                    // Handle new asset.
-                    tablesService.getNzyme().getAssetsManager().onNewAsset(
-                            Subsystem.ETHERNET,
-                            uuid,
-                            assetInfo.mac(),
-                            tap.organizationId(),
-                            tap.tenantId(),
-                            tap.uuid()
-                    );
-                }
-            } catch (Exception e) {
-                LOG.error("Could not register asset from ARP packets.", e);
-            }
+        List<AssetManager.NewAsset> created = Lists.newArrayList();
+        for (AssetInformation assetInfo : ordered) {
+            tablesService.getNzyme().getAssetsManager()
+                    .upsertSeen(handle, tap, assetInfo.mac(), assetInfo.firstSeen(), assetInfo.lastSeen(), AssetManager.SeenBy.ARP)
+                    .ifPresent(created::add);
         }
 
-        try {
-            updateBatch.execute();
-            insertBatch.execute();
-        } catch(Exception e) {
-            LOG.error("Could not write assets from ARP packets.", e);
-        }
+        return created;
     }
 
     @Override

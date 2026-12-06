@@ -1176,16 +1176,19 @@ public class ICMP {
                                                               UUID tenantId,
                                                               String sourceAddress,
                                                               String destinationAddress,
-                                                              DateTime since) {
+                                                              DateTime since,
+                                                              DateTime until) {
         return handle.createQuery("SELECT * FROM icmp_traceroutes WHERE organization_id = :organization_id " +
                         "AND tenant_id = :tenant_id AND source_address = :source_address::inet " +
                         "AND destination_address = :destination_address::inet AND last_seen >= :since " +
+                        "AND first_seen <= :until " +
                         "ORDER BY last_seen DESC LIMIT 1")
                 .bind("organization_id", organizationId)
                 .bind("tenant_id", tenantId)
                 .bind("source_address", sourceAddress)
                 .bind("destination_address", destinationAddress)
                 .bind("since", since)
+                .bind("until", until)
                 .mapTo(IcmpTracerouteEntry.class)
                 .findOne();
     }
@@ -1345,16 +1348,19 @@ public class ICMP {
                                                       UUID tenantId,
                                                       String sourceAddress,
                                                       String destinationAddress,
-                                                      DateTime since) {
+                                                      DateTime since,
+                                                      DateTime until) {
         return handle.createQuery("SELECT * FROM icmp_tunnels WHERE organization_id = :organization_id " +
                         "AND tenant_id = :tenant_id AND source_address = :source_address::inet " +
                         "AND destination_address = :destination_address::inet AND last_seen >= :since " +
+                        "AND first_seen <= :until " +
                         "ORDER BY last_seen DESC LIMIT 1")
                 .bind("organization_id", organizationId)
                 .bind("tenant_id", tenantId)
                 .bind("source_address", sourceAddress)
                 .bind("destination_address", destinationAddress)
                 .bind("since", since)
+                .bind("until", until)
                 .mapTo(IcmpTunnelEntry.class)
                 .findOne();
     }

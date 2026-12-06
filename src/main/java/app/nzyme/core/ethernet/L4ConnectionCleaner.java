@@ -1,5 +1,6 @@
 package app.nzyme.core.ethernet;
 
+import app.nzyme.core.taps.intake.TapBackfills;
 import app.nzyme.core.NzymeNodeImpl;
 import app.nzyme.core.ethernet.l4.tcp.TcpSessionState;
 import app.nzyme.core.ethernet.l4.udp.UdpConversationState;
@@ -42,6 +43,9 @@ public class L4ConnectionCleaner extends Periodical {
             tcpSessionTimeoutSeconds = 43200;
         }
 
+        // Sessions of a tap that is delivering late reports look idle, but the reports that continue them are on
+        // their way. They are left to the tap until it has caught up.
+
         // SKIP LOCKED so that we never wait on a row lock. Tap reports and retention purges lock the same rows in
         // a different order and would deadlock with us.
 
@@ -50,7 +54,8 @@ public class L4ConnectionCleaner extends Periodical {
                 handle.createUpdate("UPDATE l4_sessions SET state = :new_state WHERE id IN (" +
                                 "SELECT id FROM l4_sessions " +
                                 "WHERE l4_type = 'TCP' AND most_recent_segment_time < :cutoff " +
-                                "AND " + OPEN_STATE + " FOR UPDATE SKIP LOCKED)")
+                                "AND " + OPEN_STATE + " AND " + TapBackfills.NOT_CATCHING_UP + " " +
+                                "FOR UPDATE SKIP LOCKED)")
                         .bind("new_state", TcpSessionState.CLOSEDTIMEOUTNODE)
                         .bind("cutoff", DateTime.now().minusSeconds(tcpSessionTimeoutSeconds))
                         .execute()
@@ -61,7 +66,8 @@ public class L4ConnectionCleaner extends Periodical {
                 handle.createUpdate("UPDATE l4_sessions SET state = :new_state WHERE id IN (" +
                                 "SELECT id FROM l4_sessions " +
                                 "WHERE l4_type = 'UDP' AND most_recent_segment_time < :cutoff " +
-                                "AND " + OPEN_STATE + " FOR UPDATE SKIP LOCKED)")
+                                "AND " + OPEN_STATE + " AND " + TapBackfills.NOT_CATCHING_UP + " " +
+                                "FOR UPDATE SKIP LOCKED)")
                         .bind("new_state", UdpConversationState.CLOSEDNODE)
                         .bind("cutoff", DateTime.now().minusSeconds(120))
                         .execute()

@@ -48,7 +48,7 @@ public class NTPTable implements DataTable {
     }
 
     public void handleReport(UUID tapUuid, DateTime timestamp, NTPTransactionsReport report) {
-        tablesService.getNzyme().getDatabase().useHandle(handle -> {
+        tablesService.getNzyme().getDatabase().useTransaction(handle -> {
             try (Timer.Context ignored1 = totalReportTimer.time()) {
                 PreparedBatch batch = handle.prepareBatch("INSERT INTO ntp_transactions(tap_uuid, " +
                         "transaction_key, complete, notes, client_mac, server_mac, client_address, server_address, " +

@@ -33,6 +33,11 @@ case "$1" in
     if [ -f "$CONFIG_FILE" ]; then
       chown "root:$TAP_GROUP" "$CONFIG_FILE"
       chmod 640 "$CONFIG_FILE"
+
+      if ! grep -q '^[[:space:]]*\[journal\]' "$CONFIG_FILE"; then
+        echo "nzyme-tap: $CONFIG_FILE has no [journal] section. The tap does not start without it." >&2
+        echo "nzyme-tap: See https://go.nzyme.org/taps-journal-config" >&2
+      fi
     fi
 
     # Outside of its own log directory, the tap can only append to a panic log that already exists and belongs to it.

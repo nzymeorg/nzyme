@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, Duration, Utc};
 use log::error;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::vpn_tunnels_report;
 use crate::metrics::Metrics;
 use crate::protocols::parsers::l4_key::L4Key;
@@ -16,7 +16,7 @@ const UDP_INACTIVE_AFTER_SECONDS: i64 = 90;
 pub const RETENTION_MINUTES: i64 = 10;
 
 pub struct VpnTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     tunnels: Mutex<HashMap<L4Key, VpnTunnelRecord>>,
     /*
@@ -173,9 +173,9 @@ impl VpnTunnelRecord {
 
 impl VpnTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
-            leaderlink,
+            reports,
             metrics,
             tunnels: Mutex::new(HashMap::new()),
             initiations: Mutex::new(HashMap::new())
@@ -264,15 +264,7 @@ impl VpnTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("vpn/tunnels", report) {
-                            error!("Could not submit VPN tunnels report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for VPN tunnels \
-                                        report submission: {}", e)
-                }
+                self.reports.submit("vpn/tunnels", report);
 
                 // Clean up.
                 let retention_cutoff = now - Duration::minutes(RETENTION_MINUTES);

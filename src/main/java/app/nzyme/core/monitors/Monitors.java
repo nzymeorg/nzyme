@@ -358,7 +358,8 @@ public class Monitors {
 
     public void setLastEventOfMonitor(UUID id, DateTime lastEvent) {
         nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE monitors SET last_event = :last_event WHERE uuid = :uuid")
+                // Never moved back: a monitor is also evaluated for the time of data that a tap delivered late.
+                handle.createUpdate("UPDATE monitors SET last_event = GREATEST(last_event, :last_event) WHERE uuid = :uuid")
                         .bind("uuid", id)
                         .bind("last_event", lastEvent)
                         .execute()

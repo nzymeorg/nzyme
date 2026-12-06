@@ -68,7 +68,12 @@ public class TLSTable implements DataTable {
     private Map<String, CertificateDetails> writeCertificates(Handle handle, DateTime seenAt, TlsSessionsReport report) {
         Map<String, CertificateDetails> certificates = Maps.newHashMap();
 
-        for (Map.Entry<String, String> entry : report.certificates().entrySet()) {
+        // Certificates are shared by all taps. In the order of their hashes, so that the reports of two taps that see
+        // the same certificates do not wait for each other's rows.
+        List<Map.Entry<String, String>> reported = Lists.newArrayList(report.certificates().entrySet());
+        reported.sort(Comparator.comparing(entry -> entry.getKey().toLowerCase()));
+
+        for (Map.Entry<String, String> entry : reported) {
             byte[] der;
             try {
                 der = Base64.getDecoder().decode(entry.getValue());

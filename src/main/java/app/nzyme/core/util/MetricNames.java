@@ -48,6 +48,7 @@ import app.nzyme.core.connect.ConnectDataset;
 import app.nzyme.core.integrations.geoip.GeoIpService;
 import app.nzyme.core.monitors.MonitorExecutionTaskHandler;
 import app.nzyme.core.ouis.OuiService;
+import app.nzyme.core.taps.intake.ReportIntake;
 import app.nzyme.core.rest.interceptors.TapTableSizeInterceptor;
 import app.nzyme.core.search.SearchService;
 import app.nzyme.core.security.authentication.PasswordHasher;
@@ -84,6 +85,9 @@ public class MetricNames {
     public static final String PGP_DECRYPTION_TIMING = name(Crypto.class, "decryption-timing");
     public static final String PASSWORD_HASHING_TIMER = name(PasswordHasher.class, "hashing-timer");
     public static final String TAP_TABLE_REQUEST_SIZES = name(TapTableSizeInterceptor.class, "request_size");
+    public static final String TAP_REPORTS_LATE = name(ReportIntake.class, "late");
+    public static final String TAP_REPORTS_REPEATED = name(ReportIntake.class, "repeated");
+    public static final String TAP_REPORTS_DEFERRED = name(ReportIntake.class, "deferred");
     public static final String CONTEXT_MAC_CACHE_SIZE = name(ContextService.class, "mac-cache-size");
     public static final String CONTEXT_MAC_LOOKUP_TIMING = name(ContextService.class, "mac-lookup-timing");
     public static final String CONTEXT_NETWORK_CACHE_SIZE = name(ContextService.class, "network-cache-size");

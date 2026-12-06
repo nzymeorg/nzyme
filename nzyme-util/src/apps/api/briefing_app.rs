@@ -620,6 +620,7 @@ pub fn health_indicator_name(id: &str) -> &str {
         "tap_tpx" => "Tap throughput",
         "tap_drop" => "Tap drop",
         "tap_offload" => "Tap offload",
+        "tap_journal" => "Tap journal",
         "tap_buffer" => "Tap buffer",
         "tap_error" => "Tap error",
         "tasks_queue_task_stuck" => "Task stuck",

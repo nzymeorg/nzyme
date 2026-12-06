@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Duration, Utc};
 use log::error;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::ipv6_transition_tunnels_report;
 use crate::metrics::Metrics;
 use crate::protocols::parsers::l4_key::L4Key;
@@ -21,7 +21,7 @@ const MAX_TUNNELS: usize = 5_000;
 const MAX_TUNNELED_ADDRESSES: usize = 5;
 
 pub struct Ipv6TransitionTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     tunnels: Mutex<Tunnels>,
     dropped: AtomicU64
@@ -368,9 +368,9 @@ fn is_6to4_address_of(address: Ipv6Addr, router: Ipv4Addr) -> bool {
 
 impl Ipv6TransitionTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
-            leaderlink,
+            reports,
             metrics,
             tunnels: Mutex::new(Tunnels::default()),
             dropped: AtomicU64::new(0)
@@ -422,15 +422,7 @@ impl Ipv6TransitionTable {
                         &self.metrics
                     );
 
-                    match self.leaderlink.lock() {
-                        Ok(link) => {
-                            if let Err(e) = link.send_report("ipv6transition/tunnels", report) {
-                                error!("Could not submit IPv6 transition tunnels report: {}", e);
-                            }
-                        },
-                        Err(e) => error!("Could not acquire leader link lock for IPv6 transition tunnels \
-                                            report submission: {}", e)
-                    }
+                    self.reports.submit("ipv6transition/tunnels", report);
                 }
 
                 tunnels.reported(now);

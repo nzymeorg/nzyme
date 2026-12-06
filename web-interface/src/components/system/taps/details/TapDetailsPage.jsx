@@ -11,6 +11,7 @@ import CaptureConfiguration from '../capture/CaptureConfiguration'
 import TapMetrics from './metrics/TapMetrics'
 import TapMetricsChartProxy from './metrics/TapMetricsChartProxy'
 import TapClockWarning from "./TapClockWarning";
+import TapJournalWarning from "./TapJournalWarning";
 import {byteAverageToMbit} from "../../../../util/Tools";
 import TapDot11CoverageMap from "./TapDot11CoverageMap";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
@@ -78,6 +79,7 @@ function TapDetailsPage () {
 
       <TapInactiveWarning tap={tap} />
       <TapClockWarning tap={tap} />
+      <TapJournalWarning tap={tap} gauges={tapMetrics ? tapMetrics.gauges : null} />
 
       <div className="row mt-3">
         <div className="col-md-4">

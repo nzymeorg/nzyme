@@ -319,6 +319,7 @@ public class SystemCollector {
             case "tap_tpx" -> "A tap reports no throughput.";
             case "tap_drop" -> "A tap is dropping frames.";
             case "tap_offload" -> "A tap captures on an Ethernet interface with offloading turned on.";
+            case "tap_journal" -> "The journal of undelivered reports of a tap is filling up, not emptying, discarding reports or not usable.";
             case "tap_buffer" -> "A tap's processing buffers are filling up.";
             case "tap_error" -> "A tap reports processing errors.";
             case "tasks_queue_task_stuck" -> "A task in the tasks queue is stuck.";
@@ -379,6 +380,7 @@ public class SystemCollector {
             case "tap_tpx" -> "Tap Throughput";
             case "tap_drop" -> "Tap Drop";
             case "tap_offload" -> "Tap Offload";
+            case "tap_journal" -> "Tap Journal";
             case "tap_buffer" -> "Tap Buffer";
             case "tap_error" -> "Tap Error";
             case "tasks_queue_task_stuck" -> "Task Stuck";

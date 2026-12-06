@@ -22,8 +22,17 @@ pub struct Configuration {
     pub performance: Performance,
     pub protocols: Protocols,
     pub misc: Misc,
+    pub journal: Journal,
     pub telemetry: Option<Telemetry>,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Journal {
+    pub directory: String,
+    pub max_size_bytes: u64
+}
+
+pub const JOURNAL_MIN_SIZE_BYTES: u64 = 64 * 1024 * 1024;
 
 /*
  * Local real-time telemetry feed consumed by `nzyme-util tap top`. The feed is unauthenticated
@@ -288,6 +297,12 @@ pub fn load(path: String) -> Result<Configuration, Error> {
         Err(e) => bail!("Could not substitute environment variables in configuration file: {}", e)
     };
 
+    // The parser names a missing section with the first line of the file, which has helped nobody yet.
+    if toml::from_str::<toml::Table>(&substituted_config_str).is_ok_and(|table| !table.contains_key("journal")) {
+        bail!("Configuration section `[journal]` is missing. It is required and holds `directory` and \
+            `max_size_bytes`. Copy it from the example configuration file. See https://go.nzyme.org/taps-journal-config");
+    }
+
     let doc: Configuration = match toml::from_str(&substituted_config_str) {
         Ok(d) => d,
         Err(e) => bail!("Could not parse configuration. {}", e),
@@ -337,6 +352,15 @@ pub fn load(path: String) -> Result<Configuration, Error> {
             bail!("Configuration variable `bluetooth_devices_pipeline_size` must be set to a \
                 value greater than 0.");
         }
+    }
+
+    if !std::path::Path::new(&doc.journal.directory).is_absolute() {
+        bail!("Configuration variable `journal.directory` must be an absolute path.");
+    }
+
+    if doc.journal.max_size_bytes < JOURNAL_MIN_SIZE_BYTES {
+        bail!("Configuration variable `journal.max_size_bytes` must be set to a value of at least {}.",
+            JOURNAL_MIN_SIZE_BYTES);
     }
 
     // Telemetry.

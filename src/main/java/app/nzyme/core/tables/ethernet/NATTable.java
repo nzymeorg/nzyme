@@ -1,5 +1,6 @@
 package app.nzyme.core.tables.ethernet;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.ethernet.GeoData;
 import app.nzyme.core.ethernet.l4.db.L4AddressAttributes;
@@ -145,6 +146,7 @@ public class NATTable implements DataTable  {
                         .bind("first_seen", discovery.firstSeen())
                         .add();
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not prepare NAT traversal discovery for write.", e);
             }
         }
@@ -152,6 +154,7 @@ public class NATTable implements DataTable  {
         try {
             batch.execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write NAT traversal discoveries.", e);
         }
     }
@@ -252,6 +255,7 @@ public class NATTable implements DataTable  {
                         .bind("last_activity", negotiation.lastActivity())
                         .add();
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not prepare NAT negotiation flow for write.", e);
             }
         }
@@ -259,6 +263,7 @@ public class NATTable implements DataTable  {
         try {
             batch.execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write NAT traversal negotiation flows.", e);
         }
     }
@@ -303,6 +308,7 @@ public class NATTable implements DataTable  {
                         )
                 ));
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not enrich mapped address [{}].", mapped, e);
             }
         }

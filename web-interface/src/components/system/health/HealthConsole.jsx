@@ -52,6 +52,7 @@ function HealthConsole(props) {
             <Indicator indicator={indicators.segmentation_lag} name="Segmentation Lag" />
             <Indicator indicator={indicators.node_heap} name="Node Heap" />
             <Indicator indicator={indicators.tap_offload} name="Tap Offload" />
+            <Indicator indicator={indicators.tap_journal} name="Tap Journal" />
           </div>
 
           <div style={{clear: "both"}} />

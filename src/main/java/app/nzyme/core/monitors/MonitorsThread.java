@@ -3,10 +3,14 @@ package app.nzyme.core.monitors;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.monitors.db.MonitorEntry;
 import app.nzyme.core.periodicals.Periodical;
+import app.nzyme.core.taps.intake.DetectionReplay;
+import app.nzyme.core.util.TimeRange;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.joda.time.DateTime;
 import org.joda.time.Duration;
+
+import java.util.List;
 
 public class MonitorsThread extends Periodical {
 
@@ -18,6 +22,8 @@ public class MonitorsThread extends Periodical {
      * in flight, because only the executing node sets the monitor back to IDLE.
      */
     public static final Duration MINIMUM_STUCK_TIMEOUT = Duration.standardMinutes(5);
+
+    private static final String REPLAY_NAME_PREFIX = "monitor:";
 
     private final NzymeNode nzyme;
 
@@ -32,7 +38,9 @@ public class MonitorsThread extends Periodical {
 
     @Override
     protected void execute() {
-        for (MonitorEntry monitor : nzyme.getMonitors().findAllMonitorsOfAllTenants()) {
+        List<MonitorEntry> monitors = nzyme.getMonitors().findAllMonitorsOfAllTenants();
+
+        for (MonitorEntry monitor : monitors) {
             try {
                 MonitorStatus status;
                 try {
@@ -69,6 +77,43 @@ public class MonitorsThread extends Periodical {
                 }
             } catch (Exception e) {
                 LOG.error("Could not run monitor [{}] execution check. Skipping.", monitor.uuid(), e);
+            }
+        }
+
+        replayLateData(monitors);
+    }
+
+    /*
+     * A monitor counts what was recorded in the time before now. What a tap delivered late was recorded before
+     * that, so each monitor is also evaluated for the time of that data, at the pace it is normally run at.
+     */
+    private void replayLateData(List<MonitorEntry> monitors) {
+        DetectionReplay replay = nzyme.getTablesService().backfills().replay();
+        DetectionReplay.Budget budget = DetectionReplay.Budget.of(this);
+        MonitorEvaluation evaluation = new MonitorEvaluation(nzyme);
+
+        for (MonitorEntry monitor : DetectionReplay.inTurn(monitors)) {
+            try {
+                MonitorType type = MonitorType.valueOf(monitor.type());
+
+                replay.replayWindows(
+                        REPLAY_NAME_PREFIX + monitor.uuid(),
+                        monitor.organizationId(),
+                        monitor.tenantId(),
+                        () -> Duration.standardMinutes(Math.max(1, Math.min(monitor.interval(), monitor.lookback()))),
+                        budget,
+                        moment -> {
+                            // A monitor says nothing about the time before it was created.
+                            if (!moment.isBefore(monitor.createdAt())) {
+                                evaluation.evaluate(monitor, type, TimeRange.create(
+                                        moment.minusMinutes(monitor.lookback()), moment, false), moment);
+                            }
+
+                            return true;
+                        }
+                );
+            } catch (Exception e) {
+                LOG.error("Could not run monitor [{}] over late data. Skipping.", monitor.uuid(), e);
             }
         }
     }

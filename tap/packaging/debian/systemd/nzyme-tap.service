@@ -19,6 +19,8 @@ CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
 NoNewPrivileges=true
 
 LogsDirectory=nzyme-tap
+StateDirectory=nzyme-tap
+StateDirectoryMode=0750
 
 # No PrivateDevices: USB hardware (Sona, Limina, Android) is accessed through /dev.
 ProtectSystem=full

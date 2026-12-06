@@ -270,9 +270,9 @@ impl TelemetryServer {
                             t: timestamp.timestamp_millis(), dev: device, freq: frequency, width,
                         }));
                     }
-                    TelemetryEvent::Report { path, ok, status, rtt_ms, bytes, error } => {
+                    TelemetryEvent::Report { path, ok, status, rtt_ms, bytes, error, age_ms } => {
                         push_frame(&mut frames, &Frame::Report(Report {
-                            t: timestamp.timestamp_millis(), path, ok, status, rtt_ms, bytes, error,
+                            t: timestamp.timestamp_millis(), path, ok, status, rtt_ms, bytes, error, age_ms,
                         }));
                     }
                     TelemetryEvent::Cycle { total_ms, tables } => {

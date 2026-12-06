@@ -30,7 +30,7 @@ public class ICMPTable implements DataTable {
 
     public void handleReport(UUID tapUuid, DateTime timestamp, IcmpReport report) {
         try (Timer.Context ignored = totalReportTimer.time()) {
-            tablesService.getNzyme().getDatabase().useHandle(handle -> {
+            tablesService.getNzyme().getDatabase().useTransaction(handle -> {
                 Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
                 if (tap.isEmpty()) {
                     throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");

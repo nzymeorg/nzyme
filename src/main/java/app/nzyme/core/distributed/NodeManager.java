@@ -339,6 +339,9 @@ public class NodeManager {
             writeGauge(MetricExternalName.CPU_SYSTEM_LOAD.database_label, ni.cpuSystemLoad());
             writeGauge(MetricExternalName.PROCESS_VIRTUAL_SIZE.database_label, ni.processVirtualSize());
             writeGauge(MetricExternalName.TAP_REPORT_SIZE.database_label, tapReportSize);
+            writeGauge(MetricExternalName.TAP_REPORTS_LATE.database_label, getLocalMetricsMeterCount(metrics, MetricNames.TAP_REPORTS_LATE));
+            writeGauge(MetricExternalName.TAP_REPORTS_REPEATED.database_label, getLocalMetricsMeterCount(metrics, MetricNames.TAP_REPORTS_REPEATED));
+            writeGauge(MetricExternalName.TAP_REPORTS_DEFERRED.database_label, getLocalMetricsMeterCount(metrics, MetricNames.TAP_REPORTS_DEFERRED));
             writeGauge(MetricExternalName.LOG_COUNTS_TRACE.database_label, logCounts.getOrDefault("TRACE", 0L));
             writeGauge(MetricExternalName.LOG_COUNTS_DEBUG.database_label, logCounts.getOrDefault("DEBUG", 0L));
             writeGauge(MetricExternalName.LOG_COUNTS_INFO.database_label, logCounts.getOrDefault("INFO", 0L));

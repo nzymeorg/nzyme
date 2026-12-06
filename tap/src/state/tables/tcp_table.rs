@@ -14,13 +14,13 @@ use crate::state::tables::tcp_table::TcpSessionState::{ClosedFin, ClosedRst, Clo
 use crate::protocols::parsers::l4_key::L4Key;
 use crate::wired::traffic_direction::TrafficDirection;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::{tcp_probes_report, tcp_sessions_report};
 use crate::messagebus::bus::Bus;
 use crate::metrics::Metrics;
 
 pub struct TcpTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     ethernet_bus: Arc<Bus>,
     metrics: Arc<Mutex<Metrics>>,
     sessions: Mutex<HashMap<L4Key, TcpSession>>,
@@ -230,14 +230,14 @@ pub enum TcpSessionState {
 
 impl TcpTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>,
+    pub fn new(reports: Arc<ReportQueue>,
                ethernet_bus: Arc<Bus>,
                metrics: Arc<Mutex<Metrics>>,
                reassembly_buffer_size: i32,
                session_timeout_seconds: i32,
                handshake_timeout_seconds: i32) -> Self {
         Self {
-            leaderlink,
+            reports,
             ethernet_bus,
             metrics,
             sessions: Mutex::new(HashMap::new()),
@@ -572,14 +572,7 @@ impl TcpTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("tcp/sessions", report) {
-                            error!("Could not submit TCP sessions report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for TCP report submission: {}", e)
-                }
+                self.reports.submit("tcp/sessions", report);
 
                 // Delete all timed out, refused and closedfin/closedrst sessions in table.
                 retention_sweep(&mut sessions);
@@ -640,14 +633,7 @@ impl TcpTable {
             &self.metrics
         );
 
-        match self.leaderlink.lock() {
-            Ok(link) => {
-                if let Err(e) = link.send_report("tcp/probes", report) {
-                    error!("Could not submit TCP probes report: {}", e);
-                }
-            },
-            Err(e) => error!("Could not acquire leader link lock for TCP probes report submission: {}", e)
-        }
+        self.reports.submit("tcp/probes", report);
     }
 
     pub fn calculate_metrics(&self) {

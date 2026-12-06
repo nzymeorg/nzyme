@@ -6,6 +6,7 @@ import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.ethernet.dns.tunnels.db.DnsTunnelExclusionEntry;
 import app.nzyme.core.ethernet.dns.tunnels.db.DnsTunnelFindingEntry;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
@@ -78,14 +79,34 @@ public class DnsTunnelDetector {
                          DateTime firstSeen,
                          DateTime lastSeen) { }
 
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        nzyme.getTablesService().backfills().replay().replayWindows(
+                "dns_tunnels",
+                organizationId,
+                tenantId,
+                () -> DetectionReplay.stepOf(tunnels.getConfiguration(organizationId, tenantId).detectionWindowMinutes()),
+                budget,
+                moment -> runForTenant(organizationId, tenantId, moment)
+        );
+    }
+
     public void runForTenant(UUID organizationId, UUID tenantId) {
+        runForTenant(organizationId, tenantId, null);
+    }
+
+    // Null is now. False if another node was running this detection for the tenant.
+    public boolean runForTenant(UUID organizationId, UUID tenantId, @Nullable DateTime moment) {
+        DateTime now = moment == null ? DateTime.now() : moment;
+
         DnsTunnelConfiguration config = tunnels.getConfiguration(organizationId, tenantId);
 
-        tunnels.retentionCleanFindings(organizationId, tenantId, DateTime.now().minusDays(config.retentionTimeDays()));
+        if (moment == null) {
+            tunnels.retentionCleanFindings(organizationId, tenantId, DateTime.now().minusDays(config.retentionTimeDays()));
+        }
 
         if (!config.detectionEnabled()) {
             LOG.debug("DNS tunnel detection disabled for tenant [{}/{}]. Skipping.", organizationId, tenantId);
-            return;
+            return true;
         }
 
         List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
@@ -93,14 +114,14 @@ public class DnsTunnelDetector {
 
         if (taps.isEmpty()) {
             LOG.debug("Tenant [{}/{}] has no taps. Skipping DNS tunnel detection.", organizationId, tenantId);
-            return;
+            return true;
         }
 
-        DateTime until = DateTime.now().minusSeconds(SETTLE_SECONDS);
+        DateTime until = now.minusSeconds(SETTLE_SECONDS);
         DateTime since = until.minusMinutes(config.detectionWindowMinutes());
 
         try (Timer.Context ignored = runTimer.time()) {
-            nzyme.getDatabase().useTransaction(handle -> {
+            return nzyme.getDatabase().inTransaction(handle -> {
                 // Only one node of a cluster processes a tenant at a time.
                 boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
                         .bind("key", "dns_tunnel_detection:" + organizationId + ":" + tenantId)
@@ -110,7 +131,7 @@ public class DnsTunnelDetector {
                 if (!locked) {
                     LOG.debug("DNS tunnel detection for tenant [{}/{}] is running on another node. Skipping.",
                             organizationId, tenantId);
-                    return;
+                    return false;
                 }
 
                 List<Candidate> candidates = readCandidates(handle, taps, config, since, until);
@@ -119,6 +140,8 @@ public class DnsTunnelDetector {
                         candidates.size(), organizationId, tenantId);
 
                 processCandidates(handle, taps, candidates, config, since, until, organizationId, tenantId);
+
+                return true;
             });
         }
     }
@@ -158,6 +181,11 @@ public class DnsTunnelDetector {
 
         Map<String, DnsTunnelFindingEntry> activeFindings = Maps.newHashMap();
         for (DnsTunnelFindingEntry finding : tunnels.findActiveFindingsOfTenant(handle, organizationId, tenantId, since)) {
+            // A finding that began after the time that is looked at belongs to a later episode.
+            if (finding.firstSeen().isAfter(until)) {
+                continue;
+            }
+
             activeFindings.put(identity(finding.clientAddress(), finding.domain()), finding);
         }
 

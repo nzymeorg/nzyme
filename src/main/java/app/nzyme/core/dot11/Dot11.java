@@ -1,5 +1,7 @@
 package app.nzyme.core.dot11;
 
+import app.nzyme.core.taps.intake.DetectionReplay;
+import app.nzyme.core.taps.intake.TapBackfills;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.database.OrderDirection;
@@ -1213,6 +1215,15 @@ public class Dot11 {
     }
 
     public List<ConnectedClientDetails> findClientsOfBSSID(Handle handle, String bssid, int minutes, List<UUID> taps) {
+        DateTime now = DateTime.now();
+        return findClientsOfBSSID(handle, bssid, now.minusMinutes(minutes), now, taps);
+    }
+
+    public List<ConnectedClientDetails> findClientsOfBSSID(Handle handle,
+                                                           String bssid,
+                                                           DateTime since,
+                                                           DateTime until,
+                                                           List<UUID> taps) {
         if (taps.isEmpty()) {
             return Collections.emptyList();
         }
@@ -1222,18 +1233,24 @@ public class Dot11 {
                         "AVG(c.signal_strength_average) AS signal_strength_average " +
                         "FROM dot11_bssids AS b " +
                         "LEFT JOIN dot11_bssid_clients c on b.id = c.bssid_id " +
-                        "WHERE b.bssid = :bssid AND b.created_at > :cutoff AND b.tap_uuid IN (<taps>) " +
+                        "WHERE b.bssid = :bssid AND b.created_at > :since AND b.created_at <= :until " +
+                        "AND b.tap_uuid IN (<taps>) " +
                         "GROUP BY c.client_mac, b.bssid " +
                         "HAVING c.client_mac IS NOT NULL " +
                         "ORDER BY c.client_mac ASC ")
                 .bind("bssid", bssid)
-                .bind("cutoff", DateTime.now().minusMinutes(minutes))
+                .bind("since", since)
+                .bind("until", until)
                 .bindList("taps", taps)
                 .mapTo(ConnectedClientDetails.class)
                 .list();
     }
 
-    public Map<String, Set<UUID>> findTapsOfClientsOfBSSID(Handle handle, String bssid, DateTime since, List<UUID> taps) {
+    public Map<String, Set<UUID>> findTapsOfClientsOfBSSID(Handle handle,
+                                                           String bssid,
+                                                           DateTime since,
+                                                           DateTime until,
+                                                           List<UUID> taps) {
         Map<String, Set<UUID>> result = Maps.newHashMap();
         if (taps.isEmpty()) {
             return result;
@@ -1241,9 +1258,11 @@ public class Dot11 {
 
         handle.createQuery("SELECT DISTINCT c.client_mac, b.tap_uuid::text AS tap_uuid FROM dot11_bssids AS b " +
                         "JOIN dot11_bssid_clients AS c ON b.id = c.bssid_id " +
-                        "WHERE b.bssid = :bssid AND b.created_at > :since AND b.tap_uuid IN (<taps>)")
+                        "WHERE b.bssid = :bssid AND b.created_at > :since AND b.created_at <= :until " +
+                        "AND b.tap_uuid IN (<taps>)")
                 .bind("bssid", bssid)
                 .bind("since", since)
+                .bind("until", until)
                 .bindList("taps", taps)
                 .map((rs, ctx) -> Map.entry(rs.getString("client_mac"), UUID.fromString(rs.getString("tap_uuid"))))
                 .forEach(row -> result.computeIfAbsent(row.getKey(), k -> Sets.newLinkedHashSet()).add(row.getValue()));
@@ -2939,6 +2958,8 @@ public class Dot11 {
                                 "FROM (SELECT id, tap_uuid, bssid, frequency, new_frequency, anomalies, count_max, created_at " +
                                 "FROM dot11_channel_switches AS pending " +
                                 "WHERE outcome IS NULL AND created_at < :announced_before " +
+                                // The frames that show what the access point did come with later reports.
+                                "AND " + TapBackfills.NOT_CATCHING_UP + " " +
                                 (monitoredBssidsOnly
                                         ? "AND EXISTS (SELECT 1 FROM taps AS t " +
                                         "JOIN dot11_monitored_networks AS mn ON mn.organization_id = t.organization_id " +
@@ -2980,12 +3001,17 @@ public class Dot11 {
         );
     }
 
-    public int closeChannelSwitchSignalJudgements(DateTime now, DateTime announcedBefore) {
+    // Announcements that a tap delivered late are older than this allows and are judged on their own. They are
+    // closed here once that is done.
+    public int closeChannelSwitchSignalJudgements(DateTime now, DateTime announcedBefore, String replayDetector) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createUpdate("UPDATE dot11_channel_switches SET signal_judged_at = :now " +
-                                "WHERE signal_judged_at IS NULL AND (signal_histograms IS NULL " +
-                                "OR created_at < :announced_before)")
+                handle.createUpdate("UPDATE dot11_channel_switches AS cs SET signal_judged_at = :now " +
+                                "WHERE cs.signal_judged_at IS NULL AND (cs.signal_histograms IS NULL " +
+                                "OR (cs.created_at < :announced_before " +
+                                "AND NOT " + DetectionReplay.awaitsReplay("cs.tap_uuid", "cs.created_at") + "))")
                         .bind("now", now)
+                        .bind("replay_detector", replayDetector)
+                        .bind("replay_horizon", now.minus(DetectionReplay.HORIZON))
                         .bind("announced_before", announcedBefore)
                         .execute()
         );
@@ -3253,7 +3279,10 @@ public class Dot11 {
         );
     }
 
-    public List<String> findBssidsDeclaringSeveralFrequencies(List<UUID> taps, List<String> bssids, DateTime since) {
+    public List<String> findBssidsDeclaringSeveralFrequencies(List<UUID> taps,
+                                                              List<String> bssids,
+                                                              DateTime since,
+                                                              DateTime until) {
         if (taps.isEmpty() || bssids.isEmpty()) {
             return Collections.emptyList();
         }
@@ -3262,11 +3291,13 @@ public class Dot11 {
                 handle.createQuery("SELECT b.bssid FROM dot11_bssids AS b " +
                                 "CROSS JOIN LATERAL jsonb_object_keys(b.declared_frequencies) AS f(frequency) " +
                                 "WHERE b.tap_uuid IN (<taps>) AND b.bssid IN (<bssids>) AND b.created_at > :since " +
+                                "AND b.created_at <= :until " +
                                 "AND b.declared_frequencies IS NOT NULL " +
                                 "GROUP BY b.bssid HAVING COUNT(DISTINCT f.frequency) > 1")
                         .bindList("taps", taps)
                         .bindList("bssids", bssids)
                         .bind("since", since)
+                        .bind("until", until)
                         .mapTo(String.class)
                         .list()
         );
@@ -3278,6 +3309,7 @@ public class Dot11 {
     public List<DeclaredFrequency> findDeclaredFrequencies(List<UUID> taps,
                                                            List<String> bssids,
                                                            DateTime since,
+                                                           DateTime until,
                                                            int minimumBeacons,
                                                            int limit) {
         if (taps.isEmpty() || bssids.isEmpty()) {
@@ -3289,11 +3321,13 @@ public class Dot11 {
                                 "FROM dot11_bssids AS b " +
                                 "CROSS JOIN LATERAL jsonb_each_text(b.declared_frequencies) AS f(frequency, beacons) " +
                                 "WHERE b.tap_uuid IN (<taps>) AND b.bssid IN (<bssids>) AND b.created_at > :since " +
+                                "AND b.created_at <= :until " +
                                 "AND b.declared_frequencies IS NOT NULL AND f.beacons::bigint >= :minimum_beacons " +
                                 "ORDER BY b.created_at DESC LIMIT :limit")
                         .bindList("taps", taps)
                         .bindList("bssids", bssids)
                         .bind("since", since)
+                        .bind("until", until)
                         .bind("minimum_beacons", minimumBeacons)
                         .bind("limit", limit)
                         .map((rs, ctx) -> new DeclaredFrequency(
@@ -3326,7 +3360,10 @@ public class Dot11 {
                                 "WHERE t.deleted = false AND (EXISTS (SELECT 1 FROM dot11_channel_switches AS cs " +
                                 "WHERE cs.tap_uuid = t.uuid AND cs.created_at > :since) " +
                                 "OR t.uuid IN (SELECT cs.tap_uuid FROM dot11_channel_switches AS cs " +
-                                "WHERE cs.outcome_at > :since))")
+                                "WHERE cs.outcome_at > :since) " +
+                                // What a tap delivered late is old by its own time and was judged just now.
+                                "OR t.uuid IN (SELECT cs.tap_uuid FROM dot11_channel_switches AS cs " +
+                                "WHERE cs.signal_judged_at > :since))")
                         .bind("since", since)
                         .map((rs, ctx) -> new TenantId(
                                 UUID.fromString(rs.getString("organization_id")),
@@ -3990,10 +4027,11 @@ public class Dot11 {
         );
     }
 
-    public void createKnownClient(Handle handle, String mac, long monitoredNetworkId) {
+    public void createKnownClient(Handle handle, String mac, long monitoredNetworkId, DateTime seenAt) {
         handle.createUpdate("INSERT INTO dot11_known_clients(uuid, mac, is_approved, is_ignored, " +
                         "monitored_network_id, first_seen, last_seen) VALUES(:uuid, :mac, :is_approved, " +
-                        ":is_ignored, :monitored_network_id, NOW(), NOW())")
+                        ":is_ignored, :monitored_network_id, :seen_at, :seen_at)")
+                .bind("seen_at", seenAt)
                 .bind("uuid", UUID.randomUUID())
                 .bind("mac", mac)
                 .bind("is_approved", false)
@@ -4002,8 +4040,9 @@ public class Dot11 {
                 .execute();
     }
 
-    public void touchKnownClient(Handle handle, long id) {
-        handle.createUpdate("UPDATE dot11_known_clients SET last_seen = NOW() WHERE id = :id")
+    public void touchKnownClient(Handle handle, long id, DateTime seenAt) {
+        handle.createUpdate("UPDATE dot11_known_clients SET last_seen = GREATEST(last_seen, :seen_at) WHERE id = :id")
+                .bind("seen_at", seenAt)
                 .bind("id", id)
                 .execute();
     }

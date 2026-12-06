@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{DateTime, Utc};
 use log::error;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::ndp_report;
 use crate::metrics::Metrics;
 use crate::wired::packets::{NdpMessageType, NdpPacket, NdpRouterAdvertisement};
@@ -15,7 +15,7 @@ const MAX_MESSAGES: usize = 20_000;
 const MAX_ROUTER_ADVERTISEMENTS: usize = 1_000;
 
 pub struct NdpTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     messages: Mutex<HashMap<NdpMessageKey, NdpSummary>>,
     router_advertisements: Mutex<HashMap<NdpRouterAdvertisementKey, NdpSummary>>,
@@ -58,9 +58,9 @@ pub struct NdpSummary {
 
 impl NdpTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         NdpTable {
-            leaderlink,
+            reports,
             metrics,
             messages: Mutex::new(HashMap::new()),
             router_advertisements: Mutex::new(HashMap::new()),
@@ -179,14 +179,7 @@ impl NdpTable {
             &self.metrics
         );
 
-        match self.leaderlink.lock() {
-            Ok(link) => {
-                if let Err(e) = link.send_report("ndp/messages", report) {
-                    error!("Could not submit NDP report: {}", e);
-                }
-            },
-            Err(e) => error!("Could not acquire leader link lock for NDP report submission: {}", e)
-        }
+        self.reports.submit("ndp/messages", report);
     }
 
     pub fn calculate_metrics(&self) {

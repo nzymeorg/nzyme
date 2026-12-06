@@ -1,5 +1,6 @@
 package app.nzyme.core.ethernet.segmentation;
 
+import app.nzyme.core.detection.alerts.ObservationTime;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.detection.alerts.AlertOrigin;
@@ -117,6 +118,8 @@ public class SegmentationEngine {
     private final Timer runTimer;
     private final Timer chunkTimer;
     private final Timer restampTimer;
+    private static final int LATE_AFTER_MINUTES = 5;
+
     private final Timer backfillTimer;
     private final Meter sessionsMeter;
     private final Meter flowsMeter;
@@ -169,7 +172,50 @@ public class SegmentationEngine {
                          DateTime firstSeen,
                          DateTime lastSeen) { }
 
-    private record Alert(Policy policy, FindingClass findingClass, Findings.Violation example, Set<UUID> taps) { }
+    private static final class Alert {
+
+        private final Policy policy;
+        private final FindingClass findingClass;
+        private final Findings.Violation example;
+        private final Set<UUID> taps = Sets.newLinkedHashSet();
+        private DateTime latest;
+
+        private Alert(Policy policy, FindingClass findingClass, Findings.Violation example) {
+            this.policy = policy;
+            this.findingClass = findingClass;
+            this.example = example;
+            this.latest = example.lastSeen();
+        }
+
+        private void add(Findings.Violation violation) {
+            taps.addAll(violation.taps());
+
+            if (violation.lastSeen().isAfter(latest)) {
+                latest = violation.lastSeen();
+            }
+        }
+
+        private Policy policy() {
+            return policy;
+        }
+
+        private FindingClass findingClass() {
+            return findingClass;
+        }
+
+        private Findings.Violation example() {
+            return example;
+        }
+
+        private Set<UUID> taps() {
+            return taps;
+        }
+
+        private DateTime latest() {
+            return latest;
+        }
+
+    }
 
     private record Result(boolean progressed, long sessions, long flows, long findings, List<Alert> alerts) {
 
@@ -370,7 +416,7 @@ public class SegmentationEngine {
         }
 
         List<Group> groups = readGroups(handle, organizationId, tenantId, taps, from, to);
-        Set<String> unreachable = groups.isEmpty() ? Collections.emptySet() : readUnreachables(handle, taps, from, to);
+        Set<String> unreachable = readUnreachablesOf(handle, taps, groups, from, to);
 
         Result result = evaluate(handle, organizationId, tenantId, groups, unreachable, definitions,
                 definitions.matchers, Collections.emptyMap(), false, false);
@@ -529,7 +575,7 @@ public class SegmentationEngine {
             }
 
             List<Group> groups = readGroups(handle, organizationId, tenantId, taps, from, to);
-            Set<String> unreachable = groups.isEmpty() ? Collections.emptySet() : readUnreachables(handle, taps, from, to);
+            Set<String> unreachable = readUnreachablesOf(handle, taps, groups, from, to);
             evaluate(handle, organizationId, tenantId, groups, unreachable, definitions, matchers, previous, false, true);
         }
 
@@ -653,6 +699,36 @@ public class SegmentationEngine {
                 firstSeen,
                 new DateTime(rs.getTimestamp("last_seen"))
         );
+    }
+
+    /*
+     * Sessions are read by the time they were stored. A tap that could not reach a node delivers its sessions later,
+     * and the ICMP errors that answered them are as old as the sessions, not as old as the delivery.
+     */
+    private Set<String> readUnreachablesOf(Handle handle, List<UUID> taps, List<Group> groups, DateTime from, DateTime to) {
+        if (groups.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        Set<String> unreachable = readUnreachables(handle, taps, from, to);
+
+        DateTime lateBefore = from.minusSeconds(ICMP_MARGIN_SECONDS);
+        Set<UUID> lateTaps = Sets.newHashSet();
+        DateTime earliest = null;
+        DateTime latest = null;
+        for (Group group : groups) {
+            if (group.lastSeen().isBefore(lateBefore)) {
+                lateTaps.add(group.tap());
+                earliest = earliest == null || group.firstSeen().isBefore(earliest) ? group.firstSeen() : earliest;
+                latest = latest == null || group.lastSeen().isAfter(latest) ? group.lastSeen() : latest;
+            }
+        }
+
+        if (!lateTaps.isEmpty()) {
+            unreachable.addAll(readUnreachables(handle, Lists.newArrayList(lateTaps), earliest, latest));
+        }
+
+        return unreachable;
     }
 
     private Set<String> readUnreachables(Handle handle, List<UUID> taps, DateTime from, DateTime to) {
@@ -818,8 +894,8 @@ public class SegmentationEngine {
             }
 
             alerts.computeIfAbsent(violation.policy().id() + "|" + violation.findingClass(),
-                    k -> new Alert(violation.policy(), violation.findingClass(), violation, Sets.newLinkedHashSet())
-            ).taps().addAll(violation.taps());
+                    k -> new Alert(violation.policy(), violation.findingClass(), violation)
+            ).add(violation);
         }
 
         return Lists.newArrayList(alerts.values());
@@ -865,7 +941,7 @@ public class SegmentationEngine {
                 String details = (crossed ? "Connection" : "Connection attempt") + " across segmentation policy \""
                         + alert.policy().name() + "\".";
 
-                nzyme.getDetectionAlertService().raiseAlert(
+                Runnable raise = () -> nzyme.getDetectionAlertService().raiseAlert(
                         organizationId,
                         tenantId,
                         null,
@@ -876,6 +952,13 @@ public class SegmentationEngine {
                         attributes,
                         Set.of("policy_uuid")
                 );
+
+                // Sessions that a tap delivered late crossed the policy when they were recorded, not now.
+                if (alert.latest().isBefore(DateTime.now().minusMinutes(LATE_AFTER_MINUTES))) {
+                    ObservationTime.runAt(alert.latest(), raise);
+                } else {
+                    raise.run();
+                }
 
                 alertsMeter.mark();
             } catch (Exception e) {

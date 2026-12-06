@@ -1,5 +1,7 @@
 package app.nzyme.core.ethernet.spoofing;
 
+import app.nzyme.core.taps.intake.DetectionReplay;
+import java.util.List;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.periodicals.Periodical;
 import app.nzyme.core.security.authentication.db.TenantEntry;
@@ -26,7 +28,9 @@ public class SpoofingThread extends Periodical {
 
     @Override
     protected void execute() {
-        for (TenantEntry tenant : nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations()) {
+        List<TenantEntry> tenants = nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations();
+
+        for (TenantEntry tenant : tenants) {
             try {
                 arpDetector.runForTenant(tenant.organizationUuid(), tenant.uuid());
             } catch (Exception e) {
@@ -53,6 +57,27 @@ public class SpoofingThread extends Periodical {
             } catch (Exception e) {
                 LOG.error("Could not run DNS spoofing detection for tenant [{}/{}]. Skipping.",
                         tenant.organizationUuid(), tenant.uuid(), e);
+            }
+        }
+
+        DetectionReplay.Budget budget = DetectionReplay.Budget.of(this);
+        for (TenantEntry tenant : DetectionReplay.inTurn(tenants)) {
+            // Each on its own and in turns: a detector that fails or has a week to go over must not keep the
+            // others from their late data.
+            List<Runnable> replays = List.of(
+                    () -> arpDetector.replayForTenant(tenant.organizationUuid(), tenant.uuid(), budget),
+                    () -> dhcpDetector.replayForTenant(tenant.organizationUuid(), tenant.uuid(), budget),
+                    () -> nameresDetector.replayForTenant(tenant.organizationUuid(), tenant.uuid(), budget),
+                    () -> dnsDetector.replayForTenant(tenant.organizationUuid(), tenant.uuid(), budget)
+            );
+
+            for (Runnable replay : DetectionReplay.inTurn(replays)) {
+                try {
+                    replay.run();
+                } catch (Exception e) {
+                    LOG.error("Could not run spoofing detection over late data of tenant [{}/{}]. Skipping.",
+                            tenant.organizationUuid(), tenant.uuid(), e);
+                }
             }
         }
     }

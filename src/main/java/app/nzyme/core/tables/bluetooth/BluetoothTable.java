@@ -38,20 +38,20 @@ public class BluetoothTable implements DataTable {
     }
 
     public void handleReport(UUID tapUuid, DateTime timestamp, BluetoothDevicesReport report) {
-        tablesService.getNzyme().getDatabase().useHandle(handle -> {
+        tablesService.getNzyme().getDatabase().useTransaction(handle -> {
             try(Timer.Context ignored = totalReportTimer.time()) {
-                writeDevices(handle, tapUuid, report.devices());
+                writeDevices(handle, tapUuid, timestamp, report.devices());
             }
         });
     }
 
-    private void writeDevices(Handle handle, UUID tapUuid, List<BluetoothDeviceReport> devices) {
+    private void writeDevices(Handle handle, UUID tapUuid, DateTime reportedAt, List<BluetoothDeviceReport> devices) {
         PreparedBatch batch = handle.prepareBatch("INSERT INTO bluetooth_devices(uuid, tap_uuid, mac, oui, " +
                 "alias, device, transport, name, rssi, company_id, class_number, appearance, modalias, tx_power, " +
                 "manufacturer_data, manufacturer_name, uuids, service_data, tags, last_seen, created_at) " +
                 "VALUES(:uuid, :tap_uuid, :mac, :oui, :alias, :device, :transport, :name, :rssi, :company_id, " +
                 ":class_number, :appearance, :modalias, :tx_power, :manufacturer_data, :manufacturer_name, " +
-                ":uuids, :service_data, :tags::jsonb, :last_seen, NOW())");
+                ":uuids, :service_data, :tags::jsonb, :last_seen, :created_at)");
 
         for (BluetoothDeviceReport device : devices) {
             if (device.rssi() == null || device.rssi() == 0) {
@@ -139,6 +139,7 @@ public class BluetoothTable implements DataTable {
                     .bind("service_data", serviceData)
                     .bind("tags", tags)
                     .bind("last_seen", device.lastSeen())
+                    .bind("created_at", reportedAt)
                     .add();
         }
 

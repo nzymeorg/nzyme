@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{Duration, Utc};
 use log::{error, warn};
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::dhcp_transactions_report;
 use crate::metrics::Metrics;
 use crate::tracemark;
@@ -44,7 +44,7 @@ impl Dhcpv6Transactions {
 }
 
 pub struct DhcpTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     transactions: Mutex<HashMap<u32, Dhcpv4Transaction>>,
     transactions_v6: Mutex<Dhcpv6Transactions>,
@@ -54,9 +54,9 @@ pub struct DhcpTable {
 
 impl DhcpTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         DhcpTable {
-            leaderlink,
+            reports,
             metrics,
             transactions: Mutex::new(HashMap::new()),
             transactions_v6: Mutex::new(Dhcpv6Transactions::default()),
@@ -489,16 +489,8 @@ impl DhcpTable {
                     &self.metrics
                 );
 
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        for report in reports {
-                            if let Err(e) = link.send_report("dhcp/transactions", report) {
-                                error!("Could not submit DHCP transactions report: {}", e);
-                            }
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for DHCP transactions \
-                        report submission: {}", e)
+                for report in reports {
+                    self.reports.submit("dhcp/transactions", report);
                 }
 
                 // Clean up completed or expired transactions.

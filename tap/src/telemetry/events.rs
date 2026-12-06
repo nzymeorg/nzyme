@@ -10,8 +10,8 @@ pub enum TelemetryEvent {
     /// A WiFi adapter was tuned to a new frequency.
     Hop { device: String, frequency: u32, width: &'static str },
     /// A submission to the leader finished, successfully or not.
-    Report { path: String, ok: bool, status: Option<u16>, rtt_ms: u64, bytes: u64, error: Option<String> },
-    /// One pass of the table report cycle finished, with the time each table took (including its upload).
+    Report { path: String, ok: bool, status: Option<u16>, rtt_ms: u64, bytes: u64, error: Option<String>, age_ms: Option<u64> },
+    /// One pass of the table report cycle finished, with the time each table took.
     Cycle { total_ms: u64, tables: Vec<(String, u64)> },
 }
 

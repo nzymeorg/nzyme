@@ -178,12 +178,16 @@ public class DetectionAlertService {
             comparisonAttributes.put(key, value);
         }
 
+        // Not always now: late tap reports and detectors that go over late data set the time of what they look at.
+        DateTime observedAt = ObservationTime.now();
+        DateTime observedSince = ObservationTime.since();
+
         // A failure at one location must not keep the alert from the other locations.
         RuntimeException failure = null;
         for (Placement placement : placements(organizationId, tenantId, origin)) {
             try {
                 raiseAlertAt(placement, organizationId, tenantId, dot11MonitoredNetworkId, detectionType, subsystem,
-                        details, attributes, comparisonAttributes);
+                        details, attributes, comparisonAttributes, observedAt, observedSince);
             } catch (RuntimeException e) {
                 if (failure == null) {
                     failure = e;
@@ -284,7 +288,9 @@ public class DetectionAlertService {
                               Subsystem subsystem,
                               String details,
                               Map<String, String> attributes,
-                              TreeMap<String, String> comparisonAttributes) {
+                              TreeMap<String, String> comparisonAttributes,
+                              DateTime observedAt,
+                              @Nullable DateTime observedSince) {
         UUID tapId = placement.tapId();
 
         String comparisonChecksum = buildChecksum(
@@ -310,52 +316,108 @@ public class DetectionAlertService {
             LOG.debug("Alert of type [{}] with checksum [{}] is not new. Updating.",
                     detectionType.name(), comparisonChecksum);
 
+            // An observation from before the alert was last seen is history. It does not reopen a resolved alert.
+            boolean isNews = observedAt.isAfter(existingAlert.get().lastSeen());
+
             nzyme.getDatabase().withHandle(handle ->
-                    handle.createUpdate("UPDATE detection_alerts SET last_seen = NOW(), is_resolved = false " +
+                    handle.createUpdate("UPDATE detection_alerts SET last_seen = GREATEST(last_seen, :observed_at), " +
+                                    "created_at = LEAST(created_at, :observed_at), " +
+                                    "is_resolved = CASE WHEN :observed_at > last_seen THEN false ELSE is_resolved END " +
                                     "WHERE id = :id")
                             .bind("id", existingAlert.get().id())
+                            .bind("observed_at", observedAt)
                             .execute()
             );
 
-            // Update alert attributes.
-            for (Map.Entry<String, String> attribute : attributes.entrySet()) {
-                nzyme.getDatabase().useHandle(handle ->
-                        handle.createUpdate("UPDATE detection_alert_attributes " +
-                                        "SET attribute_value = :attribute_value " +
-                                        "WHERE detection_alert_id = :detection_alert_id " +
-                                        "AND attribute_key = :attribute_key")
-                                .bind("detection_alert_id", existingAlert.get().id())
-                                .bind("attribute_key", attribute.getKey())
-                                .bind("attribute_value", attribute.getValue())
-                                .execute()
-                );
+            if (isNews) {
+                for (Map.Entry<String, String> attribute : attributes.entrySet()) {
+                    nzyme.getDatabase().useHandle(handle ->
+                            handle.createUpdate("UPDATE detection_alert_attributes " +
+                                            "SET attribute_value = :attribute_value " +
+                                            "WHERE detection_alert_id = :detection_alert_id " +
+                                            "AND attribute_key = :attribute_key")
+                                    .bind("detection_alert_id", existingAlert.get().id())
+                                    .bind("attribute_key", attribute.getKey())
+                                    .bind("attribute_value", attribute.getValue())
+                                    .execute()
+                    );
+                }
             }
 
             /*
              * Write alert timeline.
              *
              * To show when a potentially re-activated alert was seen, we store a timeline of alerts. A new timeline
-             * entry starts when the alert is not currently active. If the alert is currently active, the current
-             * timeline entry is extended. This allows for very easy querying.
+             * entry starts when the alert was not active at the time of the observation. If it was, that timeline
+             * entry is extended. This allows for very easy querying.
              */
-            if (existingAlert.get().lastSeen()
-                    .isAfter(DateTime.now().minusMinutes(DetectionAlertService.ACTIVE_THRESHOLD_MINUTES))) {
-                // Active alert. Extend existing timeline entry.
-                nzyme.getDatabase().useHandle(handle ->
-                        handle.createUpdate("UPDATE detection_alert_timeline SET seen_to = NOW() " +
-                                        "WHERE id = (SELECT MAX(id) FROM detection_alert_timeline " +
-                                        "WHERE detection_alert_id = :detection_alert_id)")
-                                .bind("detection_alert_id", existingAlert.get().id())
-                                .execute()
-                );
-            } else {
+            int extended = nzyme.getDatabase().inTransaction(handle -> {
+                /*
+                 * A detector that goes over a time that has passed in steps raised this alert for the whole step if
+                 * it also raised it at the step before, which shows as an entry that was active then.
+                 */
+                boolean wholeStep = observedSince != null && observedSince.isBefore(observedAt)
+                        && handle.createQuery("SELECT EXISTS (SELECT 1 FROM detection_alert_timeline " +
+                                "WHERE detection_alert_id = :detection_alert_id " +
+                                "AND seen_from <= :since_until AND seen_to >= :since_from)")
+                        .bind("detection_alert_id", existingAlert.get().id())
+                        .bind("since_from", observedSince.minusMinutes(ACTIVE_THRESHOLD_MINUTES))
+                        .bind("since_until", observedSince.plusMinutes(ACTIVE_THRESHOLD_MINUTES))
+                        .mapTo(Boolean.class)
+                        .one();
+
+                DateTime activeSince = wholeStep ? observedSince : observedAt;
+
+                Optional<Long> entry = handle.createQuery("UPDATE detection_alert_timeline " +
+                                "SET seen_from = LEAST(seen_from, :seen_since), " +
+                                "seen_to = GREATEST(seen_to, :observed_at) " +
+                                "WHERE id = (SELECT id FROM detection_alert_timeline " +
+                                "WHERE detection_alert_id = :detection_alert_id " +
+                                "AND seen_from <= :active_until AND seen_to >= :active_since " +
+                                "ORDER BY seen_to DESC LIMIT 1) RETURNING id")
+                        .bind("detection_alert_id", existingAlert.get().id())
+                        .bind("observed_at", observedAt)
+                        .bind("seen_since", activeSince)
+                        .bind("active_since", activeSince.minusMinutes(ACTIVE_THRESHOLD_MINUTES))
+                        .bind("active_until", observedAt.plusMinutes(ACTIVE_THRESHOLD_MINUTES))
+                        .mapTo(Long.class)
+                        .findOne();
+
+                if (entry.isEmpty()) {
+                    return 0;
+                }
+
+                /*
+                 * An observation of the past can close the gap to another entry, like the one a tap that reports
+                 * live started while this tap was still delivering what it recorded before. They become one.
+                 */
+                if (observedSince != null || observedAt.isBefore(DateTime.now().minusMinutes(1))) {
+                    handle.createUpdate("WITH absorbed AS (DELETE FROM detection_alert_timeline AS o " +
+                                    "USING detection_alert_timeline AS e WHERE e.id = :id " +
+                                    "AND o.detection_alert_id = e.detection_alert_id AND o.id <> e.id " +
+                                    "AND o.seen_from <= e.seen_to + make_interval(mins => :threshold) " +
+                                    "AND o.seen_to >= e.seen_from - make_interval(mins => :threshold) " +
+                                    "RETURNING o.seen_from, o.seen_to) " +
+                                    "UPDATE detection_alert_timeline " +
+                                    "SET seen_from = LEAST(seen_from, (SELECT MIN(seen_from) FROM absorbed)), " +
+                                    "seen_to = GREATEST(seen_to, (SELECT MAX(seen_to) FROM absorbed)) " +
+                                    "WHERE id = :id AND EXISTS (SELECT 1 FROM absorbed)")
+                            .bind("id", entry.get())
+                            .bind("threshold", ACTIVE_THRESHOLD_MINUTES)
+                            .execute();
+                }
+
+                return 1;
+            });
+
+            if (extended == 0) {
                 // Inactive alert. Create new timeline entry.
-                createAlertTimelineEntry(existingAlert.get().id());
+                createAlertTimelineEntry(existingAlert.get().id(), observedAt);
 
                 // Create event.
                 nzyme.getEventEngine().processEvent(
                         DetectionEvent.create(existingAlert.get().uuid(), detectionType, details,
-                                placement.locationId(), placement.locationName(), DateTime.now()),
+                                placement.locationId(), placement.locationName(), observedAt),
                         organizationId,
                         tenantId
                 );
@@ -371,7 +433,7 @@ public class DetectionAlertService {
                                 "dot11_monitored_network_id, tap_id, location_id, detection_type, subsystem, " +
                                 "comparison_checksum, details, created_at, last_seen) VALUES(:uuid, " +
                                 ":organization_id, :tenant_id, :dot11_monitored_network_id, :tap_id, :location_id, " +
-                                ":detection_type, :subsystem, :comparison_checksum, :details, NOW(), NOW()) " +
+                                ":detection_type, :subsystem, :comparison_checksum, :details, :observed_at, :observed_at) " +
                                 "ON CONFLICT (comparison_checksum) DO NOTHING RETURNING id")
                         .bind("uuid", alertUUID)
                         .bind("organization_id", organizationId)
@@ -383,6 +445,7 @@ public class DetectionAlertService {
                         .bind("subsystem", subsystem)
                         .bind("comparison_checksum", comparisonChecksum)
                         .bind("details", details)
+                        .bind("observed_at", observedAt)
                         .mapTo(Long.class)
                         .findOne()
         );
@@ -407,12 +470,12 @@ public class DetectionAlertService {
         }
 
         // Write initial alert timeline entry. See comment in re-raised alert update above.
-        createAlertTimelineEntry(alertId);
+        createAlertTimelineEntry(alertId, observedAt);
 
         // Create event.
         nzyme.getEventEngine().processEvent(
                 DetectionEvent.create(alertUUID, detectionType, details, placement.locationId(),
-                        placement.locationName(), DateTime.now()),
+                        placement.locationName(), observedAt),
                 organizationId,
                 tenantId
         );
@@ -956,11 +1019,12 @@ public class DetectionAlertService {
         );
     }
 
-    private void createAlertTimelineEntry(long alertId) {
+    private void createAlertTimelineEntry(long alertId, DateTime observedAt) {
         nzyme.getDatabase().useHandle(handle ->
                 handle.createUpdate("INSERT INTO detection_alert_timeline(detection_alert_id, seen_from, " +
-                                "seen_to) VALUES(:detection_alert_id, NOW(), NOW())")
+                                "seen_to) VALUES(:detection_alert_id, :observed_at, :observed_at)")
                         .bind("detection_alert_id", alertId)
+                        .bind("observed_at", observedAt)
                         .execute()
         );
     }

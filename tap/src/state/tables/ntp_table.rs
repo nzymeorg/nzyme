@@ -6,7 +6,7 @@ use chrono::{Duration, Utc};
 use log::{error};
 use strum_macros::Display;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::ntp_transactions_report;
 use crate::metrics::Metrics;
 use crate::protocols::parsers::l4_key::L4Key;
@@ -15,7 +15,7 @@ use crate::wired::packets::{NtpPacket, NtpPacketType, NtpTimestamp};
 
 pub struct NtpTable {
     metrics: Arc<Mutex<Metrics>>,
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     transactions: Mutex<HashMap<L4Key, NtpTransaction>>,
 }
 
@@ -37,10 +37,10 @@ pub enum NtpTransactionNote {
 }
 
 impl NtpTable {
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
             metrics,
-            leaderlink,
+            reports,
             transactions: Mutex::new(HashMap::new()),
         }
     }
@@ -129,15 +129,7 @@ impl NtpTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("ntp/transactions", report) {
-                            error!("Could not submit NTP transactions report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for NTP \
-                        transactions report submission: {}", e)
-                }
+                self.reports.submit("ntp/transactions", report);
             },
             Err(e) => {
                 error!("Could not filter NTP transactions for report processing: {}", e)

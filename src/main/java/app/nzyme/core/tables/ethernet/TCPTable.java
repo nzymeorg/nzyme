@@ -1,9 +1,11 @@
 package app.nzyme.core.tables.ethernet;
 
+import app.nzyme.core.taps.intake.StorageErrors;
+import com.google.common.collect.Lists;
+import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.assets.AssetInformation;
-import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.ethernet.l4.tcp.TcpSignature;
 import app.nzyme.core.rest.resources.taps.reports.tables.tcp.TcpSynAckReport;
 import app.nzyme.core.ethernet.l4.tcp.TcpSessionState;
@@ -20,7 +22,6 @@ import app.nzyme.core.tables.TablesService;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.core.util.Tools;
-import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -77,24 +78,23 @@ public class TCPTable implements DataTable {
     }
 
     public void handleReport(UUID tapUuid, DateTime timestamp, TcpSessionsReport report) {
+        // Stored before the tap gets its answer: a tap discards a report once a node has accepted it.
         try (Timer.Context ignored = totalReportTimer.time()) {
-            tablesService.getProcessorPool().submit(() -> {
-                Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
-                if (tap.isEmpty()) {
-                    throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
+            if (tap.isEmpty()) {
+                throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            }
+
+            InternalAddresses.Rules internalAddresses = tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get());
+
+            tablesService.getNzyme().getDatabase().useHandle(handle -> {
+                try (Timer.Context ignored2 = sessionsReportTimer.time()) {
+                    writeSessions(handle, tap.get(), timestamp, report.sessions(), internalAddresses);
                 }
 
-                InternalAddresses.Rules internalAddresses = tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get());
-
-                tablesService.getNzyme().getDatabase().useHandle(handle -> {
-                    try (Timer.Context ignored2 = sessionsReportTimer.time()) {
-                        writeSessions(handle, tap.get(), timestamp, report.sessions(), internalAddresses);
-                    }
-
-                    try (Timer.Context ignored2 = assetRegistrationTimer.time()) {
-                        registerAssets(handle, tap.get(), timestamp, report.sessions());
-                    }
-                });
+                try (Timer.Context ignored2 = assetRegistrationTimer.time()) {
+                    registerAssets(handle, tap.get(), timestamp, report.sessions());
+                }
             });
         }
     }
@@ -107,23 +107,21 @@ public class TCPTable implements DataTable {
         }
 
         try (Timer.Context ignored = probesReportTimer.time()) {
-            tablesService.getProcessorPool().submit(() -> {
-                Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
-                if (tap.isEmpty()) {
-                    throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
+            if (tap.isEmpty()) {
+                throw new RuntimeException("Reporting tap [" + tapUuid + "] not found. Not processing report.");
+            }
+
+            InternalAddresses.Rules internalAddresses = tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get());
+
+            tablesService.getNzyme().getDatabase().useHandle(handle -> {
+                if (hasProbes) {
+                    writeProbes(handle, tap.get(), timestamp, report.probes(), internalAddresses);
                 }
 
-                InternalAddresses.Rules internalAddresses = tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get());
-
-                tablesService.getNzyme().getDatabase().useHandle(handle -> {
-                    if (hasProbes) {
-                        writeProbes(handle, tap.get(), timestamp, report.probes(), internalAddresses);
-                    }
-
-                    if (hasReplies) {
-                        writeProbeReplies(handle, tap.get(), report.replies());
-                    }
-                });
+                if (hasReplies) {
+                    writeProbeReplies(handle, tap.get(), timestamp, report.replies());
+                }
             });
         }
     }
@@ -131,13 +129,16 @@ public class TCPTable implements DataTable {
     // A reply may answer a probe reported in an earlier cycle, so recent rows of the same triple are updated.
     private static final int PROBE_REPLY_MATCH_MINUTES = 10;
 
-    private void writeProbeReplies(Handle handle, Tap tap, List<TcpProbeReplyReport> replies) {
+    // Probes are dated by the clock of the tap and the report by the clock of the node.
+    private static final int PROBE_REPLY_CLOCK_TOLERANCE_MINUTES = 1;
+
+    private void writeProbeReplies(Handle handle, Tap tap, DateTime timestamp, List<TcpProbeReplyReport> replies) {
         PreparedBatch batch = handle.prepareBatch("UPDATE tcp_probes SET reply_count = reply_count + :packet_count " +
                 "WHERE tap_uuid = :tap_uuid AND source_address = :source_address::inet " +
                 "AND destination_address = :destination_address::inet AND destination_port = :destination_port " +
-                "AND last_seen >= :since");
+                "AND last_seen >= :since AND last_seen <= :until");
 
-        DateTime since = DateTime.now().minusMinutes(PROBE_REPLY_MATCH_MINUTES);
+        DateTime since = timestamp.minusMinutes(PROBE_REPLY_MATCH_MINUTES);
         for (TcpProbeReplyReport reply : replies) {
             batch.bind("tap_uuid", tap.uuid())
                     .bind("source_address", reply.sourceAddress())
@@ -145,12 +146,14 @@ public class TCPTable implements DataTable {
                     .bind("destination_port", reply.destinationPort())
                     .bind("packet_count", reply.packetCount())
                     .bind("since", since)
+                    .bind("until", timestamp.plusMinutes(PROBE_REPLY_CLOCK_TOLERANCE_MINUTES))
                     .add();
         }
 
         try {
             batch.execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write TCP probe replies.", e);
         }
     }
@@ -160,6 +163,10 @@ public class TCPTable implements DataTable {
                                DateTime timestamp,
                                List<TcpSessionReport> sessions,
                                InternalAddresses.Rules internalAddresses) {
+        // Not the time of the report: the segmentation engine reads sessions in the order they were stored, which is
+        // how it also gets to the sessions of reports that arrive late.
+        DateTime receivedAt = DateTime.now();
+
         PreparedBatch upsertBatch = handle.prepareBatch("INSERT INTO l4_sessions(tap_uuid, l4_type, " +
                 "session_key, untimed_session_key, source_mac, source_address, source_address_is_site_local, " +
                 "source_address_is_loopback, source_address_is_multicast, source_port, destination_mac, " +
@@ -267,7 +274,7 @@ public class TCPTable implements DataTable {
                 "EXCLUDED.segments_count, EXCLUDED.tags, COALESCE(EXCLUDED.end_time, l4_sessions.end_time), " +
                 "EXCLUDED.most_recent_segment_time)");
 
-        DateTime activityCutoff = DateTime.now().minusMinutes(1);
+        DateTime activityCutoff = timestamp.minusMinutes(1);
         Map<String, TcpSessionReport> deduplicated = new LinkedHashMap<>();
         for (TcpSessionReport session : sessions) {
             if (session.mostRecentSegmentTime() == null) {
@@ -485,7 +492,7 @@ public class TCPTable implements DataTable {
                         .bind("tcp_synack_timestamp_value", synAck == null ? null : synAck.timestampValue())
                         .bind("tcp_synack_timestamp_echo", synAck == null ? null : synAck.timestampEcho())
                         .bind("tags", tags)
-                        .bind("created_at", timestamp)
+                        .bind("created_at", receivedAt)
                         .add();
 
                 // The closing report of an idle session only updates its row. It is no activity.
@@ -523,6 +530,7 @@ public class TCPTable implements DataTable {
                         identity
                 );
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not handle TCP session.", e);
             }
         }
@@ -530,6 +538,7 @@ public class TCPTable implements DataTable {
         try {
             upsertBatch.execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write TCP sessions.", e);
         }
 
@@ -554,6 +563,7 @@ public class TCPTable implements DataTable {
                     .bind("timestamp", timestamp)
                     .execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write TCP statistics.", e);
         }
     }
@@ -617,6 +627,7 @@ public class TCPTable implements DataTable {
                         .add();
                 added++;
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not handle TCP probe.", e);
             }
         }
@@ -628,6 +639,7 @@ public class TCPTable implements DataTable {
         try {
             batch.execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write TCP probes.", e);
         }
     }
@@ -648,12 +660,6 @@ public class TCPTable implements DataTable {
     }
 
     private void registerAssets(Handle handle, Tap tap, DateTime timestamp, List<TcpSessionReport> sessions) {
-        PreparedBatch insertBatch = handle.prepareBatch("INSERT INTO assets(uuid, organization_id, tenant_id, " +
-                "mac, first_seen, last_seen, seen_tcp, updated_at, created_at) VALUES(:uuid, " +
-                ":organization_id, :tenant_id, :mac, :first_seen, :last_seen, true, NOW(), NOW())");
-        PreparedBatch updateBatch = handle.prepareBatch("UPDATE assets SET last_seen = :last_seen, " +
-                "seen_tcp = true, updated_at = NOW() WHERE id = :id");
-
         // We may have multiple sessions from the same client MAC. Pre-process and aggregate.
         Map<String, AssetInformation> assets = Maps.newHashMap();
         for (TcpSessionReport session : sessions) {
@@ -688,49 +694,14 @@ public class TCPTable implements DataTable {
             }
         }
 
-        for (AssetInformation assetInfo : assets.values()) {
-            try {
-                Optional<AssetEntry> asset = tablesService.getNzyme().getAssetsManager()
-                        .findAssetByMac(assetInfo.mac(), tap.organizationId(), tap.tenantId());
+        // In the order of the MAC addresses, like every table does it, so that the reports of two taps that are
+        // stored at the same time do not wait for each other's rows.
+        List<AssetInformation> ordered = Lists.newArrayList(assets.values());
+        ordered.sort(Comparator.comparing(AssetInformation::mac));
 
-                if (asset.isPresent()) {
-                    // We have an existing asset.
-                    updateBatch
-                            .bind("id", asset.get().id())
-                            .bind("last_seen", assetInfo.lastSeen())
-                            .add();
-                } else {
-                    // First time we are seeing this asset.
-                    UUID uuid = UUID.randomUUID();
-                    insertBatch
-                            .bind("uuid", uuid)
-                            .bind("organization_id", tap.organizationId())
-                            .bind("tenant_id", tap.tenantId())
-                            .bind("mac", assetInfo.mac())
-                            .bind("first_seen", assetInfo.firstSeen())
-                            .bind("last_seen", assetInfo.lastSeen())
-                            .add();
-
-                    // Handle new asset.
-                    tablesService.getNzyme().getAssetsManager().onNewAsset(
-                            Subsystem.ETHERNET,
-                            uuid,
-                            assetInfo.mac(),
-                            tap.organizationId(),
-                            tap.tenantId(),
-                            tap.uuid()
-                    );
-                }
-            } catch (Exception e) {
-                LOG.error("Could not register asset from TCP session.", e);
-            }
-        }
-
-        try {
-            updateBatch.execute();
-            insertBatch.execute();
-        } catch(Exception e) {
-            LOG.error("Could not write assets from TCP sessions.", e);
+        for (AssetInformation assetInfo : ordered) {
+            tablesService.getNzyme().getAssetsManager().registerSeen(
+                    handle, tap, assetInfo.mac(), assetInfo.firstSeen(), assetInfo.lastSeen(), AssetManager.SeenBy.TCP);
         }
     }
 

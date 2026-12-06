@@ -1,5 +1,6 @@
 package app.nzyme.core.timelines.resolvers.dot11.bssid;
 
+import app.nzyme.core.detection.alerts.ObservationTime;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.timelines.TimelineAddressType;
 import app.nzyme.core.timelines.TimelineEventType;
@@ -21,7 +22,7 @@ public class Dot11BSSIDSSIDsAnnouncementResolver extends TimelineResolver {
     }
 
     public Optional<ResolverResult> resolve(String bssid, List<UUID> taps) {
-        DateTime now = DateTime.now();
+        DateTime now = ObservationTime.now();
 
         Set<String> currentSSIDs = nzyme.getDot11().findSSIDNamesOfBSSID(
                         TimeRange.create(now.minusMinutes(EVENT_HORIZON_MINUTES), now, false),

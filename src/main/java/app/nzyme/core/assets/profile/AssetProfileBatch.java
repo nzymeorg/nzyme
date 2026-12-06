@@ -1,5 +1,6 @@
 package app.nzyme.core.assets.profile;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.ethernet.l4.tcp.TcpSignature;
@@ -61,6 +62,8 @@ public class AssetProfileBatch {
     private final UUID organizationId;
     private final UUID tenantId;
     private final UUID tapUuid;
+
+    private static final String SAVEPOINT = "asset_profile";
 
     // Sorted maps so every flush upserts rows in the same conflict key order. Concurrent report handlers for
     // the same tap would otherwise lock overlapping rows in HashMap order and deadlock each other.
@@ -485,6 +488,24 @@ public class AssetProfileBatch {
 
     public void flush(Handle handle) {
         if (isEmpty()) {
+            return;
+        }
+
+        // Within a transaction, a statement that fails makes every statement after it fail, so nothing can be
+        // skipped by catching its error alone.
+        if (handle.isInTransaction()) {
+            StorageErrors.isolated(handle, SAVEPOINT, () -> {
+                decideRoles(handle);
+                flushActivity(handle);
+                flushAttributes(handle);
+                flushCommunication(handle);
+            }, e -> LOG.error("Could not write asset profile of a report of tap [{}]. Skipping it.", tapUuid, e));
+
+            serverRoles.clear();
+            activity.clear();
+            attributes.clear();
+            communication.clear();
+
             return;
         }
 

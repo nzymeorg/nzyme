@@ -26,18 +26,23 @@ import app.nzyme.core.rest.resources.taps.reports.tables.tls.TlsSessionsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.uav.UavsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.udp.UdpConversationsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.webrtc.WebRTCConversationsReport;
+import app.nzyme.core.taps.intake.ReportIntake;
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.plugin.Subsystem;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.Context;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.joda.time.DateTime;
+
+import java.util.function.BiConsumer;
 
 @Hidden // Not part of the user-facing REST API.
 @Path("/api/taps/tables")
@@ -46,6 +51,8 @@ import org.joda.time.DateTime;
 public class TablesResource {
 
     private static final Logger LOG = LogManager.getLogger(TablesResource.class);
+
+    private static final int UNPROCESSABLE = 422;
 
     @Inject
     private NzymeNode nzyme;
@@ -57,357 +64,210 @@ public class TablesResource {
 
     @POST
     @Path("/dot11/summary")
-    public Response dot11Summary(@Context SecurityContext sc, Dot11TablesReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.DOT11, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting 802.11 summary report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received 802.11 summary report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().dot11().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response dot11Summary(@Context SecurityContext sc, @Context HttpHeaders headers, Dot11TablesReport report) {
+        return store(sc, headers, Subsystem.DOT11, "802.11 summary report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().dot11().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/bluetooth/devices")
-    public Response bluetoothDevices(@Context SecurityContext sc, BluetoothDevicesReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.BLUETOOTH, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting Bluetooth devices report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received Bluetooth devices report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().bluetooth().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response bluetoothDevices(@Context SecurityContext sc, @Context HttpHeaders headers, BluetoothDevicesReport report) {
+        return store(sc, headers, Subsystem.BLUETOOTH, "Bluetooth devices report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().bluetooth().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/tcp/sessions")
-    public Response tcpSessions(@Context SecurityContext sc, TcpSessionsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting TCP sessions report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received TCP session table report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().tcp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response tcpSessions(@Context SecurityContext sc, @Context HttpHeaders headers, TcpSessionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "TCP sessions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().tcp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/tcp/probes")
-    public Response tcpProbes(@Context SecurityContext sc, TcpProbesReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting TCP probes report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received TCP probes report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().tcp().handleProbesReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response tcpProbes(@Context SecurityContext sc, @Context HttpHeaders headers, TcpProbesReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "TCP probes report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().tcp().handleProbesReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/udp/conversations")
-    public Response udpConversations(@Context SecurityContext sc, UdpConversationsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting UDP conversations report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received UDP conversations table report from tap [{}]: {}", tap.getUuid(), report);
-
-        // Store in combined TCP/UDP table.
-        nzyme.getTablesService().udp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response udpConversations(@Context SecurityContext sc, @Context HttpHeaders headers, UdpConversationsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "UDP conversations report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().udp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/dns/summary")
-    public Response dnsSummary(@Context SecurityContext sc, DnsTablesReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting DNS summary report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received DNS summary report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().dns().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response dnsSummary(@Context SecurityContext sc, @Context HttpHeaders headers, DnsTablesReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "DNS summary report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().dns().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/ssh/sessions")
-    public Response sshSessions(@Context SecurityContext sc, SshSessionsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting SSH sessions report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received SSH sessions report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().ssh().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response sshSessions(@Context SecurityContext sc, @Context HttpHeaders headers, SshSessionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "SSH sessions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().ssh().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/tls/sessions")
-    public Response tlsSessions(@Context SecurityContext sc, TlsSessionsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting TLS sessions report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received TLS sessions report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().tls().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response tlsSessions(@Context SecurityContext sc, @Context HttpHeaders headers, TlsSessionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "TLS sessions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().tls().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/socks/tunnels")
-    public Response socksTunnels(@Context SecurityContext sc, SocksTunnelsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting SOCKS tunnels report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received SOCKS tunnels report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().socks().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response socksTunnels(@Context SecurityContext sc, @Context HttpHeaders headers, SocksTunnelsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "SOCKS tunnels report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().socks().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/ipv6transition/tunnels")
-    public Response ipv6TransitionTunnels(@Context SecurityContext sc, Ipv6TransitionTunnelsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting IPv6 transition tunnels report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received IPv6 transition tunnels report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().ipv6Transition().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response ipv6TransitionTunnels(@Context SecurityContext sc, @Context HttpHeaders headers, Ipv6TransitionTunnelsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "IPv6 transition tunnels report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().ipv6Transition().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/vpn/tunnels")
-    public Response vpnTunnels(@Context SecurityContext sc, VpnTunnelsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting VPN tunnels report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received VPN tunnels report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().vpn().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response vpnTunnels(@Context SecurityContext sc, @Context HttpHeaders headers, VpnTunnelsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "VPN tunnels report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().vpn().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/uav/uavs")
-    public Response uavUavs(@Context SecurityContext sc, UavsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.UAV, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting UAVs report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received UAVs report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().uav().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response uavUavs(@Context SecurityContext sc, @Context HttpHeaders headers, UavsReport report) {
+        return store(sc, headers, Subsystem.UAV, "UAVs report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().uav().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/dhcp/transactions")
-    public Response dhcpTransactions(@Context SecurityContext sc, DhcpTransactionsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting DHCP transactions report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received DHCP transactions report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().dhcp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response dhcpTransactions(@Context SecurityContext sc, @Context HttpHeaders headers, DhcpTransactionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "DHCP transactions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().dhcp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/arp/packets")
-    public Response arpPackets(@Context SecurityContext sc, ArpPacketsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting ARP packets report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received ARP packets report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().arp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response arpPackets(@Context SecurityContext sc, @Context HttpHeaders headers, ArpPacketsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "ARP packets report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().arp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/nameres/responses")
-    public Response nameResolutionResponses(@Context SecurityContext sc, NameResolutionResponsesReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting name resolution responses report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received name resolution responses report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().nameres().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response nameResolutionResponses(@Context SecurityContext sc, @Context HttpHeaders headers, NameResolutionResponsesReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "name resolution responses report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().nameres().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/icmp/packets")
-    public Response icmpPackets(@Context SecurityContext sc, IcmpReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting ICMP report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received ICMP report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().icmp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response icmpPackets(@Context SecurityContext sc, @Context HttpHeaders headers, IcmpReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "ICMP report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().icmp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/ndp/messages")
-    public Response ndpMessages(@Context SecurityContext sc, NdpReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting NDP report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received NDP report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().ndp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response ndpMessages(@Context SecurityContext sc, @Context HttpHeaders headers, NdpReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "NDP report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().ndp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/ntp/transactions")
-    public Response ntpTransactions(@Context SecurityContext sc, NTPTransactionsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting NTP transactions report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received NTP transactions report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().ntp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response ntpTransactions(@Context SecurityContext sc, @Context HttpHeaders headers, NTPTransactionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "NTP transactions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().ntp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/rtsp/streams")
-    public Response rtspStreams(@Context SecurityContext sc, RtspStreamsReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting RTSP transactions report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received RTSP transactions report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().rtsp().handleReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response rtspStreams(@Context SecurityContext sc, @Context HttpHeaders headers, RtspStreamsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "RTSP transactions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().rtsp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/nat/traversal")
-    public Response natTraversals(@Context SecurityContext sc, NatTraversalReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting NAT traversals report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received NAT traversals report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().nat().handleTraversalReport(tap.getUuid(), DateTime.now(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response natTraversals(@Context SecurityContext sc, @Context HttpHeaders headers, NatTraversalReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "NAT traversals report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().nat().handleTraversalReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST
     @Path("/portalintegrity/url")
-    public Response portalintegrityUrl(@Context SecurityContext sc, PortalIntegrityUrlReport report) {
-        AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
-
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting portal integrity URL report from tap [{}]: Subsystem is disabled.", tap.getUuid());
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        LOG.debug("Received portal integrity URL report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().portalIntegrity().handleUrlReport(
-                tap.getUuid(), tap.getOrganizationId(), tap.getTenantId(), report);
-
-        return Response.status(Response.Status.CREATED).build();
+    public Response portalintegrityUrl(@Context SecurityContext sc, @Context HttpHeaders headers, PortalIntegrityUrlReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "portal integrity URL report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().portalIntegrity().handleUrlReport(tap.getUuid(), tap.getOrganizationId(), tap.getTenantId(), report));
     }
 
     @POST
     @Path("/webrtc/conversations")
-    public Response webRTCConversations(@Context SecurityContext sc, WebRTCConversationsReport report) {
+    public Response webRTCConversations(@Context SecurityContext sc, @Context HttpHeaders headers, WebRTCConversationsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "WebRTC conversations report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().webRtc().handleReport(tap.getUuid(), generatedAt, report));
+    }
+
+    private Response store(SecurityContext sc,
+                           HttpHeaders headers,
+                           Subsystem subsystem,
+                           String name,
+                           Object report,
+                           BiConsumer<AuthenticatedTap, DateTime> handler) {
         AuthenticatedTap tap = ((AuthenticatedTap) sc.getUserPrincipal());
 
-        if (!nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, tap.getOrganizationId(), tap.getTenantId())) {
-            LOG.debug("Rejecting WebRTC conversations report from tap [{}]: Subsystem is disabled.", tap.getUuid());
+        if (!nzyme.getSubsystems().isEnabled(subsystem, tap.getOrganizationId(), tap.getTenantId())) {
+            LOG.debug("Rejecting {} from tap [{}]: Subsystem is disabled.", name, tap.getUuid());
             return Response.status(Response.Status.FORBIDDEN).build();
         }
 
-        LOG.debug("Received WebRTC conversations report from tap [{}]: {}", tap.getUuid(), report);
-        nzyme.getTablesService().webRtc().handleReport(tap.getUuid(), DateTime.now(), report);
+        if (report == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
 
-        return Response.status(Response.Status.CREATED).build();
+        LOG.debug("Received {} from tap [{}]: {}", name, tap.getUuid(), report);
+
+        ReportIntake.Verdict verdict;
+        try {
+            verdict = nzyme.getTablesService().intake().accept(
+                    tap,
+                    headers.getHeaderString(ReportIntake.REPORT_ID_HEADER),
+                    headers.getHeaderString(ReportIntake.GENERATED_AT_HEADER),
+                    headers.getHeaderString(ReportIntake.AGE_HEADER),
+                    generatedAt -> handler.accept(tap, generatedAt)
+            );
+        } catch (RuntimeException e) {
+            if (!StorageErrors.isUnstorable(e)) {
+                throw e;
+            }
+
+            /*
+             * The tap would send this report again and again, and none of its other reports would get through
+             * meanwhile. It is told not to. What the report recorded is lost.
+             */
+            LOG.error("Could not store {} of tap [{}]: it holds a value the database does not accept. Discarding " +
+                    "the report.", name, tap.getUuid(), e);
+            return Response.status(UNPROCESSABLE).build();
+        }
+
+        // The tap decides by the status what to do with the report: 2xx is done, 4xx is never sent again, 5xx is.
+        return switch (verdict) {
+            case STORED -> Response.status(Response.Status.CREATED).build();
+            case STORED_BEFORE -> Response.ok().build();
+            case BUSY -> Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    .header(HttpHeaders.RETRY_AFTER, ReportIntake.retryAfterSeconds())
+                    .build();
+            case TOO_OLD -> Response.status(UNPROCESSABLE).build();
+            case INVALID -> Response.status(Response.Status.BAD_REQUEST).build();
+        };
     }
 
 }

@@ -50,7 +50,6 @@ mac = "AE:3F:99:DF:3D:F5"
 interval_minutes = 1
 control_urls = ["http://detectportal.firefox.com/"]
 max_redirects = 10
-# Also run every check over IPv6, with an address from the router advertisements of the network.
 ipv6 = false
 
 [performance]
@@ -124,6 +123,10 @@ pipeline_size = 1024
 
 [protocols.uav_remote_id]
 pipeline_size = 256
+
+[journal]
+directory = "/var/lib/nzyme-tap/journal"
+max_size_bytes = 1073741824
 
 [telemetry]
 enabled = false

@@ -1,5 +1,8 @@
 package app.nzyme.core.rest.server;
 
+import app.nzyme.core.rest.NodeHeaderAddOn;
+import app.nzyme.core.rest.NodeHeaderFilter;
+import app.nzyme.core.rest.StoredTextModule;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.crypto.tls.KeyStoreBootstrapResult;
 import app.nzyme.core.crypto.tls.TLSKeyAndCertificate;
@@ -75,6 +78,15 @@ import java.util.concurrent.TimeUnit;
 
 public class NzymeHttpServer {
 
+    public static final int DEFAULT_MAX_POST_SIZE = 52428800;
+
+    // Must be at least 5MB (for floor plan upload).
+    private static final int SMALLEST_MAX_POST_SIZE = 5242880;
+
+    public static int maxPostSize(NzymeNode nzyme) {
+        return Math.max(SMALLEST_MAX_POST_SIZE, nzyme.getConfiguration().httpMaxPostSize().orElse(DEFAULT_MAX_POST_SIZE));
+    }
+
     private static final Logger LOG = LogManager.getLogger(NzymeHttpServer.class);
 
     private final NzymeNode nzyme;
@@ -142,6 +154,7 @@ public class NzymeHttpServer {
         JsonMapper om = JsonMapper.builder()
                 .addModule(new JodaModule())
                 .addModule(new JavaTimeModule())
+                .addModule(new StoredTextModule())
                 .disable(DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES)
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .build();
@@ -155,6 +168,7 @@ public class NzymeHttpServer {
         resourceConfig.register(new DisplayAuthenticationFilter(nzyme));
         resourceConfig.register(new PrometheusBasicAuthFilter(nzyme));
         resourceConfig.register(new CORSFilter());
+        resourceConfig.register(new NodeHeaderFilter());
         resourceConfig.register(new NzymeLeaderInjectionBinder(nzyme));
         resourceConfig.register(new JacksonJsonProvider(om));
         resourceConfig.register(new NzymeExceptionMapper());
@@ -293,11 +307,10 @@ public class NzymeHttpServer {
         compressionConfig.setCompressionMinSize(1);
         compressionConfig.setCompressibleMimeTypes();
 
+        server.getListener("grizzly").registerAddOn(new NodeHeaderAddOn());
+
         // Max POST size. This is important for tap reports. A too low value will lead to HTTP 413 Payload Too Large.
-        int maxPostSize = nzyme.getConfiguration().httpMaxPostSize().orElse(52428800); // Default: 50 MB
-        if (maxPostSize < 5242880) { // Must be at least 5MB (for floor plan upload);
-            maxPostSize = 5242880;
-        }
+        int maxPostSize = maxPostSize(nzyme);
         server.getServerConfiguration().setMaxPostSize(maxPostSize);
         LOG.info("Configuring web server with a max POST size of <{} byte>.", maxPostSize);
 

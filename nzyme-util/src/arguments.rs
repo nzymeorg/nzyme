@@ -52,7 +52,7 @@ pub enum Command {
     Sona(SonaCommand),
     /// Talk to the Nzyme REST API
     Api(ApiCommand),
-    /// Watch Nzyme tap telemetry in real time
+    /// Watch a tap in real time and look into its report journal
     Tap(TapCommand),
 }
 
@@ -81,6 +81,59 @@ pub enum TapSubcommand {
         /// Playback speed factor
         #[arg(long, default_value_t = 1.0, value_name = "FACTOR", requires = "replay")]
         speed: f64,
+    },
+    /// Inspect and clear the journal of reports the tap on this machine could not deliver yet
+    Journal(TapJournalCommand),
+}
+
+#[derive(Args, Debug)]
+pub struct TapJournalCommand {
+    /// Tap configuration file that names the journal directory
+    #[arg(long, global = true, default_value = "/etc/nzyme/nzyme-tap.conf", value_name = "FILE")]
+    pub configuration_file: String,
+
+    /// Journal directory, instead of the one in the tap configuration file
+    #[arg(long, global = true, value_name = "DIRECTORY")]
+    pub directory: Option<String>,
+
+    /// Print JSON instead of text. Errors are JSON then too
+    #[arg(long, global = true)]
+    pub json: bool,
+
+    #[command(subcommand)]
+    pub command: TapJournalSubcommand,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum TapJournalSubcommand {
+    /// Size of the journal, what waits in it and since when
+    Status,
+    /// Reports that wait for delivery, oldest first
+    List {
+        /// Only reports of this path, for example tcp/sessions
+        #[arg(long, value_name = "PATH")]
+        path: Option<String>,
+
+        /// Number of reports to show, 0 for all
+        #[arg(long, default_value_t = 50, value_name = "COUNT")]
+        limit: usize,
+
+        /// Include reports that were delivered and are still on disk
+        #[arg(long)]
+        all: bool,
+    },
+    /// Print one report as JSON
+    Show {
+        /// Sequence number of the report, from the list
+        seq: u64,
+    },
+    /// Read every segment and report damage
+    Verify,
+    /// Discard everything that was not delivered yet
+    Clear {
+        /// Do not ask for confirmation
+        #[arg(long)]
+        yes: bool,
     },
 }
 

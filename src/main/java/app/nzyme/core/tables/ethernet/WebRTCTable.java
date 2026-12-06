@@ -1,5 +1,6 @@
 package app.nzyme.core.tables.ethernet;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.ethernet.L4Type;
 import app.nzyme.core.ethernet.webrtc.db.WebRTCRTPStreamData;
 import app.nzyme.core.rest.resources.taps.reports.tables.webrtc.WebRTCConversationReport;
@@ -47,12 +48,10 @@ public class WebRTCTable implements DataTable {
 
     public void handleReport(UUID tapUuid, DateTime timestamp, WebRTCConversationsReport report) {
         try (Timer.Context ignored = totalReportTimer.time()) {
-            tablesService.getProcessorPool().submit(() -> {
-                tablesService.getNzyme().getDatabase().useHandle(handle -> {
-                    try (Timer.Context ignored2 = conversationsTimer.time()) {
-                        writeConversations(handle, tapUuid, timestamp, report.conversations());
-                    }
-                });
+            tablesService.getNzyme().getDatabase().useHandle(handle -> {
+                try (Timer.Context ignored2 = conversationsTimer.time()) {
+                    writeConversations(handle, tapUuid, timestamp, report.conversations());
+                }
             });
         }
     }
@@ -158,6 +157,7 @@ public class WebRTCTable implements DataTable {
                         .bind("last_activity", c.lastActivity())
                         .add();
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not prepare WebRTC conversation for write.", e);
             }
         }
@@ -165,6 +165,7 @@ public class WebRTCTable implements DataTable {
         try {
             batch.execute();
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not write WebRTC conversations.", e);
         }
     }

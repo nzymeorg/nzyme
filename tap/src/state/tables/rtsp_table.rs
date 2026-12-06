@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use log::error;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::rtsp_streams_report;
 use crate::metrics::Metrics;
 use crate::protocols::parsers::l4_key::L4Key;
@@ -10,16 +10,16 @@ use crate::state::tables::table_helpers::clear_mutex_hashmap;
 use crate::wired::packets::RtspStream;
 
 pub struct RtspTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     streams: Mutex<HashMap<L4Key, RtspStream>>
 }
 
 impl RtspTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         Self {
-            leaderlink,
+            reports,
             metrics,
             streams: Mutex::new(HashMap::new())
         }
@@ -60,15 +60,7 @@ impl RtspTable {
                 );
 
                 // Send report.
-                match self.leaderlink.lock() {
-                    Ok(link) => {
-                        if let Err(e) = link.send_report("rtsp/streams", report) {
-                            error!("Could not submit RTSP streams report: {}", e);
-                        }
-                    },
-                    Err(e) => error!("Could not acquire leader link lock for RTSP streams \
-                                        report submission: {}", e)
-                }
+                self.reports.submit("rtsp/streams", report);
             }
             Err(e) => {
                 error!("Could not acquire RTSP streams table mutex for report generation: {}", e);

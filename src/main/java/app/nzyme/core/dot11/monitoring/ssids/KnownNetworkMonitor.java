@@ -87,9 +87,11 @@ public class KnownNetworkMonitor extends DwellTimeMonitor {
                 .list());
 
         // Rows are locked in the order of their ID, like the actions of users do it, so that the two cannot deadlock.
-        handle.createUpdate("UPDATE dot11_known_networks SET last_seen = NOW() WHERE id IN (SELECT id " +
+        handle.createUpdate("UPDATE dot11_known_networks SET last_seen = GREATEST(last_seen, :seen_at) " +
+                        "WHERE id IN (SELECT id " +
                         "FROM dot11_known_networks WHERE " + OF_TENANT + " AND ssid " + IN_SSIDS + " " +
                         "ORDER BY id FOR UPDATE)")
+                .bind("seen_at", tenant.now())
                 .bind("organization_id", tenant.organizationId())
                 .bind("tenant_id", tenant.tenantId())
                 .bind("ssids", known.toArray(new String[0]))
@@ -145,8 +147,9 @@ public class KnownNetworkMonitor extends DwellTimeMonitor {
     protected boolean create(Handle handle, Tenant tenant, String ssid, List<UUID> alertTaps) {
         return handle.createUpdate("INSERT INTO dot11_known_networks(uuid, ssid, is_approved, is_ignored, " +
                         "organization_id, tenant_id, first_seen, last_seen, alert_taps) SELECT :uuid, :ssid, false, " +
-                        "false, :organization_id, :tenant_id, NOW(), NOW(), :alert_taps WHERE NOT EXISTS (SELECT 1 " +
+                        "false, :organization_id, :tenant_id, :seen_at, :seen_at, :alert_taps WHERE NOT EXISTS (SELECT 1 " +
                         "FROM dot11_known_networks WHERE " + OF_TENANT + " AND ssid = :ssid)")
+                .bind("seen_at", tenant.now())
                 .bind("uuid", UUID.randomUUID())
                 .bind("ssid", ssid)
                 .bind("organization_id", tenant.organizationId())

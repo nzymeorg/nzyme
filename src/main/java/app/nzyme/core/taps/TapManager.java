@@ -13,6 +13,7 @@ import app.nzyme.core.floorplans.db.TenantLocationFloorEntry;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.resources.taps.reports.*;
 import app.nzyme.core.taps.db.EngagementLogEntry;
+import app.nzyme.core.taps.intake.ReportIntake;
 import app.nzyme.core.taps.db.metrics.*;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -44,6 +45,8 @@ public class TapManager {
     private static final int MAX_OFFLOADS_PER_CAPTURE = 64;
     private static final Pattern OFFLOAD_INTERFACE = Pattern.compile("[^\\s\\p{Cntrl}]{1,15}");
     private static final Pattern OFFLOAD_FEATURE = Pattern.compile("[a-z0-9-]{1,32}");
+
+    private static final int JOURNAL_WAITING_MINUTES = 15;
 
     private final NzymeNode nzyme;
     private final ObjectMapper om;
@@ -1082,6 +1085,54 @@ public class TapManager {
                         .bind("dropping_threshold", Capture.DROPPING_THRESHOLD)
                         .mapTo(Boolean.class)
                         .one()
+        );
+    }
+
+    /*
+     * Judged from the gauges of taps that reported in the last two minutes. Not catching up means: through all of
+     * the last quarter of an hour, the oldest waiting report was one that nodes take as late, and it is now as old
+     * as, or older than, it was at the start of it.
+     */
+    public List<TapJournalHealth> findJournalHealth(List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return List.of();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("WITH latest AS (SELECT DISTINCT ON (tap_uuid, metric_name) tap_uuid, metric_name, " +
+                                "metric_value FROM tap_metrics_gauges WHERE tap_uuid IN (<taps>) " +
+                                "AND created_at > :active_since AND metric_name IN ('journal.disk.usable', " +
+                                "'journal.disk.bytes', 'journal.disk.max_bytes', " +
+                                "'journal.discarded.overflow.last_hour', 'journal.discarded.rejected.last_hour') " +
+                                "ORDER BY tap_uuid, metric_name, created_at DESC), " +
+                                "state AS (SELECT tap_uuid, " +
+                                "COALESCE(MAX(metric_value) FILTER (WHERE metric_name LIKE 'journal.discarded.%'), 0) > 0 AS losing, " +
+                                "COALESCE(MAX(metric_value) FILTER (WHERE metric_name = 'journal.disk.usable'), 1) = 0 AS unusable, " +
+                                "COALESCE(MAX(metric_value) FILTER (WHERE metric_name = 'journal.disk.bytes'), 0) * 100 >= " +
+                                "COALESCE(MAX(metric_value) FILTER (WHERE metric_name = 'journal.disk.max_bytes'), 0) * :filling_percent " +
+                                "AND COALESCE(MAX(metric_value) FILTER (WHERE metric_name = 'journal.disk.max_bytes'), 0) > 0 AS filling " +
+                                "FROM latest GROUP BY tap_uuid), " +
+                                "waiting AS (SELECT tap_uuid, " +
+                                "(array_agg(metric_value ORDER BY created_at ASC))[1] AS first_age, " +
+                                "(array_agg(metric_value ORDER BY created_at DESC))[1] AS last_age, " +
+                                "MIN(metric_value) AS lowest_age, MIN(created_at) AS since, MAX(created_at) AS until " +
+                                "FROM tap_metrics_gauges WHERE tap_uuid IN (<taps>) " +
+                                "AND created_at > :waiting_since AND metric_name = 'journal.pending.oldest_age_seconds' " +
+                                "GROUP BY tap_uuid) " +
+                                "SELECT CASE WHEN s.losing THEN 'LOSING_REPORTS' WHEN s.unusable THEN 'UNUSABLE' " +
+                                "WHEN w.tap_uuid IS NOT NULL AND w.until > :active_since " +
+                                "AND w.since < :waiting_from_before " +
+                                "AND w.lowest_age >= :waiting_seconds AND w.last_age >= w.first_age THEN 'NOT_CATCHING_UP' " +
+                                "WHEN s.filling THEN 'FILLING' ELSE 'OK' END " +
+                                "FROM state AS s LEFT JOIN waiting AS w ON w.tap_uuid = s.tap_uuid")
+                        .bindList("taps", taps)
+                        .bind("active_since", DateTime.now().minusMinutes(2))
+                        .bind("waiting_since", DateTime.now().minusMinutes(JOURNAL_WAITING_MINUTES))
+                        .bind("waiting_from_before", DateTime.now().minusMinutes(JOURNAL_WAITING_MINUTES - 2))
+                        .bind("waiting_seconds", ReportIntake.LATE_AFTER.getStandardSeconds())
+                        .bind("filling_percent", TapJournalHealth.FILLING_PERCENT)
+                        .map((rs, ctx) -> TapJournalHealth.valueOf(rs.getString(1)))
+                        .list()
         );
     }
 

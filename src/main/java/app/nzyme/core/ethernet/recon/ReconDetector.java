@@ -8,6 +8,7 @@ import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.ethernet.recon.db.ReconExclusionEntry;
 import app.nzyme.core.ethernet.recon.db.ReconScanEntry;
 import app.nzyme.core.taps.Tap;
+import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.util.MetricNames;
 import app.nzyme.plugin.Subsystem;
 import com.codahale.metrics.Timer;
@@ -99,15 +100,33 @@ public class ReconDetector {
         }
     }
 
+    public void replayForTenant(UUID organizationId, UUID tenantId, DetectionReplay.Budget budget) {
+        nzyme.getTablesService().backfills().replay().replayWindows(
+                "recon",
+                organizationId,
+                tenantId,
+                () -> DetectionReplay.stepOf(recon.getConfiguration(organizationId, tenantId).detectionWindowMinutes()),
+                budget,
+                moment -> runForTenant(organizationId, tenantId, moment)
+        );
+    }
+
     public void runForTenant(UUID organizationId, UUID tenantId) {
+        runForTenant(organizationId, tenantId, null);
+    }
+
+    // Null is now. False if another node was running this detection for the tenant.
+    public boolean runForTenant(UUID organizationId, UUID tenantId, @Nullable DateTime moment) {
         ReconConfiguration config = recon.getConfiguration(organizationId, tenantId);
 
-        recon.retentionCleanScans(organizationId, tenantId, DateTime.now().minusDays(config.scanRetentionTimeDays()));
-        recon.decayProbeHistory(organizationId, tenantId, DateTime.now().minusDays(config.slowScanMemoryDays()));
+        if (moment == null) {
+            recon.retentionCleanScans(organizationId, tenantId, DateTime.now().minusDays(config.scanRetentionTimeDays()));
+            recon.decayProbeHistory(organizationId, tenantId, DateTime.now().minusDays(config.slowScanMemoryDays()));
+        }
 
         if (!config.detectionEnabled()) {
             LOG.debug("Recon detection disabled for tenant [{}/{}]. Skipping.", organizationId, tenantId);
-            return;
+            return true;
         }
 
         List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
@@ -115,26 +134,27 @@ public class ReconDetector {
 
         if (taps.isEmpty()) {
             LOG.debug("Tenant [{}/{}] has no taps. Skipping recon detection.", organizationId, tenantId);
-            return;
+            return true;
         }
 
-        DateTime until = DateTime.now();
+        DateTime until = moment == null ? DateTime.now() : moment;
         DateTime since = until.minusMinutes(config.detectionWindowMinutes());
 
         try (Timer.Context ignored = runTimer.time()) {
-            runDetection(config, taps, since, until, organizationId, tenantId);
+            return runDetection(config, taps, since, until, moment == null, organizationId, tenantId);
         }
     }
 
-    private void runDetection(ReconConfiguration config,
-                              List<UUID> taps,
-                              DateTime since,
-                              DateTime until,
-                              UUID organizationId,
-                              UUID tenantId) {
+    private boolean runDetection(ReconConfiguration config,
+                                 List<UUID> taps,
+                                 DateTime since,
+                                 DateTime until,
+                                 boolean live,
+                                 UUID organizationId,
+                                 UUID tenantId) {
         InternalAddresses.Rules internalAddresses = nzyme.getEthernet().internalAddresses().of(organizationId, tenantId);
 
-        nzyme.getDatabase().useTransaction(handle -> {
+        return nzyme.getDatabase().inTransaction(handle -> {
             // Only one node of a cluster processes a tenant at a time.
             boolean locked = handle.createQuery("SELECT pg_try_advisory_xact_lock(hashtext(:key))")
                     .bind("key", "recon_detection:" + organizationId + ":" + tenantId)
@@ -144,7 +164,7 @@ public class ReconDetector {
             if (!locked) {
                 LOG.debug("Recon detection for tenant [{}/{}] is running on another node. Skipping.",
                         organizationId, tenantId);
-                return;
+                return false;
             }
 
             List<Candidate> candidates = Lists.newArrayList();
@@ -183,11 +203,15 @@ public class ReconDetector {
             LOG.debug("Analyzing [{}] recon candidates of tenant [{}/{}].",
                     candidates.size(), organizationId, tenantId);
 
-            Set<String> attributedSources = processCandidates(handle, candidates, config, since, organizationId, tenantId);
+            Set<String> attributedSources = processCandidates(handle, candidates, config, since, until, organizationId, tenantId);
 
-            if (config.slowScanEnabled() && (config.sourceTcpEnabled() || config.sourceUdpEnabled())) {
+            // Slow scans are judged from the probes remembered over days, which late data adds to. The next run
+            // that looks at now sees them.
+            if (live && config.slowScanEnabled() && (config.sourceTcpEnabled() || config.sourceUdpEnabled())) {
                 detectSlowScans(handle, attributedSources, config, since, until, organizationId, tenantId);
             }
+
+            return true;
         });
     }
 
@@ -223,7 +247,7 @@ public class ReconDetector {
         readSource(handle, "SLOW_SCAN", candidates,
                 () -> readSlowScanCandidates(handle, config, memorySince, organizationId, tenantId));
 
-        processCandidates(handle, candidates, config, memorySince, organizationId, tenantId);
+        processCandidates(handle, candidates, config, memorySince, until, organizationId, tenantId);
     }
 
     private void readSource(Handle handle, String name, List<Candidate> target, java.util.function.Supplier<List<Candidate>> reader) {
@@ -242,10 +266,16 @@ public class ReconDetector {
                                           List<Candidate> candidates,
                                           ReconConfiguration config,
                                           DateTime activeSince,
+                                          DateTime until,
                                           UUID organizationId,
                                           UUID tenantId) {
         Map<String, ReconScanEntry> activeScans = Maps.newHashMap();
         for (ReconScanEntry scan : recon.findActiveScansOfTenant(handle, organizationId, tenantId, activeSince)) {
+            // A scan that began after the time that is looked at belongs to a later episode.
+            if (scan.firstSeen().isAfter(until)) {
+                continue;
+            }
+
             activeScans.put(scanIdentity(scan.type(), scan.sourceAddress(), scan.sourceMac(), scan.targetAddress()), scan);
         }
 

@@ -1,5 +1,9 @@
 package app.nzyme.core.dot11.monitoring.channelswitches;
 
+import app.nzyme.core.detection.alerts.ObservationTime;
+import app.nzyme.core.taps.intake.DetectionReplay;
+import app.nzyme.core.security.authentication.db.TenantEntry;
+import org.joda.time.Duration;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
@@ -35,12 +39,15 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
 
     private static final int RECENT_MINUTES = 5;
     private static final int JUDGE_AFTER_MINUTES = ChannelSwitchRules.OUTCOME_EVIDENCE_MINUTES + 1;
+    private static final int LATE_AFTER_MINUTES = JUDGE_AFTER_MINUTES + 2 * RECENT_MINUTES;
     private static final int MAX_OUTCOMES_PER_RUN = 20000;
     private static final int MAX_OTHER_NETWORK_SIGHTINGS_PER_RUN = 25;
 
     private static final int SIGNAL_REPORT_SECONDS = 30;
     private static final int SIGNAL_JUDGE_WITHIN_MINUTES = 30;
     private static final int MAX_SIGNAL_JUDGEMENTS_PER_RUN = 5000;
+
+    private static final String SIGNAL_REPLAY_NAME = "dot11_channel_switch_signals";
 
     private final NzymeNode nzyme;
     private final Timer runTimer;
@@ -77,6 +84,8 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
                 LOG.error("Could not judge the signal strength of channel switch announcements.", e);
             }
 
+            judgeLateSignals(now);
+
             DateTime since = now.minusMinutes(RECENT_MINUTES);
 
             for (Dot11.TenantId tenant : nzyme.getDot11().findTenantsWithChannelSwitches(since)) {
@@ -95,7 +104,7 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
         DateTime announcedBefore = now.minusSeconds(SIGNAL_REPORT_SECONDS).withSecondOfMinute(0).withMillisOfSecond(0);
         DateTime announcedAfter = now.minusMinutes(SIGNAL_JUDGE_WITHIN_MINUTES);
 
-        nzyme.getDot11().closeChannelSwitchSignalJudgements(now, announcedAfter);
+        nzyme.getDot11().closeChannelSwitchSignalJudgements(now, announcedAfter, SIGNAL_REPLAY_NAME);
 
         for (Dot11.TenantId tenant : nzyme.getDot11().findTenantsWithUnjudgedChannelSwitchSignals(announcedBefore)) {
             try {
@@ -123,6 +132,50 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
             } catch (Exception e) {
                 LOG.error("Could not judge the signal strength of channel switch announcements of tenant [{}/{}].",
                         tenant.organizationId(), tenant.tenantId(), e);
+            }
+        }
+    }
+
+    /*
+     * The signal strength of an announcement is compared with the beacons recorded before it, and only for
+     * announcements of the last minutes. What a tap delivered late is judged here, for the time it was recorded in.
+     * The beacons before it arrived before it, because a tap delivers in the order it recorded.
+     */
+    private void judgeLateSignals(DateTime now) {
+        DetectionReplay replay = nzyme.getTablesService().backfills().replay();
+        DetectionReplay.Budget budget = DetectionReplay.Budget.of(this);
+
+        for (TenantEntry tenant : DetectionReplay.inTurn(nzyme.getAuthenticationService().findAllTenantsOfAllOrganizations())) {
+            try {
+                List<UUID> taps = nzyme.getTapManager()
+                        .findAllTapsOfTenant(tenant.organizationUuid(), tenant.uuid())
+                        .stream()
+                        .map(Tap::uuid)
+                        .toList();
+
+                int minimumDifference = ChannelSwitchAlertConfiguration
+                        .load(nzyme, tenant.organizationUuid(), tenant.uuid())
+                        .signalMismatchMinimumDifference();
+
+                replay.replayWindows(SIGNAL_REPLAY_NAME, tenant.organizationUuid(), tenant.uuid(),
+                        () -> Duration.standardMinutes(SIGNAL_JUDGE_WITHIN_MINUTES), budget, moment -> {
+                            int judged;
+                            do {
+                                judged = nzyme.getDot11().judgeChannelSwitchSignals(
+                                        taps,
+                                        now,
+                                        moment.minusMinutes(SIGNAL_JUDGE_WITHIN_MINUTES),
+                                        moment,
+                                        minimumDifference,
+                                        MAX_SIGNAL_JUDGEMENTS_PER_RUN
+                                );
+                            } while (judged >= MAX_SIGNAL_JUDGEMENTS_PER_RUN && !budget.isUsedUp());
+
+                            return true;
+                        });
+            } catch (Exception e) {
+                LOG.error("Could not judge the signal strength of late channel switch announcements of tenant " +
+                        "[{}/{}].", tenant.organizationUuid(), tenant.uuid(), e);
             }
         }
     }
@@ -173,7 +226,7 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
             String bssid = sighting.getKey().bssid();
 
             try {
-                nzyme.getDetectionAlertService().raiseAlert(
+                raiseAtTimeOf(sighting.getValue(), () -> nzyme.getDetectionAlertService().raiseAlert(
                         network.organizationId(),
                         network.tenantId(),
                         network.uuid(),
@@ -184,7 +237,7 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
                                 "network \"" + network.ssid() + "\"",
                         attributes(bssid, sighting.getValue(), network.detectionConfigChannelSwitchBurstThreshold()),
                         Set.of("bssid")
-                );
+                ));
             } catch (Exception e) {
                 LOG.error("Could not raise channel switch alert for BSSID [{}] of monitored network [{}].",
                         bssid, network.uuid(), e);
@@ -223,7 +276,7 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
             attributes.put("ssids", String.join(", ", ssids));
 
             try {
-                nzyme.getDetectionAlertService().raiseAlert(
+                raiseAtTimeOf(sighting.getValue(), () -> nzyme.getDetectionAlertService().raiseAlert(
                         tenant.organizationId(),
                         tenant.tenantId(),
                         null,
@@ -234,11 +287,28 @@ public class Dot11ChannelSwitchMonitor extends Periodical {
                                 + (ssids.isEmpty() ? "" : " (" + String.join(", ", ssids) + ")"),
                         attributes,
                         Set.of("bssid")
-                );
+                ));
             } catch (Exception e) {
                 LOG.error("Could not raise channel switch alert for BSSID [{}] of tenant [{}/{}].",
                         bssid, tenant.organizationId(), tenant.tenantId(), e);
             }
+        }
+    }
+
+    /*
+     * Announcements that a tap delivered late are found here once they are judged, long after they were recorded.
+     * Their alert is dated with the announcements. Anything younger is what this monitor finds with its usual delay.
+     */
+    private static void raiseAtTimeOf(List<Dot11.AlertingChannelSwitches> announcements, Runnable raise) {
+        DateTime latest = announcements.stream()
+                .map(Dot11.AlertingChannelSwitches::latest)
+                .max(Comparator.naturalOrder())
+                .orElseThrow();
+
+        if (latest.isBefore(DateTime.now().minusMinutes(LATE_AFTER_MINUTES))) {
+            ObservationTime.runAt(latest, raise);
+        } else {
+            raise.run();
         }
     }
 

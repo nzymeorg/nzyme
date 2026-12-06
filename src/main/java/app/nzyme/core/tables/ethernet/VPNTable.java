@@ -1,5 +1,6 @@
 package app.nzyme.core.tables.ethernet;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.assets.profile.AssetRole;
 import app.nzyme.core.ethernet.InternalAddresses;
@@ -115,6 +116,7 @@ public class VPNTable implements DataTable {
 
             return Optional.of(profile);
         } catch (Exception e) {
+            StorageErrors.rethrowIfFromDatabase(e);
             LOG.error("Could not determine VPN server roles.", e);
             return Optional.empty();
         }
@@ -303,6 +305,7 @@ public class VPNTable implements DataTable {
                         .add();
                 count++;
             } catch (Exception e) {
+                StorageErrors.rethrowIfFromDatabase(e);
                 LOG.error("Could not write VPN tunnel.", e);
             }
         }

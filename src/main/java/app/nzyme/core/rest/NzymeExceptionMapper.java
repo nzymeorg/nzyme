@@ -17,18 +17,24 @@
 
 package app.nzyme.core.rest;
 
+import app.nzyme.core.taps.intake.StorageErrors;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.glassfish.jersey.server.ParamException;
 
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.Response;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.ValueInstantiationException;
 
 import java.sql.SQLException;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.zip.ZipException;
 
 @Provider
 public class NzymeExceptionMapper implements ExceptionMapper<Throwable> {
@@ -39,10 +45,19 @@ public class NzymeExceptionMapper implements ExceptionMapper<Throwable> {
     // Such values come from the request, like the regular expression or the address of a filter.
     private static final Set<String> INVALID_VALUE_SQL_STATES = Set.of("2201B", "22P02");
 
+    private static final int DATABASE_RETRY_AFTER_SECONDS = 10;
+    private static final int DATABASE_RETRY_AFTER_SPREAD_SECONDS = 10;
+
     @Override
     public Response toResponse(Throwable t) {
         if (t instanceof NotFoundException) {
             return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        // A request that was refused on purpose, like a tap report that is too large.
+        if (t instanceof WebApplicationException refused && refused.getResponse().getStatus() >= 400
+                && refused.getResponse().getStatus() < 500) {
+            return refused.getResponse();
         }
 
         if (t instanceof ParamException || t instanceof IllegalArgumentException) {
@@ -59,6 +74,22 @@ public class NzymeExceptionMapper implements ExceptionMapper<Throwable> {
         if (t instanceof ValueInstantiationException) {
             LOG.error(t);
             return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        // A body that is not the JSON the resource expects, or not compressed the way it says.
+        if (t instanceof JacksonException || t instanceof ZipException) {
+            LOG.debug(t);
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        // Taps keep a report they got this answer for and send it again. They discard one that keeps failing with 500.
+        if (StorageErrors.willPass(t)) {
+            LOG.warn("Database is not available while handling REST call.", t);
+            return Response.status(Response.Status.SERVICE_UNAVAILABLE)
+                    // Spread out, so that the taps of a database that was away do not come back together.
+                    .header(HttpHeaders.RETRY_AFTER, DATABASE_RETRY_AFTER_SECONDS
+                            + ThreadLocalRandom.current().nextInt(DATABASE_RETRY_AFTER_SPREAD_SECONDS))
+                    .build();
         }
 
         LOG.error("Error while handling REST call.", t);

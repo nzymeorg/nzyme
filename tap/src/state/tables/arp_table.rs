@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use log::error;
 use crate::helpers::timer::{record_timer, Timer};
-use crate::link::leaderlink::Leaderlink;
+use crate::link::report_queue::ReportQueue;
 use crate::link::reports::arp_packets_report;
 use crate::metrics::Metrics;
 use crate::state::tables::table_helpers::clear_mutex_vector;
@@ -9,7 +9,7 @@ use crate::wired::packets::ArpPacket;
 use crate::wired::types::ArpOpCode;
 
 pub struct ArpTable {
-    leaderlink: Arc<Mutex<Leaderlink>>,
+    reports: Arc<ReportQueue>,
     metrics: Arc<Mutex<Metrics>>,
     requests: Mutex<Vec<Arc<ArpPacket>>>,
     replies: Mutex<Vec<Arc<ArpPacket>>>
@@ -17,9 +17,9 @@ pub struct ArpTable {
 
 impl ArpTable {
 
-    pub fn new(leaderlink: Arc<Mutex<Leaderlink>>, metrics: Arc<Mutex<Metrics>>) -> Self {
+    pub fn new(reports: Arc<ReportQueue>, metrics: Arc<Mutex<Metrics>>) -> Self {
         ArpTable {
-            leaderlink,
+            reports,
             metrics,
             requests: Mutex::new(Vec::new()),
             replies: Mutex::new(Vec::new())
@@ -90,15 +90,7 @@ impl ArpTable {
         );
 
         // Send report.
-        match self.leaderlink.lock() {
-            Ok(link) => {
-                if let Err(e) = link.send_report("arp/packets", report) {
-                    error!("Could not submit ARP packets report: {}", e);
-                }
-            },
-            Err(e) => error!("Could not acquire leader link lock for ARP packets \
-                        report submission: {}", e)
-        }
+        self.reports.submit("arp/packets", report);
 
         clear_mutex_vector(&self.requests);
         clear_mutex_vector(&self.replies);

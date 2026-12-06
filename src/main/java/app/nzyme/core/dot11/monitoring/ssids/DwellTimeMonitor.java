@@ -7,6 +7,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jdbi.v3.core.Handle;
 import org.joda.time.DateTime;
+import org.joda.time.Duration;
 
 import java.util.Collection;
 import java.util.List;
@@ -33,6 +34,8 @@ abstract class DwellTimeMonitor {
 
     private static final int REEVALUATION_MINUTES = 15;
     private static final int REEVALUATION_BATCH_SIZE = 50;
+
+    public static final Duration REPLAY_STEP = Duration.standardMinutes(30);
 
     /*
      * Counting the minutes something was seen in reads its reports of a day. That work is one statement per name and
@@ -141,6 +144,40 @@ abstract class DwellTimeMonitor {
         if (eventingEnabled) {
             raiseAlerts(tenant);
         }
+
+        return true;
+    }
+
+    /*
+     * What only a tap that delivered late recorded is older than what a run reads. This looks at the time before a
+     * moment in the past: names seen then are marked as seen, and new ones that stayed long enough are recorded. The
+     * runs over current data take it from there. Answers false if another node is working on the tenant.
+     */
+    public boolean replayForTenant(UUID organizationId, UUID tenantId, int dwellTimeMinutes, DateTime moment) {
+        List<UUID> taps = nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId)
+                .stream()
+                .map(Tap::uuid)
+                .toList();
+
+        if (taps.isEmpty()) {
+            return true;
+        }
+
+        Tenant tenant = new Tenant(organizationId, tenantId, taps, dwellTimeMinutes, moment);
+
+        Optional<List<String>> unknown = locked(tenant, handle -> {
+            List<String> seen = findSeen(handle, tenant, moment.minus(REPLAY_STEP).minusMinutes(LOOKBACK_MINUTES),
+                    moment, MAX_SEEN_PER_RUN);
+            Set<String> known = touchKnown(handle, tenant, seen);
+
+            return seen.stream().filter(name -> !known.contains(name)).toList();
+        });
+
+        if (unknown.isEmpty()) {
+            return false;
+        }
+
+        evaluateUnknown(tenant, unknown.get(), System.currentTimeMillis() + EVALUATION_BUDGET_MS);
 
         return true;
     }

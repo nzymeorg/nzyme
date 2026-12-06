@@ -178,10 +178,12 @@ pub struct Report {
     pub bytes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub age_ms: Option<u64>,
 }
 
-/// One pass of the table report cycle. Each table's time includes building and uploading its report while
-/// holding the table lock, which is what the processors wait on.
+/// One pass of the table report cycle. Each table's time is what it takes to build its report and hand it to the
+/// report queue while holding the table lock, which is what the processors wait on.
 #[derive(Serialize)]
 pub struct Cycle {
     pub t: i64,

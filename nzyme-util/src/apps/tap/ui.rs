@@ -13,7 +13,7 @@ use crate::apps::tap::protocol::SUPPORTED_PROTOCOL;
 use crate::apps::tap::source::LinkState;
 use crate::apps::tap::state::{ChannelState, TopState};
 use crate::apps::tap::{App, Mode, Page};
-use crate::tools::{format_bytes, format_clock_utc, format_count, now_unix};
+use crate::tools::{format_age_seconds, format_bytes, format_clock_utc, format_count, now_unix};
 use crate::tui::theme::{blink_on, centered_rect, fill_background, header_cell, palette, panel, panel_title,
                         render_key_hints, segment_bar, spinner_frame};
 
@@ -111,6 +111,20 @@ fn render_header(f: &mut Frame, area: Rect, app: &App, now: Instant) {
 
     groups.push(vec![separator(), Span::styled(app.page.label(), white)]);
 
+    let mut journal_group: Option<usize> = None;
+    if let Some(journal) = JournalView::of(&app.state).filter(|journal| journal.needs_attention()) {
+        let width = |spans: &[Span]| spans.iter().map(|span| span.content.chars().count()).sum::<usize>();
+        let room = (area.width as usize).saturating_sub(groups.iter().map(|group| width(group)).sum::<usize>() + HEADER_CLOCK_WIDTH);
+
+        let mut chip = vec![separator()];
+        let separator_width = width(&chip);
+        chip.extend((0..=2u8).rev().map(|detail| journal.header_spans(detail))
+            .find(|spans| width(spans) + separator_width <= room)
+            .unwrap_or_else(|| journal.header_spans(0)));
+        journal_group = Some(groups.len());
+        groups.push(chip);
+    }
+
     if let Mode::Live(source) = &app.mode {
         if let Some(path) = &source.recording {
             groups.push(vec![
@@ -141,17 +155,37 @@ fn render_header(f: &mut Frame, area: Rect, app: &App, now: Instant) {
         _ => format!("{} UTC ", format_clock_utc(now_unix())),
     };
 
-    // Add groups while they fit, keeping room for the clock.
+    /*
+     * Groups that fit, keeping room for the clock. Where not all of them do, what is wrong with the journal goes
+     * before the name of the page, and that before the state of the link or the replay.
+     */
     let available = (area.width as usize).saturating_sub(clock.chars().count() + 1);
-    let mut spans: Vec<Span<'static>> = Vec::new();
+    let priority = |index: usize| match index {
+        0 => 0,
+        index if Some(index) == journal_group => 1,
+        2 => 2,
+        1 => 3,
+        index => 4 + index,
+    };
+
+    let mut by_priority: Vec<usize> = (0..groups.len()).collect();
+    by_priority.sort_by_key(|index| priority(*index));
+
+    let mut shown = vec![false; groups.len()];
     let mut used = 0;
-    for group in groups {
-        let width: usize = group.iter().map(|s| s.content.chars().count()).sum();
-        if used + width > available && !spans.is_empty() {
-            break;
+    for index in by_priority {
+        let width: usize = groups[index].iter().map(|s| s.content.chars().count()).sum();
+        if used + width <= available || index == 0 {
+            used += width;
+            shown[index] = true;
         }
-        used += width;
-        spans.extend(group);
+    }
+
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    for (index, group) in groups.into_iter().enumerate() {
+        if shown[index] {
+            spans.extend(group);
+        }
     }
 
     let pad = (area.width as usize).saturating_sub(used + clock.chars().count()).max(1);
@@ -745,10 +779,20 @@ fn cycle_style(ms: u64) -> Style {
 // ---------------------------------------------------------------------------------------------------------------
 
 fn render_leader(f: &mut Frame, area: Rect, app: &App, now: Instant) {
-    let rows = Layout::vertical([Constraint::Percentage(45), Constraint::Min(8)]).split(area);
-    let bottom = Layout::horizontal([Constraint::Length(50), Constraint::Min(60), Constraint::Length(54)]).split(rows[1]);
+    let bottom_area = if area.width >= JOURNAL_BESIDE_FROM_WIDTH {
+        let rows = Layout::vertical([Constraint::Percentage(45), Constraint::Min(8)]).split(area);
+        let top = Layout::horizontal([Constraint::Min(60), Constraint::Length(JOURNAL_PANEL_WIDTH)]).split(rows[0]);
+        render_leader_link(f, top[0], app, now, app.leader_scroll);
+        render_journal(f, top[1], app);
+        rows[1]
+    } else {
+        let rows = Layout::vertical([Constraint::Min(5), Constraint::Length(JOURNAL_PANEL_HEIGHT), Constraint::Min(6)]).split(area);
+        render_leader_link(f, rows[0], app, now, app.leader_scroll);
+        render_journal(f, rows[1], app);
+        rows[2]
+    };
 
-    render_leader_link(f, rows[0], app, now, app.leader_scroll);
+    let bottom = Layout::horizontal([Constraint::Length(50), Constraint::Min(60), Constraint::Length(54)]).split(bottom_area);
     render_cycle(f, bottom[0], app, app.leader_scroll);
     render_table_sizes(f, bottom[1], app, now, app.leader_scroll);
     render_state_gauges(f, bottom[2], app, now);
@@ -776,10 +820,10 @@ fn render_leader_link(f: &mut Frame, area: Rect, app: &App, now: Instant, scroll
     }
 
     let spark_width = 16usize;
-    let error_width = inner.width.saturating_sub(2 + 22 + 8 + 8 + 9 + 11 + 11 + spark_width as u16 + 8).max(10) as usize;
+    let error_width = inner.width.saturating_sub(2 + 22 + 8 + 8 + 9 + 11 + 11 + 8 + spark_width as u16 + 9).max(10) as usize;
     let header = Row::new(vec![
         Cell::from(""), header_cell("path"), header_cell("ok"), header_cell("fail"), header_cell("status"),
-        header_cell("rtt ms"), header_cell("bytes"), header_cell("rtt trend"), header_cell("last error"),
+        header_cell("rtt ms"), header_cell("bytes"), header_cell("late by"), header_cell("rtt trend"), header_cell("last error"),
     ]);
 
     let rows: Vec<Row> = state.links.iter().map(|(path, link)| {
@@ -814,6 +858,10 @@ fn render_leader_link(f: &mut Frame, area: Rect, app: &App, now: Instant, scroll
             Cell::from(status),
             Cell::from(Span::styled(format!("{:>5} /{:<5}", link.last_rtt_ms, link.max_rtt_ms), rtt_style(link.last_rtt_ms))),
             Cell::from(Span::styled(format!("{:>10}", format_bytes(link.last_bytes as i64)), Style::default().fg(palette::MUTED))),
+            Cell::from(match link.last_age_ms.filter(|age| *age >= LATE_REPORT_MS) {
+                Some(age) => Span::styled(format!("{:>7}", format_age_seconds((age / 1000) as i64)), Style::default().fg(palette::ORANGE)),
+                None => Span::styled("      -", Style::default().fg(palette::FAINT)),
+            }),
             Cell::from(Line::from(spark_spans(&link.rtt_history.last(spark_width), spark_width, link.rtt_history.max().max(1.0)))),
             Cell::from(Span::styled(
                 link.last_error.as_deref().map(|e| truncate(e, error_width)).unwrap_or_default(),
@@ -825,10 +873,217 @@ fn render_leader_link(f: &mut Frame, area: Rect, app: &App, now: Instant, scroll
 
     let widths = [
         Constraint::Length(2), Constraint::Length(22), Constraint::Length(8), Constraint::Length(6), Constraint::Length(8),
-        Constraint::Length(12), Constraint::Length(10), Constraint::Length(spark_width as u16), Constraint::Min(10),
+        Constraint::Length(12), Constraint::Length(10), Constraint::Length(7), Constraint::Length(spark_width as u16),
+        Constraint::Min(10),
     ];
     let table = Table::new(rows, widths).header(header).column_spacing(1);
     f.render_stateful_widget(table, inner.inner(Margin { vertical: 0, horizontal: 1 }), &mut TableState::default().with_offset(scroll));
+}
+
+const JOURNAL_PANEL_WIDTH: u16 = 50;
+const JOURNAL_PANEL_HEIGHT: u16 = 11;
+const JOURNAL_BESIDE_FROM_WIDTH: u16 = 164;
+const JOURNAL_FILLING: f64 = 0.8;
+const HEADER_CLOCK_WIDTH: usize = 14;
+/// A report delivered this long after it was built came out of the backlog.
+const LATE_REPORT_MS: u64 = 60_000;
+
+struct JournalView {
+    state: i64,
+    disk_usable: bool,
+    disk_low_space: bool,
+    disk_bytes: f64,
+    disk_max_bytes: f64,
+    memory_bytes: f64,
+    pending: f64,
+    oldest_age_seconds: f64,
+    overflow_last_hour: f64,
+    rejected_last_hour: f64,
+}
+
+impl JournalView {
+    fn of(state: &TopState) -> Option<Self> {
+        let gauge = |name: &str| state.gauges.get(name).map(|gauge| gauge.value);
+
+        Some(Self {
+            state: gauge("journal.state")? as i64,
+            disk_usable: gauge("journal.disk.usable").unwrap_or(1.0) > 0.0,
+            disk_low_space: gauge("journal.disk.low_space").unwrap_or(0.0) > 0.0,
+            disk_bytes: gauge("journal.disk.bytes").unwrap_or(0.0),
+            disk_max_bytes: gauge("journal.disk.max_bytes").unwrap_or(0.0),
+            memory_bytes: gauge("journal.memory.bytes").unwrap_or(0.0),
+            pending: gauge("journal.pending.reports").unwrap_or(0.0),
+            oldest_age_seconds: gauge("journal.pending.oldest_age_seconds").unwrap_or(0.0),
+            overflow_last_hour: gauge("journal.discarded.overflow.last_hour").unwrap_or(0.0),
+            rejected_last_hour: gauge("journal.discarded.rejected.last_hour").unwrap_or(0.0),
+        })
+    }
+
+    fn fill(&self) -> f64 {
+        if self.disk_max_bytes > 0.0 { (self.disk_bytes / self.disk_max_bytes).clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    fn is_losing_reports(&self) -> bool {
+        self.overflow_last_hour > 0.0 || self.rejected_last_hour > 0.0
+    }
+
+    fn needs_attention(&self) -> bool {
+        self.state != 0 || !self.disk_usable || self.is_losing_reports() || self.fill() >= JOURNAL_FILLING
+    }
+
+    fn state_label(&self) -> (&'static str, Style) {
+        let bold = Modifier::BOLD;
+        match self.state {
+            0 => ("LIVE", Style::default().fg(Color::Green).add_modifier(bold)),
+            1 => ("BUFFERING", Style::default().fg(palette::ORANGE).add_modifier(bold)),
+            2 => ("CATCHING UP", Style::default().fg(palette::ORANGE).add_modifier(bold)),
+            3 => ("SUSPENDED", Style::default().fg(palette::WHITE).bg(Color::Red).add_modifier(bold)),
+            _ => ("UNKNOWN", Style::default().fg(palette::MUTED)),
+        }
+    }
+
+    // In three lengths, for a header that is short: what is wrong must fit before how much. The shortest one leaves
+    // out the state where there is an alarm to show.
+    fn header_spans(&self, detail: u8) -> Vec<Span<'static>> {
+        let (label, style) = self.state_label();
+        let has_alarm = !self.disk_usable || self.is_losing_reports();
+        let mut spans = vec![Span::styled("JOURNAL", Style::default().fg(palette::MUTED))];
+
+        if detail == 0 && self.is_losing_reports() {
+            spans.push(Span::styled(" ▲ DISCARDING", Style::default().fg(palette::WHITE).bg(Color::Red).add_modifier(Modifier::BOLD)));
+            return spans;
+        }
+
+        if detail > 0 || !has_alarm {
+            spans.push(Span::raw(" "));
+            spans.push(Span::styled(label, style));
+        }
+
+        if detail > 1 && self.pending > 0.0 && (self.state == 1 || self.state == 2) {
+            spans.push(Span::styled(
+                format!(" {:.0}% full, {} behind", self.fill() * 100.0, format_age_seconds(self.oldest_age_seconds as i64)),
+                Style::default().fg(palette::MUTED),
+            ));
+        } else if self.fill() >= JOURNAL_FILLING {
+            spans.push(Span::styled(format!(" {:.0}% full", (self.fill() * 100.0).floor()), Style::default().fg(palette::ORANGE)));
+        }
+        if !self.disk_usable {
+            spans.push(Span::styled(
+                if self.disk_low_space { " ▲ LOW SPACE" } else { " ▲ NO DISK" },
+                Style::default().fg(if blink_on() { palette::WHITE } else { palette::ORANGE }).add_modifier(Modifier::BOLD)
+            ));
+        }
+        if self.is_losing_reports() {
+            spans.push(Span::styled(" ▲ DISCARDING", Style::default().fg(palette::WHITE).bg(if blink_on() { Color::Red } else { palette::RED_DIM }).add_modifier(Modifier::BOLD)));
+        }
+
+        spans
+    }
+}
+
+fn render_journal(f: &mut Frame, area: Rect, app: &App) {
+    let state = &app.state;
+    let block = panel().title(panel_title("Journal"));
+    let inner = block.inner(area).inner(Margin { vertical: 0, horizontal: 1 });
+    f.render_widget(block, area);
+
+    let Some(journal) = JournalView::of(state) else {
+        // A tap that sends other gauges and none of the journal has no journal.
+        let message = if state.gauges.is_empty() {
+            format!("{} waiting for journal gauges", spinner_frame())
+        } else {
+            "This tap reports no journal.".to_string()
+        };
+
+        f.render_widget(Paragraph::new(Line::styled(message, Style::default().fg(palette::MUTED))), inner);
+        return;
+    };
+
+    let gauge = |name: &str| state.gauges.get(name).map(|gauge| gauge.value).unwrap_or(0.0);
+    let muted = Style::default().fg(palette::MUTED);
+    let text = Style::default().fg(palette::TEXT);
+    let alarm = Style::default().fg(palette::ORANGE).add_modifier(Modifier::BOLD);
+    let label = |name: &str| Span::styled(format!("{:<11}", name), muted);
+    let count = |value: f64| format_count(value as i64);
+
+    let (state_label, state_style) = journal.state_label();
+    let bar_width = (inner.width as usize).saturating_sub(11 + 6).clamp(4, 30);
+
+    let disk = if journal.disk_usable {
+        Line::from(vec![
+            label("disk"),
+            Span::styled(format!("{} of {}", format_bytes(journal.disk_bytes as i64), format_bytes(journal.disk_max_bytes as i64)), text),
+        ])
+    } else {
+        Line::from(vec![
+            label("disk"),
+            Span::styled(
+                if journal.disk_low_space { "LOW SPACE" } else { "NOT USABLE" },
+                Style::default().fg(palette::WHITE).bg(Color::Red).add_modifier(Modifier::BOLD)
+            ),
+            Span::styled(" memory only", muted),
+        ])
+    };
+
+    let waiting = if journal.pending > 0.0 {
+        format!("{} {}, oldest {}", count(journal.pending), if journal.pending == 1.0 { "report" } else { "reports" },
+            format_age_seconds(journal.oldest_age_seconds as i64))
+    } else {
+        "nothing".to_string()
+    };
+
+    // What matters first: a panel that is cut at the bottom loses the totals, not the alarms.
+    let mut lines = vec![
+        Line::from(vec![label("state"), Span::styled(state_label, state_style)]),
+        Line::from(vec![label("waiting"), Span::styled(waiting, text)]),
+        disk,
+        Line::from(vec![label(""), bar_span(journal.fill(), bar_width), Span::styled(format!(" {:>3.0}%", (journal.fill() * 100.0).floor()), muted)]),
+    ];
+
+    // One line per reason that occurred, so that no number is cut by its neighbor.
+    let discards = [
+        ("full", gauge("journal.discarded.overflow.total"), Some(journal.overflow_last_hour)),
+        ("refused", gauge("journal.discarded.rejected.total"), Some(journal.rejected_last_hour)),
+        ("damaged", gauge("journal.discarded.damaged.total"), None),
+        ("unauthorized", gauge("journal.discarded.unauthorized.total"), None),
+        ("cleared", gauge("journal.discarded.cleared.total"), None),
+    ];
+
+    let mut first = true;
+    for (reason, total, last_hour) in discards {
+        if total <= 0.0 {
+            continue;
+        }
+
+        let recent = last_hour.map(|recent| format!(", {}/h", count(recent))).unwrap_or_default();
+        let style = if last_hour.is_some_and(|recent| recent > 0.0) || reason == "damaged" { alarm } else { text };
+
+        lines.push(Line::from(vec![
+            label(if first { "discarded" } else { "" }),
+            Span::styled(format!("{} {}{}", count(total), reason, recent), style),
+        ]));
+        first = false;
+    }
+
+    if first {
+        lines.push(Line::from(vec![label("discarded"), Span::styled("nothing", text)]));
+    }
+
+    if gauge("journal.errors.io.total") > 0.0 {
+        lines.push(Line::from(vec![label("io errors"), Span::styled(count(gauge("journal.errors.io.total")), alarm)]));
+    }
+
+    lines.extend([
+        Line::from(vec![label("in memory"), Span::styled(format_bytes(journal.memory_bytes as i64), text)]),
+        Line::from(vec![
+            label("delivered"),
+            Span::styled(count(gauge("journal.delivered.total")), text),
+            Span::styled(format!(", {} late", count(gauge("journal.delivered.late.total"))), muted),
+        ]),
+        Line::from(vec![label("written"), Span::styled(format_bytes(gauge("journal.written.bytes.total") as i64), text)]),
+    ]);
+
+    f.render_widget(Paragraph::new(lines), inner);
 }
 
 /// Per table: how long its last report step took, its share of the cycle, and the slowest it has been.
@@ -1002,18 +1257,18 @@ fn render_detail(f: &mut Frame, area: Rect, app: &App, now: Instant) {
         let inner = block.inner(halves[0]);
         f.render_widget(block, halves[0]);
 
-        let spark_width = inner.width.saturating_sub(2 + 40 + 14 + 2).max(6) as usize;
+        let spark_width = inner.width.saturating_sub(2 + 40 + 18 + 2).max(6) as usize;
         let rows: Vec<Row> = state.gauges.iter().map(|(name, gauge)| {
             let fresh = now.duration_since(gauge.updated).as_millis() < 400;
             let value = if gauge.is_float { format!("{:.2}", gauge.value) } else { format_count(gauge.value as i64) };
             Row::new(vec![
                 Cell::from(Span::styled(truncate(name, 40), Style::default().fg(palette::TEXT))),
-                Cell::from(Span::styled(format!("{:>14}", value), if fresh { Style::default().fg(palette::WHITE).add_modifier(Modifier::BOLD) } else { Style::default().fg(palette::TEXT) })),
+                Cell::from(Span::styled(format!("{:>18}", value), if fresh { Style::default().fg(palette::WHITE).add_modifier(Modifier::BOLD) } else { Style::default().fg(palette::TEXT) })),
                 Cell::from(Line::from(spark_spans(&gauge.history.last(spark_width), spark_width, gauge.history.max().max(1.0)))),
             ])
         }).collect();
 
-        let table = Table::new(rows, [Constraint::Length(40), Constraint::Length(14), Constraint::Min(6)])
+        let table = Table::new(rows, [Constraint::Length(40), Constraint::Length(18), Constraint::Min(6)])
             .header(Row::new(vec![header_cell("gauge"), header_cell("value"), header_cell("trend")]))
             .column_spacing(1);
         if state.gauges.is_empty() {
@@ -1382,11 +1637,11 @@ mod tests {
                     r#"{{"f":"sys","t":{t},"cpu":42.5,"cores":[10.0,80.0,35.0,60.0],"mem_total":8589934592,"mem_free":2147483648,"mem_available":5368709120,"#,
                     r#""load":[1.2,0.9,0.5],"temp":51.5,"proc_cpu":37.0,"proc_rss":327155712,"proc_threads":42,"proc_fds":118}}"#), t = t));
                 lines.push(format!(concat!(
-                    r#"{{"f":"stats","t":{t},"gauges":{{"tables.tcp.sessions.size":{g},"tables.tcp.sessions.bytes":41943040,"tables.dns.ips.size":231,"tables.udp.conversations.size":812,"context.macs.size":87,"state.arp.macs.size":140}},"gauges_f":{{"sona.rssi.avg":-61.3}},"#,
+                    r#"{{"f":"stats","t":{t},"gauges":{{"tables.tcp.sessions.size":{g},"tables.tcp.sessions.bytes":41943040,"tables.dns.ips.size":231,"tables.udp.conversations.size":812,"context.macs.size":87,"state.arp.macs.size":140,"journal.state":2,"journal.disk.usable":1,"journal.disk.bytes":402653184,"journal.disk.max_bytes":1073741824,"journal.memory.bytes":0,"journal.pending.reports":18420,"journal.pending.oldest_age_seconds":8040,"journal.discarded.overflow.last_hour":0,"journal.discarded.rejected.last_hour":2,"journal.delivered.total":48113,"journal.delivered.late.total":12400,"journal.written.bytes.total":1503238553,"journal.discarded.overflow.total":0,"journal.discarded.rejected.total":2,"journal.discarded.damaged.total":0,"journal.discarded.unauthorized.total":0,"journal.discarded.cleared.total":0,"journal.errors.io.total":0}},"gauges_f":{{"sona.rssi.avg":-61.3}},"#,
                     r#""timers":{{"tables.tcp.sessions.write":{{"mean":123.4,"p99":1530.0}},"l7.dns.tagger":{{"mean":8.1,"p99":45.0}}}},"engagement":["engaged UAV"]}}"#),
                     t = t, g = 1000 + i * 10));
                 lines.push(format!(r#"{{"f":"hop","t":{t},"dev":"wlx0","freq":{f},"width":"20"}}"#, t = t, f = if i % 20 == 0 { 5180 } else { 2437 }));
-                lines.push(format!(r#"{{"f":"report","t":{t},"path":"tcp/sessions","ok":true,"status":200,"rtt_ms":{r},"bytes":48213}}"#, t = t, r = 20 + i));
+                lines.push(format!(r#"{{"f":"report","t":{t},"path":"tcp/sessions","ok":true,"status":201,"rtt_ms":{r},"bytes":48213,"age_ms":8040000}}"#, t = t, r = 20 + i));
                 lines.push(format!(r#"{{"f":"report","t":{t},"path":"status","ok":{ok},"status":{st},"rtt_ms":{r},"bytes":9000{err}}}"#,
                     t = t, ok = i != 40, st = if i == 40 { "null" } else { "200" }, r = if i == 40 { 20000 } else { 35 },
                     err = if i == 40 { r#","error":"connection failed: error sending request (caused by: Connection refused)""# } else { "" }));
