@@ -233,6 +233,7 @@ class SimpleLineChartBase extends React.Component {
             ticksuffix: this.props.ticksuffix ? this.props.ticksuffix : undefined,
             tickformat: this.props.tickformat ? this.props.tickformat : undefined,
             range: this.props.yRange,
+            automargin: true,
             fixedrange: true,
             title: this.props.yaxistitle,
             linecolor: colors.lines,
