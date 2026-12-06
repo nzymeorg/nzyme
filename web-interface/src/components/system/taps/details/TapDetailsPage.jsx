@@ -161,6 +161,25 @@ function TapDetailsPage () {
         </div>
       </div>
 
+      <div className="row mt-3">
+        <div className="col-md-12">
+          <div className="card">
+            <div className="card-body">
+              <CardTitleWithControls title="Journal Size"
+                                     slim={true}
+                                     helpLink="https://go.nzyme.org/taps-journal-size"/>
+
+              <TapMetricsChartProxy type="gauge"
+                                    name="journal.disk.bytes"
+                                    tapUuid={tap.uuid}
+                                    markOffline={true}
+                                    tapActive={tap.active}
+                                    offlineHelp="The tap was offline during the shaded times and did not report the size of its journal." />
+            </div>
+          </div>
+        </div>
+      </div>
+
       { tap.rpi ?
       <div className="row mt-3">
         <div className="col-md-12">

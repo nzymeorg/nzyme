@@ -137,7 +137,7 @@ impl ReportQueue {
 
                 // One that fails again right away would fail every few seconds for good.
                 wait = if started.elapsed() > RESTART_WAIT_MAX { RESTART_WAIT } else { (wait * 2).min(RESTART_WAIT_MAX) };
-                error!("Report delivery failed unexpectedly and is started again in {}. Reports are kept meanwhile. \
+                error!("Report delivery failed unexpectedly and is started again in {}. Reports are kept until then. \
                     Please report this.", progress::duration(wait.as_millis() as i64));
                 thread::sleep(wait);
 

@@ -268,7 +268,7 @@ impl ProgressLog {
 
                 if caught_up {
                     lines.push(info(format!(
-                        "Caught up after {}. Delivered <{}> reports meanwhile. Journal: {}.",
+                        "Caught up after {}. Delivered <{}> reports in that time. Journal: {}.",
                         duration(now_ms.saturating_sub(since_ms) as i64),
                         snapshot.totals.delivered - delivered_at_start,
                         journal(snapshot)

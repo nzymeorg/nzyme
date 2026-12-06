@@ -58,7 +58,12 @@ function TapMetricsChartProxy (props) {
     }
 
     return (
-        <TapMetricsChart data={data} conversion={conversion} valueType={valueType}/>
+        <TapMetricsChart data={data}
+                         conversion={conversion}
+                         valueType={valueType}
+                         markOffline={props.markOffline}
+                         tapActive={props.tapActive}
+                         offlineHelp={props.offlineHelp} />
     )
   } else if (props.type === 'timer') {
     return <TapMetricsChart data={data} valueType="&#956;s" />

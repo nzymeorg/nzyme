@@ -337,8 +337,8 @@ impl QueueCore {
                 }
 
                 if self.delivered_past_journal && !journal.is_empty() {
-                    warn!("Journal holds <{}> reports that could not be read while it was unusable. They are older \
-                        than reports that were delivered meanwhile.", journal.pending_records());
+                    warn!("Journal holds <{}> reports that could not be read while it was unusable. Newer reports \
+                        than these were already delivered.", journal.pending_records());
                 }
 
                 if !journal.is_empty() {
