@@ -5,7 +5,7 @@ import SimpleBarChart from "../charts/SimpleBarChart";
 import HistogramHeader from "./HistogramHeader";
 
 import Papa from "papaparse";
-import {EXPORT_TYPE_CSV, EXPORT_TYPE_JSON, EXPORT_TYPE_TEXT} from "./ExportTypes";
+import {EXPORT_TYPE_CSV, EXPORT_TYPE_JSON, EXPORT_TYPE_TEXT, exportValue} from "./ExportTypes";
 import {MODE_BAR_CHART, MODE_EXPORT, MODE_TABLE} from "./HistogramModes";
 import HistogramValue from "./HistogramValue";
 import Store from "../../../util/Store";
@@ -24,6 +24,7 @@ function ThreeColumnHistogram(props) {
   const chartColumnValue = props.customChartColumnValue ? props.customChartColumnValue : "column_three";
   const chartColumnValueField = props.customChartColumnValueField;
   const chartAxisTitle = props.chartAxisTitle;
+  const chartAutoMarginLeft = props.chartAutoMarginLeft;
 
   const columnFilterElements = props.columnFilterElements ? props.columnFilterElements : [];
 
@@ -123,9 +124,9 @@ function ThreeColumnHistogram(props) {
 
     data.values.forEach((d) => {
       formatted.push({
-        [columnTitles[0]]: d.column_one.value,
-        [columnTitles[1]]: d.column_two.value,
-        [columnTitles[2]]: d.column_three.value,
+        [columnTitles[0]]: exportValue(d.column_one),
+        [columnTitles[1]]: exportValue(d.column_two),
+        [columnTitles[2]]: exportValue(d.column_three),
       });
     });
 
@@ -226,6 +227,7 @@ function ThreeColumnHistogram(props) {
                 height={(chartAxisTitle ? 120 : 100)+(data.values.length*30)}
                 customMarginBottom={chartAxisTitle ? 45 : 25}
                 customMarginLeft={customChartMarginLeft ? customChartMarginLeft : 110}
+                automarginLeft={chartAutoMarginLeft}
                 xaxistitle={chartAxisTitle}
                 finalData={formatBarChartData()}
                 hovermode="y" />

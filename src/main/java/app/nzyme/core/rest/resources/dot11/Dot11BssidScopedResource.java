@@ -1,6 +1,7 @@
 package app.nzyme.core.rest.resources.dot11;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.database.TooMuchDataException;
 import app.nzyme.core.dot11.Dot11;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchAlertConfiguration;
 import app.nzyme.core.dot11.disco.DiscoDetectionRegistryKeys;
@@ -137,7 +138,7 @@ public abstract class Dot11BssidScopedResource extends TapDataHandlingResource {
         try {
             result = nzyme.getDot11().frameSignalAnalysis()
                     .analyze(source, timeRange, filters, tapUuids, threshold, limit <= 0 ? 25 : limit, offset);
-        } catch (FrameSignalAnalysis.TooMuchDataException e) {
+        } catch (TooMuchDataException e) {
             return Response.status(422).build();
         }
 
@@ -224,7 +225,7 @@ public abstract class Dot11BssidScopedResource extends TapDataHandlingResource {
         try {
             result = nzyme.getDot11().frameSignalAnalysis()
                     .charts(source, timeRange, bucketing, filters, tapUuids, threshold, selection);
-        } catch (FrameSignalAnalysis.TooMuchDataException e) {
+        } catch (TooMuchDataException e) {
             return Response.status(422).build();
         }
 
@@ -346,7 +347,7 @@ public abstract class Dot11BssidScopedResource extends TapDataHandlingResource {
         FrameSignalAnalysis.Transmitters result;
         try {
             result = nzyme.getDot11().frameSignalAnalysis().transmitters(source, timeRange, tapUuids, limit, offset);
-        } catch (FrameSignalAnalysis.TooMuchDataException e) {
+        } catch (TooMuchDataException e) {
             return Response.status(422).build();
         }
 

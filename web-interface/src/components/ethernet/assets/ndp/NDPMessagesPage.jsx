@@ -13,6 +13,8 @@ import useUrlFilters from "../../../shared/filtering/useUrlFilters";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import NDPMessagesTable from "./NDPMessagesTable";
 import NDPMessagesChart from "./NDPMessagesChart";
+import NDPMessageSourcesHistogram from "./NDPMessageSourcesHistogram";
+import NDPMessagePairsHistogram from "./NDPMessagePairsHistogram";
 import usePageTitle from "../../../../util/UsePageTitle";
 import {useUrlTimeRange} from "../../../shared/timerange/TimeRangeSelector";
 import onSaveFiltersAsMonitor from "../../../shared/filtering/monitors/SaveMonitorCallback";
@@ -57,10 +59,12 @@ export default function NDPMessagesPage() {
       return;
     }
 
+    let current = true;
+
     setMessages(null);
     setStatistics(null);
 
-    ndpService.getStatistics(timeRange, filters, selectedTaps, setStatistics);
+    ndpService.getStatistics(timeRange, filters, selectedTaps, (response) => { if (current) setStatistics(response) });
 
     ndpService.findAllMessages(
         organizationId,
@@ -72,8 +76,10 @@ export default function NDPMessagesPage() {
         selectedTaps,
         perPage,
         (page-1)*perPage,
-        setMessages
+        (response) => { if (current) setMessages(response) }
     );
+
+    return () => { current = false };
   }, [selectedTaps, filters, organizationId, tenantId, timeRange, orderColumn, orderDirection, page, revision, monitorsReady]);
 
   return (
@@ -115,6 +121,82 @@ export default function NDPMessagesPage() {
                                          refreshAction={() => setRevision(new Date())} />
 
                   <NDPMessagesChart statistics={statistics} timeRange={timeRange} setTimeRange={setTimeRange} />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="row mt-3">
+            <div className="col-md-6">
+              <div className="card">
+                <div className="card-body">
+                  <CardTitleWithControls title="Neighbor Solicitation Sources"
+                                         timeRange={timeRange}
+                                         refreshAction={() => setRevision(new Date())} />
+
+                  <NDPMessageSourcesHistogram messageType="NEIGHBOR_SOLICITATION"
+                                              packetsTitle="Solicitations"
+                                              emptyMessage="No neighbor solicitations recorded."
+                                              timeRange={timeRange}
+                                              filters={filters}
+                                              setFilters={setFilters}
+                                              revision={revision} />
+                </div>
+              </div>
+            </div>
+
+            <div className="col-md-6">
+              <div className="card">
+                <div className="card-body">
+                  <CardTitleWithControls title="Neighbor Advertisement Sources"
+                                         timeRange={timeRange}
+                                         refreshAction={() => setRevision(new Date())} />
+
+                  <NDPMessageSourcesHistogram messageType="NEIGHBOR_ADVERTISEMENT"
+                                              packetsTitle="Advertisements"
+                                              emptyMessage="No neighbor advertisements recorded."
+                                              timeRange={timeRange}
+                                              filters={filters}
+                                              setFilters={setFilters}
+                                              revision={revision} />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="row mt-3">
+            <div className="col-md-6">
+              <div className="card">
+                <div className="card-body">
+                  <CardTitleWithControls title="Neighbor Solicitation Targets"
+                                         timeRange={timeRange}
+                                         refreshAction={() => setRevision(new Date())} />
+
+                  <NDPMessagePairsHistogram messageType="NEIGHBOR_SOLICITATION"
+                                            packetsTitle="Solicitations"
+                                            emptyMessage="No neighbor solicitations recorded."
+                                            timeRange={timeRange}
+                                            filters={filters}
+                                            setFilters={setFilters}
+                                            revision={revision} />
+                </div>
+              </div>
+            </div>
+
+            <div className="col-md-6">
+              <div className="card">
+                <div className="card-body">
+                  <CardTitleWithControls title="Neighbor Advertisement Targets"
+                                         timeRange={timeRange}
+                                         refreshAction={() => setRevision(new Date())} />
+
+                  <NDPMessagePairsHistogram messageType="NEIGHBOR_ADVERTISEMENT"
+                                            packetsTitle="Advertisements"
+                                            emptyMessage="No neighbor advertisements recorded."
+                                            timeRange={timeRange}
+                                            filters={filters}
+                                            setFilters={setFilters}
+                                            revision={revision} />
                 </div>
               </div>
             </div>

@@ -6,7 +6,7 @@ import HistogramHeader from "./HistogramHeader";
 
 import Papa from "papaparse";
 import {MODE_BAR_CHART, MODE_EXPORT, MODE_TABLE} from "./HistogramModes";
-import {EXPORT_TYPE_CSV, EXPORT_TYPE_JSON, EXPORT_TYPE_TEXT} from "./ExportTypes";
+import {EXPORT_TYPE_CSV, EXPORT_TYPE_JSON, EXPORT_TYPE_TEXT, exportValue} from "./ExportTypes";
 import HistogramValue from "./HistogramValue";
 import Store from "../../../util/Store";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
@@ -120,8 +120,8 @@ function TwoColumnHistogram(props) {
 
     data.values.forEach((d) => {
       formatted.push({
-        [columnTitles[0]]: d.column_one.value,
-        [columnTitles[1]]: d.column_two.value,
+        [columnTitles[0]]: exportValue(d.column_one),
+        [columnTitles[1]]: exportValue(d.column_two),
       });
     });
 
@@ -140,7 +140,7 @@ function TwoColumnHistogram(props) {
     let result = "";
 
     data.values.forEach((d) => {
-      result += d.column_one.value + ": " + d.column_two.value + "\n"
+      result += exportValue(d.column_one) + ": " + d.column_two.value + "\n"
     });
 
     return result;

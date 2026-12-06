@@ -5,6 +5,7 @@ import app.nzyme.core.NzymeNode;
 import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.database.OrderDirection;
+import app.nzyme.core.database.generic.AggregationPage;
 import app.nzyme.core.database.generic.L4AddressDataAddressNumberNumberAggregationResult;
 import app.nzyme.core.database.generic.NumberNumberNumberAggregationResult;
 import app.nzyme.core.database.generic.StringNumberNumberAggregationResult;
@@ -575,7 +576,7 @@ public class L4Resource extends TapDataHandlingResource  {
             }
         }
 
-        L4.AggregationPage<StringNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<StringNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getSessionTags(timeRange, filters, RestHelpers.pageSize(limit), Math.max(offset, 0),
                         orderColumn, orderDirection, taps);
 
@@ -632,7 +633,7 @@ public class L4Resource extends TapDataHandlingResource  {
             }
         }
 
-        L4.AggregationPage<L4AddressDataAddressNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<L4AddressDataAddressNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getSourceFanOut(timeRange, filters, limit, offset, orderColumn, orderDirection, taps);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
@@ -679,7 +680,7 @@ public class L4Resource extends TapDataHandlingResource  {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        L4.AggregationPage<StringNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<StringNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getTopTrafficSourceMacs(timeRange, filters, limit, offset, taps);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
@@ -738,7 +739,7 @@ public class L4Resource extends TapDataHandlingResource  {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        L4.AggregationPage<L4AddressDataAddressNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<L4AddressDataAddressNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getTopTrafficSourceAddresses(timeRange, filters, limit, offset, taps);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
@@ -787,7 +788,7 @@ public class L4Resource extends TapDataHandlingResource  {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        L4.AggregationPage<StringNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<StringNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getTopTrafficDestinationMacs(timeRange, filters, limit, offset, taps);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
@@ -846,7 +847,7 @@ public class L4Resource extends TapDataHandlingResource  {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        L4.AggregationPage<L4AddressDataAddressNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<L4AddressDataAddressNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getTopTrafficDestinationAddresses(timeRange, filters, limit, offset, taps);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
@@ -887,7 +888,7 @@ public class L4Resource extends TapDataHandlingResource  {
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
         Filters filters = parseFilters(filtersParameter, sc);
 
-        L4.AggregationPage<NumberNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<NumberNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getTopDestinationPorts(timeRange, filters, limit, offset, taps);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
@@ -922,7 +923,7 @@ public class L4Resource extends TapDataHandlingResource  {
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
         Filters filters = parseFilters(filtersParameter, sc);
 
-        L4.AggregationPage<NumberNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
+        AggregationPage<NumberNumberNumberAggregationResult> page = nzyme.getEthernet().l4()
                 .getLeastCommonNonEphemeralDestinationPorts(timeRange, filters, limit, offset, taps);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();

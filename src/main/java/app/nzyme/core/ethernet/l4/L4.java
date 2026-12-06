@@ -2,6 +2,7 @@ package app.nzyme.core.ethernet.l4;
 
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.database.OrderDirection;
+import app.nzyme.core.database.generic.AggregationPage;
 import app.nzyme.core.database.generic.L4AddressDataAddressNumberNumberAggregationResult;
 import app.nzyme.core.database.generic.NumberNumberNumberAggregationResult;
 import app.nzyme.core.database.generic.StringNumberNumberAggregationResult;
@@ -106,14 +107,6 @@ public class L4 {
 
         public String getColumnName() {
             return columnName;
-        }
-
-    }
-
-    public record AggregationPage<T>(List<T> results, long total) {
-
-        public static <T> AggregationPage<T> empty() {
-            return new AggregationPage<>(Collections.emptyList(), 0);
         }
 
     }

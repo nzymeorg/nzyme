@@ -118,6 +118,7 @@ class SimpleBarChartBase extends React.Component {
             ticksuffix: this.props.ticksuffix ? this.props.ticksuffix : undefined,
             tickformat: this.props.tickformat ? this.props.tickformat : undefined,
             fixedrange: true,
+            automargin: this.props.automarginLeft ? true : undefined,
             title: this.props.yaxistitle,
             linecolor: colors.lines,
             linewidth: 1,

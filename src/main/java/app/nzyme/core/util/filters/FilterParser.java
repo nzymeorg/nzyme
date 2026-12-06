@@ -1,5 +1,6 @@
 package app.nzyme.core.util.filters;
 
+import app.nzyme.core.rest.StoredTextModule;
 import app.nzyme.core.rest.parameters.FiltersParameter;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -21,6 +22,7 @@ public class FilterParser {
 
     public static final ObjectMapper OM = JsonMapper.builder()
             .addModule(new JodaModule())
+            .addModule(new StoredTextModule())
             .disable(DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES)
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();

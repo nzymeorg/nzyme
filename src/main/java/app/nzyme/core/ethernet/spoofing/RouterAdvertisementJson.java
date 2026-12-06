@@ -1,6 +1,5 @@
 package app.nzyme.core.ethernet.spoofing;
 
-import app.nzyme.core.ethernet.CIDR;
 import app.nzyme.core.ethernet.ndp.NdpPrefix;
 import app.nzyme.core.ethernet.segmentation.MembershipResolver;
 import com.google.common.net.InetAddresses;
@@ -42,8 +41,8 @@ public final class RouterAdvertisementJson {
 
     public static List<String> addresses(@Nullable String json) {
         return strings(json).stream()
-                .filter(InetAddresses::isInetAddress)
-                .map(a -> InetAddresses.toAddrString(InetAddresses.forString(a)))
+                .map(RouterAdvertisementJson::address)
+                .filter(Objects::nonNull)
                 .distinct()
                 .sorted()
                 .toList();
@@ -59,10 +58,17 @@ public final class RouterAdvertisementJson {
                 .toList();
     }
 
-    // A router may advertise a prefix with bits set beyond its length. Hosts ignore them.
     @Nullable
     static String network(@Nullable String prefix, int length) {
-        if (prefix == null || length < 0 || length > 128 || !InetAddresses.isInetAddress(prefix)) {
+        String masked = maskedPrefix(prefix, length);
+
+        return masked == null ? null : masked + "/" + length;
+    }
+
+    // A router may advertise a prefix with bits set beyond its length. Hosts ignore them.
+    @Nullable
+    public static String maskedPrefix(@Nullable String prefix, int length) {
+        if (length < 0 || length > 128 || !isAddress(prefix)) {
             return null;
         }
 
@@ -72,11 +78,22 @@ public final class RouterAdvertisementJson {
         }
 
         try {
-            return new CIDR(InetAddress.getByAddress(MembershipResolver.mask(address.getAddress(), length)), length)
-                    .toString();
+            return InetAddresses.toAddrString(
+                    InetAddress.getByAddress(MembershipResolver.mask(address.getAddress(), length))
+            );
         } catch (UnknownHostException e) {
             return null;
         }
+    }
+
+    @Nullable
+    public static String address(@Nullable String address) {
+        return isAddress(address) ? InetAddresses.toAddrString(InetAddresses.forString(address)) : null;
+    }
+
+    // An address with a zone passes the check of the format and then fails for an interface that does not exist.
+    private static boolean isAddress(@Nullable String address) {
+        return address != null && !address.contains("%") && InetAddresses.isInetAddress(address);
     }
 
     private static List<String> strings(@Nullable String json) {

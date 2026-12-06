@@ -50,6 +50,8 @@ function HistogramValue(props) {
       return <L4Address address={value.value} filterElement={filterElement} withAssetName />
     case "L4_ADDRESS_NO_PORT":
       return <L4Address address={value.value} hidePort={true} filterElement={filterElement} withAssetName />
+    case "INTERNAL_ADDRESS":
+      return <L4Address address={value.value} hidePort={true} hideFlag={true} filterElement={filterElement} />
     case "L4_PORT":
       return <><span className="machine-data">{value.value}</span> {filterElement}</>
     case "BYTES":
@@ -60,6 +62,8 @@ function HistogramValue(props) {
       return <span className={value.value === highlightValue ? "highlighted" : null}>{numeral(value.value).format("0,0")} {filterElement}</span>
     case "DOUBLE_DECIMAL2":
       return <span className={value.value === highlightValue ? "highlighted" : null}>{numeral(value.value).format("0,0.00")} {filterElement}</span>
+    case "MACHINE_DATA":
+      return <><span className="machine-data">{value.value}</span> {filterElement}</>
     case "GENERIC":
       return <span className={value.value === highlightValue ? "highlighted" : null}>{value.value} {filterElement}</span>
     case "DATETIME":

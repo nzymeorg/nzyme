@@ -47,6 +47,18 @@ export default function NDPRouterAdvertisementsTable({routerAdvertisements, page
     return ra.other_configuration ? "SLAAC, other settings from DHCPv6" : "SLAAC";
   }
 
+  const otherSender = (ra) => {
+    if (!ra.source_mac || !ra.router.mac || ra.source_mac === ra.router.mac.address) {
+      return null;
+    }
+
+    return (
+        <div className="text-danger" title="Sent from another MAC address than the one the advertisement names.">
+          sent from <span className="machine-data">{ra.source_mac}</span> {filterIcon("sender_mac", ra.source_mac)}
+        </div>
+    )
+  }
+
   if (!routerAdvertisements) {
     return <GenericWidgetLoadingSpinner height={150} />
   }
@@ -91,6 +103,7 @@ export default function NDPRouterAdvertisementsTable({routerAdvertisements, page
                                               filterElement={filterIcon("source_mac", ra.router.mac.address)}
                                               withAssetName withAssetLink />
                         : <span className="text-muted">n/a</span>}
+                    {otherSender(ra)}
                   </td>
                   <td>
                     <L4Address address={ra.router}

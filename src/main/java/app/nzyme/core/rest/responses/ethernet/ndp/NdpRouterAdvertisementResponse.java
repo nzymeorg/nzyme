@@ -20,6 +20,10 @@ public abstract class NdpRouterAdvertisementResponse {
     @JsonProperty("router")
     public abstract InternalAddressResponse router();
 
+    @JsonProperty("source_mac")
+    @Nullable
+    public abstract String sourceMac();
+
     @JsonProperty("destination_address")
     public abstract String destinationAddress();
 
@@ -82,6 +86,7 @@ public abstract class NdpRouterAdvertisementResponse {
 
     public static NdpRouterAdvertisementResponse create(UUID tapUuid,
                                                         InternalAddressResponse router,
+                                                        String sourceMac,
                                                         String destinationAddress,
                                                         int hopLimit,
                                                         String sourceLinkLayerAddress,
@@ -104,6 +109,7 @@ public abstract class NdpRouterAdvertisementResponse {
         return builder()
                 .tapUuid(tapUuid)
                 .router(router)
+                .sourceMac(sourceMac)
                 .destinationAddress(destinationAddress)
                 .hopLimit(hopLimit)
                 .sourceLinkLayerAddress(sourceLinkLayerAddress)
@@ -135,6 +141,8 @@ public abstract class NdpRouterAdvertisementResponse {
         public abstract Builder tapUuid(UUID tapUuid);
 
         public abstract Builder router(InternalAddressResponse router);
+
+        public abstract Builder sourceMac(String sourceMac);
 
         public abstract Builder destinationAddress(String destinationAddress);
 

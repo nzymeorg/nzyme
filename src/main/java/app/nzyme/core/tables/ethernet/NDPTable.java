@@ -4,6 +4,9 @@ import com.google.common.collect.Lists;
 import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
 import app.nzyme.core.ethernet.ndp.NDP;
+import app.nzyme.core.ethernet.ndp.NdpPrefix;
+import app.nzyme.core.ethernet.ndp.NdpRoute;
+import app.nzyme.core.ethernet.spoofing.RouterAdvertisementJson;
 import app.nzyme.core.util.Tools;
 import org.jdbi.v3.core.Handle;
 import app.nzyme.core.rest.resources.taps.reports.tables.ndp.NdpMessageReport;
@@ -133,9 +136,9 @@ public class NDPTable implements DataTable {
                             .bind("reachable_time", ra.reachableTime())
                             .bind("retransmit_timer", ra.retransmitTimer())
                             .bind("mtu", ra.mtu())
-                            .bind("prefixes", om.writeValueAsString(limited(ra.prefixes())))
-                            .bind("routes", om.writeValueAsString(limited(ra.routes())))
-                            .bind("dns_servers", om.writeValueAsString(limited(ra.dnsServers())))
+                            .bind("prefixes", om.writeValueAsString(prefixes(limited(ra.prefixes()))))
+                            .bind("routes", om.writeValueAsString(routes(limited(ra.routes()))))
+                            .bind("dns_servers", om.writeValueAsString(addresses(limited(ra.dnsServers()))))
                             .bind("dns_servers_lifetime", ra.dnsServersLifetime())
                             .bind("dns_search_list", om.writeValueAsString(limited(ra.dnsSearchList())))
                             .bind("packet_count", ra.packetCount())
@@ -221,6 +224,43 @@ public class NDPTable implements DataTable {
                 seen[1] = lastSeen;
             }
         }
+    }
+
+    private static List<NdpPrefix> prefixes(List<NdpPrefix> prefixes) {
+        List<NdpPrefix> stored = Lists.newArrayList();
+        for (NdpPrefix p : prefixes) {
+            String masked = p == null ? null : RouterAdvertisementJson.maskedPrefix(p.prefix(), p.prefixLength());
+            if (masked != null) {
+                stored.add(NdpPrefix.create(masked, p.prefixLength(), p.onLink(), p.autonomous(), p.validLifetime(),
+                        p.preferredLifetime()));
+            }
+        }
+
+        return stored;
+    }
+
+    private static List<NdpRoute> routes(List<NdpRoute> routes) {
+        List<NdpRoute> stored = Lists.newArrayList();
+        for (NdpRoute r : routes) {
+            String masked = r == null ? null : RouterAdvertisementJson.maskedPrefix(r.prefix(), r.prefixLength());
+            if (masked != null) {
+                stored.add(NdpRoute.create(masked, r.prefixLength(), r.preference(), r.lifetime()));
+            }
+        }
+
+        return stored;
+    }
+
+    private static List<String> addresses(List<String> addresses) {
+        List<String> stored = Lists.newArrayList();
+        for (String address : addresses) {
+            String valid = RouterAdvertisementJson.address(address);
+            if (valid != null) {
+                stored.add(valid);
+            }
+        }
+
+        return stored;
     }
 
     private static <T> List<T> limited(List<T> list) {

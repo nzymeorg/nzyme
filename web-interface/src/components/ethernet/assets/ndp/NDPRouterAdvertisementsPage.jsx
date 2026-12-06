@@ -12,6 +12,10 @@ import {NDP_ROUTER_ADVERTISEMENT_FILTER_FIELDS} from "./NDPFilterFields";
 import useUrlFilters from "../../../shared/filtering/useUrlFilters";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import NDPRouterAdvertisementsTable from "./NDPRouterAdvertisementsTable";
+import NDPRoutersHistogram from "./NDPRoutersHistogram";
+import NDPAnnouncementsHistogram from "./NDPAnnouncementsHistogram";
+import {filteredLink} from "../details/AssetProfileHelpers";
+import {serializeTimeRange} from "../../../shared/timerange/TimeRangeUrl";
 import usePageTitle from "../../../../util/UsePageTitle";
 import {useUrlTimeRange} from "../../../shared/timerange/TimeRangeSelector";
 
@@ -48,6 +52,8 @@ export default function NDPRouterAdvertisementsPage() {
   }, [tapContext]);
 
   useEffect(() => {
+    let current = true;
+
     setRouterAdvertisements(null);
 
     ndpService.findAllRouterAdvertisements(
@@ -60,9 +66,17 @@ export default function NDPRouterAdvertisementsPage() {
         selectedTaps,
         perPage,
         (page-1)*perPage,
-        setRouterAdvertisements
+        (response) => { if (current) setRouterAdvertisements(response) }
     );
+
+    return () => { current = false };
   }, [selectedTaps, filters, organizationId, tenantId, timeRange, orderColumn, orderDirection, page, revision]);
+
+  const dnsTransactionsLink = (server) => {
+    return filteredLink(ApiRoutes.ETHERNET.DNS.TRANSACTION_LOGS, {
+      server_address: [{field: "server_address", operator: "equals", value: server}]
+    }) + "&tr_timerange=" + encodeURIComponent(JSON.stringify(serializeTimeRange(timeRange)));
+  }
 
   return (
       <React.Fragment>
@@ -85,6 +99,84 @@ export default function NDPRouterAdvertisementsPage() {
                 <Filters filters={filters}
                          setFilters={setFilters}
                          fields={NDP_ROUTER_ADVERTISEMENT_FILTER_FIELDS} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Routers"
+                                       timeRange={timeRange}
+                                       refreshAction={() => setRevision(new Date())} />
+
+                <NDPRoutersHistogram timeRange={timeRange}
+                                     filters={filters}
+                                     setFilters={setFilters}
+                                     revision={revision} />
+              </div>
+            </div>
+          </div>
+
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Advertised Prefixes"
+                                       timeRange={timeRange}
+                                       refreshAction={() => setRevision(new Date())} />
+
+                <NDPAnnouncementsHistogram type="PREFIXES"
+                                           columnTitle="Prefix"
+                                           filterField="prefix"
+                                           emptyMessage="No prefixes advertised."
+                                           timeRange={timeRange}
+                                           filters={filters}
+                                           setFilters={setFilters}
+                                           revision={revision} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Advertised Routes"
+                                       timeRange={timeRange}
+                                       refreshAction={() => setRevision(new Date())} />
+
+                <NDPAnnouncementsHistogram type="ROUTES"
+                                           columnTitle="Route"
+                                           filterField="route"
+                                           emptyMessage="No routes advertised."
+                                           timeRange={timeRange}
+                                           filters={filters}
+                                           setFilters={setFilters}
+                                           revision={revision} />
+              </div>
+            </div>
+          </div>
+
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Advertised DNS Servers"
+                                       timeRange={timeRange}
+                                       refreshAction={() => setRevision(new Date())} />
+
+                <NDPAnnouncementsHistogram type="DNS_SERVERS"
+                                           columnTitle="DNS Server"
+                                           filterField="dns_server"
+                                           emptyMessage="No DNS servers advertised."
+                                           pivotTitle="DNS transactions of this server"
+                                           pivotLink={dnsTransactionsLink}
+                                           timeRange={timeRange}
+                                           filters={filters}
+                                           setFilters={setFilters}
+                                           revision={revision} />
               </div>
             </div>
           </div>

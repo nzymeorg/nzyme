@@ -1,6 +1,7 @@
 package app.nzyme.core.dot11.signal;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.database.StatementTimeLimit;
 import app.nzyme.core.util.Bucketing;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.FilterSql;
@@ -13,13 +14,11 @@ import jakarta.annotation.Nullable;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.HandleCallback;
 import org.jdbi.v3.core.statement.Query;
-import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
-import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,7 +39,6 @@ public class FrameSignalAnalysis {
     public static final int CLIENT_COMPARISON_MINUTES = 15;
 
     private static final int STATEMENT_TIMEOUT_MS = 30000;
-    private static final String QUERY_CANCELED = "57014";
 
     private static final ObjectMapper OM = new ObjectMapper();
 
@@ -93,8 +91,6 @@ public class FrameSignalAnalysis {
     public record Charts(long sourceCount, List<Source> sources, List<Chart> charts, boolean truncated) { }
 
     public record ChartKey(UUID tapUuid, int frequency) { }
-
-    public static class TooMuchDataException extends RuntimeException { }
 
     public record Transmitter(String address, boolean isAccessPoint, long frameCount, long receiverCount,
                               long comparisonFrameCount, DateTime lastSeen) { }
@@ -534,18 +530,7 @@ public class FrameSignalAnalysis {
     }
 
     private <T> T limited(HandleCallback<T, RuntimeException> callback) {
-        try {
-            return nzyme.getDatabase().inTransaction(handle -> {
-                handle.execute("SET LOCAL statement_timeout = " + STATEMENT_TIMEOUT_MS);
-                return callback.withHandle(handle);
-            });
-        } catch (UnableToExecuteStatementException e) {
-            if (e.getCause() instanceof SQLException sql && QUERY_CANCELED.equals(sql.getSQLState())) {
-                throw new TooMuchDataException();
-            }
-
-            throw e;
-        }
+        return StatementTimeLimit.run(nzyme.getDatabase(), STATEMENT_TIMEOUT_MS, callback);
     }
 
     /*

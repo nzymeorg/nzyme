@@ -24688,6 +24688,232 @@
         "tags" : [ "NDP" ]
       }
     },
+    "/api/ethernet/ndp/messages/histograms/pairs" : {
+      "get" : {
+        "description" : "Returns pairs of sender MAC address and target address of neighbor solicitations or neighbor advertisements with their number of packets, limited to the messages matching the filters. The MAC address is the link-layer address a message names for its sender, or the one it was sent from if it names none. The target of a solicitation is the address that was asked for. The target of an advertisement is the address the sender answers for. Pairs with the most packets come first by default. Packets of several taps add up. Results are paginated.",
+        "operationId" : "findNdpMessagePairs",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Which messages to count: NEIGHBOR_SOLICITATION or NEIGHBOR_ADVERTISEMENT.",
+          "in" : "query",
+          "name" : "message_type",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: VALUE1 (MAC address), VALUE2 (target address) or VALUE3 (packets). Defaults to VALUE3. Ignored without a sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown message type, sorting column or direction."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more data than can be summarized within 30 seconds. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List source and target pairs of neighbor solicitations or advertisements",
+        "tags" : [ "NDP" ]
+      }
+    },
+    "/api/ethernet/ndp/messages/histograms/sources" : {
+      "get" : {
+        "description" : "Returns the MAC addresses of the senders of neighbor solicitations or neighbor advertisements, with the number of different target addresses and the number of packets, limited to the messages matching the filters. The MAC address is the link-layer address a message names for its sender, or the one it was sent from if it names none. A source that solicits many addresses sweeps the link. A source that advertises many addresses answers for them. Sources with the most target addresses come first by default. Packets of several taps add up. Results are paginated.",
+        "operationId" : "findNdpMessageSources",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Which messages to count: NEIGHBOR_SOLICITATION or NEIGHBOR_ADVERTISEMENT.",
+          "in" : "query",
+          "name" : "message_type",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: KEY (MAC address), VALUE1 (target addresses) or VALUE2 (packets). Defaults to VALUE1. Ignored without a sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown message type, sorting column or direction."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more data than can be summarized within 30 seconds. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List sources of neighbor solicitations or advertisements",
+        "tags" : [ "NDP" ]
+      }
+    },
     "/api/ethernet/ndp/messages/statistics" : {
       "get" : {
         "description" : "Returns packet counts per time bucket for neighbor solicitations, neighbor advertisements and router solicitations, limited to the messages matching the filters. The response is an object that maps each bucket timestamp to its values. The bucket size is chosen automatically from the time range.",
@@ -24827,6 +25053,225 @@
           }
         },
         "summary" : "List NDP router advertisements",
+        "tags" : [ "NDP" ]
+      }
+    },
+    "/api/ethernet/ndp/router-advertisements/histograms/announcements" : {
+      "get" : {
+        "description" : "Returns the prefixes, routes or DNS servers that router advertisements announced, with the number of different routers that announced each and the number of advertisements, limited to the advertisements matching the filters. Prefixes and routes are returned with their length. A router is counted by the MAC address its advertisement names, and once more for every other MAC address its advertisements were sent from. Values with the most advertisements come first by default. Advertisements of several taps add up. Results are paginated.",
+        "operationId" : "findNdpAnnouncements",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "What to list: PREFIXES, ROUTES or DNS_SERVERS.",
+          "in" : "query",
+          "name" : "type",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: KEY (announced value), VALUE1 (routers) or VALUE2 (advertisements). Defaults to VALUE2. Ignored without a sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown type, sorting column or direction."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more data than can be summarized within 30 seconds. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List what router advertisements announce",
+        "tags" : [ "NDP" ]
+      }
+    },
+    "/api/ethernet/ndp/router-advertisements/histograms/routers" : {
+      "get" : {
+        "description" : "Returns pairs of router MAC address and router address with their number of router advertisements, limited to the advertisements matching the filters. The MAC address is the link-layer address an advertisement names, or the one it was sent from if it names none. Advertisements that were sent from another MAC address than the one they name are a pair of their own, with that MAC address as other_sender in the metadata of the third column. Routers with the most advertisements come first by default. Advertisements of several taps add up. Results are paginated.",
+        "operationId" : "findNdpRouters",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: VALUE1 (MAC address), VALUE2 (router address) or VALUE3 (advertisements). Defaults to VALUE3. Ignored without a sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more data than can be summarized within 30 seconds. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List routers by router advertisements",
         "tags" : [ "NDP" ]
       }
     },
@@ -54645,7 +55090,7 @@
           },
           "type" : {
             "type" : "string",
-            "enum" : [ "GENERIC", "INTEGER", "DOUBLE_DECIMAL2", "DOT11_MAC", "ETHERNET_MAC", "ETHERNET_MAC_NO_INTERNAL", "L4_ADDRESS", "L4_ADDRESS_NO_PORT", "L4_PORT", "BYTES", "DNS_TRANSACTION_LOG_LINK", "DATETIME", "ASSET_HOSTNAMES" ]
+            "enum" : [ "GENERIC", "MACHINE_DATA", "INTEGER", "DOUBLE_DECIMAL2", "DOT11_MAC", "ETHERNET_MAC", "ETHERNET_MAC_NO_INTERNAL", "L4_ADDRESS", "L4_ADDRESS_NO_PORT", "INTERNAL_ADDRESS", "L4_PORT", "BYTES", "DNS_TRANSACTION_LOG_LINK", "DATETIME", "ASSET_HOSTNAMES" ]
           },
           "value" : {
             "type" : "object"
@@ -57829,6 +58274,9 @@
             }
           },
           "source_link_layer_address" : {
+            "type" : "string"
+          },
+          "source_mac" : {
             "type" : "string"
           },
           "tap_uuid" : {

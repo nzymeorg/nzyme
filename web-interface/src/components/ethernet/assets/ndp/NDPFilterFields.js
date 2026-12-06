@@ -9,6 +9,7 @@ export const NDP_MESSAGE_TYPES = {
 export const NDP_FILTER_FIELDS = {
   message_type: { title: "Message Type", type: FILTER_TYPE.STRING },
   source_mac: { title: "Source MAC", type: FILTER_TYPE.MAC_ADDRESS },
+  neighbor_mac: { title: "Neighbor MAC", type: FILTER_TYPE.MAC_ADDRESS },
   source_tag: { title: "Source Asset Tag", type: FILTER_TYPE.ASSET_TAG },
   source_address: { title: "Source Address", type: FILTER_TYPE.IP_ADDRESS },
   destination_address: { title: "Destination Address", type: FILTER_TYPE.IP_ADDRESS },
@@ -24,6 +25,7 @@ export const NDP_FILTER_FIELDS = {
 
 export const NDP_ROUTER_ADVERTISEMENT_FILTER_FIELDS = {
   source_mac: { title: "Router MAC", type: FILTER_TYPE.MAC_ADDRESS },
+  sender_mac: { title: "Sender MAC", type: FILTER_TYPE.MAC_ADDRESS },
   source_tag: { title: "Router Asset Tag", type: FILTER_TYPE.ASSET_TAG },
   source_address: { title: "Router Address", type: FILTER_TYPE.IP_ADDRESS },
   hop_limit: { title: "Hop Limit", type: FILTER_TYPE.NUMERIC },
@@ -31,5 +33,8 @@ export const NDP_ROUTER_ADVERTISEMENT_FILTER_FIELDS = {
   other_configuration: { title: "Other Configuration", type: FILTER_TYPE.BOOLEAN },
   preference: { title: "Preference", type: FILTER_TYPE.STRING },
   router_lifetime: { title: "Router Lifetime (Seconds)", type: FILTER_TYPE.NUMERIC },
+  prefix: { title: "Prefixes", type: FILTER_TYPE.STRING_ARRAY },
+  route: { title: "Routes", type: FILTER_TYPE.STRING_ARRAY },
+  dns_server: { title: "DNS Servers", type: FILTER_TYPE.STRING_ARRAY },
   packet_count: { title: "Packet Count", type: FILTER_TYPE.NUMERIC }
 }

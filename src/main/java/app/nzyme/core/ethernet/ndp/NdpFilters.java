@@ -15,6 +15,8 @@ public class NdpFilters implements SqlFilterProvider {
                 return GeneratedSql.create(stringMatch(bindId, "message_type", operator), "");
             case "source_mac":
                 return GeneratedSql.create(macAddressMatch(bindId, "source_mac", operator), "");
+            case "neighbor_mac":
+                return GeneratedSql.create(macAddressMatch(bindId, NDP.NEIGHBOR_MAC, operator), "");
             case "source_tag":
                 return GeneratedSql.create(assetTagMatch(bindId, "source_mac", operator), "");
             case "source_address":
