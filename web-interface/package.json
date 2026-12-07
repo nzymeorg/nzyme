@@ -31,6 +31,11 @@
     "webpack-merge": "6.0.1"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
     "axios": "1.21.1",
     "bootstrap": "5.3.9",
     "d3": "7.9.2",

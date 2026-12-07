@@ -47,7 +47,7 @@ public class NdpRouterAdvertisementFilters implements SqlFilterProvider {
             case CONTAINS:
                 return announcement.containsSql(bindId);
             case NOT_CONTAINS:
-                return "NOT " + announcement.containsSql(bindId);
+                return notMatching(announcement.containsSql(bindId));
             case IS_EMPTY:
                 return announcement.column() + " = '[]'::jsonb";
             case IS_NOT_EMPTY:

@@ -18,7 +18,7 @@ export const TLS_SESSION_FILTER_FIELDS = {
   ja4: { title: "JA4 Client Fingerprint", type: FILTER_TYPE.STRING },
   connection_status: { title: "Status", type: FILTER_TYPE.CONNECTION_STATUS },
   bytes: { title: "Bytes", type: FILTER_TYPE.NUMERIC },
-  duration: { title: "Duration (ms)", type: FILTER_TYPE.NUMERIC },
+  duration: { title: "Duration (ms)", type: FILTER_TYPE.NUMERIC, aggregated: true },
   leaf_fingerprint: { title: "Server Certificate Fingerprint (SHA-256)", type: FILTER_TYPE.STRING },
   leaf_common_name: { title: "Server Certificate Common Name", type: FILTER_TYPE.STRING },
   leaf_issuer: { title: "Server Certificate Issuer", type: FILTER_TYPE.STRING },

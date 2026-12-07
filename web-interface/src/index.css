@@ -1231,6 +1231,21 @@ div.filters {
     max-width: 1200px;
 }
 
+/* Without a least width, the buttons of the bar squeeze the inputs to nothing before anything wraps. */
+div.filters .input-group > .form-select {
+    min-width: 110px;
+}
+
+div.filters .input-group > .form-select:first-of-type,
+div.filters .input-group > .form-control {
+    min-width: 150px;
+}
+
+.filters-modal div.filters .input-group > .form-select,
+.filters-modal div.filters .input-group > .form-control {
+    min-width: 0;
+}
+
 i.filter-value {
     margin-left: 5px;
     cursor: pointer;
@@ -1349,6 +1364,305 @@ i.filter-value {
     background: #eff6ff;
     align-self: flex-start;
     margin-left: 8px;
+}
+
+.applied-filter-connector--inline {
+    align-self: center;
+    margin-left: 0;
+}
+
+/* The arrow is drawn with gradients, so that it takes the color of the connector. */
+select.applied-filter-connector--select {
+    appearance: none;
+    border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+    cursor: pointer;
+    padding-right: 19px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 10px center, right 6px center;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
+}
+
+select.applied-filter-connector--select:hover {
+    border-color: currentColor;
+}
+
+select.applied-filter-connector--select option {
+    background: #ffffff;
+    color: #111111;
+}
+
+.applied-filter-chip--selectable {
+    cursor: pointer;
+}
+
+.applied-filter-chip {
+    max-width: 100%;
+    min-width: 0;
+}
+
+.applied-filter-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+a.applied-filter-remove {
+    text-decoration: none;
+}
+
+.applied-filter-chip--selected,
+.applied-filter-chip--selected:hover {
+    border-color: #1d30d7;
+    box-shadow: 0 0 0 1px #1d30d7;
+}
+
+/* Side borders on a rounded box taper off toward the corners and read as a pair of parentheses. */
+.applied-filter-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 4px 8px;
+    border: solid #9ca3af;
+    border-width: 0 1px;
+    border-radius: 9px;
+    background: #ffffff;
+}
+
+.applied-filter-group .applied-filter-group {
+    background: #f9fafb;
+}
+
+.applied-filter-group .applied-filter-group .applied-filter-group {
+    background: #ffffff;
+}
+
+.applied-filter-not {
+    font-size: 11px;
+    font-family: "Geist Mono", monospace;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    line-height: 1.4;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px dashed #ced4da;
+    background: transparent;
+    color: #9ca3af;
+    user-select: none;
+}
+
+button.applied-filter-not {
+    cursor: pointer;
+}
+
+.applied-filter-not--active {
+    border: 1px solid transparent;
+    background: #374151;
+    color: #ffffff;
+}
+
+.applied-filter-add {
+    font-size: 12px;
+    line-height: 1.4;
+    padding: 3px 9px;
+    border-radius: 6px;
+    border: 1px dashed #ced4da;
+    background: transparent;
+    color: #9ca3af;
+    cursor: pointer;
+}
+
+.applied-filter-add:hover {
+    border-style: solid;
+    border-color: #1d30d7;
+    color: #1d30d7;
+}
+
+.applied-filters-filtergroup--new {
+    margin-left: 8px;
+}
+
+.applied-filter-next {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px dashed #9ca3af;
+    color: #6b7280;
+    font-size: 13px;
+    font-style: italic;
+    line-height: 1.4;
+    animation: applied-filter-next-pulse 1.6s ease-in-out infinite;
+}
+
+.applied-filter-next .applied-filter-name,
+.applied-filter-next .applied-filter-value {
+    color: inherit;
+}
+
+.applied-filter-next .applied-filter-remove {
+    font-style: normal;
+}
+
+@keyframes applied-filter-next-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .applied-filter-next {
+        animation: none;
+    }
+}
+
+.applied-filters-selection-hint {
+    margin-left: 8px;
+    font-size: 13px;
+    color: #6b7280;
+}
+
+.applied-filters-refusal {
+    font-size: 13px;
+    color: #b42318;
+}
+
+.filter-expression.form-control {
+    padding: 0;
+    min-width: 0;
+    height: auto;
+}
+
+.filter-expression.form-control:focus-within {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+    z-index: 5;
+}
+
+.filter-expression .cm-editor {
+    background: transparent;
+}
+
+.filter-expression .cm-editor.cm-focused {
+    outline: none;
+}
+
+.filter-expression .cm-editor {
+    max-height: 270px;
+}
+
+.filter-expression .cm-editor .cm-scroller {
+    overflow: auto;
+}
+
+/* Without ligatures, so that "==" and "!=" stay the characters that are typed: in the text, the suggestions and the messages. */
+.filter-expression .cm-editor,
+.filter-expression-status {
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0;
+}
+
+.filter-expression .cm-editor .cm-scroller {
+    font-family: "Geist Mono", monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.filter-expression .cm-editor .cm-content {
+    min-height: 70px;
+    padding: 5px 0;
+    caret-color: #111111;
+}
+
+.filter-expression .cm-editor .cm-line {
+    padding: 0 10px;
+}
+
+.filter-expression .cm-editor .cm-placeholder {
+    color: #9ca3af;
+}
+
+.filter-expression-operator {
+    color: #6b7280;
+}
+
+.filter-expression-value {
+    color: #0f766e;
+}
+
+.filter-expression-and {
+    color: #2563eb;
+}
+
+.filter-expression-or {
+    color: #7c3aed;
+}
+
+.filter-expression-not {
+    font-weight: 600;
+}
+
+.filter-expression-parenthesis {
+    color: #9ca3af;
+}
+
+.filter-expression .cm-editor .cm-tooltip {
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+    background: #ffffff;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+    overflow: hidden;
+}
+
+.filter-expression .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
+    font-family: "Geist Mono", monospace;
+    font-size: 12px;
+    max-height: 15em;
+    min-width: 260px;
+    padding: 4px;
+}
+
+.filter-expression .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+    display: flex;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    color: #111111;
+}
+
+.filter-expression .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+    background: #eef0f3;
+    color: #111111;
+}
+
+.filter-expression .cm-editor .cm-completionDetail {
+    font-family: "Geist", sans-serif;
+    font-style: normal;
+    font-size: 12.5px;
+    color: #6b7280;
+}
+
+.filter-expression .cm-editor .cm-tooltip-lint {
+    font-family: "Geist", sans-serif;
+    font-size: 12.5px;
+    color: #111111;
+}
+
+.filter-expression-status {
+    margin-top: 6px;
+    font-size: 13px;
+    color: #6b7280;
+}
+
+.filter-expression-status--error {
+    color: #b42318;
+}
+
+.filter-expression-status--pending {
+    color: #1d30d7;
 }
 
 /* On the whole screen, the view brings the background of the card it came from. */

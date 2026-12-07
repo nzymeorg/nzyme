@@ -11,5 +11,5 @@ export const SEGMENTATION_FLOWS_FILTER_FIELDS = {
   port: { title: "Port", type: FILTER_TYPE.NUMERIC },
   protocol: { title: "Protocol", type: FILTER_TYPE.STRING },
   outcome: { title: "Outcome", type: FILTER_TYPE.SEGMENTATION_OUTCOME },
-  sessions: { title: "Sessions", type: FILTER_TYPE.NUMERIC }
+  sessions: { title: "Sessions", type: FILTER_TYPE.NUMERIC, aggregated: true }
 }

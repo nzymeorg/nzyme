@@ -11,5 +11,5 @@ export const RTSP_FILTER_FIELDS = {
   stream_destination_tag: { title: "Destination Asset Tag", type: FILTER_TYPE.ASSET_TAG },
   bytes_rx_count: { title: "Transmitted (TX) Bytes", type: FILTER_TYPE.NUMERIC },
   bytes_tx_count: { title: "Received (RX) Bytes", type: FILTER_TYPE.NUMERIC },
-  duration_ms: { title: "Duration (Milliseconds)", type: FILTER_TYPE.NUMERIC },
+  duration_ms: { title: "Duration (Milliseconds)", type: FILTER_TYPE.NUMERIC, aggregated: true },
 }

@@ -36823,7 +36823,7 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "Trigger condition, interval or lookback are out of range, or the location does not exist."
+            "description" : "Trigger condition, interval or lookback are out of range, the location does not exist, or the filters are not valid for the monitor type or longer than 100,000 characters."
           },
           "403" : {
             "content" : {
@@ -37101,7 +37101,7 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "The location does not exist."
+            "description" : "The location does not exist, or the filters are not valid for the monitor type or longer than 100,000 characters."
           },
           "403" : {
             "content" : {

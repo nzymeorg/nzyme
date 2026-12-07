@@ -1,4 +1,5 @@
 import RESTClient from "../util/RESTClient";
+import {requestFilters} from "../components/shared/filtering/FilterTree";
 
 class DetectionAlertsService {
 
@@ -100,7 +101,7 @@ class DetectionAlertsService {
     params.set("tenant_id", tenantId);
     params.set("time_range", JSON.stringify(timeRange));
     if (filters) {
-      params.set("filters", JSON.stringify(filters));
+      params.set("filters", JSON.stringify(requestFilters(filters)));
     }
 
     return params.toString();

@@ -1,4 +1,5 @@
 import RESTClient from "../../util/RESTClient";
+import {requestFilters} from "../../components/shared/filtering/FilterTree";
 
 const tenant = (organizationId, tenantId) => ({organization_id: organizationId, tenant_id: tenantId});
 const scoped = (organizationId, tenantId) => `/ethernet/assets/tags/organization/${organizationId}/tenant/${tenantId}`;
@@ -75,7 +76,7 @@ export default class AssetTagsService {
 
   // Without filters, every tag is meant.
   deleteFilteredTags(organizationId, tenantId, filters, successCallback, errorCallback) {
-    const query = filters ? "?filters=" + encodeURIComponent(JSON.stringify(filters)) : "";
+    const query = filters ? "?filters=" + encodeURIComponent(JSON.stringify(requestFilters(filters))) : "";
 
     RESTClient.put(`${scoped(organizationId, tenantId)}/filtered/delete${query}`, {},
       (response) => successCallback(response.data), errorCallback);

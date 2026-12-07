@@ -5,12 +5,11 @@ import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.monitoring.TimerEntryAverage;
 import app.nzyme.core.monitors.db.MonitorEntry;
 import app.nzyme.core.util.MetricNames;
+import app.nzyme.core.util.filters.FilterParser;
 import app.nzyme.core.util.filters.FilterSql;
 import app.nzyme.core.util.filters.FilterSqlFragment;
 import app.nzyme.core.util.filters.Filters;
 import org.joda.time.DateTime;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 import jakarta.annotation.Nullable;
 
 import java.sql.Types;
@@ -265,13 +264,7 @@ public class Monitors {
             tapsArray = null;
         }
 
-        ObjectMapper om = new ObjectMapper();
-        String filtersString;
-        try {
-            filtersString = om.writeValueAsString(filters.filters());
-        } catch (JacksonException e) {
-            throw new RuntimeException(e);
-        }
+        String filtersString = FilterParser.serialize(filters);
 
         nzyme.getDatabase().useHandle(handle ->
                 handle.createUpdate("INSERT INTO monitors(uuid, organization_id, tenant_id, enabled, type, " +
@@ -329,13 +322,7 @@ public class Monitors {
             tapsArray = null;
         }
 
-        ObjectMapper om = new ObjectMapper();
-        String filtersString;
-        try {
-            filtersString = om.writeValueAsString(filters.filters());
-        } catch (JacksonException e) {
-            throw new RuntimeException(e);
-        }
+        String filtersString = FilterParser.serialize(filters);
 
         nzyme.getDatabase().useHandle(handle ->
                 handle.createUpdate("UPDATE MONITORS SET taps = :taps, filters = :filters::jsonb " +

@@ -49,7 +49,7 @@ public class DnsTunnelFindingFilters implements SqlFilterProvider {
             case EQUALS:
                 return contains;
             case NOT_EQUALS:
-                return "NOT " + contains;
+                return notMatching(contains);
             default:
                 return stringMatch(bindId, prefix + "indicators::text", operator);
         }

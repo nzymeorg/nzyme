@@ -1,12 +1,13 @@
 package app.nzyme.core.rest.authentication;
 
 import app.nzyme.core.NzymeNode;
-import app.nzyme.core.rest.parameters.FiltersParameter;
+import app.nzyme.core.rest.StoredTextModule;
 import app.nzyme.core.util.filters.FilterParser;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
 import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import com.google.common.base.Joiner;
 import com.google.common.collect.Sets;
 import jakarta.annotation.Nullable;
 import jakarta.annotation.Priority;
@@ -17,8 +18,8 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 import org.jdbi.v3.core.statement.Query;
 
-import java.util.List;
-import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Set;
 import java.util.UUID;
 
@@ -54,32 +55,7 @@ public class AssetTagFilterGuard implements ContainerRequestFilter {
             return true;
         }
 
-        Map<String, List<FiltersParameter>> parsed;
-        try {
-            parsed = FilterParser.OM.readValue(filters, new TypeReference<>() {});
-        } catch (JacksonException e) {
-            // What cannot be parsed is refused by the resource.
-            return true;
-        }
-
-        Set<UUID> uuids = Sets.newHashSet();
-        for (List<FiltersParameter> parameters : parsed.values()) {
-            if (parameters == null) {
-                continue;
-            }
-
-            for (FiltersParameter parameter : parameters) {
-                if (parameter == null || parameter.value() == null) {
-                    continue;
-                }
-
-                try {
-                    uuids.add(UUID.fromString(parameter.value().trim()));
-                } catch (IllegalArgumentException ignored) {
-                }
-            }
-        }
-
+        Set<UUID> uuids = uuidsIn(filters);
         if (uuids.isEmpty()) {
             return true;
         }
@@ -87,10 +63,11 @@ public class AssetTagFilterGuard implements ContainerRequestFilter {
         boolean wholeOrganization = user.isOrganizationAdministrator();
 
         return nzyme.getDatabase().withHandle(handle -> {
-            Query query = handle.createQuery("SELECT COUNT(*) FROM assets_tags WHERE uuid IN (<uuids>) "
+            // One array, because the number of parameters of a statement is limited and that of UUIDs here is not.
+            Query query = handle.createQuery("SELECT COUNT(*) FROM assets_tags WHERE uuid = ANY(:uuids::uuid[]) "
                             + "AND (organization_id <> :organization_id"
                             + (wholeOrganization ? ")" : " OR tenant_id <> :tenant_id)"))
-                    .bindList("uuids", uuids)
+                    .bind("uuids", "{" + Joiner.on(",").join(uuids) + "}")
                     .bind("organization_id", user.getOrganizationId());
 
             if (!wholeOrganization) {
@@ -99,6 +76,36 @@ public class AssetTagFilterGuard implements ContainerRequestFilter {
 
             return query.mapTo(Long.class).one();
         }) == 0;
+    }
+
+    // Every text anywhere in the JSON counts, so that the shape of the filters does not decide what is checked.
+    static Set<UUID> uuidsIn(String filters) {
+        JsonNode parsed;
+        try {
+            parsed = FilterParser.OM.readTree(filters);
+        } catch (JacksonException e) {
+            // What cannot be parsed is refused by the resource.
+            return Set.of();
+        }
+
+        Set<UUID> uuids = Sets.newHashSet();
+        Deque<JsonNode> pending = new ArrayDeque<>();
+        pending.push(parsed);
+        while (!pending.isEmpty()) {
+            JsonNode node = pending.pop();
+
+            if (node.isString()) {
+                try {
+                    // Read the way a condition is: without NUL characters and surrounding whitespace.
+                    uuids.add(UUID.fromString(StoredTextModule.withoutNul(node.stringValue()).trim()));
+                } catch (IllegalArgumentException ignored) {
+                }
+            } else if (node.isContainer()) {
+                node.forEach(pending::push);
+            }
+        }
+
+        return uuids;
     }
 
 }

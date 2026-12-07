@@ -3,6 +3,8 @@ import {useLocation} from "react-router-dom";
 import Filters from "./Filters";
 import AppliedFilterList from "./AppliedFilterList";
 import {queryParametersToFilters} from "./FilterQueryParameters";
+import {operatorsOfType} from "./FilterDefinitions";
+import {defaultTarget} from "./FilterTree";
 import {filtersApplied} from "../../../util/Tools";
 
 const MODE = {
@@ -25,12 +27,15 @@ export default function FilterValueIcon(props) {
 
   const [show, setShow] = useState(false);
   const [mode, setMode] = useState(MODE.REPLACE);
+  const [target, setTarget] = useState(null);
+  const [draft, setDraft] = useState(null);
 
   const toggleModal = (e) => {
     e.preventDefault();
 
     if (!show) {
       setMode(MODE.REPLACE);
+      setTarget(null);
     }
 
     setShow(!show);
@@ -62,6 +67,18 @@ export default function FilterValueIcon(props) {
     return parsed && Object.keys(parsed).length > 0 ? parsed : null;
   }
 
+  // Where the filter goes without a pick. Before the form reports what it holds, it is the filter the dialog opens with.
+  const usualTarget = (existing) => {
+    if (draft) {
+      return defaultTarget(existing, draft);
+    }
+
+    const offered = fields[field] ? operatorsOfType(fields[field].type) : [];
+    const opening = operator || (offered.length > 0 ? offered[0].name : "equals");
+
+    return defaultTarget(existing, {field: field, operator: opening});
+  }
+
   const modeSelector = (existing) => {
     if (!existing) {
       return null;
@@ -84,7 +101,14 @@ export default function FilterValueIcon(props) {
             </label>
           </div>
 
-          <AppliedFilterList filters={existing} hideHeadline={true} />
+          <AppliedFilterList filters={existing}
+                             hideHeadline={true}
+                             editor={mode === MODE.ADD ? {
+                               target: target || usualTarget(existing),
+                               draft: draft,
+                               fixedTarget: true,
+                               onTarget: setTarget
+                             } : null} />
         </div>
     )
   }
@@ -109,6 +133,8 @@ export default function FilterValueIcon(props) {
                 <div className="modal-body">
                   <Filters fields={fields}
                            filters={mode === MODE.ADD && existing ? existing : {}}
+                           target={mode === MODE.ADD && existing ? target : null}
+                           onDraftChanged={setDraft}
                            setFilters={applyFilters}
                            hideAppliedFilters={true}
                            onMonitorsReady={() => {}}

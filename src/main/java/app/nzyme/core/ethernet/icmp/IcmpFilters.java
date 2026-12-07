@@ -45,7 +45,7 @@ public class IcmpFilters implements SqlFilterProvider {
             case EQUALS:
                 return IcmpSql.typeKey("") + " = :" + bindId;
             case NOT_EQUALS:
-                return IcmpSql.typeKey("") + " <> :" + bindId;
+                return notMatching(IcmpSql.typeKey("") + " = :" + bindId);
             default:
                 throw new RuntimeException("Invalid operator [" + operator + "] for ICMP type field.");
         }

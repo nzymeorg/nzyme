@@ -1,7 +1,8 @@
 package app.nzyme.core.util.filters;
 
-import com.google.auto.value.AutoValue;
+import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import jakarta.annotation.Nullable;
 
 import java.util.List;
 import java.util.Map;
@@ -13,51 +14,19 @@ public class FilterSql {
     private static final String ASSET_TAG_SCOPE_TENANT = "asset_tag_scope_tenant";
 
     public static FilterSqlFragment generate(Filters filters, SqlFilterProvider filterProvider) {
-        String whereSql;
-        String havingSql;
         Map<String, Object> bindings = Maps.newHashMap();
-        if (filters.filters().isEmpty()) {
-            whereSql = " ";
-            havingSql = " ";
-        } else {
-            // Build lists of all filtered fields that require a WHERE clause, same for HAVING clause.
-            Map<String, List<Filter>> whereFilteredFields = Maps.newHashMap();
-            Map<String, List<Filter>> havingFilteredFields = Maps.newHashMap();
+        List<String> where = Lists.newArrayList();
+        List<String> having = Lists.newArrayList();
 
-            for (Map.Entry<String, List<Filter>> filteredField : filters.filters().entrySet()) {
-                String fieldName = filteredField.getKey();
-
-                for (Filter filter : filteredField.getValue()) {
-                    String bindId = UUID.randomUUID().toString().replace("-", "_");
-
-                    GeneratedSql generatedSql = buildSql(filterProvider, bindId, fieldName, filter.operator());
-
-                    if (!generatedSql.where().isEmpty()) {
-                        whereFilteredFields.put(fieldName, filteredField.getValue());
-                    }
-
-                    if (!generatedSql.having().isEmpty()) {
-                        havingFilteredFields.put(fieldName, filteredField.getValue());
-                    }
-                }
-            }
-
-            if (whereFilteredFields.isEmpty()) {
-                whereSql = " ";
-            } else {
-                GeneratedFilterTypeSql generated = generateFilterTypeSql(whereFilteredFields, filterProvider);
-                whereSql = generated.sql();
-                bindings.putAll(generated.bindings());
-            }
-
-            if (havingFilteredFields.isEmpty()) {
-                havingSql = " ";
-            } else {
-                GeneratedFilterTypeSql generated = generateFilterTypeSql(havingFilteredFields, filterProvider);
-                havingSql = generated.sql();
-                bindings.putAll(generated.bindings());
+        for (FilterNode conjunct : conjuncts(filters.root())) {
+            Rendered rendered = render(conjunct, filterProvider, bindings);
+            if (rendered != null) {
+                (rendered.aggregated() ? having : where).add(rendered.sql());
             }
         }
+
+        String whereSql = where.isEmpty() ? " " : " AND (" + String.join(" AND ", where) + ") ";
+        String havingSql = having.isEmpty() ? " " : " AND (" + String.join(" AND ", having) + ") ";
 
         if (whereSql.contains(ASSET_TAG_SCOPE_ORGANIZATION) || havingSql.contains(ASSET_TAG_SCOPE_ORGANIZATION)) {
             bindings.put(ASSET_TAG_SCOPE_ORGANIZATION, filters.scope().organizationId());
@@ -67,57 +36,66 @@ public class FilterSql {
         return FilterSqlFragment.create(whereSql, havingSql, bindings);
     }
 
-    private static GeneratedFilterTypeSql generateFilterTypeSql(Map<String, List<Filter>> filters, SqlFilterProvider filterProvider) {
-        Map<String, Object> bindings = Maps.newHashMap();
-
-        if (filters.isEmpty()) {
-            return GeneratedFilterTypeSql.create(bindings, " ");
-        }
-
-        StringBuilder fqb = new StringBuilder(" AND (");
-
-        int i = 0;
-        for (Map.Entry<String, List<Filter>> filteredField : filters.entrySet()) {
-            String fieldName = filteredField.getKey();
-            fqb.append("(");
-
-            int x = 0;
-            for (Filter filter : filteredField.getValue()) {
-                String bindId = UUID.randomUUID().toString().replace("-", "_");
-                bindings.put(bindId, filter.value());
-
-                GeneratedSql generatedSql = buildSql(filterProvider, bindId, fieldName, filter.operator());
-                String sqlPart;
-                if (!generatedSql.where().isEmpty()) {
-                    sqlPart = generatedSql.where();
-                } else {
-                    sqlPart = generatedSql.having();
-                }
-
-                fqb.append("(")
-                        .append(sqlPart)
-                        .append(")");
-
-                if (x < filteredField.getValue().size() - 1) {
-                    fqb.append(" OR ");
-                }
-
-                x++;
+    // What has to hold together can be split between WHERE and HAVING. Everything else stays in one piece.
+    private static List<FilterNode> conjuncts(FilterNode node) {
+        if (node instanceof FilterGroup group && group.connector() == FilterGroup.Connector.AND && !group.negated()) {
+            List<FilterNode> conjuncts = Lists.newArrayList();
+            for (FilterNode item : group.items()) {
+                conjuncts.addAll(conjuncts(item));
             }
 
-            if (i < filters.size() - 1) {
-                fqb.append(") AND ");
-            } else {
-                fqb.append(") ");
-            }
-
-            i++;
+            return conjuncts;
         }
 
-        fqb.append(") ");
-
-        return GeneratedFilterTypeSql.create(bindings, fqb.toString());
+        return List.of(node);
     }
+
+    @Nullable
+    private static Rendered render(FilterNode node, SqlFilterProvider filterProvider, Map<String, Object> bindings) {
+        if (node instanceof Filter filter) {
+            String bindId = UUID.randomUUID().toString().replace("-", "_");
+            bindings.put(bindId, filter.value());
+
+            GeneratedSql generatedSql = buildSql(filterProvider, bindId, filter.field(), filter.operator());
+            boolean aggregated = generatedSql.where().isEmpty();
+
+            return new Rendered("(" + (aggregated ? generatedSql.having() : generatedSql.where()) + ")", aggregated);
+        }
+
+        FilterGroup group = (FilterGroup) node;
+
+        // Written out, two negations would keep an index from being used.
+        if (group.negated() && group.items().size() == 1
+                && group.items().getFirst() instanceof FilterGroup inner && inner.negated()) {
+            return render(new FilterGroup(inner.connector(), false, inner.items()), filterProvider, bindings);
+        }
+
+        List<Rendered> items = Lists.newArrayList();
+        for (FilterNode item : group.items()) {
+            Rendered rendered = render(item, filterProvider, bindings);
+            if (rendered != null) {
+                items.add(rendered);
+            }
+        }
+
+        if (items.isEmpty()) {
+            return null;
+        }
+
+        boolean aggregated = items.getFirst().aggregated();
+        if (items.stream().anyMatch(item -> item.aggregated() != aggregated)) {
+            throw new IllegalArgumentException("Filters on aggregated fields cannot share a group with filters " +
+                    "on other fields.");
+        }
+
+        String sql = "(" + String.join(group.connector() == FilterGroup.Connector.AND ? " AND " : " OR ",
+                items.stream().map(Rendered::sql).toList()) + ")";
+
+        // A row a group cannot decide on, because of a NULL, is not a match of the group and so one of its negation.
+        return new Rendered(group.negated() ? "(" + sql + " IS NOT TRUE)" : sql, aggregated);
+    }
+
+    private record Rendered(String sql, boolean aggregated) {}
 
     // Providers reject fields they do not know and operators a field does not take. Both come from the request.
     private static GeneratedSql buildSql(SqlFilterProvider filterProvider, String bindId, String fieldName,
@@ -129,16 +107,24 @@ public class FilterSql {
         }
     }
 
+    /*
+     * A negative operator matches every row its positive counterpart does not match, also a row that has no value in
+     * the field. A plain <> or !~ would leave those rows out, and so would a NOT in front of a comparison.
+     */
+    public static String notMatching(String positive) {
+        return "((" + positive + ") IS NOT TRUE)";
+    }
+
     public static String stringMatch(String bindId, String fieldName, FilterOperator operator) {
         switch (operator) {
             case EQUALS:
                 return fieldName + " = :" + bindId;
             case NOT_EQUALS:
-                return fieldName + " <> :" + bindId;
+                return notMatching(fieldName + " = :" + bindId);
             case REGEX_MATCH:
                 return fieldName + " ~ :" + bindId;
             case NOT_REGEX_MATCH:
-                return fieldName + " !~ :" + bindId;
+                return notMatching(fieldName + " ~ :" + bindId);
             case CONTAINS:
                 return "strpos(" + fieldName + ", :" + bindId + ") > 0";
             case NOT_CONTAINS:
@@ -167,7 +153,7 @@ public class FilterSql {
             case EQUALS:
                 return fieldName + " = :" + bindId + "::uuid";
             case NOT_EQUALS:
-                return fieldName + " <> :" + bindId + "::uuid";
+                return notMatching(fieldName + " = :" + bindId + "::uuid");
             case IS_NULL:
                 return fieldName + " IS NULL";
             case IS_NOT_NULL:
@@ -182,7 +168,7 @@ public class FilterSql {
             case CONTAINS:
                 return fieldName + " ?? :" + bindId;
             case NOT_CONTAINS:
-                return "NOT " + fieldName + " ?? :" + bindId;
+                return notMatching(fieldName + " ?? :" + bindId);
             case IS_EMPTY:
                 return fieldName + " IS NULL OR " + fieldName + " = '[]'::jsonb";
             case IS_NOT_EMPTY:
@@ -231,7 +217,7 @@ public class FilterSql {
             case CONTAINS:
                 return fieldName + " ?? :" + bindId;
             case NOT_CONTAINS:
-                return "NOT (" + fieldName + " ?? :" + bindId + ")";
+                return notMatching(fieldName + " ?? :" + bindId);
             case IS_EMPTY:
                 return "(" + fieldName + " IS NULL OR " + fieldName + " = '{}'::jsonb)";
             case IS_NOT_EMPTY:
@@ -247,7 +233,7 @@ public class FilterSql {
             case CONTAINS:
                 return fieldName + " @> ARRAY[:" + bindId + "]::text[]";
             case NOT_CONTAINS:
-                return "NOT (" + fieldName + " @> ARRAY[:" + bindId + "]::text[])";
+                return notMatching(fieldName + " @> ARRAY[:" + bindId + "]::text[]");
             case IS_EMPTY:
                 return fieldName + " IS NULL OR cardinality(" + fieldName + ") = 0";
             case IS_NOT_EMPTY:
@@ -264,7 +250,7 @@ public class FilterSql {
             case EQUALS_NUMERIC:
                 return fieldName + " = :" + bindId;
             case NOT_EQUALS_NUMERIC:
-                return fieldName + " <> :" + bindId;
+                return notMatching(fieldName + " = :" + bindId);
             case GREATER_THAN:
                 return fieldName + " > :" + bindId;
             case SMALLER_THAN:
@@ -303,11 +289,11 @@ public class FilterSql {
             case EQUALS:
                 return fieldName + " = :" + bindId;
             case NOT_EQUALS:
-                return fieldName + " <> :" + bindId;
+                return notMatching(fieldName + " = :" + bindId);
             case REGEX_MATCH:
                 return fieldName + " ~ :" + bindId;
             case NOT_REGEX_MATCH:
-                return fieldName + " !~ :" + bindId;
+                return notMatching(fieldName + " ~ :" + bindId);
             case CONTAINS:
                 return "strpos(" + fieldName + ", :" + bindId + ") > 0";
             case NOT_CONTAINS:
@@ -330,15 +316,15 @@ public class FilterSql {
             case EQUALS:
                 return "host(" + fieldName + ") = host(:" + bindId + "::inet)";
             case NOT_EQUALS:
-                return "host(" + fieldName + ") <> host(:" + bindId + "::inet)";
+                return notMatching("host(" + fieldName + ") = host(:" + bindId + "::inet)");
             case REGEX_MATCH:
                 return "host(" + fieldName + ") ~ :" + bindId;
             case NOT_REGEX_MATCH:
-                return "host(" + fieldName + ") !~ :" + bindId;
+                return notMatching("host(" + fieldName + ") ~ :" + bindId);
             case IN_CIDR:
                 return fieldName + " <<= :" + bindId + "::cidr";
             case NOT_IN_CIDR:
-                return "NOT (" + fieldName + " <<= :" + bindId + "::cidr)";
+                return notMatching(fieldName + " <<= :" + bindId + "::cidr");
             case IS_PRIVATE:
                 return "(" + fieldName + " <<= '10.0.0.0/8'::cidr OR "
                         + fieldName + " <<= '172.16.0.0/12'::cidr OR "
@@ -494,33 +480,6 @@ public class FilterSql {
 
     private static String noRowMatches(String condition) {
         return "NOT COALESCE(bool_or(" + condition + "), false)";
-    }
-
-    @AutoValue
-    public static abstract class GeneratedFilterTypeSql {
-
-        public abstract Map<String, Object> bindings();
-        public abstract String sql();
-
-        public static GeneratedFilterTypeSql create(Map<String, Object> bindings, String sql) {
-            return builder()
-                    .bindings(bindings)
-                    .sql(sql)
-                    .build();
-        }
-
-        public static Builder builder() {
-            return new AutoValue_FilterSql_GeneratedFilterTypeSql.Builder();
-        }
-
-        @AutoValue.Builder
-        public abstract static class Builder {
-            public abstract Builder bindings(Map<String, Object> bindings);
-
-            public abstract Builder sql(String sql);
-
-            public abstract GeneratedFilterTypeSql build();
-        }
     }
 
 }

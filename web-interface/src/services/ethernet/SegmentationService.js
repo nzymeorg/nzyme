@@ -1,5 +1,6 @@
 import RESTClient from "../../util/RESTClient";
 import {filtersApplied} from "../../util/Tools";
+import {requestFilters} from "../../components/shared/filtering/FilterTree";
 
 const tenant = (organizationId, tenantId) => ({organization_id: organizationId, tenant_id: tenantId});
 const scoped = (organizationId, tenantId) => `/ethernet/segmentation/organization/${organizationId}/tenant/${tenantId}`;
@@ -9,7 +10,7 @@ const filteredQuery = (filters, timeRange = null, policy = null) => {
   const params = new URLSearchParams();
 
   if (filtersApplied(filters)) {
-    params.set("filters", JSON.stringify(filters));
+    params.set("filters", JSON.stringify(requestFilters(filters)));
   }
 
   if (timeRange) {

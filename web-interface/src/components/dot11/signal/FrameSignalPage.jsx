@@ -8,6 +8,7 @@ import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import SectionMenuBar from "../../shared/SectionMenuBar";
 import Filters from "../../shared/filtering/Filters";
 import useUrlFilters from "../../shared/filtering/useUrlFilters";
+import {fromTree, rowConditionsOnlyOn, withRows} from "../../shared/filtering/FilterTree";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
 import GenericWidgetLoadingSpinner from "../../widgets/GenericWidgetLoadingSpinner";
@@ -68,7 +69,7 @@ export default function FrameSignalPage({investigation}) {
   const addressField = investigation.addressField;
 
   const transmittersOf = (f) => {
-    return f && f[addressField] ? f[addressField].filter((t) => t.operator === "equals").map((t) => t.value) : [];
+    return rowConditionsOnlyOn(f, addressField).filter((t) => t.operator === "equals").map((t) => t.value);
   }
 
   const applyFilters = (newFilters) => {
@@ -83,7 +84,7 @@ export default function FrameSignalPage({investigation}) {
   // A filter icon of the frame records can replace all filters. The transmitter stays, or the investigation is over.
   const applyFrameFilters = (newFilters) => {
     applyFilters(transmittersOf(newFilters).length > 0
-        ? newFilters : {...newFilters, [addressField]: filters[addressField]});
+        ? newFilters : fromTree(withRows(newFilters, rowConditionsOnlyOn(filters, addressField))));
   }
 
   const transmitters = transmittersOf(filters);

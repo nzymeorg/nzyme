@@ -1,4 +1,5 @@
 import RESTClient from '../util/RESTClient'
+import {requestFilters} from "../components/shared/filtering/FilterTree";
 
 class Dot11Service {
 
@@ -447,7 +448,7 @@ class Dot11Service {
     const params = new URLSearchParams()
     params.set("time_range", JSON.stringify(timeRange))
     if (filters) {
-      params.set("filters", JSON.stringify(filters))
+      params.set("filters", JSON.stringify(requestFilters(filters)))
     }
     if (tapsList) {
       params.set("taps", tapsList)

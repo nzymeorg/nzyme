@@ -1,6 +1,7 @@
 import moment from "moment";
 import {FONT_FAMILY} from "./VizTheme";
-import {OPERATORS} from "../filtering/Filters";
+import {operatorByName} from "../filtering/FilterDefinitions";
+import {isGroup, toTree} from "../filtering/FilterTree";
 import TimeRangeDescription from "../timerange/TimeRangeDescription";
 
 export const EXPORT_SCALE = 2;
@@ -37,16 +38,24 @@ export function timeRangeText(range) {
 }
 
 export function filtersText(filters, fields) {
-  const parts = [];
-  Object.keys(filters || {}).forEach((field) => {
-    filters[field].forEach((filter) => {
-      const operator = Object.values(OPERATORS).find((o) => o.name === filter.operator);
-      const title = fields && fields[field] ? fields[field].title : field;
-      const sign = operator ? operator.sign : filter.operator;
-      parts.push(title + " " + sign + (operator && operator.no_value ? "" : " " + filter.value));
-    });
-  });
-  return parts.length > 0 ? parts.join(", ") : null;
+  const text = (node, top) => {
+    if (isGroup(node)) {
+      const inner = node.items.map((item) => text(item, false)).join(" " + node.op.toUpperCase() + " ");
+      return (node.not ? "NOT " : "") + (top && !node.not ? inner : "(" + inner + ")");
+    }
+
+    const operator = operatorByName(node.operator);
+    const title = fields && fields[node.field] ? fields[node.field].title : node.field;
+    const sign = operator ? operator.sign : node.operator;
+    return title + " " + sign + (operator && operator.no_value ? "" : " " + node.value);
+  }
+
+  const root = toTree(filters);
+  if (root.items.length === 1 && isGroup(root.items[0]) && !root.items[0].not) {
+    return text(root.items[0], true);
+  }
+
+  return root.items.length > 0 ? text(root, true) : null;
 }
 
 let measuringContext = null;

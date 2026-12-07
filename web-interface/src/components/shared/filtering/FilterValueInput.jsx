@@ -1,5 +1,5 @@
 import React from "react";
-import {FIELD_TYPE} from "./Filters";
+import {FIELD_TYPE} from "./FilterDefinitions";
 
 export default function FilterValueInput(props) {
 

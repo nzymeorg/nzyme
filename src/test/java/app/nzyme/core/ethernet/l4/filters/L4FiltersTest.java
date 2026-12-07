@@ -94,9 +94,9 @@ public class L4FiltersTest {
     }
 
     @Test
-    public void testSidedFieldsAreUnchanged() {
+    public void testNegativeOperatorOfASidedFieldKeepsRowsWithoutAValue() {
         assertEquals(where("source_address_geo_asn_number", FilterOperator.NOT_EQUALS_NUMERIC),
-                "source_address_geo_asn_number <> :b");
+                "((source_address_geo_asn_number = :b) IS NOT TRUE)");
     }
 
     @Test(expectedExceptions = RuntimeException.class)

@@ -24,6 +24,7 @@ public class FilterFactory {
             case "equals":
             case "completion_status_equals":
             case "active_status_equals":
+            case "l4_session_state_equals":
             case "l4_connection_type_equals":
             case "connection_status_equals":
             case "tls_version_equals":
@@ -56,6 +57,7 @@ public class FilterFactory {
             case "not_equals":
             case "completion_status_not_equals":
             case "active_status_not_equals":
+            case "l4_session_state_not_equals":
             case "l4_connection_type_not_equals":
             case "connection_status_not_equals":
             case "tls_version_not_equals":
@@ -111,15 +113,15 @@ public class FilterFactory {
                 );
             case "length_equals":
                 return Filter.create(
-                        parameter.field(), FilterOperator.LENGTH_EQUALS, optionallyTransformedValue(parameter), parameter.value()
+                        parameter.field(), FilterOperator.LENGTH_EQUALS, length(parameter), parameter.value()
                 );
             case "length_greater_than":
                 return Filter.create(
-                        parameter.field(), FilterOperator.LENGTH_GREATER_THAN, optionallyTransformedValue(parameter), parameter.value()
+                        parameter.field(), FilterOperator.LENGTH_GREATER_THAN, length(parameter), parameter.value()
                 );
             case "length_smaller_than":
                 return Filter.create(
-                        parameter.field(), FilterOperator.LENGTH_SMALLER_THAN, optionallyTransformedValue(parameter), parameter.value()
+                        parameter.field(), FilterOperator.LENGTH_SMALLER_THAN, length(parameter), parameter.value()
                 );
             case "greater_than":
                 return Filter.create(
@@ -212,6 +214,11 @@ public class FilterFactory {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new IllegalArgumentException("Not the UUID of a tag: [" + parameter.value() + "].");
         }
+    }
+
+    // The statement casts the value to an integer, and a value that is none would fail there.
+    private static String length(FiltersParameter parameter) {
+        return String.valueOf(Integer.parseInt(optionallyTransformedValue(parameter).trim()));
     }
 
     private static String optionallyTransformedValue(FiltersParameter parameter) {

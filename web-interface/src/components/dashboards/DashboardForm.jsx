@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useEffect, useRef, useState} from "react";
 import useSelectedTenant from "../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../misc/LoadingSpinner";
 import DashboardsService from "../../services/DashboardsService";
@@ -31,6 +31,9 @@ export default function DashboardForm({initialValues = undefined, submitText, on
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+
+  // Filters written as text that cannot be read would be left out of what is saved without a word.
+  const filtersValid = useRef(true);
 
   useEffect(() => {
     setOptions(null);
@@ -112,6 +115,11 @@ export default function DashboardForm({initialValues = undefined, submitText, on
     e.preventDefault();
 
     if (!formIsReady()) {
+      return;
+    }
+
+    if (!filtersValid.current) {
+      setSubmitError("The filters of the selected widget cannot be read. Correct or remove them first.");
       return;
     }
 
@@ -224,7 +232,8 @@ export default function DashboardForm({initialValues = undefined, submitText, on
                              topologyAllowed={options.subsystems.includes("ETHERNET") || initialValues !== undefined
                                && initialValues.widgets.some((widget) => widget.type === "TOPOLOGY")}
                              segmentationAllowed={options.can_show_alerts && scopeType === "ALL"
-                               && options.subsystems.includes("ETHERNET")} />
+                               && options.subsystems.includes("ETHERNET")}
+                             onFiltersValidity={(valid) => { filtersValid.current = valid; }} />
 
       {submitError ? <div className="alert alert-danger">{submitError}</div> : null}
 

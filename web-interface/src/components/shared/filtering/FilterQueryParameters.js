@@ -1,10 +1,25 @@
-import {OPERATORS} from "./Filters";
+import {operatorByName} from "./FilterDefinitions";
+import {filtersApplied} from "../../../util/Tools";
+import {
+  conditionsOf,
+  fromTree,
+  mappedConditions,
+  sameCondition,
+  strippedFilters,
+  withCondition
+} from "./FilterTree";
 
+// A link can carry anything. What is no condition with a text or a number as value is left out.
+const isCondition = (condition) => !!condition && typeof condition === "object"
+    && typeof condition.field === "string" && typeof condition.operator === "string"
+    && ["string", "number", "boolean"].includes(typeof condition.value);
+
+// Null if the parameter holds no filter on a known field.
 export const queryParametersToFilters = (queryParam, fields) => {
-  let f;
+  let parsed;
   try {
     if (queryParam) {
-      f = JSON.parse(queryParam);
+      parsed = JSON.parse(queryParam);
     } else {
       return null;
     }
@@ -14,41 +29,36 @@ export const queryParametersToFilters = (queryParam, fields) => {
     return null;
   }
 
-  if (!f || Object.keys(f).length === 0) {
+  if (!parsed || typeof parsed !== "object") {
     return null;
   }
 
-  let filters = {};
+  try {
+    const filters = mappedConditions(parsed, (condition) => {
+      if (!isCondition(condition) || !Object.hasOwn(fields, condition.field)) {
+        return null;
+      }
 
-  Object.keys(f).forEach(field => {
-    let filterField = fields[field];
+      const definition = fields[condition.field];
+      const operator = operatorByName(condition.operator);
+      const value = typeof condition.value === "boolean" ? String(condition.value) : condition.value;
 
-    if (filterField) {
-      f[field].forEach(fieldConfig => {
-        let fieldParams = {};
+      return {
+        name: definition.title,
+        field: condition.field,
+        operator: condition.operator,
+        sign: operator ? operator.sign : "",
+        value: value,
+        transformed_value: definition.value_transform ? definition.value_transform(value) : null
+      };
+    });
 
-        fieldParams["name"] = filterField.title;
-        fieldParams["field"] = fieldConfig["field"];
-        fieldParams["operator"] = fieldConfig["operator"];
-        fieldParams["sign"] = translateOperatorSign(fieldConfig["operator"]);
-        fieldParams["value"] = fieldConfig["value"];
-
-        if (filterField.value_transform) {
-          fieldParams["transformed_value"] = filterField.value_transform(fieldConfig["value"]);
-        } else {
-          fieldParams["transformed_value"] = null;
-        }
-
-        if (!filters[field]) {
-          filters[field] = [];
-        }
-
-        filters[field].push(fieldParams);
-      });
-    }
-  });
-
-  return filters;
+    return filtersApplied(filters) ? filters : null;
+  } catch (error) {
+    // A link can carry anything, also groups nested deeper than the browser can walk.
+    console.error(error);
+    return null;
+  }
 }
 
 export const filtersToQueryParameters = (f) => {
@@ -56,51 +66,20 @@ export const filtersToQueryParameters = (f) => {
     return null;
   }
 
-  let queryParam = {};
-
-  Object.keys(f).forEach(field => {
-    f[field].forEach(fieldConfig => {
-      let fieldParams = {};
-
-      fieldParams["field"] = fieldConfig["field"];
-      fieldParams["operator"] = fieldConfig["operator"];
-      fieldParams["value"] = fieldConfig["value"];
-
-      if (!queryParam[field]) {
-        queryParam[field] = [];
-      }
-
-      queryParam[field].push(fieldParams);
-    });
-  });
-
-  return queryParam
+  return strippedFilters(f);
 }
 
-export const sameFilter = (a, b) => a.field === b.field && a.operator === b.operator
-    && String(a.value) === String(b.value);
+export const sameFilter = sameCondition;
 
-// Null if there is no filter to add or it is already among the filters.
+// Null if there is no filter to add or it is already where it would be added.
 export const withFilter = (filters, filter, fields) => {
   if (!filter) return null;
 
-  const current = filters || {};
-  if ((current[filter.field] || []).some((f) => sameFilter(f, filter))) {
-    return null;
-  }
-
   const added = queryParametersToFilters(JSON.stringify({[filter.field]: [filter]}), fields);
-  return {...current, [filter.field]: (current[filter.field] || []).concat(added[filter.field])};
-}
+  if (!added) return null;
 
-const translateOperatorSign = (operator) => {
-  let result = "";
-  Object.keys(OPERATORS).forEach((operatorName) => {
-    const op = OPERATORS[operatorName];
-    if (op.name === operator) {
-      result = op.sign;
-    }
-  });
+  const next = withCondition(filters, conditionsOf(added)[0]);
+  const unchanged = JSON.stringify(strippedFilters(next)) === JSON.stringify(strippedFilters(filters));
 
-  return result;
+  return unchanged ? null : fromTree(next);
 }

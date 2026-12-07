@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
 
 @AutoValue
-public abstract class Filter {
+public abstract class Filter implements FilterNode {
 
     @JsonProperty("field")
     public abstract String field();

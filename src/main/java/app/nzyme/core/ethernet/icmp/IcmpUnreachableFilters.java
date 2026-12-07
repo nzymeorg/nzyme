@@ -41,7 +41,7 @@ public class IcmpUnreachableFilters implements SqlFilterProvider {
             case EQUALS:
                 return column + " = :" + bindId + "::integer";
             case NOT_EQUALS:
-                return column + " <> :" + bindId + "::integer";
+                return notMatching(column + " = :" + bindId + "::integer");
             default:
                 throw new RuntimeException("Invalid operator [" + operator + "] for protocol field.");
         }

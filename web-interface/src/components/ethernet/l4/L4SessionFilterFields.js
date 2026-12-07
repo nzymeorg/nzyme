@@ -32,7 +32,7 @@ export const L4_SESSIONS_FILTER_FIELDS = {
   segments_count: { title: "Segments", type: FILTER_TYPE.NUMERIC },
   session_key: { title: "Session Key", type: FILTER_TYPE.STRING },
   fingerprint: { title: "Fingerprint", type: FILTER_TYPE.STRING },
-  duration: { title: "Duration (ms)", type: FILTER_TYPE.NUMERIC },
+  duration: { title: "Duration (ms)", type: FILTER_TYPE.NUMERIC, aggregated: true },
   tags: { title: "Tags", type: FILTER_TYPE.STRING_ARRAY },
   is_internal: { title: "Internal Connection", type: FILTER_TYPE.BOOLEAN },
   source_is_internal: { title: "Source is Internal", type: FILTER_TYPE.BOOLEAN },

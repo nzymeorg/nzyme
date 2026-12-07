@@ -946,6 +946,138 @@ ul.selected-org-tenant span {
     background-color: rgba(96, 165, 250, 0.1);
 }
 
+.applied-filter-chip--selected,
+.applied-filter-chip--selected:hover {
+    border-color: #8f9bff;
+    box-shadow: 0 0 0 1px #8f9bff;
+}
+
+.applied-filter-group {
+    border-color: #6b7280;
+    background-color: #1c1c22;
+}
+
+.applied-filter-group .applied-filter-group {
+    background-color: #141418;
+}
+
+.applied-filter-group .applied-filter-group .applied-filter-group {
+    background-color: #1c1c22;
+}
+
+.applied-filter-not {
+    border-color: #3d3d49;
+    color: #6b7280;
+}
+
+.applied-filter-not--active {
+    border-color: transparent;
+    background-color: #e8e8ed;
+    color: #1c1c22;
+}
+
+.applied-filter-add {
+    border-color: #3d3d49;
+    color: #6b7280;
+}
+
+.applied-filter-add:hover {
+    border-color: #8f9bff;
+    color: #8f9bff;
+}
+
+.applied-filter-next {
+    border-color: #6b7280;
+    color: #9a9ab0;
+}
+
+select.applied-filter-connector--select option {
+    background-color: #1c1c22;
+    color: #e8e8ed;
+}
+
+.applied-filters-selection-hint {
+    color: #9a9ab0;
+}
+
+.applied-filters-refusal {
+    color: #fda29b;
+}
+
+.filter-expression.form-control {
+    background-color: #25252d;
+    border-color: #33333d;
+    color: #e8e8ed;
+}
+
+.filter-expression.form-control:focus-within {
+    border-color: #7b93db;
+    box-shadow: 0 0 0 2px rgba(123, 147, 219, 0.2);
+}
+
+.filter-expression .cm-editor .cm-content {
+    caret-color: #e8e8ed;
+}
+
+.filter-expression .cm-editor .cm-cursor {
+    border-left-color: #e8e8ed;
+}
+
+.filter-expression .cm-editor .cm-placeholder {
+    color: #6b7280;
+}
+
+.filter-expression-operator {
+    color: #9a9ab0;
+}
+
+.filter-expression-value {
+    color: #5eead4;
+}
+
+.filter-expression-and {
+    color: #60a5fa;
+}
+
+.filter-expression-or {
+    color: #c084fc;
+}
+
+.filter-expression-parenthesis {
+    color: #6b7280;
+}
+
+.filter-expression .cm-editor .cm-tooltip {
+    border-color: #3d3d49;
+    background-color: #1c1c22;
+}
+
+.filter-expression .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li,
+.filter-expression .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected],
+.filter-expression .cm-editor .cm-tooltip-lint {
+    color: #e8e8ed;
+}
+
+.filter-expression .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] {
+    background-color: #2e2e38;
+}
+
+.filter-expression .cm-editor .cm-completionDetail {
+    color: #9a9ab0;
+}
+
+.filter-expression-status {
+    color: #9a9ab0;
+}
+
+.filter-expression-status--error {
+    color: #fda29b;
+}
+
+.filter-expression-status--pending {
+    color: #8f9bff;
+}
+
 .segmentation-overview-view:fullscreen {
     background-color: #1c1c22;
 }

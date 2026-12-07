@@ -39,6 +39,6 @@ export const BSSID_FILTER_FIELDS = {
   signal_strength: { title: "Signal Strength", type: FILTER_TYPE.NUMERIC },
   mode: { title: "Mode", type: FILTER_TYPE.STRING_ARRAY, value_transform: transformMode },
   advertised_ssid: { title: "Advertised SSID", type: FILTER_TYPE.STRING },
-  client_count: { title: "Client Count", type: FILTER_TYPE.NUMERIC },
+  client_count: { title: "Client Count", type: FILTER_TYPE.NUMERIC, aggregated: true },
   security: { title: "Security", type: FILTER_TYPE.STRING_ARRAY, value_transform: transformSecurity }
 }

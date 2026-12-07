@@ -5,6 +5,7 @@ import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.detection.alerts.db.DetectionAlertEntry;
 import app.nzyme.core.detection.alerts.db.DetectionAlertTimelineEntry;
 import app.nzyme.core.floorplans.db.TenantLocationEntry;
+import app.nzyme.core.monitors.MonitorEvaluation;
 import app.nzyme.core.monitors.MonitorType;
 import app.nzyme.core.monitors.Monitors;
 import app.nzyme.core.monitors.db.MonitorEntry;
@@ -18,6 +19,7 @@ import app.nzyme.core.rest.responses.alerts.DetectionAlertTimelineListResponse;
 import app.nzyme.core.rest.responses.monitors.MonitorDetailsResponse;
 import app.nzyme.core.rest.responses.monitors.MonitorListResponse;
 import app.nzyme.core.util.Tools;
+import app.nzyme.core.util.filters.FilterSql;
 import app.nzyme.core.util.filters.Filters;
 import app.nzyme.plugin.Subsystem;
 import app.nzyme.plugin.rest.security.PermissionLevel;
@@ -65,6 +67,8 @@ import java.util.UUID;
 public class MonitorsResource extends TapDataHandlingResource {
 
     private static final Logger LOG = LogManager.getLogger(MonitorsResource.class);
+
+    private static final int MAXIMUM_FILTERS_LENGTH = 100_000;
 
     @Inject
     private NzymeNode nzyme;
@@ -261,6 +265,18 @@ public class MonitorsResource extends TapDataHandlingResource {
         return names;
     }
 
+    // A monitor with filters its list would refuse could be stored and would then fail at every evaluation.
+    private Filters monitorFilters(@Nullable String filters, SecurityContext sc, MonitorType type) {
+        if (filters != null && filters.length() > MAXIMUM_FILTERS_LENGTH) {
+            throw new IllegalArgumentException("The filters of a monitor are too long.");
+        }
+
+        Filters parsed = parseFilters(filters, sc);
+        FilterSql.generate(parsed, MonitorEvaluation.filterProvider(type));
+
+        return parsed;
+    }
+
     private boolean locationExists(@Nullable UUID locationId, UUID organizationId, UUID tenantId) {
         return locationId == null || nzyme.getAuthenticationService()
                 .findTenantLocation(locationId, organizationId, tenantId).isPresent();
@@ -319,7 +335,7 @@ public class MonitorsResource extends TapDataHandlingResource {
                     + "manage permission of the subsystem the monitor type belongs to, for example "
                     + "dot11_monitoring_manage or bluetooth_monitoring_manage.")
     @ApiResponse(responseCode = "201", description = "Monitor created.", content = @Content)
-    @ApiResponse(responseCode = "400", description = "The location does not exist.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The location does not exist, or the filters are not valid for the monitor type or longer than 100,000 characters.", content = @Content)
     @ApiResponse(responseCode = "403", description = "A referenced tap is not accessible, the tenant is not accessible, or the calling user cannot manage this monitor type.", content = @Content)
     public Response create(@Parameter(hidden = true) @Context SecurityContext sc,
                            @RequestBody(description = "Name, filters, interval, lookback, trigger condition, taps and the owning tenant of the new monitor.", required = true, content = @Content(mediaType = "application/json")) @Valid CreateMonitorRequest req,
@@ -369,7 +385,7 @@ public class MonitorsResource extends TapDataHandlingResource {
                 req.triggerCondition(),
                 req.interval(),
                 req.lookback(),
-                parseFilters(req.filters(), sc),
+                monitorFilters(req.filters(), sc, monitorType),
                 req.organizationId(),
                 req.tenantId()
         );
@@ -386,7 +402,7 @@ public class MonitorsResource extends TapDataHandlingResource {
                     + "information and is removed when it is omitted there. Interval and lookback are in "
                     + "minutes. Requires the manage permission of the subsystem the monitor type belongs to.")
     @ApiResponse(responseCode = "200", description = "Monitor updated.", content = @Content)
-    @ApiResponse(responseCode = "400", description = "Trigger condition, interval or lookback are out of range, or the location does not exist.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Trigger condition, interval or lookback are out of range, the location does not exist, or the filters are not valid for the monitor type or longer than 100,000 characters.", content = @Content)
     @ApiResponse(responseCode = "403", description = "A referenced tap is not accessible or the calling user cannot manage this monitor type.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Monitor not found or not accessible by the calling user.", content = @Content)
     public Response update(@Parameter(hidden = true) @Context SecurityContext sc,
@@ -408,6 +424,10 @@ public class MonitorsResource extends TapDataHandlingResource {
         if (!AssetTagFilterGuard.permitted(nzyme, user, req.filters())) {
             return Response.status(Response.Status.FORBIDDEN).build();
         }
+
+        // Before anything is written, so that a monitor is not left half updated.
+        Filters filters = req.filters() == null || req.filters().isBlank()
+                ? null : monitorFilters(req.filters(), sc, MonitorType.valueOf(monitor.get().type()));
 
         if (req.name() != null && !req.name().isBlank() && req.description() != null
                 && req.triggerCondition() != null && req.interval() != null && req.lookback() != null) {
@@ -431,7 +451,7 @@ public class MonitorsResource extends TapDataHandlingResource {
             );
         }
 
-        if (req.filters() != null && !req.filters().isBlank()) {
+        if (filters != null) {
             List<UUID> tapUuids;
             if (req.taps() == null) {
                 // All taps selected.
@@ -450,7 +470,7 @@ public class MonitorsResource extends TapDataHandlingResource {
             }
 
             nzyme.getMonitors().updateMonitorFilterInformation(
-                    monitor.get().uuid(), tapUuids, parseFilters(req.filters(), sc)
+                    monitor.get().uuid(), tapUuids, filters
             );
         }
 

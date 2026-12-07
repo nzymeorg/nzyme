@@ -1,5 +1,6 @@
 import Store from './Store'
 import {toast} from "react-toastify";
+import {requestFilters} from "../components/shared/filtering/FilterTree";
 
 const axios = require('axios')
 
@@ -9,7 +10,8 @@ const axiosInstance = axios.create({
       return Object.entries(params)
         .filter(([, value]) => value !== undefined && value !== null)
         .map(([key, value]) => {
-          const v = typeof value === 'object' ? JSON.stringify(value) : value;
+          const v = typeof value === 'object'
+              ? JSON.stringify(key === "filters" && !Array.isArray(value) ? requestFilters(value) : value) : value;
           return `${encodeURIComponent(key)}=${encodeURIComponent(v)}`;
         })
         .join('&');

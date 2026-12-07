@@ -5,6 +5,7 @@ import {Absolute} from "../../shared/timerange/TimeRange";
 import {countryName, filteredLink, formatBytes, formatCount, UNRESOLVED_EXTERNAL_LABEL} from "../assets/details/AssetProfileHelpers";
 import {countryCentroid} from "../../shared/maps/CountryCentroids";
 import {shortenIpAddress} from "../shared/IPAddress";
+import {strippedFilters, withFieldsReplaced} from "../../shared/filtering/FilterTree";
 
 export const INTERNAL_LEVELS = [["HOST", "Addresses"], ["SUBNET", "Networks"], ["TAP", "Taps"]];
 export const EXTERNAL_LEVELS = [["NETWORK", "Autonomous systems"], ["COUNTRY", "Countries"], ["HOST", "Addresses"]];
@@ -288,20 +289,14 @@ export function serviceSessionFilters(service) {
   return tag ? {tags: [{field: "tags", operator: "contains", value: tag}]} : null;
 }
 
-const linkFilters = (pageFilters) => {
-  const filters = {};
-  Object.keys(pageFilters || {}).forEach((field) => {
-    filters[field] = pageFilters[field].map((f) => ({field: f.field, operator: f.operator, value: f.value}));
-  });
-  return filters;
-}
+const linkFilters = (pageFilters) => strippedFilters(pageFilters);
 
 const rangedLink = (route, filters, timeRange) => filteredLink(route, filters)
     + "&tr_timerange=" + encodeURIComponent(JSON.stringify(serializeTimeRange(timeRange)));
 
 // Extra filters win over page filters on the same field.
 export function sessionsLink(pageFilters, extraFilters, timeRange, timeWindow) {
-  const filters = Object.assign(linkFilters(pageFilters), extraFilters || {});
+  const filters = linkFilters(withFieldsReplaced(pageFilters, extraFilters));
   const range = timeWindow ? Absolute(new Date(timeWindow.from), new Date(timeWindow.to)) : timeRange;
 
   return rangedLink(ApiRoutes.ETHERNET.L4.SESSIONS, filters, range);

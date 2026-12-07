@@ -1,4 +1,5 @@
 import RESTClient from "../../util/RESTClient";
+import {requestFilters} from "../../components/shared/filtering/FilterTree";
 
 export default class AssetsService {
 
@@ -379,7 +380,7 @@ export default class AssetsService {
     const params = new URLSearchParams();
     params.set("time_range", JSON.stringify(timeRange));
     if (filters) {
-      params.set("filters", JSON.stringify(filters));
+      params.set("filters", JSON.stringify(requestFilters(filters)));
     }
 
     return params.toString();

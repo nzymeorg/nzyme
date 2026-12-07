@@ -1,4 +1,5 @@
-import {FIELD_TYPE, OPERATORS} from "../../shared/filtering/Filters";
+import {FIELD_TYPE, operatorByName} from "../../shared/filtering/FilterDefinitions";
+import {isGroup, mappedConditions, toTree} from "../../shared/filtering/FilterTree";
 
 /*
  * A filter means what it means on the node, where text is compared as it is written, with one exception: the
@@ -40,7 +41,8 @@ const MATCHERS = {
 };
 
 const listOperator = (name) => {
-  return Object.values(OPERATORS).find((operator) => operator.name === name && operator.field_type === FIELD_TYPE.SELECT);
+  const operator = operatorByName(name);
+  return operator && operator.field_type === FIELD_TYPE.SELECT ? operator : undefined;
 }
 
 const filterMatches = (value, filter) => {
@@ -60,16 +62,22 @@ const filterMatches = (value, filter) => {
   return false;
 }
 
+// A filter on a field the table cannot evaluate is left out, also where it is one of several alternatives.
 export const rowMatches = (row, filters, fields) => {
-  return Object.keys(filters || {}).every((name) => {
-    const field = fields[name];
-    if (!field || !field.value || filters[name].length === 0) {
-      return true;
+  const evaluated = mappedConditions(filters, (filter) => {
+    return fields[filter.field] && fields[filter.field].value ? filter : null;
+  });
+
+  const matches = (node) => {
+    if (!isGroup(node)) {
+      return filterMatches(fields[node.field].value(row), node);
     }
 
-    const value = field.value(row);
-    return filters[name].some((filter) => filterMatches(value, filter));
-  });
+    const matched = node.op === "or" ? node.items.some(matches) : node.items.every(matches);
+    return node.not ? !matched : matched;
+  }
+
+  return matches(toTree(evaluated));
 }
 
 export const pageWithin = (page, total, perPage) => {

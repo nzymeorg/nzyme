@@ -16,7 +16,8 @@ import {EXTERNAL_LEVELS, INTERNAL_LEVELS} from "../ethernet/topology/TopologyDat
 const newId = () => "w-" + Math.random().toString(36).substring(2, 10);
 
 export default function DashboardLayoutEditor({widgets, setWidgets, windowMinutes, metrics, alertsAllowed,
-                                                subsystems, topologyAllowed, segmentationAllowed}) {
+                                                subsystems, topologyAllowed, segmentationAllowed,
+                                                onFiltersValidity}) {
 
   const canvas = useRef(null);
   const drag = useRef(null);
@@ -307,13 +308,15 @@ export default function DashboardLayoutEditor({widgets, setWidgets, windowMinute
                 <label className="form-label">Filters <small>Optional</small></label>
                 <Filters key={selected.id}
                          embedded={true}
+                         partOfForm={true}
                          filters={queryParametersToFilters(selected.options.filters, L4_SESSIONS_FILTER_FIELDS)}
                          setFilters={(filters) => setOption("filters", filters && Object.keys(filters).length > 0
                            ? JSON.stringify(filtersToQueryParameters(filters)) : null)}
                          fields={L4_SESSIONS_FILTER_FIELDS}
-                         quickFilters={L4_SESSIONS_QUICK_FILTERS} />
+                         quickFilters={L4_SESSIONS_QUICK_FILTERS}
+                         onInputValidity={onFiltersValidity} />
                 <div className="form-text">
-                  The topology shows the connections of the last 30 seconds that match all filters.
+                  The topology shows the connections of the last 30 seconds that match the filters.
                 </div>
               </div>
             </React.Fragment> : null}

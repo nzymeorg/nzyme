@@ -1,6 +1,30 @@
 package app.nzyme.core.monitors;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.assets.AssetFilters;
+import app.nzyme.core.bluetooth.BluetoothDeviceFilters;
+import app.nzyme.core.dot11.db.filters.Dot11BSSIDFilters;
+import app.nzyme.core.dot11.db.filters.Dot11ChannelSwitchFilters;
+import app.nzyme.core.dot11.db.filters.Dot11ConnectedClientFilters;
+import app.nzyme.core.dot11.db.filters.Dot11DisconnectedClientFilters;
+import app.nzyme.core.dot11.db.filters.Dot11DiscoFilters;
+import app.nzyme.core.ethernet.arp.ARPFilters;
+import app.nzyme.core.ethernet.dhcp.DHCPFilters;
+import app.nzyme.core.ethernet.dns.filters.DnsFilters;
+import app.nzyme.core.ethernet.ipv6transition.Ipv6TransitionFilters;
+import app.nzyme.core.ethernet.l4.filters.L4Filters;
+import app.nzyme.core.ethernet.nat.NATTraversalDiscoveryFilters;
+import app.nzyme.core.ethernet.nat.STUNNegotiationFilters;
+import app.nzyme.core.ethernet.ndp.NdpFilters;
+import app.nzyme.core.ethernet.portalintegrity.PortalIntegrityReportFilters;
+import app.nzyme.core.ethernet.rtsp.RTSPFilters;
+import app.nzyme.core.ethernet.socks.SOCKSFilters;
+import app.nzyme.core.ethernet.ssh.SSHFilters;
+import app.nzyme.core.ethernet.time.ntp.NTPFilters;
+import app.nzyme.core.ethernet.tls.TLSCertificateFilters;
+import app.nzyme.core.ethernet.tls.TLSSessionFilters;
+import app.nzyme.core.ethernet.vpn.VPNFilters;
+import app.nzyme.core.ethernet.webrtc.WebRTCFilters;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.monitors.db.MonitorEntry;
 import app.nzyme.core.taps.Tap;
@@ -8,6 +32,7 @@ import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.FilterParser;
 import app.nzyme.core.util.filters.FilterScope;
 import app.nzyme.core.util.filters.Filters;
+import app.nzyme.core.util.filters.SqlFilterProvider;
 import com.google.common.collect.Maps;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -25,6 +50,36 @@ public class MonitorEvaluation {
 
     public MonitorEvaluation(NzymeNode nzyme) {
         this.nzyme = nzyme;
+    }
+
+    // The filters of a monitor are those of the list its type counts.
+    public static SqlFilterProvider filterProvider(MonitorType type) {
+        return switch (type) {
+            case DOT11_BSSID -> new Dot11BSSIDFilters();
+            case DOT11_CLIENT_CONNECTED -> new Dot11ConnectedClientFilters();
+            case DOT11_CLIENT_DISCONNECTED -> new Dot11DisconnectedClientFilters();
+            case DOT11_DISCO_FRAME -> new Dot11DiscoFilters();
+            case DOT11_CHANNEL_SWITCH -> new Dot11ChannelSwitchFilters();
+            case BLUETOOTH_DEVICE -> new BluetoothDeviceFilters();
+            case ETHERNET_ASSET -> new AssetFilters();
+            case ETHERNET_L4_SESSION -> new L4Filters();
+            case ETHERNET_DNS_TRANSACTION -> new DnsFilters();
+            case ETHERNET_DHCP_TRANSACTION -> new DHCPFilters();
+            case ETHERNET_ARP_PACKET -> new ARPFilters();
+            case ETHERNET_NDP_MESSAGE -> new NdpFilters();
+            case ETHERNET_SSH_SESSION -> new SSHFilters();
+            case ETHERNET_SOCKS_TUNNEL -> new SOCKSFilters();
+            case ETHERNET_VPN_TUNNEL -> new VPNFilters();
+            case ETHERNET_IPV6_TRANSITION_TUNNEL -> new Ipv6TransitionFilters();
+            case ETHERNET_TLS_SESSION -> new TLSSessionFilters();
+            case ETHERNET_TLS_CERTIFICATE -> new TLSCertificateFilters();
+            case ETHERNET_RTSP_STREAM -> new RTSPFilters();
+            case ETHERNET_WEBRTC_SESSION -> new WebRTCFilters();
+            case ETHERNET_NTP_TRANSACTION -> new NTPFilters();
+            case ETHERNET_STUN_DISCOVERY -> new NATTraversalDiscoveryFilters();
+            case ETHERNET_STUN_CONNECTION -> new STUNNegotiationFilters();
+            case ETHERNET_PORTAL_INTEGRITY_REPORT -> new PortalIntegrityReportFilters();
+        };
     }
 
     public void evaluate(MonitorEntry monitor, MonitorType type, TimeRange lookback, DateTime at) {
