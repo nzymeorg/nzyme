@@ -35,7 +35,7 @@ export default function BluetoothMonitorsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/bluetooth-monitors" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/bluetooth-monitors" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

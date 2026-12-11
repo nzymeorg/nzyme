@@ -78,7 +78,7 @@ export default function Dot11MonitorsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/wifi-monitors" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/wifi-monitors" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

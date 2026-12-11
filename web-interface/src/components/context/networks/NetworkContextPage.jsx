@@ -34,7 +34,7 @@ export default function NetworksContextPage() {
           </div>
 
           <div className="col-md-4 text-end">
-            <a href="https://go.nzyme.org/context" className="btn btn-secondary">Help</a>{' '}
+            <a href="https://go.nzyme.org/context" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>{' '}
             <WithPermission permission="network_context_manage">
               <Link className="btn btn-primary" to={ApiRoutes.CONTEXT.NETWORKS.CREATE}>Create Context</Link>
             </WithPermission>

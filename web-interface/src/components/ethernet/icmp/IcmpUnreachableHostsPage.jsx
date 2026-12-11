@@ -162,7 +162,7 @@ export default function IcmpUnreachableHostsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-icmp-unreachable-hosts" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/ethernet-icmp-unreachable-hosts" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

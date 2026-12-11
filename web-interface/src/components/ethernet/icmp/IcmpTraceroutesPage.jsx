@@ -177,7 +177,7 @@ export default function IcmpTraceroutesPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-icmp-traceroutes" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/ethernet-icmp-traceroutes" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

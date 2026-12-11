@@ -110,7 +110,7 @@ export default function ReconScansPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-recon" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/ethernet-recon" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

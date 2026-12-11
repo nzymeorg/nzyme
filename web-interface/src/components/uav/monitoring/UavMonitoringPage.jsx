@@ -18,7 +18,7 @@ export default function UavMonitoringPage() {
           </div>
 
           <div className="col-md-2 text-end">
-            <a href="https://go.nzyme.org/uav-monitoring" className="btn btn-secondary">Help</a>
+            <a href="https://go.nzyme.org/uav-monitoring" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>
           </div>
         </div>
 

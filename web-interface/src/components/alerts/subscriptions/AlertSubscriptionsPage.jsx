@@ -15,7 +15,7 @@ function AlertSubscriptionsPage() {
           </div>
 
           <div className="col-md-2">
-            <a href="https://go.nzyme.org/detection-alerts-subscriptions" className="btn btn-secondary float-end">
+            <a href="https://go.nzyme.org/detection-alerts-subscriptions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">
               Help
             </a>
           </div>

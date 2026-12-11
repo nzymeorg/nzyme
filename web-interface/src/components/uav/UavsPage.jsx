@@ -62,7 +62,7 @@ export default function UavsPage() {
           </div>
 
           <div className="col-2 text-end">
-            <a href="https://go.nzyme.org/uavs" className="btn btn-secondary">Help</a>
+            <a href="https://go.nzyme.org/uavs" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>
           </div>
         </div>
 

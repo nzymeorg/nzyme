@@ -70,7 +70,7 @@ export default function LocationsTable() {
 
   const noLocationsConfigured = (
     <div className="alert alert-info mb-0">No locations configured. Learn more about
-      locations in the <a href="https://go.nzyme.org/locations">documentation</a>.</div>
+      locations in the <a href="https://go.nzyme.org/locations" target="_blank" rel="noreferrer">documentation</a>.</div>
   )
 
   if (locations.length === 0 && !showNoLocation) {

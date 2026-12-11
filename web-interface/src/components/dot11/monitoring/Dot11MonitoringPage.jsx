@@ -19,7 +19,7 @@ function Dot11MonitoringPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/wifi-network-monitoring" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/wifi-network-monitoring" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

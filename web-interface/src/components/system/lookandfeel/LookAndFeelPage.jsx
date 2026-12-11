@@ -19,7 +19,7 @@ export default function LookAndFeelPage(props) {
 
         <div className="alert alert-warning mt-1">
           <p>
-            Remember that Nzyme is licensed under the <a href="https://go.nzyme.org/license">Server Side Public
+            Remember that Nzyme is licensed under the <a href="https://go.nzyme.org/license" target="_blank" rel="noreferrer">Server Side Public
             License</a> (SSPL), which <strong>does not permit making the functionality of the program available to
             third parties as a service</strong> without meeting certain conditions.
           </p>
@@ -30,7 +30,7 @@ export default function LookAndFeelPage(props) {
           </p>
 
           <p className="mb-0">
-            Please <a href="https://go.nzyme.org/contact">contact us</a> if you have any questions.
+            Please <a href="https://go.nzyme.org/contact" target="_blank" rel="noreferrer">contact us</a> if you have any questions.
           </p>
         </div>
 

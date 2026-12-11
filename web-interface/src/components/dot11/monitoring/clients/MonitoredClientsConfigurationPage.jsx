@@ -82,7 +82,7 @@ export default function MonitoredClientsConfigurationPage() {
           </div>
           <div className="col-md-5">
             <span className="float-end">
-              <a className="btn btn-secondary" href="https://go.nzyme.org/wifi-client-monitoring">Help</a>&nbsp;
+              <a className="btn btn-secondary" href="https://go.nzyme.org/wifi-client-monitoring" target="_blank" rel="noreferrer">Help</a>&nbsp;
               <Link className="btn btn-primary" to={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(uuid)}>Back</Link>
             </span>
           </div>

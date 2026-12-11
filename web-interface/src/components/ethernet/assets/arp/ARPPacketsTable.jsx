@@ -9,8 +9,7 @@ import AssetName from "../../shared/AssetName";
 import L4Address from "../../shared/L4Address";
 import FilterValueIcon from "../../../shared/filtering/FilterValueIcon";
 import {ARP_FILTER_FIELDS} from "./ARPFilterFields";
-import {marked} from "marked";
-import createDOMPurify from "dompurify";
+import {renderMarkdown} from "../../../../util/Markdown";
 
 export default function ARPPacketsTable(props) {
 
@@ -25,7 +24,6 @@ export default function ARPPacketsTable(props) {
   const orderDirection = props.orderDirection;
 
   const [expandedRow, setExpandedRow] = useState(null);
-  const DOMPurify = createDOMPurify(window);
 
   const columnSorting = (columnName) => {
     return <ColumnSorting thisColumn={columnName}
@@ -41,7 +39,7 @@ export default function ARPPacketsTable(props) {
     }
 
     return <tr><td colSpan={8}>
-      <div className="arp-description" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(p.description)) }} />
+      <div className="arp-description" dangerouslySetInnerHTML={{ __html: renderMarkdown(p.description) }} />
     </td></tr>
   }
 

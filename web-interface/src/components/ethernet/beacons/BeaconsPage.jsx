@@ -112,7 +112,7 @@ export default function BeaconsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-beacons" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/ethernet-beacons" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

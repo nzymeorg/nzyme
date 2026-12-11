@@ -107,7 +107,7 @@ export default function TenantQuotasPage() {
                 </p>
 
                 <p className="text-muted">
-                  You can <a href="https://go.nzyme.org/quotas">learn more about quotas in the documentation</a>.
+                  You can <a href="https://go.nzyme.org/quotas" target="_blank" rel="noreferrer">learn more about quotas in the documentation</a>.
                 </p>
 
                 <TenantQuotasTable organization={organization}

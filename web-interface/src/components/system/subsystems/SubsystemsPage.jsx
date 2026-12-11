@@ -17,7 +17,7 @@ export default function SubsystemsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/subsystems" className="float-end btn btn-secondary">Help</a>
+          <a href="https://go.nzyme.org/subsystems" target="_blank" rel="noreferrer" className="float-end btn btn-secondary">Help</a>
         </div>
       </div>
 

@@ -114,7 +114,7 @@ function TLSCertificateDetailsPage() {
                   </p>
 
                   <p>
-                    Learn more about this in the <a href="https://go.nzyme.org/load-tlscert-disk">Nzyme documentation</a>.
+                    Learn more about this in the <a href="https://go.nzyme.org/load-tlscert-disk" target="_blank" rel="noreferrer">Nzyme documentation</a>.
                   </p>
 
                   <p>

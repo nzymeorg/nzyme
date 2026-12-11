@@ -66,7 +66,7 @@ export default function BeaconExclusionsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-beacons-exclusions" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/ethernet-beacons-exclusions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

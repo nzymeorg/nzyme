@@ -66,7 +66,7 @@ export default function SpoofingExclusionsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-spoofing-exclusions" className="btn btn-secondary float-end">Help</a>
+          <a href="https://go.nzyme.org/ethernet-spoofing-exclusions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
         </div>
       </div>
 

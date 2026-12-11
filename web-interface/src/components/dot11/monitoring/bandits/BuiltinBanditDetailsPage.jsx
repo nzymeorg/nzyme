@@ -74,7 +74,7 @@ function BuiltinBanditDetailsPage() {
 
                 <p>
                   You can learn more about fingerprints in
-                  the <a href="https://go.nzyme.org/wifi-fingerprinting">documentation</a>
+                  the <a href="https://go.nzyme.org/wifi-fingerprinting" target="_blank" rel="noreferrer">documentation</a>
                 </p>
 
                 <BanditFingerprints fingerprints={bandit.fingerprints} />

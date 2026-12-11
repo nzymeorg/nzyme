@@ -32,7 +32,7 @@ function AlertsPage() {
           </div>
 
           <div className="col-2">
-            <a href="https://go.nzyme.org/detection-alerts" className="btn btn-secondary float-end">Help</a>
+            <a href="https://go.nzyme.org/detection-alerts" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
           </div>
         </div>
 

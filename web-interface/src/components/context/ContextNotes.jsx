@@ -1,8 +1,5 @@
 import React from "react";
-import createDOMPurify from 'dompurify'
-import {marked} from "marked";
-
-const DOMPurify = createDOMPurify(window);
+import {renderMarkdown} from "../../util/Markdown";
 
 function ContextNotes(props) {
 
@@ -15,7 +12,7 @@ function ContextNotes(props) {
   }
 
   return <div className="rendered-markdown"
-              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(notes)) }} />;
+              dangerouslySetInnerHTML={{ __html: renderMarkdown(notes) }} />;
 
 }
 
