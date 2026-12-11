@@ -68,6 +68,10 @@ import app.nzyme.core.events.db.EventEntryMapper;
 import app.nzyme.core.events.db.SubscriptionEntryMapper;
 import app.nzyme.core.floorplans.db.TenantLocationEntryMapper;
 import app.nzyme.core.floorplans.db.TenantLocationFloorEntryMapper;
+import app.nzyme.core.floorplans.db.FloorShapeEntryMapper;
+import app.nzyme.core.floorplans.db.InfrastructureEntryMapper;
+import app.nzyme.core.floorplans.db.ConnectionEntryMapper;
+import app.nzyme.core.floorplans.db.TapAttachmentEntryMapper;
 import app.nzyme.core.monitoring.GaugeEntryAverageMapper;
 import app.nzyme.core.monitoring.TimerEntryAverageMapper;
 import app.nzyme.core.monitoring.TimerEntryMapper;
@@ -268,6 +272,10 @@ public class DatabaseImpl implements Database {
                 .registerRowMapper(new ClientSignalStrengthResultMapper())
                 .registerRowMapper(new TenantLocationEntryMapper())
                 .registerRowMapper(new TenantLocationFloorEntryMapper())
+                .registerRowMapper(new FloorShapeEntryMapper())
+                .registerRowMapper(new InfrastructureEntryMapper())
+                .registerRowMapper(new ConnectionEntryMapper())
+                .registerRowMapper(new TapAttachmentEntryMapper())
                 .registerRowMapper(new TapBasedSignalStrengthResultHistogramEntryMapper())
                 .registerRowMapper(new TapMetricsTimerHistogramAggregationMapper())
                 .registerRowMapper(new Dot11FrequencyAndChannelWidthEntryMapper())

@@ -18,7 +18,8 @@ import java.util.Map;
 public class ManagementSearch {
 
     public static List<SearchSource> sources() {
-        return List.of(new Monitors(), new Dashboards(), new Locations(), new Taps(), new Administration());
+        return List.of(new Monitors(), new Dashboards(), new Locations(), new Buildings(), new Taps(),
+                new Administration());
     }
 
     private static class Monitors extends SqlSearchSource {
@@ -185,7 +186,7 @@ public class ManagementSearch {
             SearchConditions floors = new SearchConditions(term).uuid("f.uuid").contains("f.name");
 
             for (Map<String, Object> row : rows(handle, "SELECT f.name, f.number, f.updated_at, "
-                    + "l.uuid AS location_uuid, l.name AS location_name FROM auth_tenants_locations_floors f "
+                    + "l.uuid AS location_uuid, l.name AS location_name FROM location_floors f "
                     + "JOIN auth_tenants_locations l ON l.uuid = f.location_id "
                     + "WHERE l.organization_id = :organization_id AND l.tenant_id = :tenant_id "
                     + "AND " + floors.sql() + " "
@@ -202,6 +203,115 @@ public class ManagementSearch {
             }
 
             return merged(hits, request);
+        }
+
+    }
+
+    private static class Buildings extends SqlSearchSource {
+
+        private static final Map<String, String> DEVICE_TYPES = Map.of(
+                "SWITCH", "Switch",
+                "ROUTER", "Router",
+                "FIREWALL", "Firewall",
+                "ISP_HANDOFF", "ISP handoff",
+                "ACCESS_POINT", "Access point"
+        );
+
+        private static final String FLOOR_COLUMNS = "f.uuid AS floor_uuid, f.number AS floor_number, "
+                + "f.name AS floor_name, l.uuid AS location_uuid, l.name AS location_name ";
+
+        @Override
+        public String id() {
+            return "buildings";
+        }
+
+        @Override
+        public String title() {
+            return "Buildings";
+        }
+
+        @Override
+        public boolean applies(SearchTerm term, SearchScope scope) {
+            return !term.isAnyOf(SearchTerm.Kind.IP, SearchTerm.Kind.CIDR);
+        }
+
+        @Override
+        public Result search(Handle handle, Request request) {
+            SearchTerm term = request.term();
+            List<SearchHitResponse> hits = Lists.newArrayList();
+
+            String bssid = term.is(SearchTerm.Kind.MAC) ? "b.bssid = :s_mac"
+                    : term.is(SearchTerm.Kind.MAC_PREFIX) ? "b.bssid LIKE :s_mac_prefix" : null;
+            String ofDevice = "FROM location_infrastructure_bssids b WHERE b.infrastructure_id = i.uuid AND ";
+
+            SearchConditions devices = new SearchConditions(term).uuid("i.uuid").mac("i.mac_address")
+                    .contains("i.name", "i.type_label");
+            if (bssid != null) {
+                devices.custom("EXISTS (SELECT 1 " + ofDevice + bssid + ")");
+            }
+
+            for (Map<String, Object> row : rows(handle, "SELECT i.uuid, i.name, i.device_type, i.type_label, "
+                    + "i.mac_address, i.updated_at, "
+                    + (bssid == null ? "NULL" : "(SELECT MIN(b.bssid) " + ofDevice + bssid + ")") + " AS bssid, "
+                    + FLOOR_COLUMNS
+                    + "FROM location_infrastructure i "
+                    + "JOIN location_floors f ON f.uuid = i.floor_id "
+                    + "JOIN auth_tenants_locations l ON l.uuid = f.location_id "
+                    + "WHERE l.organization_id = :organization_id AND l.tenant_id = :tenant_id "
+                    + "AND " + devices.sql() + " "
+                    + "ORDER BY " + bestFirst("i.name") + ", i.name ASC, i.uuid ASC LIMIT :cap", devices, request)) {
+                String type = DEVICE_TYPES.get(text(row, "device_type"));
+                if (type == null) {
+                    type = text(row, "type_label") == null ? "Device" : text(row, "type_label");
+                }
+
+                hits.add(hit(
+                        "INFRASTRUCTURE_DEVICE",
+                        text(row, "name"),
+                        type + " on " + place(row),
+                        facts(term)
+                                .add("MAC Address", row.get("mac_address"))
+                                .add("BSSID", row.get("bssid"))
+                                .build(),
+                        time(row, "updated_at"),
+                        score(term, text(row, "name"), text(row, "uuid")),
+                        link("LOCATION_FLOOR", "location", text(row, "location_uuid"), "floor", text(row, "floor_uuid"))
+                ));
+            }
+
+            if (!term.isAnyOf(SearchTerm.Kind.MAC, SearchTerm.Kind.MAC_PREFIX)) {
+                SearchConditions rooms = new SearchConditions(term).uuid("s.uuid").contains("s.name");
+
+                for (Map<String, Object> row : rows(handle, "SELECT s.uuid, s.name, f.updated_at, "
+                        + FLOOR_COLUMNS
+                        + "FROM location_floor_shapes s "
+                        + "JOIN location_floors f ON f.uuid = s.floor_id "
+                        + "JOIN auth_tenants_locations l ON l.uuid = f.location_id "
+                        + "WHERE l.organization_id = :organization_id AND l.tenant_id = :tenant_id "
+                        + "AND s.kind = 'ROOM' AND " + rooms.sql() + " "
+                        + "ORDER BY " + bestFirst("s.name") + ", s.name ASC, s.uuid ASC LIMIT :cap", rooms, request)) {
+                    hits.add(hit(
+                            "ROOM",
+                            text(row, "name"),
+                            "Room on " + place(row),
+                            facts(term).build(),
+                            time(row, "updated_at"),
+                            score(term, text(row, "name"), text(row, "uuid")),
+                            link("LOCATION_FLOOR", "location", text(row, "location_uuid"),
+                                    "floor", text(row, "floor_uuid"))
+                    ));
+                }
+            }
+
+            return merged(hits, request);
+        }
+
+        private static String place(Map<String, Object> row) {
+            long number = number(row, "floor_number");
+            String floor = text(row, "floor_name") == null
+                    ? "Floor " + (number < 0 ? "B" + (-number) : String.valueOf(number)) : text(row, "floor_name");
+
+            return floor + " of location " + text(row, "location_name");
         }
 
     }

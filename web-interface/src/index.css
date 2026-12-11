@@ -1147,24 +1147,132 @@ img.leaflet-marker-draggable {
     cursor: move;
 }
 
-span.floorplan-tooltip-title {
-    font-size: 13px;
-    font-weight: bold;
+div.building-stage {
+    position: relative;
+    height: 620px;
+    border: 1px solid #e6e6e6;
+    border-radius: 4px;
+    background-color: #ffffff;
+    overflow: hidden;
+}
+
+div.building-stage:fullscreen {
+    height: 100% !important;
+    border: 0;
+    border-radius: 0;
+}
+
+div.building-stage canvas {
     display: block;
-    border-bottom: 1px dotted #000;
-    margin-bottom: 8px;
-    padding-bottom: 2px;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    outline: none;
 }
 
-.leaflet-control-messagebox {
-    border: 1px solid #6c757d !important;
-    color: #6c757d !important;
-    background-color: #fff !important;
+div.building-stage-controls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
 }
 
-div.floorplan-floor-selector {
-    border: 1px dashed #ccc;
-    padding: 12px;
+div.building-stage-controls .btn {
+    margin-left: 4px;
+    background-color: #f9f9f9;
+}
+
+div.building-stage-hint {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    max-width: calc(100% - 170px);
+    padding: 2px 6px;
+    border-radius: 3px;
+    background-color: #ffffff;
+    color: #6c757d;
+    font-size: 12px;
+    pointer-events: none;
+}
+
+input.building-length-input {
+    position: absolute;
+    width: 92px;
+    padding: 3px 6px;
+    border: 2px solid #1d30d7;
+    border-radius: 4px;
+    font-family: "Geist Mono", monospace;
+    font-size: 12px;
+    transform: translate(-50%, -50%);
+}
+
+div.building-floors {
+    max-height: 330px;
+    overflow-y: auto;
+}
+
+div.building-bssid-choices {
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+@media (min-width: 1400px) {
+    div.building-side {
+        position: relative;
+    }
+
+    div.building-side-cards {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: calc(var(--bs-gutter-x) * .5);
+        right: calc(var(--bs-gutter-x) * .5);
+        display: flex;
+        flex-direction: column;
+    }
+
+    div.building-side-selection {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    div.building-side-selection > div.card {
+        max-height: 100%;
+        overflow-y: auto;
+    }
+}
+
+div.building-create-menu.show {
+    display: flex;
+    flex-wrap: wrap;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    max-height: 70vh;
+    overflow-y: auto;
+}
+
+div.building-create-menu > div {
+    flex: 0 0 auto;
+    min-width: 170px;
+}
+
+tr.building-row,
+tr.building-floor-run {
+    cursor: pointer;
+}
+
+tr.building-floor-run td {
+    color: #6c757d;
+}
+
+@media (max-width: 768px) {
+    div.building-stage {
+        height: 460px;
+    }
+
+    div.building-stage-hint {
+        max-width: calc(100% - 20px);
+        bottom: 34px;
+    }
 }
 
 div.card-title h3 {

@@ -88,6 +88,20 @@ class BluetoothService {
     )
   }
 
+  findDeviceLocation(mac, locationUuid, floorUuid, timeRange, setResult, setErrorMessage) {
+    RESTClient.get(`/bluetooth/devices/show/${mac}/location`, { time_range: timeRange, location_uuid: locationUuid, floor_uuid: floorUuid },
+        (response) => {
+          setErrorMessage(null);
+          setResult(response.data);
+        }, (error) => {
+          if (error.response && [400, 503].includes(error.response.status) && error.response.data && error.response.data.message) {
+            setErrorMessage(error.response.data.message);
+          } else {
+            setErrorMessage("Unexpected error.");
+          }
+        })
+  }
+
   findAllRules(setRules, limit, offset) {
     RESTClient.get("/bluetooth/monitoring/rules", { limit: limit, offset: offset },
       (response) => setRules(response.data)

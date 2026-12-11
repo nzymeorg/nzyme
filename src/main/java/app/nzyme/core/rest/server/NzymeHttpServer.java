@@ -80,7 +80,6 @@ public class NzymeHttpServer {
 
     public static final int DEFAULT_MAX_POST_SIZE = 52428800;
 
-    // Must be at least 5MB (for floor plan upload).
     private static final int SMALLEST_MAX_POST_SIZE = 5242880;
 
     public static int maxPostSize(NzymeNode nzyme) {

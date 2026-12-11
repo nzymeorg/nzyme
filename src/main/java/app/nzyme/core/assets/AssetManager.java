@@ -314,6 +314,28 @@ public class AssetManager {
         );
     }
 
+    public record AssetState(UUID uuid, boolean isActive) { }
+
+    public Map<String, AssetState> findAssetStatesByMacs(Collection<String> macs, UUID organizationId, UUID tenantId) {
+        Map<String, AssetState> states = Maps.newHashMap();
+        if (macs.isEmpty()) {
+            return states;
+        }
+
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createQuery("SELECT a.mac, a.uuid, " + ACTIVE_CONDITION + " AS is_active FROM assets AS a " +
+                                "WHERE a.mac = ANY(:macs) AND a.organization_id = :organization_id " +
+                                "AND a.tenant_id = :tenant_id")
+                        .bind("macs", macs.toArray(new String[0]))
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .map((rs, ctx) -> Map.entry(rs.getString("mac"),
+                                new AssetState(UUID.fromString(rs.getString("uuid")), rs.getBoolean("is_active"))))
+                        .forEach(row -> states.put(row.getKey(), row.getValue())));
+
+        return states;
+    }
+
     // The TCP and UDP sources record the source MAC of a packet. A router is the source MAC of everything it
     // forwards and is recorded with every address behind it, so an asset only counts as the device that has an
     // address if it claimed the address by ARP or, for IPv6, by neighbor discovery.

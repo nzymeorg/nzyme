@@ -25,6 +25,7 @@ import app.nzyme.core.integrations.geoip.GeoIpService;
 import app.nzyme.core.monitoring.health.HealthMonitor;
 import app.nzyme.core.database.maintenance.DatabaseMaintenance;
 import app.nzyme.core.dashboards.Dashboards;
+import app.nzyme.core.floorplans.FloorPlans;
 import app.nzyme.core.monitors.Monitors;
 import app.nzyme.core.ouis.OuiService;
 import app.nzyme.core.quota.QuotaService;
@@ -251,6 +252,7 @@ public class BriefingServiceTest extends ResourcesAccessingTest {
         @Override public EventEngine getEventEngine() { throw unavailable(); }
         @Override public Monitors getMonitors() { throw unavailable(); }
         @Override public Dashboards getDashboards() { throw unavailable(); }
+        @Override public FloorPlans getFloorPlans() { throw unavailable(); }
         @Override public SearchService getSearch() { throw unavailable(); }
         @Override public TablesService getTablesService() { throw unavailable(); }
         @Override public GeoIpService getGeoIpService() { throw unavailable(); }

@@ -5,6 +5,7 @@ import app.nzyme.core.rest.responses.taps.TapHighLevelInformationDetailsResponse
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
 import jakarta.annotation.Nullable;
+import org.joda.time.DateTime;
 
 import java.util.List;
 import java.util.UUID;
@@ -53,7 +54,16 @@ public abstract class LocationSummaryResponse {
     @JsonProperty("floors")
     public abstract List<LocationFloorDetailsResponse> floors();
 
-    public static LocationSummaryResponse create(UUID id, String name, String description, int tapCount, int alertCount, List<DetectionAlertDetailsResponse> alerts, String timezone, LocationEnvironmentDataResponse environment, Double longitude, Double latitude, List<TapHighLevelInformationDetailsResponse> taps, List<LocationFloorDetailsResponse> floors) {
+    @JsonProperty("environmental_alert_eventing_enabled")
+    public abstract boolean environmentalAlertEventingEnabled();
+
+    @JsonProperty("created_at")
+    public abstract DateTime createdAt();
+
+    @JsonProperty("updated_at")
+    public abstract DateTime updatedAt();
+
+    public static LocationSummaryResponse create(UUID id, String name, String description, int tapCount, int alertCount, List<DetectionAlertDetailsResponse> alerts, String timezone, LocationEnvironmentDataResponse environment, Double longitude, Double latitude, List<TapHighLevelInformationDetailsResponse> taps, List<LocationFloorDetailsResponse> floors, boolean environmentalAlertEventingEnabled, DateTime createdAt, DateTime updatedAt) {
         return builder()
                 .id(id)
                 .name(name)
@@ -67,6 +77,9 @@ public abstract class LocationSummaryResponse {
                 .latitude(latitude)
                 .taps(taps)
                 .floors(floors)
+                .environmentalAlertEventingEnabled(environmentalAlertEventingEnabled)
+                .createdAt(createdAt)
+                .updatedAt(updatedAt)
                 .build();
     }
 
@@ -99,6 +112,12 @@ public abstract class LocationSummaryResponse {
         public abstract Builder taps(List<TapHighLevelInformationDetailsResponse> taps);
 
         public abstract Builder floors(List<LocationFloorDetailsResponse> floors);
+
+        public abstract Builder environmentalAlertEventingEnabled(boolean environmentalAlertEventingEnabled);
+
+        public abstract Builder createdAt(DateTime createdAt);
+
+        public abstract Builder updatedAt(DateTime updatedAt);
 
         public abstract LocationSummaryResponse build();
     }

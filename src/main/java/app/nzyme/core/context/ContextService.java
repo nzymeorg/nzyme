@@ -10,6 +10,8 @@ import com.codahale.metrics.Gauge;
 import com.codahale.metrics.Timer;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
+import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.google.common.net.InetAddresses;
 import com.google.common.cache.LoadingCache;
 import jakarta.annotation.Nullable;
@@ -18,8 +20,10 @@ import org.jetbrains.annotations.NotNull;
 import org.joda.time.DateTime;
 
 import java.net.InetAddress;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -51,6 +55,13 @@ public class ContextService {
                     @Override
                     public Optional<MacAddressContextEntry> load(@NotNull MacAddressContextCacheKey key) {
                         return findMacAddressContextNoCache(key.macAddress(), key.organizationId(), key.tenantId());
+                    }
+
+                    @NotNull
+                    @Override
+                    public Map<MacAddressContextCacheKey, Optional<MacAddressContextEntry>> loadAll(
+                            @NotNull Iterable<? extends MacAddressContextCacheKey> keys) {
+                        return findMacAddressContextsNoCache(keys);
                     }
                 });
 
@@ -155,6 +166,61 @@ public class ContextService {
         } catch(ExecutionException e) {
             throw new RuntimeException("Could not MAC address context from cache.", e);
         }
+    }
+
+    public Map<String, Optional<MacAddressContextEntry>> findMacAddressContexts(Collection<String> macs,
+                                                                                UUID organizationId,
+                                                                                UUID tenantId) {
+        Map<MacAddressContextCacheKey, String> keys = Maps.newHashMap();
+        for (String mac : macs) {
+            if (mac != null) {
+                keys.put(MacAddressContextCacheKey.create(mac, organizationId, tenantId), mac);
+            }
+        }
+
+        Map<String, Optional<MacAddressContextEntry>> contexts = Maps.newHashMap();
+        try {
+            macAddressContextCache.getAll(keys.keySet())
+                    .forEach((key, context) -> contexts.put(keys.get(key), context));
+        } catch(ExecutionException e) {
+            throw new RuntimeException("Could not MAC address context from cache.", e);
+        }
+
+        return contexts;
+    }
+
+    private Map<MacAddressContextCacheKey, Optional<MacAddressContextEntry>> findMacAddressContextsNoCache(
+            Iterable<? extends MacAddressContextCacheKey> keys) {
+        Map<MacAddressContextCacheKey, Optional<MacAddressContextEntry>> contexts = Maps.newHashMap();
+        Map<List<UUID>, List<MacAddressContextCacheKey>> perTenant = Maps.newHashMap();
+        for (MacAddressContextCacheKey key : keys) {
+            if (key.organizationId() == null || key.tenantId() == null) {
+                contexts.put(key, findMacAddressContextNoCache(key.macAddress(), key.organizationId(), key.tenantId()));
+            } else {
+                perTenant.computeIfAbsent(List.of(key.organizationId(), key.tenantId()), k -> Lists.newArrayList())
+                        .add(key);
+            }
+        }
+
+        perTenant.forEach((tenant, tenantKeys) -> {
+            tenantKeys.forEach(key -> contexts.put(key, Optional.empty()));
+
+            try(Timer.Context ignored = macLookupTimer.time()) {
+                nzyme.getDatabase().useHandle(handle ->
+                        handle.createQuery("SELECT * FROM context_mac_addresses " +
+                                        "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                        "AND mac_address = ANY(:mac_addresses)")
+                                .bind("organization_id", tenant.get(0))
+                                .bind("tenant_id", tenant.get(1))
+                                .bind("mac_addresses", tenantKeys.stream()
+                                        .map(MacAddressContextCacheKey::macAddress).toArray(String[]::new))
+                                .mapTo(MacAddressContextEntry.class)
+                                .forEach(context -> contexts.put(MacAddressContextCacheKey.create(
+                                        context.macAddress(), tenant.get(0), tenant.get(1)), Optional.of(context))));
+            }
+        });
+
+        return contexts;
     }
 
     public Optional<MacAddressContextEntry> findMacAddressContextNoCache(String mac,

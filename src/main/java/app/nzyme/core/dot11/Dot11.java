@@ -1692,7 +1692,7 @@ public class Dot11 {
                                                                                                                Bucketing.BucketingConfiguration bucketing,
                                                                                                                List<UUID> taps) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT DATE_TRUNC('minute', c.created_at) AS bucket, " +
+                handle.createQuery("SELECT DATE_TRUNC(:date_trunc, c.created_at) AS bucket, " +
                                 "c.tap_uuid, t.name AS tap_name, AVG(c.signal_strength_average) AS signal_strength " +
                                 "FROM dot11_clients AS c LEFT JOIN taps AS t ON c.tap_uuid = t.uuid " +
                                 "WHERE c.client_mac = :client_mac AND c.tap_uuid IN (<taps>) " +
@@ -1713,7 +1713,7 @@ public class Dot11 {
                                                                                                             Bucketing.BucketingConfiguration bucketing,
                                                                                                             List<UUID> taps) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT DATE_TRUNC('minute', b.created_at) AS bucket, " +
+                handle.createQuery("SELECT DATE_TRUNC(:date_trunc, b.created_at) AS bucket, " +
                                 "b.tap_uuid, t.name AS tap_name, AVG(c.signal_strength_average) AS signal_strength " +
                                 "FROM dot11_bssid_clients AS c " +
                                 "LEFT JOIN dot11_bssids AS b on b.id = c.bssid_id " +
@@ -1823,6 +1823,30 @@ public class Dot11 {
                         .bind("bssid", bssid)
                         .mapTo(Long.class)
                         .findOne()
+        );
+    }
+
+    public record MonitoredNetworkOfBSSID(String bssid, UUID networkUuid, String ssid) { }
+
+    public List<MonitoredNetworkOfBSSID> findMonitoredNetworksOfBSSIDs(UUID organizationId,
+                                                                       UUID tenantId,
+                                                                       Collection<String> bssids) {
+        if (bssids.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT b.bssid, s.uuid, s.ssid FROM dot11_monitored_networks_bssids b " +
+                                "JOIN dot11_monitored_networks s ON s.id = b.monitored_network_id " +
+                                "WHERE s.organization_id = :organization_id AND s.tenant_id = :tenant_id " +
+                                "AND b.bssid = ANY(:bssids) ORDER BY s.ssid ASC")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("bssids", bssids.toArray(new String[0]))
+                        .map((rs, ctx) -> new MonitoredNetworkOfBSSID(
+                                rs.getString("bssid"), UUID.fromString(rs.getString("uuid")), rs.getString("ssid")
+                        ))
+                        .list()
         );
     }
 
@@ -3614,6 +3638,30 @@ public class Dot11 {
                         .bind("tr_from", timeRange.from())
                         .bind("tr_to", timeRange.to())
                         .mapTo(TapBasedSignalStrengthResult.class)
+                        .list()
+        );
+    }
+
+    public record BssidTapSignalStrength(String bssid, UUID tapUuid, double signalStrength) { }
+
+    public List<BssidTapSignalStrength> findSignalStrengthOfBssidsPerTap(Collection<String> bssids,
+                                                                         TimeRange timeRange,
+                                                                         List<UUID> taps) {
+        if (bssids.isEmpty() || taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT b.bssid, b.tap_uuid, AVG(b.signal_strength_average) AS signal_strength " +
+                                "FROM dot11_bssids AS b WHERE b.bssid = ANY(:bssids) AND b.tap_uuid IN (<taps>) " +
+                                "AND b.created_at >= :tr_from AND b.created_at <= :tr_to " +
+                                "GROUP BY b.bssid, b.tap_uuid")
+                        .bind("bssids", bssids.toArray(new String[0]))
+                        .bindList("taps", taps)
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .map((rs, ctx) -> new BssidTapSignalStrength(rs.getString("bssid"),
+                                UUID.fromString(rs.getString("tap_uuid")), rs.getDouble("signal_strength")))
                         .list()
         );
     }

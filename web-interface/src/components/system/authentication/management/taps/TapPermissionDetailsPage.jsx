@@ -10,6 +10,8 @@ import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
 import LatitudeLongitude from "../../../../shared/LatitudeLongitude";
 import LatLonMap from "../../../../shared/LatLonMap";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import useSelectedTenant from "../../../tenantselector/useSelectedTenant";
+import BuildingPreview from "../../../../locations/building/BuildingPreview";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -24,6 +26,7 @@ function TapPermissionDetailsPage() {
   const [organization, setOrganization] = useState(null);
   const [tenant, setTenant] = useState(null);
   const [tap, setTap] = useState(null);
+  const [selectedOrganization, selectedTenant] = useSelectedTenant();
 
   const [redirect, setRedirect] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -64,6 +67,9 @@ function TapPermissionDetailsPage() {
   if (!organization || !tenant || !tap) {
     return <LoadingSpinner />
   }
+
+  // The location pages show the tenant that is selected in the header, which is not always the tenant of this tap.
+  const locationsLinkable = tap.organization_id === selectedOrganization && tap.tenant_id === selectedTenant;
 
   return (
       <React.Fragment>
@@ -181,22 +187,33 @@ function TapPermissionDetailsPage() {
                   <CardTitleWithControls title="Location" slim={true}/>
 
                   <div className="alert alert-info">
-                    Note that latitude/longitude are configured using the <em>Edit Tap</em> button on this page
-                    and location/floor are configured on the tenant location pages.
+                    Latitude and longitude are set with the <em>Edit Tap</em> button. The position on a floor is set
+                    on the building page of the location.
                   </div>
 
                   <dl className="mb-0">
                     <dt>Location</dt>
                     <dd>{tap.location_id && tap.location_name ?
-                        <Link to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.DETAILS(tap.organization_id, tap.tenant_id, tap.location_id)}>{tap.location_name}</Link>
+                        (locationsLinkable
+                            ? <Link to={ApiRoutes.LOCATIONS.DETAILS(tap.location_id)}>{tap.location_name}</Link>
+                            : tap.location_name)
                         : <span className="text-muted">n/a</span>}</dd>
                     <dt>Floor</dt>
                     <dd>{tap.location_id && tap.location_name && tap.floor_id && tap.floor_name ?
-                        <Link to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.FLOORS.DETAILS(tap.organization_id, tap.tenant_id, tap.location_id, tap.floor_id)}>{tap.floor_name}</Link>
+                        (locationsLinkable
+                            ? <Link to={ApiRoutes.LOCATIONS.FLOOR(tap.location_id, tap.floor_id)}>{tap.floor_name}</Link>
+                            : tap.floor_name)
                         : <span className="text-muted">n/a</span>}</dd>
                     <dt>Latitude, Longitude</dt>
                     <dd><LatitudeLongitude latitude={tap.latitude} longitude={tap.longitude} skipAccuracy={true} /></dd>
                   </dl>
+
+                  <div className="mt-3">
+                    {tap.location_id ?
+                      <BuildingPreview locationId={tap.location_id} organizationId={organizationId} tenantId={tenantId}
+                                       tapId={tap.uuid} height={380} />
+                      : <div className="alert alert-info mt-2 mb-2">This tap is not assigned to a location.</div>}
+                  </div>
 
                   { tap.latitude && tap.longitude ? <LatLonMap editMode={false}
                                                                containerHeight={300}

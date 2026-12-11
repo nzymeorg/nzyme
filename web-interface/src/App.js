@@ -127,12 +127,6 @@ import MacAddressContextDetailsPage from "./components/context/macs/MacAddressCo
 import EditMacAddressContextPage from "./components/context/macs/EditMacAddressContextPage";
 import SimilarSSIDConfigurationPage from "./components/dot11/monitoring/SimilarSSIDConfigurationPage";
 import RestrictedSubstringsConfigurationPage from "./components/dot11/monitoring/RestrictedSubstringsConfigurationPage";
-import FloorDetailsPage from "./components/system/authentication/management/tenants/locations/floors/FloorDetailsPage";
-import CreateLocationPage from "./components/system/authentication/management/tenants/locations/CreateLocationPage";
-import LocationManagementDetailsPage from "./components/system/authentication/management/tenants/locations/LocationManagementDetailsPage";
-import EditLocationPage from "./components/system/authentication/management/tenants/locations/EditLocationPage";
-import CreateFloorPage from "./components/system/authentication/management/tenants/locations/floors/CreateFloorPage";
-import EditFloorPage from "./components/system/authentication/management/tenants/locations/floors/EditFloorPage";
 import LookAndFeelPage from "./components/system/lookandfeel/LookAndFeelPage";
 import IPAddressDetailsPage from "./components/ethernet/l4/ip/IPAddressDetailsPage";
 import SOCKSTunnelsPage from "./components/ethernet/tunnels/socks/SOCKSTunnelsPage";
@@ -179,7 +173,6 @@ import OrganizationDatabasePage
   from "./components/system/authentication/management/organizations/OrganizationDatabasePage";
 import TenantUsersPage from "./components/system/authentication/management/tenants/TenantUsersPage";
 import TenantTapsPage from "./components/system/authentication/management/tenants/TenantTapsPage";
-import TenantLocationsPage from "./components/system/authentication/management/tenants/locations/TenantLocationsPage";
 import TenantDatabasePage from "./components/system/authentication/management/tenants/TenantDatabasePage";
 import UavsPage from "./components/uav/UavsPage";
 import UavDetailsPage from "./components/uav/UavDetailsPage";
@@ -274,6 +267,9 @@ import CreateDisplayPage from "./components/dashboards/displays/CreateDisplayPag
 import DisplayDetailsPage from "./components/dashboards/displays/DisplayDetailsPage";
 import EditDisplayPage from "./components/dashboards/displays/EditDisplayPage";
 import LocationDetailsPage from "./components/locations/LocationDetailsPage";
+import BuildingPage from "./components/locations/building/BuildingPage";
+import CreateLocationPage from "./components/locations/management/CreateLocationPage";
+import EditLocationPage from "./components/locations/management/EditLocationPage";
 import SSIDTimelinePage from "./components/dot11/bssids/ssids/SSIDTimelinePage";
 import RTSPStreamsPage from "./components/ethernet/streams/rtsp/RTSPStreamsPage";
 import STUNDiscoveriesPage from "./components/ethernet/nat/traversal/stun_discoveries/STUNDiscoveriesPage";
@@ -645,7 +641,6 @@ function App() {
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.DETAILS(':organizationId', ':tenantId')} element={<TenantDetailsPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.USERS_PAGE(':organizationId', ':tenantId')} element={<TenantUsersPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.TAPS_PAGE(':organizationId', ':tenantId')} element={<TenantTapsPage />}/>
-                              <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS_PAGE(':organizationId', ':tenantId')} element={<TenantLocationsPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.INTEGRATIONS_PAGE(':organizationId', ':tenantId')} element={<TenantIntegrationsPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.DATABASE_PAGE(':organizationId', ':tenantId')} element={<TenantDatabasePage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.QUOTAS_PAGE(':organizationId', ':tenantId')} element={<TenantQuotasPage />}/>
@@ -654,12 +649,6 @@ function App() {
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.MONITOR_PERFORMANCE_PAGE(':organizationId', ':tenantId')} element={<TenantMonitorPerformancePage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.CREATE(':organizationId')} element={<CreateTenantPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.EDIT(':organizationId', ':tenantId')} element={<EditTenantPage />}/>
-                              <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.CREATE(':organizationId', ':tenantId')} element={<CreateLocationPage />}/>
-                              <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.DETAILS(':organizationId', ':tenantId', ':locationId')} element={<LocationManagementDetailsPage />}/>
-                              <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.EDIT(':organizationId', ':tenantId', ':locationId')} element={<EditLocationPage />}/>
-                              <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.FLOORS.CREATE(':organizationId', ':tenantId', ':locationId')} element={<CreateFloorPage />}/>
-                              <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.FLOORS.DETAILS(':organizationId', ':tenantId', ':locationId', ':floorId')} element={<FloorDetailsPage />}/>
-                              <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.LOCATIONS.FLOORS.EDIT(':organizationId', ':tenantId', ':locationId', ':floorId')} element={<EditFloorPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.USERS.CREATE(':organizationId', ':tenantId')} element={<CreateTenantUserPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.USERS.DETAILS(':organizationId', ':tenantId', ':userId')} element={<TenantUserDetailsPage />}/>
                               <Route path={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.USERS.EDIT(':organizationId', ':tenantId', ':userId')} element={<EditTenantUserPage />}/>
@@ -714,6 +703,11 @@ function App() {
                               { /* Locations. */ }
                               <Route path={ApiRoutes.LOCATIONS.INDEX} element={<LocationsOverviewPage />} />
                               <Route path={ApiRoutes.LOCATIONS.DETAILS(':uuid')} element={<LocationDetailsPage />} />
+                              <Route path={ApiRoutes.LOCATIONS.BUILDING(':uuid')} element={<BuildingPage />} />
+                              <Route element={<ProtectedRoute execute={userHasPermission(userInformation, "locations_manage")} />}>
+                                <Route path={ApiRoutes.LOCATIONS.CREATE} element={<CreateLocationPage />} />
+                                <Route path={ApiRoutes.LOCATIONS.EDIT(':uuid')} element={<EditLocationPage />} />
+                              </Route>
 
                               { /* Dashboards. */ }
                               <Route element={<ProtectedRoute execute={userInformation.dashboards_enabled

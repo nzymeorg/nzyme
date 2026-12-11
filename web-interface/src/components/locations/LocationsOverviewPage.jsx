@@ -2,6 +2,9 @@ import React from "react";
 import usePageTitle from "../../util/UsePageTitle";
 import LocationsTable from "./LocationsTable";
 import CardTitleWithControls from "../shared/CardTitleWithControls";
+import WithPermission from "../misc/WithPermission";
+import ApiRoutes from "../../util/ApiRoutes";
+import {Link} from "react-router-dom";
 
 export default function LocationsOverviewPage() {
 
@@ -24,6 +27,10 @@ export default function LocationsOverviewPage() {
                                      slim={true} />
 
               <LocationsTable />
+
+              <WithPermission permission="locations_manage">
+                <Link className="btn btn-sm btn-secondary mt-3" to={ApiRoutes.LOCATIONS.CREATE}>Create Location</Link>
+              </WithPermission>
             </div>
           </div>
         </div>

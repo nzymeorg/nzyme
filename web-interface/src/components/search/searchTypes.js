@@ -57,6 +57,8 @@ const ICONS = {
   DASHBOARD_DISPLAY: "fa-solid fa-display",
   LOCATION: "fa-solid fa-globe",
   FLOOR: "fa-solid fa-layer-group",
+  INFRASTRUCTURE_DEVICE: "fa-solid fa-hard-drive",
+  ROOM: "fa-solid fa-door-open",
   TAP: "fa-solid fa-server",
   ORGANIZATION: "fa-solid fa-building",
   TENANT: "fa-solid fa-users",

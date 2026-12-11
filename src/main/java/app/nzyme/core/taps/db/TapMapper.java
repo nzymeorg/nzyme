@@ -56,8 +56,8 @@ public class TapMapper implements RowMapper<Tap>  {
                 tenantId,
                 locationId,
                 floorId,
-                rs.getInt("floor_location_x"),
-                rs.getInt("floor_location_y"),
+                rs.getObject("floor_x", Double.class),
+                rs.getObject("floor_y", Double.class),
                 rs.getString("remote_address"),
                 rs.getObject("latitude", Double.class),
                 rs.getObject("longitude", Double.class)

@@ -87,6 +87,15 @@ public class Permissions {
                         "access.",
                 false
         ));
+        put("locations_manage", Permission.create(
+                "locations_manage",
+                "Manage Locations",
+                "Allows user to create, edit and delete locations with their floors, floor layouts, " +
+                        "infrastructure devices and connections, and to place taps on floors and at " +
+                        "infrastructure. The user can only place taps the user can access, but deleting a floor, " +
+                        "a device or a connection also removes the placements of other taps there.",
+                false
+        ));
         put("api_keys_manage_own", Permission.create(
                 "api_keys_manage_own",
                 "Manage own API Keys",

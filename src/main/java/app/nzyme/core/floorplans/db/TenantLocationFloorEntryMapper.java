@@ -12,19 +12,15 @@ public class TenantLocationFloorEntryMapper implements RowMapper<TenantLocationF
 
     @Override
     public TenantLocationFloorEntry map(ResultSet rs, StatementContext ctx) throws SQLException {
-        return TenantLocationFloorEntry.create(
+        return new TenantLocationFloorEntry(
                 rs.getLong("id"),
-                UUID.fromString(rs.getString("uuid")),
-                UUID.fromString(rs.getString("location_id")),
+                rs.getObject("uuid", UUID.class),
+                rs.getObject("location_id", UUID.class),
                 rs.getLong("number"),
                 rs.getString("name"),
-                rs.getBytes("plan"),
-                rs.getBoolean("has_plan"),
-                rs.getInt("plan_width_pixels"),
-                rs.getInt("plan_length_pixels"),
-                rs.getInt("plan_width_meters"),
-                rs.getInt("plan_length_meters"),
+                rs.getFloat("ceiling_height"),
                 rs.getFloat("path_loss_exponent"),
+                rs.getObject("layout_floor_id", UUID.class),
                 new DateTime(rs.getTimestamp("created_at")),
                 new DateTime(rs.getTimestamp("updated_at"))
         );

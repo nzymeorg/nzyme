@@ -32,10 +32,10 @@ public abstract class TapPermissionEntry {
     public abstract UUID floorId();
 
     @Nullable
-    public abstract Integer floorLocationX();
+    public abstract Double floorLocationX();
 
     @Nullable
-    public abstract Integer floorLocationY();
+    public abstract Double floorLocationY();
 
     public abstract DateTime createdAt();
     public abstract DateTime updatedAt();
@@ -43,7 +43,7 @@ public abstract class TapPermissionEntry {
     @Nullable
     public abstract DateTime lastReport();
 
-    public static TapPermissionEntry create(long id, UUID uuid, UUID organizationId, UUID tenantId, String name, String description, Double latitude, Double longitude, String secret, UUID locationId, UUID floorId, Integer floorLocationX, Integer floorLocationY, DateTime createdAt, DateTime updatedAt, DateTime lastReport) {
+    public static TapPermissionEntry create(long id, UUID uuid, UUID organizationId, UUID tenantId, String name, String description, Double latitude, Double longitude, String secret, UUID locationId, UUID floorId, Double floorLocationX, Double floorLocationY, DateTime createdAt, DateTime updatedAt, DateTime lastReport) {
         return builder()
                 .id(id)
                 .uuid(uuid)
@@ -92,9 +92,9 @@ public abstract class TapPermissionEntry {
 
         public abstract Builder floorId(UUID floorId);
 
-        public abstract Builder floorLocationX(Integer floorLocationX);
+        public abstract Builder floorLocationX(Double floorLocationX);
 
-        public abstract Builder floorLocationY(Integer floorLocationY);
+        public abstract Builder floorLocationY(Double floorLocationY);
 
         public abstract Builder createdAt(DateTime createdAt);
 

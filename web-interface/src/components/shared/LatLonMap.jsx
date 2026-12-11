@@ -21,9 +21,9 @@ export default function LatLonMap(props) {
 
   const icon = props.icon ? props.icon : L.icon({
     iconUrl: window.appConfig.assetsUri + 'static/leaflet/icon-tap.png',
-    iconSize: [40, 52],
-    iconAnchor: [20, 52],
-    tooltipAnchor: [0, -52]
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+    tooltipAnchor: [0, -20]
   });
 
   const [map, setMap] = useState(null);

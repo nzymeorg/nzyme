@@ -35,7 +35,7 @@ import TopologyGraph from "./TopologyGraph";
 import TopologyMatrix from "./TopologyMatrix";
 import TopologyFlow from "./TopologyFlow";
 import TopologyMap from "./TopologyMap";
-import TopologyTimeScrubber from "./TopologyTimeScrubber";
+import TopologyTimeline from "./TopologyTimeline";
 import TopologySelectionPanel from "./TopologySelectionPanel";
 import TopologyRankingCard from "./TopologyRankingCard";
 import TopologySummaryStrip from "./TopologySummaryStrip";
@@ -547,10 +547,10 @@ export default function TopologyPage() {
                       {live ? null :
                           <div className="mt-3">
                             {timeline
-                                ? <TopologyTimeScrubber timeline={timeline}
-                                                        timeWindow={timeWindow}
-                                                        setTimeWindow={setTimeWindow}
-                                                        onApply={(w) => applyTimeRange(Absolute(new Date(w.from), new Date(w.to)))} />
+                                ? <TopologyTimeline timeline={timeline}
+                                                    timeWindow={timeWindow}
+                                                    setTimeWindow={setTimeWindow}
+                                                    onApply={(w) => applyTimeRange(Absolute(new Date(w.from), new Date(w.to)))} />
                                 : <GenericWidgetLoadingSpinner height={130} />}
                           </div>}
                     </div>

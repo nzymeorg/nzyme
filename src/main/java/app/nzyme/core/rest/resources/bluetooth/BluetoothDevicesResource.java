@@ -1,5 +1,9 @@
 package app.nzyme.core.rest.resources.bluetooth;
 
+import app.nzyme.core.rest.responses.misc.ErrorResponse;
+import app.nzyme.core.rest.responses.floorplans.TrilaterationResponse;
+import app.nzyme.core.rest.TrilaterationLocator;
+import app.nzyme.core.dot11.trilateration.LocationSolver;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.bluetooth.Bluetooth;
 import app.nzyme.core.bluetooth.db.BluetoothDeviceSummary;
@@ -306,6 +310,40 @@ public class BluetoothDevicesResource extends TapDataHandlingResource {
         }
 
         return Response.ok(response).build();
+    }
+
+    @GET
+    @Path("/show/{mac}/location")
+    @Operation(operationId = "findBluetoothDeviceLocation", summary = "Locate a Bluetooth device in a building",
+            description = TrilaterationLocator.DESCRIPTION)
+    @ApiResponse(responseCode = "200", description = "Location calculated.",
+            content = @Content(schema = @Schema(implementation = TrilaterationResponse.class)))
+    @ApiResponse(responseCode = "400", description = "No placed tap that the calling user can access recorded the "
+            + "device in the time range, or a floor was passed without its location.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Location or floor not found, or not accessible by the calling user.", content = @Content)
+    public Response location(@Parameter(hidden = true) @Context SecurityContext sc,
+                             @Parameter(description = "MAC address of the Bluetooth device.") @PathParam("mac") @MacAddress String mac,
+                             @Parameter(description = "Floor UUID, to only consider positions on this floor. Needs the location.") @QueryParam("floor_uuid") @Nullable UUID floorUuid,
+                             @Parameter(description = "Location UUID. Omit to let Nzyme pick the location of the tap that recorded the strongest signal.") @QueryParam("location_uuid") @Nullable UUID locationUuid,
+                             @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+        String address = mac.toUpperCase();
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+        List<UUID> accessibleTaps = allAccessibleTapIds(authenticatedUser, nzyme);
+
+        return new TrilaterationLocator(nzyme).locate(
+                authenticatedUser,
+                locationUuid,
+                floorUuid,
+                accessibleTaps.isEmpty() ? List.of() : nzyme.getBluetooth().getDeviceSignalStrengthPerTap(address, timeRange, accessibleTaps),
+                taps -> nzyme.getBluetooth()
+                        .getDeviceSignalStrengthPerTapHistogram(address, timeRange, Bucketing.getConfig(timeRange), taps),
+                timeRange,
+                LocationSolver.Source.BLUETOOTH_DEVICE,
+                "Bluetooth device " + address,
+                null
+        );
     }
 
     private BluetoothDeviceSummaryDetailsResponse buildResponse(BluetoothDeviceSummary dev,

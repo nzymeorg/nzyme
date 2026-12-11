@@ -38,9 +38,9 @@ export default function IPAddressDetailsPage() {
 
   const locationIcon = L.icon({
     iconUrl: window.appConfig.assetsUri + 'static/leaflet/icon-location.png',
-    iconSize: [40, 52],
-    iconAnchor: [20, 52],
-    tooltipAnchor: [0, -52]
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+    tooltipAnchor: [0, -20]
   });
 
   useEffect(() => {

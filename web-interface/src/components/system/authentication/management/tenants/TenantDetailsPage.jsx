@@ -8,7 +8,6 @@ import {toast} from "react-toastify";
 import TenantUsersTable from "../users/TenantUsersTable";
 import TapPermissionsTable from "../taps/TapPermissionsTable";
 import TenantSessions from "../sessions/TenantSessions";
-import LocationsTable from "./locations/LocationsTable";
 import SectionMenuBar from "../../../../shared/SectionMenuBar";
 import {ORGANIZATION_MENU_ITEMS} from "../organizations/OrganizationMenuItems";
 import {TENANT_MENU_ITEMS} from "./TenantMenuItems";

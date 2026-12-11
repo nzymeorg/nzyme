@@ -3,6 +3,10 @@ import MonitoredBSSIDFingerprintsModal from "./MonitoredBSSIDFingerprintsModal";
 import Dot11Service from "../../../services/Dot11Service";
 import {toast} from "react-toastify";
 import Dot11MacAddress from "../../shared/context/macs/Dot11MacAddress";
+import {Link} from "react-router-dom";
+import ApiRoutes from "../../../util/ApiRoutes";
+import {floorTitle} from "../../locations/building/BuildingModel";
+import LocationLink from "../../shared/locations/LocationLink";
 
 const dot11Service = new Dot11Service();
 
@@ -47,6 +51,7 @@ function MonitoredBSSIDs(props) {
           <tr>
             <th>BSSID</th>
             <th>BSSID Vendor</th>
+            <th>Access Point</th>
             <th>Expected Fingerprints</th>
             <th>Online in last 15 Minutes</th>
             <th>Fingerprints</th>
@@ -59,6 +64,19 @@ function MonitoredBSSIDs(props) {
               <tr key={"bssid-" + i}>
                 <td><Dot11MacAddress addressWithContext={bssid.mac} /></td>
                 <td>{bssid.mac.oui ? bssid.mac.oui : "Unknown Vendor"}</td>
+                <td>
+                  {bssid.access_point ?
+                      <>
+                        <Link to={ApiRoutes.LOCATIONS.FLOOR(bssid.access_point.location_id, bssid.access_point.floor_id)}>
+                          {bssid.access_point.name}
+                        </Link>{' '}
+                        <span className="text-muted">
+                          ({floorTitle({number: bssid.access_point.floor_number})},{' '}
+                          <LocationLink id={bssid.access_point.location_id} name={bssid.access_point.location_name} />)
+                        </span>
+                      </>
+                      : <span className="text-muted">None</span>}
+                </td>
                 <td>{bssid.fingerprints.length}</td>
                 <td>
                   {bssid.is_online ? <i className="fa-solid fa-circle-check text-success"></i>

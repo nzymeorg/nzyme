@@ -1,7 +1,10 @@
 import React, {useContext, useEffect, useState} from "react";
+import Paginator from "../misc/Paginator";
+import TapLink from "../shared/taps/TapLink";
+import {floorLabel} from "./building/BuildingModel";
 import usePageTitle from "../../util/UsePageTitle";
 import LoadingSpinner from "../misc/LoadingSpinner";
-import {Link, useParams} from "react-router-dom";
+import {Link, Navigate, useParams} from "react-router-dom";
 import useSelectedTenant from "../system/tenantselector/useSelectedTenant";
 import LocationsService from "../../services/LocationsService";
 import ApiRoutes from "../../util/ApiRoutes";
@@ -23,8 +26,14 @@ import {alertsAtLocationLink} from "../alerts/AlertFilterFields";
 import DisplaysTable from "../dashboards/displays/DisplaysTable";
 import numeral from "numeral";
 import * as L from "leaflet";
+import {toast} from "react-toastify";
+import {apiErrorMessage, userHasPermission} from "../../util/Tools";
+import BuildingPreview from "./building/BuildingPreview";
+import {loadFailure} from "./LocationLoadFailure";
 
 const locationsService = new LocationsService();
+
+const PER_PAGE = 15;
 
 export default function LocationDetailsPage() {
 
@@ -35,14 +44,20 @@ export default function LocationDetailsPage() {
 
   const [location, setLocation] = useState(null);
   const [notFound, setNotFound] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [floorsPage, setFloorsPage] = useState(1);
+  const [tapsPage, setTapsPage] = useState(1);
+
+  const canManage = userHasPermission(user, "locations_manage");
 
   const [now, setNow] = useState(new Date());
 
   const locationIcon = L.icon({
     iconUrl: window.appConfig.assetsUri + 'static/leaflet/icon-location.png',
-    iconSize: [40, 52],
-    iconAnchor: [20, 52],
-    tooltipAnchor: [0, -52]
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+    tooltipAnchor: [0, -20]
   });
 
   usePageTitle(location ? `Location: ${location.name}` : "Location Details");
@@ -55,13 +70,39 @@ export default function LocationDetailsPage() {
   useEffect(() => {
     setLocation(null);
     setNotFound(false);
-    locationsService.findOne(uuid, organizationId, tenantId, setLocation, () => setNotFound(true));
-  }, [uuid, organizationId, tenantId]);
+    setFloorsPage(1);
+    setTapsPage(1);
+    locationsService.findOne(uuid, organizationId, tenantId, setLocation, (error) => setNotFound(loadFailure(error)));
+  }, [uuid, organizationId, tenantId, revision]);
+
+  const onEnvironmentalAlertEventingToggle = (e) => {
+    locationsService.setEnvironmentalAlertEventing(uuid, organizationId, tenantId, e.target.checked, () => {
+      toast.success("Environmental monitoring settings updated.");
+      setRevision(r => r + 1);
+    });
+  };
+
+  const deleteLocation = () => {
+    if (!confirm("Really delete location?")) {
+      return;
+    }
+
+    locationsService.delete(uuid, organizationId, tenantId, () => {
+      toast.success("Location deleted.");
+      setDeleted(true);
+    }, (error) => {
+      toast.error(apiErrorMessage(error, "Could not delete location."));
+    });
+  };
+
+  if (deleted) {
+    return <Navigate to={ApiRoutes.LOCATIONS.INDEX} />;
+  }
 
   if (notFound) {
     return (
       <div className="alert alert-warning">
-        Location not found. <Link to={ApiRoutes.LOCATIONS.INDEX}>Back to Locations</Link>
+        {notFound} <Link to={ApiRoutes.LOCATIONS.INDEX}>Back to Locations</Link>
       </div>
     )
   }
@@ -83,7 +124,10 @@ export default function LocationDetailsPage() {
         </div>
         <div className="col-md-3">
               <span className="float-end">
-                <Link className="btn btn-secondary" to={ApiRoutes.LOCATIONS.INDEX}>Back</Link>
+                <Link className="btn btn-secondary" to={ApiRoutes.LOCATIONS.INDEX}>Back</Link>{' '}
+                {canManage ?
+                  <Link className="btn btn-primary" to={ApiRoutes.LOCATIONS.EDIT(location.id)}>Edit Location</Link>
+                  : null}
               </span>
         </div>
       </div>
@@ -194,12 +238,61 @@ export default function LocationDetailsPage() {
         <div className="col-md-12">
           <div className="card">
             <div className="card-body">
+              <CardTitleWithControls title="Building" slim={true} helpLink="https://go.nzyme.org/locations-buildings" />
+
+              <BuildingPreview locationId={location.id} organizationId={organizationId} tenantId={tenantId} />
+
+              {(location.floors && location.floors.length > 0) ?
+                <>
+                  <table className="table table-sm table-hover table-striped mb-0">
+                    <thead>
+                    <tr>
+                      <th>Number</th>
+                      <th>Name</th>
+                      <th>Floor Plan Drawn</th>
+                      <th>Taps Placed on Floor</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {location.floors.slice((floorsPage - 1) * PER_PAGE, floorsPage * PER_PAGE).map((floor) => {
+                      return (
+                        <tr key={floor.uuid}>
+                          <td>{floorLabel(floor)}</td>
+                          <td><Link to={ApiRoutes.LOCATIONS.FLOOR(location.id, floor.uuid)}>{floor.name}</Link></td>
+                          <td>
+                            {floor.has_floor_plan ? <span><i className="fa-solid fa-circle-check text-success"></i> Yes</span>
+                              : <span><i className="fa-solid fa-triangle-exclamation text-warning"></i> No</span>}
+                          </td>
+                          <td>{numeral(floor.tap_count).format()}</td>
+                        </tr>
+                      )
+                    })}
+                    </tbody>
+                  </table>
+
+                  {location.floors.length > PER_PAGE ?
+                    <div className="mt-3">
+                      <Paginator itemCount={location.floors.length} perPage={PER_PAGE} setPage={setFloorsPage} page={floorsPage} />
+                    </div> : null}
+                </>
+                : <div className="alert alert-info mb-0">No floors configured for this location.</div> }
+
+              <Link className="btn btn-sm btn-secondary mt-3" to={ApiRoutes.LOCATIONS.BUILDING(location.id)}>
+                {canManage ? "Manage Building" : "Show Building"}
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="row mt-3">
+        <div className="col-md-12">
+          <div className="card">
+            <div className="card-body">
               <CardTitleWithControls title="Taps" slim={true} />
 
               {(location.taps && location.taps.length > 0) ?
                 <>
-                  <p className="text-muted">The following taps are present at this location:</p>
-
                   <table className="table table-sm table-hover table-striped">
                     <thead>
                     <tr>
@@ -208,10 +301,10 @@ export default function LocationDetailsPage() {
                     </tr>
                     </thead>
                     <tbody>
-                    {location.taps.map((tap, i) => {
+                    {location.taps.slice((tapsPage - 1) * PER_PAGE, tapsPage * PER_PAGE).map((tap) => {
                       return (
-                        <tr key={i}>
-                          <td>{tap.name}</td>
+                        <tr key={tap.uuid}>
+                          <td><TapLink uuid={tap.uuid} name={tap.name} /></td>
                           <td>
                             {tap.is_online ? <span className="text-success"><i className="fa fa-circle"></i> Online</span>
                               : <span className="text-danger"><i className="fa fa-circle"></i> Offline</span>}
@@ -221,6 +314,9 @@ export default function LocationDetailsPage() {
                     })}
                     </tbody>
                   </table>
+
+                  {location.taps.length > PER_PAGE ?
+                    <Paginator itemCount={location.taps.length} perPage={PER_PAGE} setPage={setTapsPage} page={tapsPage} /> : null}
                 </>
                 : <div className="alert alert-info mb-0">No taps present at this location.</div> }
             </div>
@@ -286,47 +382,45 @@ export default function LocationDetailsPage() {
         </div>
       </WithPermission>
 
-      <div className="row mt-3">
-        <div className="col-md-12">
-          <div className="card">
-            <div className="card-body">
-              <CardTitleWithControls title="Floors" slim={true} />
+      {canManage ?
+        <div className="row mt-3">
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Environmental Monitoring"
+                                       slim={true}
+                                       helpLink="https://go.nzyme.org/environmental-monitoring" />
 
-              {(location.floors && location.floors.length > 0) ?
-                <>
-                  <p className="text-muted">The following floors are configured for this location:</p>
-
-                  <table className="table table-sm table-hover table-striped">
-                    <thead>
-                    <tr>
-                      <th>Number</th>
-                      <th>Name</th>
-                      <th>Floor Plan Uploaded</th>
-                      <th>Taps Placed on Floor Plan</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {location.floors.map((floor, i) => {
-                      return (
-                        <tr key={i}>
-                          <td>{floor.number}</td>
-                          <td>{floor.name}</td>
-                          <td>
-                            {floor.has_floor_plan ? <span><i className="fa-solid fa-circle-check text-success"></i> Yes</span>
-                              : <span><i className="fa-solid fa-triangle-exclamation text-warning"></i> No</span>}
-                          </td>
-                          <td>{numeral(floor.tap_count).format()}</td>
-                        </tr>
-                      )
-                    })}
-                    </tbody>
-                  </table>
-                </>
-                : <div className="alert alert-info mb-0">No floors configured for this location.</div> }
+                <div className="form-check form-switch mt-2">
+                  <input className="form-check-input"
+                         checked={location.environmental_alert_eventing_enabled}
+                         onChange={onEnvironmentalAlertEventingToggle}
+                         type="checkbox"
+                         id="enableEnvironmentalAlertEventing"/>
+                  <label className="form-check-label" htmlFor="enableEnvironmentalAlertEventing">
+                    Create detection events for severe environmental alerts
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Delete Location" slim={true} />
+
+                <p>
+                  A location with floors cannot be deleted.
+                </p>
+
+                <button className="btn btn-sm btn-danger" onClick={deleteLocation} disabled={location.floors.length !== 0}>
+                  Delete Location
+                </button>
+              </div>
+            </div>
+          </div>
+        </div> : null}
 
     </>
 

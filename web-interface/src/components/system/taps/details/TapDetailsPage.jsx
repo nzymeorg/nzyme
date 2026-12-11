@@ -20,6 +20,7 @@ import LatLonMap from "../../../shared/LatLonMap";
 import TapConfiguration from "./TapConfiguration";
 import TapEngagementLogsTable from "./TapEngagementLogsTable";
 import usePageTitle from "../../../../util/UsePageTitle";
+import BuildingPreview from "../../../locations/building/BuildingPreview";
 
 const tapsService = new TapsService()
 
@@ -210,7 +211,6 @@ function TapDetailsPage () {
         </div>
       </div>
 
-      { tap.location_id || (tap.latitude && tap.longitude) ?
       <div className="row mt-3">
         <div className="col-md-12">
           <div className="card">
@@ -230,6 +230,11 @@ function TapDetailsPage () {
                 <dd><LatitudeLongitude latitude={tap.latitude} longitude={tap.longitude} skipAccuracy={true} /></dd>
               </dl>
 
+              {tap.location_id ?
+                <BuildingPreview locationId={tap.location_id} organizationId={tap.organization_id}
+                                 tenantId={tap.tenant_id} tapId={tap.uuid} height={380} />
+                : <div className="alert alert-info mt-2 mb-2">This tap is not assigned to a location.</div>}
+
               { tap.latitude && tap.longitude ? <LatLonMap editMode={false}
                                                            containerHeight={300}
                                                            defaultZoomLevel={18}
@@ -239,7 +244,7 @@ function TapDetailsPage () {
             </div>
           </div>
         </div>
-      </div> : null }
+      </div>
 
       <div className="row mt-3">
         <div className="col-md-12">

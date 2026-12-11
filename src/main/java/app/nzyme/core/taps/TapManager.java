@@ -8,8 +8,6 @@ import app.nzyme.core.context.db.MacAddressTransparentContextEntry;
 import app.nzyme.core.rest.resources.taps.reports.context.TapContextDataReport;
 import app.nzyme.core.rest.resources.taps.reports.context.TapContextReport;
 import app.nzyme.core.rest.resources.taps.reports.context.TapMacContextReport;
-import app.nzyme.core.shared.db.TapBasedSignalStrengthResult;
-import app.nzyme.core.floorplans.db.TenantLocationFloorEntry;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.resources.taps.reports.*;
 import app.nzyme.core.taps.db.EngagementLogEntry;
@@ -17,7 +15,6 @@ import app.nzyme.core.taps.intake.ReportIntake;
 import app.nzyme.core.taps.db.metrics.*;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
-import com.google.auto.value.AutoValue;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
@@ -707,48 +704,6 @@ public class TapManager {
         });
     }
 
-    public List<Tap> findAllTapsOnFloor(UUID organizationUUID, UUID tenantUUID, UUID locationUUID, UUID floorUUID) {
-        if (organizationUUID == null && tenantUUID == null) {
-            return nzyme.getDatabase().withHandle(handle ->
-                    handle.createQuery("SELECT * FROM taps " +
-                                    "WHERE deleted = false AND location_uuid = :location_uuid " +
-                                    "AND floor_uuid = :floor_uuid")
-                            .bind("location_uuid", locationUUID)
-                            .bind("floor_uuid", floorUUID)
-                            .mapTo(Tap.class)
-                            .list()
-            );
-        }
-
-        if (organizationUUID != null && tenantUUID == null) {
-            // Org Admin.
-            return nzyme.getDatabase().withHandle(handle ->
-                    handle.createQuery("SELECT * FROM taps WHERE deleted = false " +
-                                    "AND organization_id = :organization_uuid " +
-                                    "AND location_uuid = :location_uuid AND floor_uuid = :floor_uuid")
-                            .bind("organization_uuid", organizationUUID)
-                            .bind("location_uuid", locationUUID)
-                            .bind("floor_uuid", floorUUID)
-                            .mapTo(Tap.class)
-                            .list()
-            );
-        }
-
-        // Tenant user.
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT * FROM taps WHERE deleted = false AND " +
-                                "organization_id = :organization_uuid " +
-                                "AND tenant_id = :tenant_uuid AND location_uuid = :location_uuid " +
-                                "AND floor_uuid = :floor_uuid")
-                        .bind("organization_uuid", organizationUUID)
-                        .bind("tenant_uuid", tenantUUID)
-                        .bind("location_uuid", locationUUID)
-                        .bind("floor_uuid", floorUUID)
-                        .mapTo(Tap.class)
-                        .list()
-        );
-    }
-
     public List<Tap> findAllTapsAtLocation(UUID locationUUID) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT * FROM taps WHERE deleted = false AND location_uuid = :location_uuid")
@@ -1202,96 +1157,4 @@ public class TapManager {
         );
     }
 
-    public Optional<TenantLocationFloorEntry> guessFloorOfSignalSource(List<TapBasedSignalStrengthResult> signalStrengths) {
-        Map<TapPositionKey, Integer> floorSummaries = Maps.newHashMap();
-        Map<TapPositionKey, Integer> floorTapCounts = Maps.newHashMap();
-
-        for (TapBasedSignalStrengthResult ss : signalStrengths) {
-            Tap tap = findTap(ss.tapUuid()).orElseThrow();
-
-            if (tap.locationId() == null || tap.floorId() == null) {
-                continue;
-            }
-
-            TapPositionKey key = TapPositionKey.create(tap.locationId(), tap.floorId());
-
-            Integer signalStrength = floorSummaries.get(key);
-            if (signalStrength != null) {
-                floorSummaries.put(key, (int) (signalStrength+ss.signalStrength()));
-            } else {
-                floorSummaries.put(key, (int) ss.signalStrength());
-            }
-
-            Integer tapCount = floorTapCounts.get(key);
-            if (tapCount != null) {
-                floorTapCounts.put(key, tapCount+1);
-            } else {
-                floorTapCounts.put(key, 1);
-            }
-        }
-
-        // Filter out all floors that have less than three placed taps.
-        Map<TapPositionKey, Integer> filteredFloorSummaries = Maps.newHashMap();
-        for (Map.Entry<TapPositionKey, Integer> tc : floorTapCounts.entrySet()) {
-            if (tc.getValue() < 3) {
-                continue;
-            }
-
-            Integer floorSummary = floorSummaries.get(tc.getKey());
-            if (floorSummary == null) {
-                continue;
-            }
-
-            filteredFloorSummaries.put(tc.getKey(), floorSummary);
-        }
-
-        if (filteredFloorSummaries.isEmpty()) {
-            return Optional.empty();
-        }
-
-        int highest = Integer.MIN_VALUE;
-        TapPositionKey result = null;
-        for (Map.Entry<TapPositionKey, Integer> summary : filteredFloorSummaries.entrySet()) {
-            if (summary.getValue() > highest) {
-                highest = summary.getValue();
-                result = summary.getKey();
-            }
-        }
-
-        if (result == null) {
-            return Optional.empty();
-        }
-
-        return Optional.of(
-                nzyme.getAuthenticationService()
-                        .findFloorOfTenantLocation(result.locationId(), result.floorId())
-                        .orElseThrow()
-        );
-    }
-
-    @AutoValue
-    public static abstract class TapPositionKey {
-        public abstract UUID locationId();
-        public abstract UUID floorId();
-
-        public static TapPositionKey create(UUID locationId, UUID floorId) {
-            return builder()
-                    .locationId(locationId)
-                    .floorId(floorId)
-                    .build();
-        }
-
-        public static Builder builder() {
-            return new AutoValue_TapManager_TapPositionKey.Builder();
-        }
-
-        @AutoValue.Builder
-        public abstract static class Builder {
-            public abstract Builder locationId(UUID locationId);
-
-            public abstract Builder floorId(UUID floorId);
-
-            public abstract TapPositionKey build();
-        }
-    }
 }

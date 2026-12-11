@@ -89,8 +89,7 @@ function TapPermissionForm(props) {
                 <h4>Coordinates</h4>
 
                 <p className="text-muted">
-                  Optionally, you can define a latitude/longitude position for this tap. Note that this configuration
-                  is independent of a floor plan placement that you can make in the tenant tap location settings.
+                  The position on a floor is set on the building page of the location.
                 </p>
 
                 <LatLonMap latitude={latitude}

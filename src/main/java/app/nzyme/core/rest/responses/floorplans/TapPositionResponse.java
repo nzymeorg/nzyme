@@ -17,10 +17,10 @@ public abstract class TapPositionResponse {
     public abstract String name();
 
     @JsonProperty("x")
-    public abstract int x();
+    public abstract double x();
 
     @JsonProperty("y")
-    public abstract int y();
+    public abstract double y();
 
     @Nullable
     @JsonProperty("last_report")
@@ -29,7 +29,7 @@ public abstract class TapPositionResponse {
     @JsonProperty("active")
     public abstract boolean active();
 
-    public static TapPositionResponse create(UUID uuid, String name, int x, int y, DateTime lastReport, boolean active) {
+    public static TapPositionResponse create(UUID uuid, String name, double x, double y, DateTime lastReport, boolean active) {
         return builder()
                 .uuid(uuid)
                 .name(name)
@@ -50,9 +50,9 @@ public abstract class TapPositionResponse {
 
         public abstract Builder name(String name);
 
-        public abstract Builder x(int x);
+        public abstract Builder x(double x);
 
-        public abstract Builder y(int y);
+        public abstract Builder y(double y);
 
         public abstract Builder lastReport(DateTime lastReport);
 

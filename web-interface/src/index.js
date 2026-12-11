@@ -1,3 +1,5 @@
+// First, so that its history listener comes before the one of the router.
+import './util/UnsavedChanges'
 import React from 'react'
 
 import 'bootstrap/dist/js/bootstrap.bundle.min.js'

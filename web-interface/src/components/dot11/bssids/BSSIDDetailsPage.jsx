@@ -20,8 +20,7 @@ import MacAddressContextLine from "../../shared/context/macs/details/MacAddressC
 import TapBasedSignalStrengthTable from "../../shared/TapBasedSignalStrengthTable";
 import BSSIDSignalWaterfallChart from "./BSSIDSignalWaterfallChart";
 import BSSIDSiblings from "./BSSIDSiblings";
-import ReadOnlyTrilaterationResultFloorPlanWrapper
-  from "../../shared/floorplan/ReadOnlyTrilaterationResultFloorPlanWrapper";
+import TrilaterationBuilding from "../../shared/floorplan/TrilaterationBuilding";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import {Presets} from "../../shared/timerange/TimeRange";
 import ChannelSelector, {preferredFrequency} from "../util/ChannelSelector";
@@ -29,7 +28,7 @@ import usePageTitle from "../../../util/UsePageTitle";
 import {BSSID_MENU_ITEMS} from "./BSSIDMenuItems";
 import SectionMenuBar from "../../shared/SectionMenuBar";
 import {toast} from "react-toastify";
-import {useUrlTimeRange} from "../../shared/timerange/TimeRangeUrl";
+import {useApplyTimeRange, useUrlTimeRange} from "../../shared/timerange/TimeRangeUrl";
 import {filteredLink, macFilter} from "../../ethernet/assets/details/AssetProfileHelpers";
 
 const dot11Service = new Dot11Service();
@@ -57,8 +56,8 @@ function BSSIDDetailsPage() {
 
   const [waterfallFrequency, setWaterfallFrequency] = useState(0);
 
-  const [trilaterationTimeRange, setTrilaterationTimeRange] = useState(Presets.RELATIVE_MINUTES_15)
-  const [trilaterationFloor, setTrilaterationFloor] = useState(null);
+  const [trilaterationTimeRange, setTrilaterationTimeRange] = useUrlTimeRange(Presets.RELATIVE_MINUTES_15, "trilateration");
+  const applyTrilaterationTimeRange = useApplyTimeRange(setTrilaterationTimeRange, "trilateration");
   const [trilaterationResult, setTrilaterationResult] = useState(null);
   const [trilaterationError, setTrilaterationError] = useState(null);
   const [trilaterationRevision, setTrilaterationRevision] = useState(0);
@@ -91,19 +90,19 @@ function BSSIDDetailsPage() {
   }, [ssidsTimeRange, selectedTaps, bssid, notFound]);
 
   useEffect(() => {
-    if (bssid) {
-      setTrilaterationResult(null);
-      if (trilaterationFloor == null) {
-        dot11Service.findBSSIDLocation(
-          bssidParam, null, null, trilaterationTimeRange, setTrilaterationResult, setTrilaterationError
-        );
-      } else {
-        dot11Service.findBSSIDLocation(
-          bssidParam, trilaterationFloor.location, trilaterationFloor.floor, trilaterationTimeRange, setTrilaterationResult, setTrilaterationError
-        );
-      }
+    if (!bssid) {
+      return undefined;
     }
-  }, [bssidParam, selectedTaps, trilaterationFloor, trilaterationRevision, trilaterationTimeRange, bssid]);
+
+    let current = true;
+    setTrilaterationResult(null);
+    dot11Service.findBSSIDLocation(bssidParam, null, null, trilaterationTimeRange,
+        result => current && setTrilaterationResult(result), message => current && setTrilaterationError(message));
+
+    return () => {
+      current = false;
+    };
+  }, [bssidParam, selectedTaps, trilaterationRevision, trilaterationTimeRange, bssid]);
 
   useEffect(() => {
     if (bssid) {
@@ -147,10 +146,6 @@ function BSSIDDetailsPage() {
         return <li key={i}>{fp}</li>
       })}
     </ul>
-  }
-
-  const onFloorSelected = (locationUuid, floorUuid) => {
-    setTrilaterationFloor({location: locationUuid, floor: floorUuid});
   }
 
   const onTrilaterationRefresh = () => {
@@ -340,14 +335,17 @@ function BSSIDDetailsPage() {
                   <div className="card-body">
                     <CardTitleWithControls title="Physical Location / Trilateration"
                                            helpLink="https://go.nzyme.org/wifi-trilateration"
+                                           urlKey="trilateration"
                                            timeRange={trilaterationTimeRange}
                                            setTimeRange={setTrilaterationTimeRange} />
 
-                    <ReadOnlyTrilaterationResultFloorPlanWrapper data={trilaterationResult}
-                                                                 onFloorSelected={onFloorSelected}
-                                                                 taps={selectedTaps}
-                                                                 onRefresh={onTrilaterationRefresh}
-                                                                 error={trilaterationError} />
+                    <TrilaterationBuilding data={trilaterationResult}
+                                           source={bssidParam}
+                                           error={trilaterationError}
+                                           onRetry={onTrilaterationRefresh}
+                                           onRefresh={onTrilaterationRefresh}
+                                           timeRange={trilaterationTimeRange}
+                                           setTimeRange={applyTrilaterationTimeRange} />
                   </div>
                 </div>
               </div>

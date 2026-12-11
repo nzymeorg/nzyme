@@ -31,8 +31,8 @@ public class TapPermissionEntryMapper implements RowMapper<TapPermissionEntry> {
                 rs.getString("secret"),
                 locationUuid == null ? null : UUID.fromString(locationUuid),
                 floorUuid == null ? null : UUID.fromString(floorUuid),
-                rs.getInt("floor_location_x"),
-                rs.getInt("floor_location_y"),
+                rs.getObject("floor_x", Double.class),
+                rs.getObject("floor_y", Double.class),
                 new DateTime(rs.getTimestamp("created_at")),
                 new DateTime(rs.getTimestamp("updated_at")),
                 rs.getTimestamp("last_report") == null ?

@@ -75,6 +75,7 @@ export function resolveSearchLink(link, timeRange = null) {
       return filteredPath(ApiRoutes.DOT11.CLIENTS.DISCONNECTED, {probe_request: p.ssid}, timeRange);
     case "UAV_TYPES": return ApiRoutes.UAV.TYPES.INDEX;
     case "MONITOR": return ApiRoutes.ALERTS.MONITORS.DETAILS(p.uuid);
+    case "LOCATION_FLOOR": return ApiRoutes.LOCATIONS.FLOOR(p.location, p.floor);
     case "DASHBOARD": return ApiRoutes.DASHBOARDS.DETAILS(p.uuid);
     case "DASHBOARD_DISPLAY": return ApiRoutes.DASHBOARDS.DISPLAYS.DETAILS(p.uuid);
     case "TENANT": return management.TENANTS.DETAILS(p.organization, p.tenant);

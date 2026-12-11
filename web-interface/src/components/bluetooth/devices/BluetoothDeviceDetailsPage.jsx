@@ -16,7 +16,9 @@ import {BluetoothDeviceSignalStrengthHistogram} from "./BluetoothDeviceSignalStr
 import {disableTapSelector, enableTapSelector} from "../../misc/TapSelector";
 import usePageTitle from "../../../util/UsePageTitle";
 import {useUrlTimeRange} from "../../shared/timerange/TimeRangeSelector";
+import {useApplyTimeRange} from "../../shared/timerange/TimeRangeUrl";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
+import TrilaterationBuilding from "../../shared/floorplan/TrilaterationBuilding";
 
 const btService = new BluetoothService();
 
@@ -38,6 +40,12 @@ export default function BluetoothDeviceDetailsPage() {
 
   const [revision, setRevision] = useState(new Date());
 
+  const [trilaterationTimeRange, setTrilaterationTimeRange] = useUrlTimeRange(Presets.RELATIVE_MINUTES_15, "trilateration");
+  const applyTrilaterationTimeRange = useApplyTimeRange(setTrilaterationTimeRange, "trilateration");
+  const [trilaterationResult, setTrilaterationResult] = useState(null);
+  const [trilaterationError, setTrilaterationError] = useState(null);
+  const [trilaterationRevision, setTrilaterationRevision] = useState(0);
+
   usePageTitle(device ? `Bluetooth Device: ${device.device.mac.address}` : "Bluetooth Device Details");
 
   useEffect(() => {
@@ -53,6 +61,21 @@ export default function BluetoothDeviceDetailsPage() {
     btService.getRssiHistogramOfDevice(setRssiHistogram, macParam, rssiHistogramTimerange, selectedTaps);
     btService.getRssiOfDeviceByTap(setTapRssis, macParam, tapRssiTimerange, selectedTaps);
   }, [macParam, rssiHistogramTimerange, tapRssiTimerange, revision, selectedTaps, organizationId, tenantId]);
+
+  useEffect(() => {
+    let current = true;
+    setTrilaterationResult(null);
+    btService.findDeviceLocation(macParam, null, null, trilaterationTimeRange,
+        result => current && setTrilaterationResult(result), message => current && setTrilaterationError(message));
+
+    return () => {
+      current = false;
+    };
+  }, [macParam, selectedTaps, trilaterationRevision, trilaterationTimeRange]);
+
+  const onTrilaterationRefresh = () => {
+    setTrilaterationRevision(previous => previous + 1);
+  };
 
   const deviceTags = () => {
     if (!device.device.tags || device.device.tags.length === 0 || device.device.tags[0] == null) {
@@ -204,6 +227,28 @@ export default function BluetoothDeviceDetailsPage() {
                                                         urlKey="rssi"
                                                         timeRange={rssiHistogramTimerange}
                                                         setTimeRange={setRssiHistogramTimerange} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-12">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Physical Location / Trilateration"
+                                       helpLink="https://go.nzyme.org/bluetooth-trilateration"
+                                       urlKey="trilateration"
+                                       timeRange={trilaterationTimeRange}
+                                       setTimeRange={setTrilaterationTimeRange} />
+
+                <TrilaterationBuilding data={trilaterationResult}
+                                       source={macParam}
+                                       error={trilaterationError}
+                                       onRetry={onTrilaterationRefresh}
+                                       onRefresh={onTrilaterationRefresh}
+                                       timeRange={trilaterationTimeRange}
+                                       setTimeRange={applyTrilaterationTimeRange} />
               </div>
             </div>
           </div>

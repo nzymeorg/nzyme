@@ -88,7 +88,7 @@
     },
     "name" : "Disconnection Monitoring"
   }, {
-    "description" : "Physical location of WiFi signal sources. Nzyme trilaterates a BSSID or a client from the signal strength that the taps placed on a floor plan recorded. The tap selector is not used here: Nzyme always considers all taps on the floor that the calling user can access.",
+    "description" : "Physical location of WiFi signal sources. Nzyme locates a BSSID or a client in the building of a location from the signal strength that the taps placed on its floors recorded. The tap selector is not used here: Nzyme always considers all placed taps of the location that the calling user can access.",
     "externalDocs" : {
       "description" : "WiFi trilateration in the Nzyme documentation",
       "url" : "https://go.nzyme.org/wifi-trilateration"
@@ -244,7 +244,7 @@
     },
     "name" : "WebRTC"
   }, {
-    "description" : "A location groups the taps of a tenant that are deployed at the same physical site, for example a campus or a building, and can have floors with floor plans. These endpoints return the high-level status of a location: its floors, its taps, active detection alerts and environmental data. Creating and changing locations is part of the tenant settings.",
+    "description" : "A location groups the taps of a tenant that are deployed at the same physical site, for example a campus or a building. Its floors have a layout of outlines, rooms, staircases, walls and outdoor areas, with all coordinates in meters. Taps are placed on a floor or attached to the infrastructure devices and connections of the location. Reading is open to every user of the tenant. Creating and changing locations, floors, infrastructure, connections and tap placements requires the locations_manage feature permission.",
     "externalDocs" : {
       "description" : "Locations in the Nzyme documentation",
       "url" : "https://go.nzyme.org/locations"
@@ -2110,6 +2110,74 @@
           }
         },
         "summary" : "Get a Bluetooth device",
+        "tags" : [ "Bluetooth" ]
+      }
+    },
+    "/api/bluetooth/devices/show/{mac}/location" : {
+      "get" : {
+        "description" : "Calculates where the source was in the building of a location from the signal strength that the placed taps of the location recorded of it, for every time bucket and as one position for the whole time range. All floors with a tap that recorded the source and the floors between them are considered, so the response also tells the floor. A position needs recordings of at least three taps at different spots at the same time. With fewer, the response has no position. A source outside of the area between the taps is mostly calculated to be inside of it. An access point for which this is likely is marked as a sender weaker than usual. What holds for such a source is the direction, which the response has as well. Only taps the calling user can access are used, and of these the 64 with the strongest signal. Up to seven floors are searched. A time range of up to 24 hours is divided into buckets of five minutes, one of up to 60 days into hours and a longer one into days. For access points, what counts as weaker than usual follows the access points with BSSIDs that are placed in the building, from up to 128 of their BSSIDs. Positions are in meters, in the coordinates of the floor plans.",
+        "operationId" : "findBluetoothDeviceLocation",
+        "parameters" : [ {
+          "description" : "MAC address of the Bluetooth device.",
+          "in" : "path",
+          "name" : "mac",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Floor UUID, to only consider positions on this floor. Needs the location.",
+          "in" : "query",
+          "name" : "floor_uuid",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID. Omit to let Nzyme pick the location of the tap that recorded the strongest signal.",
+          "in" : "query",
+          "name" : "location_uuid",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrilaterationResponse"
+                }
+              }
+            },
+            "description" : "Location calculated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "No placed tap that the calling user can access recorded the device in the time range, or a floor was passed without its location."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location or floor not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Locate a Bluetooth device in a building",
         "tags" : [ "Bluetooth" ]
       }
     },
@@ -7915,7 +7983,7 @@
     },
     "/api/dot11/locations/locate/bssid/{bssid}" : {
       "get" : {
-        "description" : "Trilaterates the position of a BSSID over time and returns it together with the floor plan it was calculated on. Pass a location and a floor to pick one, or omit both to let Nzyme guess the floor from signal strength. At least three taps on the floor must have recorded the BSSID. The response also reports how many of the calculated positions fell outside of the floor plan boundaries, together with the signal strength each tap recorded.",
+        "description" : "Calculates where the source was in the building of a location from the signal strength that the placed taps of the location recorded of it, for every time bucket and as one position for the whole time range. All floors with a tap that recorded the source and the floors between them are considered, so the response also tells the floor. A position needs recordings of at least three taps at different spots at the same time. With fewer, the response has no position. A source outside of the area between the taps is mostly calculated to be inside of it. An access point for which this is likely is marked as a sender weaker than usual. What holds for such a source is the direction, which the response has as well. Only taps the calling user can access are used, and of these the 64 with the strongest signal. Up to seven floors are searched. A time range of up to 24 hours is divided into buckets of five minutes, one of up to 60 days into hours and a longer one into days. For access points, what counts as weaker than usual follows the access points with BSSIDs that are placed in the building, from up to 128 of their BSSIDs. Positions are in meters, in the coordinates of the floor plans. If the BSSID is assigned to an access point of a building, the response names it and tells how far the position is from where it is drawn.",
         "operationId" : "findDot11BssidLocation",
         "parameters" : [ {
           "description" : "BSSID MAC address.",
@@ -7927,7 +7995,7 @@
             "minLength" : 1
           }
         }, {
-          "description" : "Floor UUID. Omit together with the location to let Nzyme guess the floor.",
+          "description" : "Floor UUID, to only consider positions on this floor. Needs the location.",
           "in" : "query",
           "name" : "floor_uuid",
           "schema" : {
@@ -7935,7 +8003,7 @@
             "format" : "uuid"
           }
         }, {
-          "description" : "Location UUID. Omit together with the floor to let Nzyme guess the floor.",
+          "description" : "Location UUID. Omit to let Nzyme pick the location of the tap that recorded the strongest signal.",
           "in" : "query",
           "name" : "location_uuid",
           "schema" : {
@@ -7969,28 +8037,22 @@
                 }
               }
             },
-            "description" : "Trilateration is not possible, for example because fewer than three taps recorded the BSSID or the floor has fewer than three placed taps."
+            "description" : "No placed tap that the calling user can access recorded the BSSID in the time range, or a floor was passed without its location."
           },
           "404" : {
             "content" : {
               "application/json" : { }
             },
             "description" : "Location or floor not found, or not accessible by the calling user."
-          },
-          "500" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The floor plan could not be read or the location could not be calculated."
           }
         },
-        "summary" : "Locate a BSSID on a floor plan",
+        "summary" : "Locate a BSSID in a building",
         "tags" : [ "Trilateration" ]
       }
     },
     "/api/dot11/locations/locate/client/{mac}" : {
       "get" : {
-        "description" : "Trilaterates the position of a client over time and returns it together with the floor plan it was calculated on. Signal strength from the connected and the disconnected view of the client is merged. Pass a location and a floor to pick one, or omit both to let Nzyme guess the floor. At least three taps on the floor must have recorded the client. The response also reports how many of the calculated positions fell outside of the floor plan boundaries, together with the signal strength each tap recorded.",
+        "description" : "Calculates where the source was in the building of a location from the signal strength that the placed taps of the location recorded of it, for every time bucket and as one position for the whole time range. All floors with a tap that recorded the source and the floors between them are considered, so the response also tells the floor. A position needs recordings of at least three taps at different spots at the same time. With fewer, the response has no position. A source outside of the area between the taps is mostly calculated to be inside of it. An access point for which this is likely is marked as a sender weaker than usual. What holds for such a source is the direction, which the response has as well. Only taps the calling user can access are used, and of these the 64 with the strongest signal. Up to seven floors are searched. A time range of up to 24 hours is divided into buckets of five minutes, one of up to 60 days into hours and a longer one into days. For access points, what counts as weaker than usual follows the access points with BSSIDs that are placed in the building, from up to 128 of their BSSIDs. Positions are in meters, in the coordinates of the floor plans. Signal strength from the connected and the disconnected view of the client is merged.",
         "operationId" : "findDot11ClientLocation",
         "parameters" : [ {
           "description" : "Client MAC address.",
@@ -8002,7 +8064,7 @@
             "minLength" : 1
           }
         }, {
-          "description" : "Floor UUID. Omit together with the location to let Nzyme guess the floor.",
+          "description" : "Floor UUID, to only consider positions on this floor. Needs the location.",
           "in" : "query",
           "name" : "floor_uuid",
           "schema" : {
@@ -8010,7 +8072,7 @@
             "format" : "uuid"
           }
         }, {
-          "description" : "Location UUID. Omit together with the floor to let Nzyme guess the floor.",
+          "description" : "Location UUID. Omit to let Nzyme pick the location of the tap that recorded the strongest signal.",
           "in" : "query",
           "name" : "location_uuid",
           "schema" : {
@@ -8044,22 +8106,16 @@
                 }
               }
             },
-            "description" : "Trilateration is not possible, for example because fewer than three taps recorded the client or the floor has fewer than three placed taps."
+            "description" : "No placed tap that the calling user can access recorded the client in the time range, or a floor was passed without its location."
           },
           "404" : {
             "content" : {
               "application/json" : { }
             },
             "description" : "Location or floor not found, or not accessible by the calling user."
-          },
-          "500" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The floor plan could not be read or the location could not be calculated."
           }
         },
-        "summary" : "Locate a WiFi client on a floor plan",
+        "summary" : "Locate a WiFi client in a building",
         "tags" : [ "Trilateration" ]
       }
     },
@@ -9577,7 +9633,7 @@
         "tags" : [ "Monitoring" ]
       },
       "get" : {
-        "description" : "Returns the full configuration of a monitored network: expected BSSIDs with fingerprints, channels, security suites, restricted SSID substrings, which monitors are enabled and which monitors currently have an active alert. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Returns the full configuration of a monitored network: expected BSSIDs with fingerprints and the access point of a building each of them is assigned to, channels, security suites, restricted SSID substrings, which monitors are enabled and which monitors currently have an active alert. Requires the dot11_monitoring_manage feature permission.",
         "operationId" : "findMonitoredNetwork",
         "parameters" : [ {
           "description" : "Monitored network UUID.",
@@ -36606,6 +36662,70 @@
         },
         "summary" : "List locations of a tenant",
         "tags" : [ "Locations" ]
+      },
+      "post" : {
+        "description" : "Creates a location and invalidates the environment data cache on all cluster nodes. Requires the locations_manage feature permission.",
+        "externalDocs" : {
+          "description" : "Locations in the Nzyme documentation",
+          "url" : "https://go.nzyme.org/locations"
+        },
+        "operationId" : "createLocation",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateTenantLocationRequest"
+              }
+            }
+          },
+          "description" : "Name, description and coordinates of the new location.",
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location created."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Another location has this name, the name is \"No Location\", which is reserved for alerts and taps without a location, or the locations quota is exceeded."
+          }
+        },
+        "summary" : "Create a location",
+        "tags" : [ "Locations" ]
       }
     },
     "/api/locations/organizations/{organization_id}/tenants/{tenant_id}/none" : {
@@ -36654,6 +36774,64 @@
       }
     },
     "/api/locations/organizations/{organization_id}/tenants/{tenant_id}/show/{location_id}" : {
+      "delete" : {
+        "description" : "A location can only be deleted after all of its floors are gone. Requires the locations_manage feature permission.",
+        "operationId" : "deleteLocation",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location not found or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The location still has floors."
+          }
+        },
+        "summary" : "Delete a location",
+        "tags" : [ "Locations" ]
+      },
       "get" : {
         "description" : "Returns the floors, the taps, the environmental data and the timezone of the location. The timezone and the environmental data are only set if the location has a latitude and a longitude, and only severe environmental alerts that are currently relevant are included. Up to 15 active detection alerts that were raised at the location are included, and only if the calling user holds the alerts_view feature permission.",
         "externalDocs" : {
@@ -36714,6 +36892,482 @@
           }
         },
         "summary" : "Get a location of a tenant",
+        "tags" : [ "Locations" ]
+      },
+      "put" : {
+        "description" : "Invalidates the environment data cache on all cluster nodes. Requires the locations_manage feature permission.",
+        "operationId" : "updateLocation",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateTenantLocationRequest"
+              }
+            }
+          },
+          "description" : "New name, description and coordinates of the location.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location updated."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location not found or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Another location has the new name, or the new name is \"No Location\", which is reserved for alerts and taps without a location."
+          }
+        },
+        "summary" : "Update a location",
+        "tags" : [ "Locations" ]
+      }
+    },
+    "/api/locations/organizations/{organization_id}/tenants/{tenant_id}/show/{location_id}/building" : {
+      "get" : {
+        "description" : "Returns the floors of the location with their layouts, the infrastructure devices, the connections between them and the taps. A floor that is drawn with the layout of another floor names that floor in layout_floor_id and has no shapes of its own. All coordinates are in meters. The taps are all taps of the tenant that the calling user can access, also those that are not placed or that are at another location. Position and attachment are only set for taps at this location. An access point lists the BSSIDs of the networks it serves. The revision changes with every save of the building and is passed back when saving. A location has up to 250 floors, 2000 infrastructure devices and 4000 connections.",
+        "operationId" : "findLocationBuilding",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildingResponse"
+                }
+              }
+            },
+            "description" : "Building found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get the building of a location",
+        "tags" : [ "Locations" ]
+      },
+      "put" : {
+        "description" : "Replaces the floors, floor layouts, infrastructure devices and connections of the location by the passed ones in a single step. What is not passed is deleted, together with the tap placements on it, also those of taps that the calling user cannot access. A floor, device or connection with a UUID that is not known yet is created with that UUID. The BSSIDs of an access point are replaced by the passed ones, and a BSSID that an access point of another location of the tenant has is refused. The placement of a tap is only changed for taps that are passed, that the calling user can access and whose position or attachment differs from the stored one. A tap with a position or an attachment is moved to this location if it is at another one. Nzyme uses the positions of the taps on a floor to trilaterate the position of WiFi signal sources. The revision must be the one that was returned when the building was read: a building that was changed in the meantime is not overwritten. All coordinates are in meters. Requires the locations_manage feature permission.",
+        "externalDocs" : {
+          "description" : "WiFi trilateration in the Nzyme documentation",
+          "url" : "https://go.nzyme.org/wifi-trilateration"
+        },
+        "operationId" : "saveLocationBuilding",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BuildingRequest"
+              }
+            }
+          },
+          "description" : "The building.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BuildingResponse"
+                }
+              }
+            },
+            "description" : "Building saved. Returns the building with its new revision."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location not found or not accessible by the calling user."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The building was changed since the passed revision."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid building. The response body contains the reason."
+          }
+        },
+        "summary" : "Save the building of a location",
+        "tags" : [ "Locations" ]
+      }
+    },
+    "/api/locations/organizations/{organization_id}/tenants/{tenant_id}/show/{location_id}/building/bssids" : {
+      "get" : {
+        "description" : "Returns what is known about the passed BSSIDs, which are taken as those of one access point: the SSIDs each of them advertised in the last 24 hours, the monitored networks that expect it and the access point it is assigned to in the saved buildings of the tenant. Also returns other recorded BSSIDs whose address differs from one of the passed ones only in the first octet and the lower half of the last octet. Devices derive the addresses of their virtual access points this way, so these are likely further BSSIDs of the same access point. The address is chosen by the sender, so this is a hint and no proof. Only recordings of taps the calling user can access are used, and none if reading them fails or takes too long. Up to 64 BSSIDs can be passed. Monitored networks are only included if the calling user holds the dot11_monitoring_manage feature permission.",
+        "operationId" : "findAccessPointBssids",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Comma separated list of BSSIDs.",
+          "in" : "query",
+          "name" : "bssids",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AccessPointBssidsResponse"
+                }
+              }
+            },
+            "description" : "BSSIDs looked up."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location not found or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid BSSIDs. The response body contains the reason."
+          }
+        },
+        "summary" : "Look up the BSSIDs of an access point",
+        "tags" : [ "Locations" ]
+      }
+    },
+    "/api/locations/organizations/{organization_id}/tenants/{tenant_id}/show/{location_id}/environment/alerts/eventing/enabled/{enabled}" : {
+      "put" : {
+        "description" : "Controls whether severe environmental alerts of this location raise detection events and trigger the event actions subscribed to them. Environmental monitoring needs Nzyme Connect and a location with latitude and longitude. Requires the locations_manage feature permission.",
+        "externalDocs" : {
+          "description" : "Environmental monitoring in the Nzyme documentation",
+          "url" : "https://go.nzyme.org/environmental-monitoring"
+        },
+        "operationId" : "updateLocationEnvironmentalAlertEventing",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Set to true to enable eventing, false to disable it.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Setting updated."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "Toggle environmental alert eventing of a location",
+        "tags" : [ "Locations" ]
+      }
+    },
+    "/api/locations/organizations/{organization_id}/tenants/{tenant_id}/show/{location_id}/floors" : {
+      "get" : {
+        "description" : "Returns the floors of a location, each with the taps that have a position on it and that the calling user can access. The page size is limited to 250.",
+        "operationId" : "findLocationFloors",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TenantLocationFloorListResponse"
+                }
+              }
+            },
+            "description" : "Floors found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "List floors of a location",
+        "tags" : [ "Locations" ]
+      }
+    },
+    "/api/locations/organizations/{organization_id}/tenants/{tenant_id}/show/{location_id}/floors/{floor_id}/path-loss-exponent" : {
+      "get" : {
+        "description" : "Estimates the path loss exponent of a floor from the access points that are placed on it in the saved building and have BSSIDs assigned. Their places are known, so the exponent follows from how much weaker the placed taps of the location recorded them at a greater distance. The recordings of the last hour are used, of up to 128 BSSIDs, from taps that the calling user can access and that were not moved in that hour. The estimate is null if there are fewer than six pairs of access points and taps, if it may be off by more than 1.0, or if reading the recordings fails. The response then tells the reason. The floor is not changed.",
+        "operationId" : "estimateFloorPathLossExponent",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID.",
+          "in" : "path",
+          "name" : "location_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Floor UUID.",
+          "in" : "path",
+          "name" : "floor_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PathLossExponentEstimateResponse"
+                }
+              }
+            },
+            "description" : "Estimate calculated, or no estimate possible."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Location or floor not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Estimate the path loss exponent of a floor",
         "tags" : [ "Locations" ]
       }
     },
@@ -38946,1193 +39600,6 @@
         },
         "summary" : "Update dashboards configuration of a tenant",
         "tags" : [ "Tenants", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations" : {
-      "get" : {
-        "description" : "A location is a site such as a campus or a building. It groups the floors of that site and the taps placed on them, which makes data easier to read when a tenant has taps spread over several sites. The page size is limited to 250. Requires organization administrator permissions.",
-        "externalDocs" : {
-          "description" : "Locations in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/locations"
-        },
-        "operationId" : "findTenantLocations",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Page size.",
-          "in" : "query",
-          "name" : "limit",
-          "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        }, {
-          "description" : "Page offset.",
-          "in" : "query",
-          "name" : "offset",
-          "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TenantLocationListResponse"
-                }
-              }
-            },
-            "description" : "Locations found."
-          },
-          "400" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The requested page size is larger than 250, or the page size or offset is negative."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization not accessible by the calling user."
-          }
-        },
-        "summary" : "List locations of a tenant",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "post" : {
-        "description" : "Creates a location for a tenant and invalidates the environment data cache on all cluster nodes. Assign taps to the location afterwards to make use of it. Requires organization administrator permissions.",
-        "externalDocs" : {
-          "description" : "Locations in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/locations"
-        },
-        "operationId" : "createTenantLocation",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CreateTenantLocationRequest"
-              }
-            }
-          },
-          "description" : "Name, description and coordinates of the new location.",
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location created."
-          },
-          "400" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "Another location of the tenant has this name, or the name is \"No Location\", which is reserved for alerts and taps without a location."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization not accessible by the calling user."
-          }
-        },
-        "summary" : "Create a location of a tenant",
-        "tags" : [ "Locations", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations/show/{locationId}" : {
-      "delete" : {
-        "description" : "A location can only be deleted after all of its floors are gone. Requires organization administrator permissions.",
-        "operationId" : "deleteTenantLocation",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location deleted."
-          },
-          "400" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The location still has floors and cannot be deleted."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location not found or not accessible by the calling user."
-          }
-        },
-        "summary" : "Delete a location of a tenant",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "get" : {
-        "description" : "Returns the location with its floor and tap counts. Requires organization administrator permissions.",
-        "operationId" : "findTenantLocation",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TenantLocationDetailsResponse"
-                }
-              }
-            },
-            "description" : "Location found."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location not found or not accessible by the calling user."
-          }
-        },
-        "summary" : "Get a location of a tenant",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "put" : {
-        "description" : "Invalidates the environment data cache on all cluster nodes. Requires organization administrator permissions.",
-        "operationId" : "updateTenantLocation",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/UpdateTenantLocationRequest"
-              }
-            }
-          },
-          "description" : "New name, description and coordinates of the location.",
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location updated."
-          },
-          "400" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "Another location of the tenant has the new name, or the new name is \"No Location\", which is reserved for alerts and taps without a location."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location not found or not accessible by the calling user."
-          }
-        },
-        "summary" : "Update a location of a tenant",
-        "tags" : [ "Locations", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations/show/{locationId}/environment/alerts/eventing/enabled/{enabled}" : {
-      "put" : {
-        "description" : "Controls whether severe environmental alerts of this location raise detection events and trigger the event actions subscribed to them. Environmental monitoring needs Nzyme Connect and a location with latitude and longitude. Requires organization administrator permissions.",
-        "externalDocs" : {
-          "description" : "Environmental monitoring in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/environmental-monitoring"
-        },
-        "operationId" : "updateTenantLocationEnvironmentalAlertEventing",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Set to true to enable eventing, false to disable it.",
-          "in" : "path",
-          "name" : "enabled",
-          "required" : true,
-          "schema" : {
-            "type" : "boolean"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Setting updated."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location not found or not accessible by the calling user."
-          }
-        },
-        "summary" : "Toggle environmental alert eventing of a location",
-        "tags" : [ "Locations", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations/show/{locationId}/floors" : {
-      "get" : {
-        "description" : "Returns all floors with the taps placed on them and whether a floor plan has been uploaded. The page size is limited to 250. Requires organization administrator permissions.",
-        "operationId" : "findTenantLocationFloors",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Page size.",
-          "in" : "query",
-          "name" : "limit",
-          "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        }, {
-          "description" : "Page offset.",
-          "in" : "query",
-          "name" : "offset",
-          "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TenantLocationFloorListResponse"
-                }
-              }
-            },
-            "description" : "Floors found."
-          },
-          "400" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The requested page size is larger than 250, or the page size or offset is negative."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location not found or not accessible by the calling user."
-          }
-        },
-        "summary" : "List floors of a location",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "post" : {
-        "description" : "The floor number must be unique within the location. The path loss exponent describes how quickly signal strength drops on this floor and is used for trilateration. It is rounded to one decimal. Requires organization administrator permissions.",
-        "externalDocs" : {
-          "description" : "Trilateration in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/wifi-trilateration"
-        },
-        "operationId" : "createTenantLocationFloor",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CreateFloorOfTenantLocationRequest"
-              }
-            }
-          },
-          "description" : "Number, name and path loss exponent of the new floor.",
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Floor created."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "Organization or tenant not found, or the location already has a floor with that number."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location not found or not accessible by the calling user."
-          }
-        },
-        "summary" : "Create a floor of a location",
-        "tags" : [ "Locations", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations/show/{locationId}/floors/show/{floorId}" : {
-      "delete" : {
-        "description" : "All taps placed on the floor are removed from it first. Requires organization administrator permissions.",
-        "operationId" : "deleteTenantLocationFloor",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Floor deleted."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location or floor not found, or not accessible by the calling user."
-          }
-        },
-        "summary" : "Delete a floor of a location",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "get" : {
-        "description" : "Returns the floor with the taps placed on it. Requires organization administrator permissions.",
-        "operationId" : "findTenantLocationFloor",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/TenantLocationFloorDetailsResponse"
-                }
-              }
-            },
-            "description" : "Floor found."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location or floor not found, or not accessible by the calling user."
-          }
-        },
-        "summary" : "Get a floor of a location",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "put" : {
-        "description" : "The floor number must stay unique within the location. Requires organization administrator permissions.",
-        "operationId" : "updateTenantLocationFloor",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/UpdateFloorOfTenantLocationRequest"
-              }
-            }
-          },
-          "description" : "New number, name and path loss exponent of the floor.",
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Floor updated."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "Organization or tenant not found, or the location already has a floor with that number."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location or floor not found, or not accessible by the calling user."
-          }
-        },
-        "summary" : "Update a floor of a location",
-        "tags" : [ "Locations", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations/show/{locationId}/floors/show/{floorId}/plan" : {
-      "delete" : {
-        "description" : "All taps placed on the floor are removed from it. Requires organization administrator permissions.",
-        "operationId" : "deleteTenantLocationFloorPlan",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Floor plan deleted."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location or floor not found, or not accessible by the calling user."
-          }
-        },
-        "summary" : "Delete the floor plan of a floor",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "get" : {
-        "description" : "Returns the floor plan image Base64 encoded, with its pixel dimensions and its real world width and length in meters. Requires organization administrator permissions.",
-        "operationId" : "findTenantLocationFloorPlan",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/FloorPlanResponse"
-                }
-              }
-            },
-            "description" : "Floor plan found."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location or floor not found, no floor plan has been uploaded, or not accessible by the calling user."
-          },
-          "500" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The stored floor plan image could not be read."
-          }
-        },
-        "summary" : "Get the floor plan of a floor",
-        "tags" : [ "Locations", "Organizations" ]
-      },
-      "post" : {
-        "description" : "Takes a JPG or PNG file of up to 5MB and 40 megapixels as multipart form data and converts it to PNG. Pass the real world width and length of the floor in meters so Nzyme can translate pixels into distances. A floor plan with taps placed on it is what enables trilateration for the subsystems that support it. Requires organization administrator permissions.",
-        "externalDocs" : {
-          "description" : "Trilateration in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/wifi-trilateration"
-        },
-        "operationId" : "uploadTenantLocationFloorPlan",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "multipart/form-data" : {
-              "schema" : {
-                "type" : "object",
-                "properties" : {
-                  "plan" : {
-                    "type" : "string",
-                    "format" : "binary",
-                    "description" : "The file to upload."
-                  }
-                }
-              }
-            }
-          },
-          "description" : "Multipart form with the floor plan image file.",
-          "required" : true
-        },
-        "responses" : {
-          "201" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Floor plan uploaded."
-          },
-          "400" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "The dimensions are not positive, or the file is empty, too large or not a readable JPG or PNG file."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location or floor not found, or not accessible by the calling user."
-          },
-          "500" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The uploaded file could not be read."
-          },
-          "503" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description" : "Another floor plan is being processed. Only one upload is converted at a time."
-          }
-        },
-        "summary" : "Upload a floor plan",
-        "tags" : [ "Locations", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations/show/{locationId}/floors/show/{floorId}/plan/taps/show/{tapId}" : {
-      "delete" : {
-        "description" : "Requires organization administrator permissions.",
-        "operationId" : "removeTapFromFloor",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tap UUID.",
-          "in" : "path",
-          "name" : "tapId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Tap removed from the floor."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location, floor or tap not found, or not accessible by the calling user."
-          }
-        },
-        "summary" : "Remove a tap from a floor plan",
-        "tags" : [ "Locations", "Organizations" ]
-      }
-    },
-    "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/locations/show/{locationId}/floors/show/{floorId}/plan/taps/show/{tapId}/coords" : {
-      "put" : {
-        "description" : "Sets the pixel coordinates of the tap on the floor plan. Nzyme uses the positions of the taps on a floor to trilaterate the position of signal sources. Requires organization administrator permissions.",
-        "externalDocs" : {
-          "description" : "Trilateration in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/wifi-trilateration"
-        },
-        "operationId" : "placeTapOnFloor",
-        "parameters" : [ {
-          "description" : "Organization UUID.",
-          "in" : "path",
-          "name" : "organizationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "path",
-          "name" : "tenantId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Location UUID.",
-          "in" : "path",
-          "name" : "locationId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Floor UUID.",
-          "in" : "path",
-          "name" : "floorId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tap UUID.",
-          "in" : "path",
-          "name" : "tapId",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/PlaceTapRequest"
-              }
-            }
-          },
-          "description" : "Pixel coordinates of the tap on the floor plan.",
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Tap placed on the floor."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not found."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Location, floor or tap not found, or not accessible by the calling user."
-          }
-        },
-        "summary" : "Place a tap on a floor plan",
-        "tags" : [ "Locations", "Organizations" ]
       }
     },
     "/api/system/authentication/mgmt/organizations/show/{organizationId}/tenants/show/{tenantId}/monitors/performance" : {
@@ -46205,6 +45672,63 @@
         },
         "required" : [ "fingerprint" ]
       },
+      "AccessPointBssidResponse" : {
+        "type" : "object",
+        "description" : "Other BSSIDs that were recorded in the last 24 hours and that are likely the same device as one of the passed ones.",
+        "properties" : {
+          "access_point" : {
+            "$ref" : "#/components/schemas/BssidAccessPointResponse"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When a tap the calling user can access last recorded the BSSID. Null if none did in the last 24 hours.",
+            "nullable" : true
+          },
+          "mac" : {
+            "$ref" : "#/components/schemas/Dot11MacAddressResponse"
+          },
+          "monitored_networks" : {
+            "type" : "array",
+            "description" : "The monitored networks of the tenant that expect the BSSID. Null if the calling user does not hold the dot11_monitoring_manage feature permission.",
+            "items" : {
+              "$ref" : "#/components/schemas/BssidMonitoredNetworkResponse"
+            },
+            "nullable" : true
+          },
+          "ssids" : {
+            "type" : "array",
+            "description" : "Up to 5 SSIDs the BSSID advertised in the last 24 hours, those in the most reports first. Empty if it was not recorded or only advertised without a network name.",
+            "items" : {
+              "type" : "string",
+              "description" : "Up to 5 SSIDs the BSSID advertised in the last 24 hours, those in the most reports first. Empty if it was not recorded or only advertised without a network name."
+            }
+          }
+        }
+      },
+      "AccessPointBssidsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bssids" : {
+            "type" : "array",
+            "description" : "The passed BSSIDs.",
+            "items" : {
+              "$ref" : "#/components/schemas/AccessPointBssidResponse"
+            }
+          },
+          "similar" : {
+            "type" : "array",
+            "description" : "Other BSSIDs that were recorded in the last 24 hours and that are likely the same device as one of the passed ones.",
+            "items" : {
+              "$ref" : "#/components/schemas/AccessPointBssidResponse"
+            }
+          },
+          "similar_limited" : {
+            "type" : "boolean",
+            "description" : "True if more than 50 similar BSSIDs were recorded. The list then holds 50 of them."
+          }
+        }
+      },
       "AccessPointSiblingResponse" : {
         "type" : "object",
         "properties" : {
@@ -49369,6 +48893,400 @@
           }
         }
       },
+      "BssidAccessPointResponse" : {
+        "type" : "object",
+        "description" : "The access point of a building that a BSSID is assigned to.",
+        "nullable" : true,
+        "properties" : {
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "floor_name" : {
+            "type" : "string"
+          },
+          "floor_number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "infrastructure_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location_name" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BssidMonitoredNetworkResponse" : {
+        "type" : "object",
+        "description" : "The monitored networks of the tenant that expect the BSSID. Null if the calling user does not hold the dot11_monitoring_manage feature permission.",
+        "nullable" : true,
+        "properties" : {
+          "ssid" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BuildingConnectionRequest" : {
+        "type" : "object",
+        "description" : "A physical connection between two infrastructure devices of a building.",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the connection. A UUID that is not known yet creates a connection with it.",
+            "writeOnly" : true
+          },
+          "infrastructure_a_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the first device.",
+            "writeOnly" : true
+          },
+          "infrastructure_b_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the second device.",
+            "writeOnly" : true
+          },
+          "speed_mbps" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Speed of the connection in Mbit/s.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "id", "infrastructure_a_id", "infrastructure_b_id" ]
+      },
+      "BuildingFloorRequest" : {
+        "type" : "object",
+        "description" : "A floor of a building.",
+        "properties" : {
+          "ceiling_height" : {
+            "type" : "number",
+            "format" : "float",
+            "description" : "Height of the floor in meters, from this floor to the next. Between 1.5 and 30. Defaults to 3.0.",
+            "writeOnly" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the floor. A UUID that is not known yet creates a floor with it.",
+            "writeOnly" : true
+          },
+          "layout_floor_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the floor whose layout this floor is drawn with. That floor must have a layout of its own.",
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the floor. Up to 128 characters. The floor is named after its number if omitted.",
+            "writeOnly" : true
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of the floor. Between -100 and 1000 and unique within the location.",
+            "writeOnly" : true
+          },
+          "path_loss_exponent" : {
+            "type" : "number",
+            "format" : "float",
+            "description" : "Path loss exponent used for signal based positioning on this floor. Between 1.0 and 10.0. Defaults to 3.0.",
+            "writeOnly" : true
+          },
+          "shapes" : {
+            "type" : "array",
+            "description" : "Outlines, rooms, staircases, walls and outdoor areas of the floor. Up to 500. Ignored for a floor that is drawn with the layout of another floor.",
+            "items" : {
+              "$ref" : "#/components/schemas/FloorShapeRequest"
+            },
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "id", "number" ]
+      },
+      "BuildingFloorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ceiling_height" : {
+            "type" : "number",
+            "format" : "float"
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "layout_floor_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "path_loss_exponent" : {
+            "type" : "number",
+            "format" : "float"
+          },
+          "shapes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FloorShapeResponse"
+            }
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "BuildingInfrastructureRequest" : {
+        "type" : "object",
+        "description" : "An infrastructure device of a building.",
+        "properties" : {
+          "bssids" : {
+            "type" : "array",
+            "description" : "The BSSIDs of the networks an access point serves. Only access points have them, up to 64. A BSSID can be assigned to one access point of a tenant.",
+            "items" : {
+              "type" : "string",
+              "description" : "The BSSIDs of the networks an access point serves. Only access points have them, up to 64. A BSSID can be assigned to one access point of a tenant.",
+              "nullable" : true
+            },
+            "nullable" : true,
+            "writeOnly" : true
+          },
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the floor the device is on.",
+            "writeOnly" : true
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the device. A UUID that is not known yet creates a device with it.",
+            "writeOnly" : true
+          },
+          "mac_address" : {
+            "type" : "string",
+            "description" : "MAC address of the wired interface of the device, if it is known.",
+            "example" : "00:1B:44:11:3A:B7",
+            "nullable" : true,
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the device. Up to 128 characters.",
+            "writeOnly" : true
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "SWITCH, ROUTER, FIREWALL, ISP_HANDOFF, ACCESS_POINT or OTHER.",
+            "writeOnly" : true
+          },
+          "type_label" : {
+            "type" : "string",
+            "description" : "What a device of the type OTHER is, for example a camera. Up to 64 characters.",
+            "nullable" : true,
+            "writeOnly" : true
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Position on the floor in meters.",
+            "writeOnly" : true
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Position on the floor in meters.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "floor_id", "id", "name", "type", "x", "y" ]
+      },
+      "BuildingRequest" : {
+        "type" : "object",
+        "description" : "Body for saving the building of a location: all floors with their layouts, the infrastructure devices, the connections and the placement of taps.",
+        "properties" : {
+          "connections" : {
+            "type" : "array",
+            "description" : "All connections of the location. Connections that are not listed are deleted.",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildingConnectionRequest"
+            },
+            "writeOnly" : true
+          },
+          "floors" : {
+            "type" : "array",
+            "description" : "All floors of the location. Floors that are not listed are deleted.",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildingFloorRequest"
+            },
+            "writeOnly" : true
+          },
+          "infrastructure" : {
+            "type" : "array",
+            "description" : "All infrastructure devices of the location. Devices that are not listed are deleted.",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildingInfrastructureRequest"
+            },
+            "writeOnly" : true
+          },
+          "north" : {
+            "type" : "number",
+            "format" : "float",
+            "description" : "Direction of north on the floor plans, in degrees clockwise from their upper edge. Leave empty if it is not known.",
+            "nullable" : true,
+            "writeOnly" : true
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Revision of the building that the changes are based on, as returned when the building was read.",
+            "writeOnly" : true
+          },
+          "taps" : {
+            "type" : "array",
+            "description" : "Placement of taps. Taps that are not listed stay as they are.",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildingTapRequest"
+            },
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "connections", "floors", "infrastructure", "revision" ]
+      },
+      "BuildingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConnectionResponse"
+            }
+          },
+          "floors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildingFloorResponse"
+            }
+          },
+          "infrastructure" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/InfrastructureResponse"
+            }
+          },
+          "north" : {
+            "type" : "number",
+            "format" : "float"
+          },
+          "revision" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "taps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BuildingTapResponse"
+            }
+          }
+        }
+      },
+      "BuildingTapRequest" : {
+        "type" : "object",
+        "description" : "Placement of a tap in a building. A tap with a position or an attachment is moved to the location.",
+        "properties" : {
+          "attachment" : {
+            "$ref" : "#/components/schemas/TapAttachmentRequest"
+          },
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the floor the tap is placed on. Ignored for a tap without coordinates.",
+            "writeOnly" : true
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the tap.",
+            "writeOnly" : true
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Position on the floor in meters.",
+            "writeOnly" : true
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Position on the floor in meters.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "uuid" ]
+      },
+      "BuildingTapResponse" : {
+        "type" : "object",
+        "properties" : {
+          "attachment" : {
+            "$ref" : "#/components/schemas/TapAttachmentResponse"
+          },
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "is_online" : {
+            "type" : "boolean"
+          },
+          "location_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location_name" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
       "BuiltinBanditDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -50070,6 +49988,27 @@
           }
         }
       },
+      "ConnectionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "infrastructure_a_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "infrastructure_b_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "speed_mbps" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "CreateApiKeyRequest" : {
         "type" : "object",
         "description" : "Body for creating an API key.",
@@ -50282,30 +50221,6 @@
           }
         },
         "required" : [ "description", "name", "receivers", "subject_prefix" ]
-      },
-      "CreateFloorOfTenantLocationRequest" : {
-        "type" : "object",
-        "description" : "Body for creating a floor of a tenant location.",
-        "properties" : {
-          "name" : {
-            "type" : "string",
-            "description" : "Name of the floor. Defaults to the floor number if omitted.",
-            "writeOnly" : true
-          },
-          "number" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Number of the floor.",
-            "writeOnly" : true
-          },
-          "path_loss_exponent" : {
-            "type" : "number",
-            "format" : "float",
-            "description" : "Path loss exponent used for signal based positioning on this floor. The value 3.0 fits typical office or residential buildings.",
-            "writeOnly" : true
-          }
-        },
-        "required" : [ "number", "path_loss_exponent" ]
       },
       "CreateMacAddressContextRequest" : {
         "type" : "object",
@@ -54355,27 +54270,108 @@
           }
         }
       },
-      "FloorPlanResponse" : {
+      "FloorShapeRequest" : {
+        "type" : "object",
+        "description" : "A shape of a floor layout.",
+        "properties" : {
+          "color" : {
+            "type" : "string",
+            "description" : "Color of a room. Only for the kind ROOM.",
+            "example" : "#1d30d7",
+            "nullable" : true,
+            "writeOnly" : true
+          },
+          "kind" : {
+            "type" : "string",
+            "description" : "OUTLINE, ROOM, STAIRCASE, ELEVATOR, RISER, WALL, DOOR, OUTDOOR, STREET, PROPERTY_LINE, NEIGHBOR or LANDMARK. Walls and property lines are open lines, a door is a line of two points, a landmark is one point, everything else is a closed polygon.",
+            "writeOnly" : true
+          },
+          "landmark_type" : {
+            "type" : "string",
+            "description" : "Type of a landmark: TREE, GATE, SIGN or OTHER. Required for the kind LANDMARK.",
+            "nullable" : true,
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the shape. Up to 128 characters.",
+            "writeOnly" : true
+          },
+          "outdoor_type" : {
+            "type" : "string",
+            "description" : "Type of an outdoor area: YARD, PARKING_LOT, ROOF, BALCONY, TERRACE or OTHER. Required for the kind OUTDOOR.",
+            "writeOnly" : true
+          },
+          "path_loss_exponent" : {
+            "type" : "number",
+            "format" : "float",
+            "description" : "Path loss exponent of an outdoor area. Between 1.0 and 10.0. Defaults to 2.0.",
+            "writeOnly" : true
+          },
+          "points" : {
+            "type" : "array",
+            "description" : "Corners of the shape as [x, y] pairs in meters. Up to 200.",
+            "items" : {
+              "type" : "array",
+              "description" : "Corners of the shape as [x, y] pairs in meters. Up to 200.",
+              "items" : {
+                "type" : "number",
+                "format" : "double",
+                "description" : "Corners of the shape as [x, y] pairs in meters. Up to 200."
+              }
+            },
+            "writeOnly" : true
+          },
+          "room_use" : {
+            "type" : "string",
+            "description" : "What a room is used for: PUBLIC_AREA, OFFICE, MEETING_ROOM, GUEST_ROOM, LIVING_SPACE, SERVER_ROOM, UTILITY_ROOM, CORRIDOR, STORAGE or OTHER. Only for the kind ROOM.",
+            "nullable" : true,
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "kind", "points" ]
+      },
+      "FloorShapeResponse" : {
         "type" : "object",
         "properties" : {
-          "image_base64" : {
+          "closed" : {
+            "type" : "boolean"
+          },
+          "color" : {
             "type" : "string"
           },
-          "length_meters" : {
-            "type" : "integer",
-            "format" : "int32"
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
           },
-          "length_pixels" : {
-            "type" : "integer",
-            "format" : "int32"
+          "kind" : {
+            "type" : "string"
           },
-          "width_meters" : {
-            "type" : "integer",
-            "format" : "int32"
+          "landmark_type" : {
+            "type" : "string"
           },
-          "width_pixels" : {
-            "type" : "integer",
-            "format" : "int32"
+          "name" : {
+            "type" : "string"
+          },
+          "outdoor_type" : {
+            "type" : "string"
+          },
+          "path_loss_exponent" : {
+            "type" : "number",
+            "format" : "float"
+          },
+          "points" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "type" : "number",
+                "format" : "double"
+              }
+            }
+          },
+          "room_use" : {
+            "type" : "string"
           }
         }
       },
@@ -55872,6 +55868,47 @@
         },
         "required" : [ "bssids", "channels", "security_suites" ]
       },
+      "InfrastructureResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bssids" : {
+            "type" : "array",
+            "description" : "The BSSIDs of the networks an access point serves. Empty for other devices.",
+            "items" : {
+              "type" : "string",
+              "description" : "The BSSIDs of the networks an access point serves. Empty for other devices."
+            }
+          },
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "mac" : {
+            "$ref" : "#/components/schemas/EthernetMacAddressResponse"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "type_label" : {
+            "type" : "string"
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
       "InternalAddressResponse" : {
         "type" : "object",
         "properties" : {
@@ -56528,11 +56565,18 @@
               "$ref" : "#/components/schemas/DetectionAlertDetailsResponse"
             }
           },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
           "description" : {
             "type" : "string"
           },
           "environment" : {
             "$ref" : "#/components/schemas/LocationEnvironmentDataResponse"
+          },
+          "environmental_alert_eventing_enabled" : {
+            "type" : "boolean"
           },
           "floors" : {
             "type" : "array",
@@ -56567,6 +56611,10 @@
           },
           "timezone" : {
             "type" : "string"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },
@@ -57247,6 +57295,9 @@
       "MonitoredBSSIDDetailsResponse" : {
         "type" : "object",
         "properties" : {
+          "access_point" : {
+            "$ref" : "#/components/schemas/BssidAccessPointResponse"
+          },
           "fingerprints" : {
             "type" : "array",
             "items" : {
@@ -58728,6 +58779,50 @@
           }
         }
       },
+      "PathLossExponentEstimateResponse" : {
+        "type" : "object",
+        "description" : "The path loss exponent of a floor as estimated from the access points that are placed on it.",
+        "properties" : {
+          "access_points" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of places of access points on the floor that the estimate is from."
+          },
+          "estimate" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "The estimated path loss exponent. Null if the recordings of the placed access points are too few or too far off each other to tell.",
+            "nullable" : true
+          },
+          "pairs" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of pairs of access points and taps with a recording that are far enough apart to count."
+          },
+          "pairs_required" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of pairs that an estimate needs."
+          },
+          "reason" : {
+            "type" : "string",
+            "description" : "Why there is no estimate: NO_ACCESS_POINTS if no access point with BSSIDs is placed on the floor, TOO_FEW_RECORDINGS if fewer pairs of access points and taps than required recorded each other, NOT_CLEAR if the recordings do not agree well enough, NOT_AVAILABLE if reading the recordings failed. Null with an estimate.",
+            "enum" : [ "NO_ACCESS_POINTS", "TOO_FEW_RECORDINGS", "NOT_CLEAR", "NOT_AVAILABLE" ],
+            "nullable" : true
+          },
+          "taps" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of taps that the estimate is from."
+          },
+          "uncertainty" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "By how much the estimate may be off, as one standard error. Null without an estimate.",
+            "nullable" : true
+          }
+        }
+      },
       "PermissionDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -58766,25 +58861,6 @@
             "type" : "boolean"
           }
         }
-      },
-      "PlaceTapRequest" : {
-        "type" : "object",
-        "description" : "Body for placing a tap on the floor plan of a tenant location.",
-        "properties" : {
-          "x" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "Horizontal position of the tap on the floor plan, in pixels.",
-            "minimum" : 0
-          },
-          "y" : {
-            "type" : "integer",
-            "format" : "int32",
-            "description" : "Vertical position of the tap on the floor plan, in pixels.",
-            "minimum" : 0
-          }
-        },
-        "required" : [ "x", "y" ]
       },
       "PoliciesListResponse" : {
         "type" : "object",
@@ -62595,6 +62671,46 @@
           }
         }
       },
+      "TapAttachmentRequest" : {
+        "type" : "object",
+        "description" : "Attachment of a tap to the infrastructure of a building.",
+        "properties" : {
+          "connection_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the connection. Required for INLINE.",
+            "writeOnly" : true
+          },
+          "infrastructure_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the device. Required for MIRROR_PORT.",
+            "writeOnly" : true
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "MIRROR_PORT for a tap on the mirror port of a device, INLINE for a tap that sits on a connection.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "type" ]
+      },
+      "TapAttachmentResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connection_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "infrastructure_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
       "TapBasedSignalStrengthResponse" : {
         "type" : "object",
         "properties" : {
@@ -62920,12 +63036,12 @@
             "format" : "uuid"
           },
           "floor_location_x" : {
-            "type" : "integer",
-            "format" : "int32"
+            "type" : "number",
+            "format" : "double"
           },
           "floor_location_y" : {
-            "type" : "integer",
-            "format" : "int32"
+            "type" : "number",
+            "format" : "double"
           },
           "floor_name" : {
             "type" : "string"
@@ -63009,12 +63125,12 @@
             "format" : "uuid"
           },
           "x" : {
-            "type" : "integer",
-            "format" : "int32"
+            "type" : "number",
+            "format" : "double"
           },
           "y" : {
-            "type" : "integer",
-            "format" : "int32"
+            "type" : "number",
+            "format" : "double"
           }
         }
       },
@@ -63202,48 +63318,6 @@
           }
         }
       },
-      "TenantLocationDetailsResponse" : {
-        "type" : "object",
-        "properties" : {
-          "created_at" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "description" : {
-            "type" : "string"
-          },
-          "environmental_alert_eventing_enabled" : {
-            "type" : "boolean"
-          },
-          "floor_count" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "id" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "latitude" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "longitude" : {
-            "type" : "number",
-            "format" : "double"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "tap_count" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "updated_at" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }
-      },
       "TenantLocationFloorDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -63300,21 +63374,6 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/TenantLocationFloorDetailsResponse"
-            }
-          }
-        }
-      },
-      "TenantLocationListResponse" : {
-        "type" : "object",
-        "properties" : {
-          "count" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "locations" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/TenantLocationDetailsResponse"
             }
           }
         }
@@ -64247,60 +64306,316 @@
           }
         }
       },
-      "TrilaterationLocationResponse" : {
+      "TrilaterationFloorLikelihoodResponse" : {
         "type" : "object",
+        "description" : "Where the source was likely in the time range, per floor that was considered. Also calculated from the recordings of fewer than three taps.",
         "properties" : {
-          "x" : {
+          "cell_size" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Edge length of a cell in meters."
+          },
+          "cells" : {
+            "type" : "array",
+            "description" : "Cells of the floor the source was likely in, each as the X and Y coordinate of its center in meters and its likelihood from 0 to 1, relative to the most likely cell of all floors. Cells below 0.01 are left out.",
+            "items" : {
+              "type" : "array",
+              "description" : "Cells of the floor the source was likely in, each as the X and Y coordinate of its center in meters and its likelihood from 0 to 1, relative to the most likely cell of all floors. Cells below 0.01 are left out.",
+              "items" : {
+                "type" : "number",
+                "format" : "double",
+                "description" : "Cells of the floor the source was likely in, each as the X and Y coordinate of its center in meters and its likelihood from 0 to 1, relative to the most likely cell of all floors. Cells below 0.01 are left out."
+              }
+            }
+          },
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "share" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Share of the time range the source is likely to have been on this floor, from 0 to 1."
+          }
+        }
+      },
+      "TrilaterationPositionResponse" : {
+        "type" : "object",
+        "description" : "The position per time bucket, for buckets with recordings of at least three taps at different spots.",
+        "properties" : {
+          "accuracy" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Distance in meters within which the source is expected around the position, from how well the recorded signal strengths narrow it down. It is no guarantee."
+          },
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "inside_plan" : {
+            "type" : "boolean",
+            "description" : "False if the position is outside of what is drawn of the floor."
+          },
+          "taps" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "Number of taps the position was calculated from."
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Position on the floor in meters."
           },
           "y" : {
-            "type" : "integer",
-            "format" : "int32"
+            "type" : "number",
+            "format" : "double",
+            "description" : "Position on the floor in meters."
           }
         }
       },
       "TrilaterationResponse" : {
         "type" : "object",
         "properties" : {
+          "access_point" : {
+            "$ref" : "#/components/schemas/BssidAccessPointResponse"
+          },
+          "access_point_distance" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Distance in meters between the position and where the access point is drawn. Null if there is no position, no access point, or if the two are not on the same floor.",
+            "nullable" : true
+          },
+          "buckets" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of time buckets with a recording of a placed tap."
+          },
+          "calibration_access_points" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of placed access points that the sender strength offset was told from."
+          },
+          "direction" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "The direction the source is in, seen from the center of the area between the taps that recorded it, in degrees clockwise from north as set for the building. Unlike the position, it also holds for a source outside of that area. Null without a position, if the taps are in one line, or if the positions the source may be at lie in directions too far apart.",
+            "nullable" : true
+          },
+          "direction_deviation" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "How far the directions of the positions the source may be at are apart, in degrees.",
+            "nullable" : true
+          },
+          "direction_distance" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "How far from the center of the area between the taps the source is in that direction if it is as strong as senders of its kind usually are, in meters. The readings do not tell the strength of a sender, so this is an assumption, and it is what a position outside of that area is replaced by.",
+            "nullable" : true
+          },
+          "direction_distance_maximum" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "The same distance for a sender that is stronger than usual.",
+            "nullable" : true
+          },
+          "direction_distance_minimum" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "The same distance for a sender that is weaker than usual.",
+            "nullable" : true
+          },
+          "direction_on_plan" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "The same direction in degrees clockwise from the upper edge of the floor plans.",
+            "nullable" : true
+          },
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "The floor the source is most likely on. Null if the location has no floor that a tap recorded the source on.",
+            "nullable" : true
+          },
           "generated_at" : {
             "type" : "string",
             "format" : "date-time"
           },
-          "is_outside_of_plan_boundaries" : {
-            "type" : "boolean"
+          "is_outside_of_plan" : {
+            "type" : "boolean",
+            "description" : "True if more than 66 percent of the positions are outside of what is drawn."
           },
-          "locations" : {
-            "type" : "object",
-            "additionalProperties" : {
-              "$ref" : "#/components/schemas/TrilaterationLocationResponse"
+          "is_position_outside_of_taps" : {
+            "type" : "boolean",
+            "description" : "True if the position is outside of the smallest circle around the taps that recorded the source. Positions are not reliable there. A source outside of the circle is mostly calculated to be inside of it, so false does not mean that the source is inside."
+          },
+          "is_sender_weaker_than_usual" : {
+            "type" : "boolean",
+            "description" : "True if an access point at the position would have to send much weaker than access points usually do to be recorded with these signal strengths. The source is then likely further away in the same direction, on a floor without taps or behind thick walls, and the position is not reliable. Always false for clients, which differ too much in signal strength to tell."
+          },
+          "likelihood" : {
+            "type" : "array",
+            "description" : "Where the source was likely in the time range, per floor that was considered. Also calculated from the recordings of fewer than three taps.",
+            "items" : {
+              "$ref" : "#/components/schemas/TrilaterationFloorLikelihoodResponse"
             }
           },
-          "outside_of_plan_boundaries_percentage" : {
+          "location_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "location_name" : {
+            "type" : "string"
+          },
+          "outside_of_plan_percentage" : {
             "type" : "number",
-            "format" : "double"
+            "format" : "double",
+            "description" : "Share of the positions per time bucket that are outside of what is drawn of their floor, in percent."
           },
-          "outside_of_plan_tap_strengths" : {
+          "position" : {
+            "$ref" : "#/components/schemas/TrilaterationPositionResponse"
+          },
+          "positions" : {
             "type" : "object",
             "additionalProperties" : {
-              "type" : "object",
-              "additionalProperties" : {
-                "type" : "integer",
-                "format" : "int32"
-              }
+              "$ref" : "#/components/schemas/TrilaterationPositionResponse"
+            },
+            "description" : "The position per time bucket, for buckets with recordings of at least three taps at different spots."
+          },
+          "reference_signal_strength" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Estimated signal strength of the source at a distance of one meter, in dBm. Null without a position.",
+            "nullable" : true
+          },
+          "sender_strength_offset" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "By how many dB the access points that are placed in the building with BSSIDs appeared stronger or weaker to the taps than access points usually are, in the last hour of the time range. What counts as a sender weaker than usual is moved by this much. Null for clients and Bluetooth devices, and if no such access point was recorded.",
+            "nullable" : true
+          },
+          "taps" : {
+            "type" : "array",
+            "description" : "The placed taps of the location that recorded the source, strongest first. Only taps the calling user can access.",
+            "items" : {
+              "$ref" : "#/components/schemas/TrilaterationTapResponse"
             }
           },
-          "plan" : {
-            "$ref" : "#/components/schemas/FloorPlanResponse"
+          "taps_limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The largest number of taps that is used. If more taps recorded the source, the ones with the strongest signal are used."
+          },
+          "taps_omitted" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of taps that recorded the source and were left out because of the limit."
+          },
+          "taps_required" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of taps at different spots a time bucket needs for a position."
           },
           "target_description" : {
             "type" : "string"
           },
-          "tenant_floor" : {
-            "$ref" : "#/components/schemas/TenantLocationFloorDetailsResponse"
+          "timeline" : {
+            "$ref" : "#/components/schemas/TrilaterationTimelineResponse"
+          }
+        }
+      },
+      "TrilaterationTapResponse" : {
+        "type" : "object",
+        "description" : "The placed taps of the location that recorded the source, strongest first. Only taps the calling user can access.",
+        "properties" : {
+          "buckets" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of time buckets the tap recorded the source in."
           },
-          "tenant_location" : {
-            "$ref" : "#/components/schemas/TenantLocationDetailsResponse"
+          "floor_id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "moved_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the tap was moved away from this position. Null if it is still there. A tap that was moved during the time range is listed once for every position it recorded the source from.",
+            "nullable" : true
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "signal_strength" : {
+            "type" : "number",
+            "format" : "double",
+            "description" : "Average signal strength the tap recorded of the source in the time range, in dBm."
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "x" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "y" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        }
+      },
+      "TrilaterationTimelineBucketResponse" : {
+        "type" : "object",
+        "description" : "The time buckets in which a tap recorded the source, in the order of time. Buckets without a recording are left out.",
+        "properties" : {
+          "bucket" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "readings" : {
+            "type" : "array",
+            "description" : "What the taps recorded in the bucket, as pairs of the index of the tap in the taps of the response and the average signal strength in dBm. A tap that was moved is listed there once for every position, so the index also tells where the tap was. A position of the bucket is in the positions of the response under the same time.",
+            "example" : [ [ 0, -61.5 ], [ 2, -78.0 ] ],
+            "items" : {
+              "type" : "array",
+              "description" : "What the taps recorded in the bucket, as pairs of the index of the tap in the taps of the response and the average signal strength in dBm. A tap that was moved is listed there once for every position, so the index also tells where the tap was. A position of the bucket is in the positions of the response under the same time.",
+              "example" : [ [ 0, -61.5 ], [ 2, -78.0 ] ],
+              "items" : {
+                "type" : "number",
+                "description" : "What the taps recorded in the bucket, as pairs of the index of the tap in the taps of the response and the average signal strength in dBm. A tap that was moved is listed there once for every position, so the index also tells where the tap was. A position of the bucket is in the positions of the response under the same time."
+              }
+            }
+          }
+        }
+      },
+      "TrilaterationTimelineResponse" : {
+        "type" : "object",
+        "description" : "What the taps recorded of the source in every time bucket of the time range. Together with the positions, this is what a timeline of the source is drawn from.",
+        "properties" : {
+          "bucket_size_ms" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Length of a time bucket in milliseconds."
+          },
+          "buckets" : {
+            "type" : "array",
+            "description" : "The time buckets in which a tap recorded the source, in the order of time. Buckets without a recording are left out.",
+            "items" : {
+              "$ref" : "#/components/schemas/TrilaterationTimelineBucketResponse"
+            }
+          },
+          "from" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Start of the time range. Null for a time range without a start.",
+            "nullable" : true
+          },
+          "to" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "End of the time range. Null for a time range without an end.",
+            "nullable" : true
           }
         }
       },
@@ -64946,30 +65261,6 @@
           }
         },
         "required" : [ "description", "name", "receivers", "subject_prefix" ]
-      },
-      "UpdateFloorOfTenantLocationRequest" : {
-        "type" : "object",
-        "description" : "Body for updating a floor of a tenant location.",
-        "properties" : {
-          "name" : {
-            "type" : "string",
-            "description" : "Name of the floor. Defaults to the floor number if omitted.",
-            "writeOnly" : true
-          },
-          "number" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Number of the floor.",
-            "writeOnly" : true
-          },
-          "path_loss_exponent" : {
-            "type" : "number",
-            "format" : "float",
-            "description" : "Path loss exponent used for signal based positioning on this floor. The value 3.0 fits typical office or residential buildings.",
-            "writeOnly" : true
-          }
-        },
-        "required" : [ "number", "path_loss_exponent" ]
       },
       "UpdateMacAddressContextNameRequest" : {
         "type" : "object",

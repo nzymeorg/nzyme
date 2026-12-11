@@ -57,11 +57,11 @@ public abstract class TapPermissionDetailsResponse {
 
     @Nullable
     @JsonProperty("floor_location_x")
-    public abstract Integer floorLocationX();
+    public abstract Double floorLocationX();
 
     @Nullable
     @JsonProperty("floor_location_y")
-    public abstract Integer floorLocationY();
+    public abstract Double floorLocationY();
 
     @JsonProperty("created_at")
     public abstract DateTime createdAt();
@@ -76,7 +76,7 @@ public abstract class TapPermissionDetailsResponse {
     @JsonProperty("active")
     public abstract boolean active();
 
-    public static TapPermissionDetailsResponse create(UUID uuid, UUID organizationId, UUID tenantId, String name, String description, Double latitude, Double longitude, String secret, boolean isPlacedOnMap, UUID locationId, String locationName, UUID floorId, String floorName, Integer floorLocationX, Integer floorLocationY, DateTime createdAt, DateTime updatedAt, DateTime lastReport, boolean active) {
+    public static TapPermissionDetailsResponse create(UUID uuid, UUID organizationId, UUID tenantId, String name, String description, Double latitude, Double longitude, String secret, boolean isPlacedOnMap, UUID locationId, String locationName, UUID floorId, String floorName, Double floorLocationX, Double floorLocationY, DateTime createdAt, DateTime updatedAt, DateTime lastReport, boolean active) {
         return builder()
                 .uuid(uuid)
                 .organizationId(organizationId)
@@ -132,9 +132,9 @@ public abstract class TapPermissionDetailsResponse {
 
         public abstract Builder floorName(String floorName);
 
-        public abstract Builder floorLocationX(Integer floorLocationX);
+        public abstract Builder floorLocationX(Double floorLocationX);
 
-        public abstract Builder floorLocationY(Integer floorLocationY);
+        public abstract Builder floorLocationY(Double floorLocationY);
 
         public abstract Builder createdAt(DateTime createdAt);
 

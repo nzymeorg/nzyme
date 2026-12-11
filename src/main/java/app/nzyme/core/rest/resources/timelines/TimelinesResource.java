@@ -185,8 +185,8 @@ public class TimelinesResource extends UserAuthenticatedResource {
                             .orElse(null);
 
                     if (locationName != null && tap.get().floorId() != null) {
-                        floorName = nzyme.getAuthenticationService()
-                                .findFloorOfTenantLocation(tap.get().locationId(), tap.get().floorId())
+                        floorName = nzyme.getFloorPlans()
+                                .findFloor(tap.get().locationId(), tap.get().floorId())
                                 .map(Tools::buildFloorName)
                                 .orElse(null);
                     } else {

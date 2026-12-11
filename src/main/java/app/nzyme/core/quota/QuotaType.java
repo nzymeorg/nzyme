@@ -6,7 +6,8 @@ public enum QuotaType {
     TENANTS("Tenants"),
     TENANT_USERS("Users"),
     DASHBOARDS("Dashboards"),
-    DASHBOARD_DISPLAYS("Dashboard Displays");
+    DASHBOARD_DISPLAYS("Dashboard Displays"),
+    LOCATIONS("Locations");
 
     private final String humanReadable;
 

@@ -8,7 +8,6 @@ import com.google.common.hash.HashCode;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.crypto.Crypto;
 import app.nzyme.core.floorplans.db.TenantLocationEntry;
-import app.nzyme.core.floorplans.db.TenantLocationFloorEntry;
 import app.nzyme.core.integrations.geoip.GeoIpLookupResult;
 import app.nzyme.core.security.authentication.db.*;
 import app.nzyme.core.security.sessions.db.SessionEntry;
@@ -1091,14 +1090,23 @@ public class AuthenticationService {
     private volatile DeletedTapSecrets deletedTapSecrets;
 
     public void deleteTap(UUID organizationId, UUID tenantId, UUID tapId) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE taps SET deleted = true, updated_at = NOW() " +
-                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND uuid = :uuid")
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
+        nzyme.getDatabase().useTransaction(handle -> {
+            int deleted = handle.createUpdate("UPDATE taps SET deleted = true, floor_uuid = NULL, floor_x = NULL, " +
+                            "floor_y = NULL, updated_at = NOW() " +
+                            "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND uuid = :uuid")
+                    .bind("organization_id", organizationId)
+                    .bind("tenant_id", tenantId)
+                    .bind("uuid", tapId)
+                    .execute();
+
+            if (deleted > 0) {
+                nzyme.getFloorPlans().recordTapPlacements(handle);
+
+                handle.createUpdate("DELETE FROM location_tap_attachments WHERE tap_uuid = :uuid")
                         .bind("uuid", tapId)
-                        .execute()
-        );
+                        .execute();
+            }
+        });
 
         nzyme.getDatabase().useHandle(handle ->
                 handle.createUpdate("DELETE FROM auth_users_taps WHERE tap_id = :uuid")
@@ -1116,22 +1124,24 @@ public class AuthenticationService {
                         @Nullable UUID floor,
                         @Nullable Double latitude,
                         @Nullable Double longitude) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE taps SET name = :name, description = :description, " +
-                                "location_uuid = :location_uuid, floor_uuid = :floor_uuid, latitude = :latitude, " +
-                                "longitude = :longitude, updated_at = NOW() " +
-                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND uuid = :uuid")
-                        .bind("name", name)
-                        .bind("description", description)
-                        .bind("location_uuid", location)
-                        .bind("floor_uuid", floor)
-                        .bind("latitude", latitude)
-                        .bind("longitude", longitude)
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
-                        .bind("uuid", tapId)
-                        .execute()
-        );
+        nzyme.getDatabase().useTransaction(handle -> {
+            nzyme.getFloorPlans().onTapMoved(handle, tapId, location, floor);
+
+            handle.createUpdate("UPDATE taps SET name = :name, description = :description, " +
+                            "location_uuid = :location_uuid, floor_uuid = :floor_uuid, latitude = :latitude, " +
+                            "longitude = :longitude, updated_at = NOW() " +
+                            "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND uuid = :uuid")
+                    .bind("name", name)
+                    .bind("description", description)
+                    .bind("location_uuid", location)
+                    .bind("floor_uuid", floor)
+                    .bind("latitude", latitude)
+                    .bind("longitude", longitude)
+                    .bind("organization_id", organizationId)
+                    .bind("tenant_id", tenantId)
+                    .bind("uuid", tapId)
+                    .execute();
+        });
     }
 
     public void cycleTapSecret(UUID organizationId, UUID tenantId, UUID tapId, String newSecret) {
@@ -1214,6 +1224,16 @@ public class AuthenticationService {
         );
     }
 
+    public long countAllLocationsOfOrganization(UUID organizationId) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT COUNT(*) FROM auth_tenants_locations " +
+                                "WHERE organization_id = :organization_id")
+                        .bind("organization_id", organizationId)
+                        .mapTo(Long.class)
+                        .one()
+        );
+    }
+
     // Names are compared without case and surrounding whitespace. The alert search finds locations by name.
     public boolean tenantLocationNameExists(UUID organizationId, UUID tenantId, String name) {
         return nzyme.getDatabase().withHandle(handle ->
@@ -1268,12 +1288,19 @@ public class AuthenticationService {
     }
 
     public void deleteTenantLocation(long locationId) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("DELETE FROM auth_tenants_locations WHERE id = :id")
-                        .bind("uuid", UUID.randomUUID())
-                        .bind("id", locationId)
-                        .execute()
-        );
+        nzyme.getDatabase().useTransaction(handle -> {
+            handle.createUpdate("UPDATE taps SET location_uuid = NULL, floor_uuid = NULL, floor_x = NULL, " +
+                            "floor_y = NULL, updated_at = NOW() WHERE location_uuid = " +
+                            "(SELECT uuid FROM auth_tenants_locations WHERE id = :id)")
+                    .bind("id", locationId)
+                    .execute();
+
+            handle.createUpdate("DELETE FROM auth_tenants_locations WHERE id = :id")
+                    .bind("id", locationId)
+                    .execute();
+
+            nzyme.getFloorPlans().recordTapPlacements(handle);
+        });
     }
 
     public void setEnvironmentalAlertEventingOfTenantLocation(long locationId, boolean enableEnvironmentalAlertEventing) {
@@ -1295,179 +1322,12 @@ public class AuthenticationService {
         );
     }
 
-    public long countFloorsOfTenantLocation(UUID locationId) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) FROM auth_tenants_locations_floors WHERE location_id = :id")
-                        .bind("id", locationId)
-                        .mapTo(Long.class)
-                        .one()
-        );
-    }
-
     public long countTapsOfTenantLocation(UUID locationId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT COUNT(*) FROM taps WHERE deleted = false AND location_uuid = :id")
                         .bind("id", locationId)
                         .mapTo(Long.class)
                         .one()
-        );
-    }
-
-    public List<TenantLocationFloorEntry> findAllFloorsOfTenantLocation(UUID locationId) {
-        return findAllFloorsOfTenantLocation(locationId, Integer.MAX_VALUE, 0);
-    }
-
-    // The plan image can be large and is only loaded by findFloorOfTenantLocationWithPlan.
-    private static final String FLOOR_WITHOUT_PLAN = "id, uuid, location_id, number, name, NULL::bytea AS plan, " +
-            "plan IS NOT NULL AS has_plan, plan_width_pixels, plan_length_pixels, plan_width_meters, " +
-            "plan_length_meters, path_loss_exponent, created_at, updated_at";
-
-    public List<TenantLocationFloorEntry> findAllFloorsOfTenantLocation(UUID locationId, int limit, int offset) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT " + FLOOR_WITHOUT_PLAN + " FROM auth_tenants_locations_floors " +
-                                "WHERE location_id = :location_id " +
-                                "ORDER BY number ASC LIMIT :limit OFFSET :offset")
-                        .bind("location_id", locationId)
-                        .bind("limit", limit)
-                        .bind("offset", offset)
-                        .mapTo(TenantLocationFloorEntry.class)
-                        .list()
-        );
-    }
-
-    public Optional<TenantLocationFloorEntry> findFloorOfTenantLocation(UUID locationId, UUID floorId) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT " + FLOOR_WITHOUT_PLAN + " FROM auth_tenants_locations_floors " +
-                                "WHERE uuid = :uuid AND location_id = :location_id")
-                        .bind("uuid", floorId)
-                        .bind("location_id", locationId)
-                        .mapTo(TenantLocationFloorEntry.class)
-                        .findOne()
-        );
-    }
-
-    public Optional<TenantLocationFloorEntry> findFloorOfTenantLocationWithPlan(UUID locationId, UUID floorId) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT *, plan IS NOT NULL AS has_plan FROM auth_tenants_locations_floors " +
-                                "WHERE uuid = :uuid AND location_id = :location_id")
-                        .bind("uuid", floorId)
-                        .bind("location_id", locationId)
-                        .mapTo(TenantLocationFloorEntry.class)
-                        .findOne()
-        );
-    }
-
-
-    public void createFloorOfTenantLocation(UUID locationId, long number, @Nullable String name, float pathLossExponent) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("INSERT INTO auth_tenants_locations_floors(uuid, location_id, number, name, " +
-                                "path_loss_exponent, created_at, updated_at) VALUES(:uuid, :location_id, :number, " +
-                                ":name, :path_loss_exponent, NOW(), NOW())")
-                        .bind("uuid", UUID.randomUUID())
-                        .bind("location_id", locationId)
-                        .bind("number", number)
-                        .bind("name", name)
-                        .bind("path_loss_exponent", pathLossExponent)
-                        .execute()
-        );
-    }
-
-    public long countAllFloorsOfTenantLocation(UUID locationId) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) FROM auth_tenants_locations_floors " +
-                                "WHERE location_id = :location_id")
-                        .bind("location_id", locationId)
-                        .mapTo(Long.class)
-                        .one()
-        );
-    }
-
-    public boolean tenantLocationHasFloorWithNumber(UUID locationId, long number) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) FROM auth_tenants_locations_floors " +
-                                "WHERE location_id = :location_id AND number = :number")
-                        .bind("location_id", locationId)
-                        .bind("number", number)
-                        .mapTo(Long.class)
-                        .one()
-        ) > 0;
-    }
-
-    public void updateFloorOfTenantLocation(long floorId, long number, @Nullable String name, float pathLossExponent) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE auth_tenants_locations_floors SET number = :number, name = :name, " +
-                                "path_loss_exponent = :path_loss_exponent, updated_at = NOW() WHERE id = :id")
-                        .bind("number", number)
-                        .bind("name", name)
-                        .bind("path_loss_exponent", pathLossExponent)
-                        .bind("id", floorId)
-                        .execute()
-        );
-    }
-
-    public void deleteFloorOfTenantLocation(long floorId) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("DELETE FROM auth_tenants_locations_floors WHERE id = :id")
-                        .bind("id", floorId)
-                        .execute()
-        );
-    }
-
-    public void writeFloorPlan(long floorId, byte[] plan, int widthPixels, int lengthPixels, int widthMeters, int lengthMeters) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE auth_tenants_locations_floors SET plan = :plan, " +
-                                "plan_width_pixels = :width_pixels, plan_length_pixels = :length_pixels, " +
-                                "plan_width_meters = :width_meters, plan_length_meters = :length_meters, " +
-                                "updated_at = NOW() WHERE id = :id")
-                        .bind("plan", plan)
-                        .bind("width_pixels", widthPixels)
-                        .bind("length_pixels", lengthPixels)
-                        .bind("width_meters", widthMeters)
-                        .bind("length_meters", lengthMeters)
-                        .bind("id", floorId)
-                        .execute()
-        );
-    }
-
-    public void deleteFloorPlan(long floorId) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE auth_tenants_locations_floors SET plan = NULL, plan_width = NULL, " +
-                                "plan_height = NULL, updated_at = NOW() WHERE id = :id")
-                        .bind("id", floorId)
-                        .execute()
-        );
-    }
-
-    public void placeTapOnFloor(long tapId, UUID locationId, UUID floorId, int x, int y) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE taps SET location_uuid = :location_id, floor_uuid = :floor_id, " +
-                                "floor_location_x = :x, floor_location_y = :y WHERE id = :tap_id")
-                        .bind("tap_id", tapId)
-                        .bind("location_id", locationId)
-                        .bind("floor_id", floorId)
-                        .bind("x", x)
-                        .bind("y", y)
-                        .execute()
-        );
-    }
-
-    public void removeTapFromFloor(long tapId, UUID locationId, UUID floorId) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE taps SET location_uuid = NULL, floor_uuid = NULL, " +
-                                "floor_location_x = NULL, floor_location_y = NULL " +
-                                "WHERE location_uuid = :location_id AND floor_uuid = :floor_id AND id = :tap_id")
-                        .bind("tap_id", tapId)
-                        .bind("location_id", locationId)
-                        .bind("floor_id", floorId)
-                        .execute()
-        );
-    }
-
-    public void updateUpdatedAtOfTFloor(long floorId) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE auth_tenants_locations_floors SET updated_at = NOW() WHERE id = :id")
-                        .bind("id", floorId)
-                        .execute()
         );
     }
 

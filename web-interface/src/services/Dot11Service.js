@@ -692,7 +692,7 @@ class Dot11Service {
           setErrorMessage(null);
           setResult(response.data)
         }, (error) => {
-          if (error.response && error.response.status === 400 && error.response.data.message) {
+          if (error.response && [400, 503].includes(error.response.status) && error.response.data && error.response.data.message) {
             setErrorMessage(error.response.data.message);
           } else {
             setErrorMessage("Unexpected error.");
@@ -706,18 +706,11 @@ class Dot11Service {
           setErrorMessage(null);
           setResult(response.data)
         }, (error) => {
-          if (error.response && error.response.status === 400 && error.response.data.message) {
+          if (error.response && [400, 503].includes(error.response.status) && error.response.data && error.response.data.message) {
             setErrorMessage(error.response.data.message);
           } else {
             setErrorMessage("Unexpected error.");
           }
-        })
-  }
-
-  findAllFloorsOfLocation(locationId, setFloors, limit, offset) {
-    RESTClient.get("/dot11/locations/show/" + locationId + "/floors",
-        {limit: limit, offset: offset}, (response) => {
-          setFloors(response.data);
         })
   }
 

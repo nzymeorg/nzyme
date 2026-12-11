@@ -69,10 +69,10 @@ public abstract class Tap {
     public abstract UUID floorId();
 
     @Nullable
-    public abstract Integer x();
+    public abstract Double x();
 
     @Nullable
-    public abstract Integer y();
+    public abstract Double y();
 
     public abstract String remoteAddress();
 
@@ -82,7 +82,7 @@ public abstract class Tap {
     @Nullable
     public abstract Double longitude();
 
-    public static Tap create(long id, UUID uuid, String name, String description, String version, DateTime clock, TotalWithAverage processedBytes, Long memoryTotal, Long memoryFree, Long memoryUsed, Double cpuLoad, Long clockDriftMs, String rpi, Double rpiTemperature, String configuration, DateTime createdAt, DateTime updatedAt, DateTime lastReport, UUID organizationId, UUID tenantId, UUID locationId, UUID floorId, Integer x, Integer y, String remoteAddress, Double latitude, Double longitude) {
+    public static Tap create(long id, UUID uuid, String name, String description, String version, DateTime clock, TotalWithAverage processedBytes, Long memoryTotal, Long memoryFree, Long memoryUsed, Double cpuLoad, Long clockDriftMs, String rpi, Double rpiTemperature, String configuration, DateTime createdAt, DateTime updatedAt, DateTime lastReport, UUID organizationId, UUID tenantId, UUID locationId, UUID floorId, Double x, Double y, String remoteAddress, Double latitude, Double longitude) {
         return builder()
                 .id(id)
                 .uuid(uuid)
@@ -164,9 +164,9 @@ public abstract class Tap {
 
         public abstract Builder floorId(UUID floorId);
 
-        public abstract Builder x(Integer x);
+        public abstract Builder x(Double x);
 
-        public abstract Builder y(Integer y);
+        public abstract Builder y(Double y);
 
         public abstract Builder remoteAddress(String remoteAddress);
 

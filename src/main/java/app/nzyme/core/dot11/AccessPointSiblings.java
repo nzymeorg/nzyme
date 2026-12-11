@@ -69,8 +69,39 @@ public class AccessPointSiblings {
         return new Siblings(siblings.stream().limit(MAX_SIBLINGS).toList(), siblings.size() > MAX_SIBLINGS);
     }
 
+    public record Device(List<Sibling> recorded, List<Sibling> siblings, boolean limited) { }
+
+    public Device findOfDevice(Collection<String> bssids, TimeRange timeRange, List<UUID> taps) {
+        Map<String, String> groups = Maps.newLinkedHashMap();
+        bssids.stream()
+                .filter(Tools::isValidMacAddress)
+                .map(String::toUpperCase)
+                .forEach(bssid -> groups.putIfAbsent(bssid.substring(3, 16), bssid));
+
+        Map<String, Sibling> seen = Maps.newTreeMap();
+        lookup(groups.values(), timeRange, taps, CANDIDATES_PER_ADDRESS, true).values().stream()
+                .flatMap(Collection::stream)
+                .forEach(sibling -> seen.putIfAbsent(sibling.bssid(), sibling));
+
+        List<String> own = bssids.stream().map(String::toUpperCase).toList();
+        List<Sibling> siblings = seen.values().stream()
+                .filter(sibling -> !own.contains(sibling.bssid()))
+                .toList();
+
+        return new Device(
+                seen.values().stream().filter(sibling -> own.contains(sibling.bssid())).toList(),
+                siblings.stream().limit(MAX_SIBLINGS).toList(),
+                siblings.size() > MAX_SIBLINGS || groups.size() > MAX_ADDRESSES_PER_LOOKUP
+        );
+    }
+
     private Map<String, List<Sibling>> lookup(Collection<String> bssids, TimeRange timeRange, List<UUID> taps,
                                               int siblingsPerAddress) {
+        return lookup(bssids, timeRange, taps, siblingsPerAddress, false);
+    }
+
+    private Map<String, List<Sibling>> lookup(Collection<String> bssids, TimeRange timeRange, List<UUID> taps,
+                                              int siblingsPerAddress, boolean withOwn) {
         String[] own = bssids.stream()
                 .filter(Tools::isValidMacAddress)
                 .map(String::toUpperCase)
@@ -102,7 +133,8 @@ public class AccessPointSiblings {
                             "SELECT b.created_at AS last_seen FROM dot11_bssids b " +
                             "WHERE (b.bssid, b.created_at) >= (c.bssid, :from) " +
                             "AND (b.bssid, b.created_at) <= (c.bssid, :to) AND b.tap_uuid::text = ANY(:tap_ids) " +
-                            "ORDER BY b.bssid DESC, b.created_at DESC LIMIT 1) x WHERE c.bssid <> c.own) " +
+                            "ORDER BY b.bssid DESC, b.created_at DESC LIMIT 1) x " +
+                            "WHERE c.bssid <> c.own OR :with_own) " +
                             "SELECT own, bssid, last_seen FROM (SELECT s.*, row_number() OVER (PARTITION BY s.own " +
                             "ORDER BY s.last_seen DESC, s.bssid) AS position FROM seen s) ranked " +
                             "WHERE position <= :limit ORDER BY own, position")
@@ -111,6 +143,7 @@ public class AccessPointSiblings {
                     .bind("from", timeRange.from())
                     .bind("to", timeRange.to())
                     .bind("limit", siblingsPerAddress)
+                    .bind("with_own", withOwn)
                     .map((rs, ctx) -> {
                         List<String> ssids = Lists.newArrayList();
                         ssidsOf.computeIfAbsent(rs.getString("bssid"), bssid -> Lists.newArrayList()).add(ssids);

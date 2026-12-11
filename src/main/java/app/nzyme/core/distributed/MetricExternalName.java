@@ -78,6 +78,7 @@ public enum MetricExternalName {
 
     SEARCH_INSTANT_TIMER("search_instant_timer"),
     SEARCH_RECORDED_TIMER("search_recorded_timer"),
+    TRILATERATION_SOLVE_TIMER("trilateration_solve_timer"),
 
     DATABASE_STATISTICS_COLLECTION_TIMER("database_statistics_collection_timer"),
     DATABASE_USAGE_CALCULATION_TIMER("database_usage_calculation_timer"),

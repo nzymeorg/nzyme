@@ -16,13 +16,12 @@ import TapBasedSignalStrengthTable from "../../shared/TapBasedSignalStrengthTabl
 import ClientSignalStrengthChart from "./ClientSignalStrengthChart";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import {Presets} from "../../shared/timerange/TimeRange";
-import ReadOnlyTrilaterationResultFloorPlanWrapper
-  from "../../shared/floorplan/ReadOnlyTrilaterationResultFloorPlanWrapper";
+import TrilaterationBuilding from "../../shared/floorplan/TrilaterationBuilding";
 import TransparentIpAddressTable from "../../shared/context/transparent/TransparentIpAddressTable";
 import TransparentHostnamesTable from "../../shared/context/transparent/TransparentHostnamesTable";
 import {singleTapSelected} from "../../../util/Tools";
 import usePageTitle from "../../../util/UsePageTitle";
-import {useUrlTimeRange} from "../../shared/timerange/TimeRangeUrl";
+import {useApplyTimeRange, useUrlTimeRange} from "../../shared/timerange/TimeRangeUrl";
 import DiscoAnomalies from "../disco/anomalies/DiscoAnomalies";
 import {macFilter} from "../../ethernet/assets/details/AssetProfileHelpers";
 
@@ -40,8 +39,8 @@ function ClientDetailsPage() {
   const [discoPairsTimeRange, setDiscoPairsTimeRange] = useState(Presets.RELATIVE_HOURS_24);
   const [discoAnomaliesTimeRange, setDiscoAnomaliesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "disco_anomalies");
 
-  const [trilaterationTimeRange, setTrilaterationTimeRange] = useState(Presets.RELATIVE_MINUTES_15)
-  const [trilaterationFloor, setTrilaterationFloor] = useState(null);
+  const [trilaterationTimeRange, setTrilaterationTimeRange] = useUrlTimeRange(Presets.RELATIVE_MINUTES_15, "trilateration");
+  const applyTrilaterationTimeRange = useApplyTimeRange(setTrilaterationTimeRange, "trilateration");
   const [trilaterationResult, setTrilaterationResult] = useState(null);
   const [trilaterationError, setTrilaterationError] = useState(null);
   const [trilaterationRevision, setTrilaterationRevision] = useState(0);
@@ -64,17 +63,15 @@ function ClientDetailsPage() {
   }, [macParam, selectedTaps]);
 
   useEffect(() => {
+    let current = true;
     setTrilaterationResult(null);
-    if (trilaterationFloor == null) {
-      dot11Service.findClientLocation(
-          macParam, null, null, trilaterationTimeRange, setTrilaterationResult, setTrilaterationError
-      );
-    } else {
-      dot11Service.findClientLocation(
-          macParam, trilaterationFloor.location, trilaterationFloor.floor, trilaterationTimeRange, setTrilaterationResult, setTrilaterationError
-      );
-    }
-  }, [macParam, selectedTaps, trilaterationFloor, trilaterationRevision, trilaterationTimeRange]);
+    dot11Service.findClientLocation(macParam, null, null, trilaterationTimeRange,
+        result => current && setTrilaterationResult(result), message => current && setTrilaterationError(message));
+
+    return () => {
+      current = false;
+    };
+  }, [macParam, selectedTaps, trilaterationRevision, trilaterationTimeRange]);
 
   useEffect(() => {
     setFrameCountHistogram(null);
@@ -108,10 +105,6 @@ function ClientDetailsPage() {
       disableTapSelector(tapContext);
     }
   }, [tapContext]);
-
-  const onFloorSelected = (locationUuid, floorUuid) => {
-    setTrilaterationFloor({location: locationUuid, floor: floorUuid});
-  }
 
   const onTrilaterationRefresh = () => {
     setTrilaterationRevision((prevRev => prevRev + 1));
@@ -263,14 +256,17 @@ function ClientDetailsPage() {
                   <div className="card-body">
                     <CardTitleWithControls title="Physical Location / Trilateration"
                                            helpLink="https://go.nzyme.org/wifi-trilateration"
+                                           urlKey="trilateration"
                                            timeRange={trilaterationTimeRange}
                                            setTimeRange={setTrilaterationTimeRange}/>
 
-                    <ReadOnlyTrilaterationResultFloorPlanWrapper data={trilaterationResult}
-                                                                 onFloorSelected={onFloorSelected}
-                                                                 taps={selectedTaps}
-                                                                 onRefresh={onTrilaterationRefresh}
-                                                                 error={trilaterationError}/>
+                    <TrilaterationBuilding data={trilaterationResult}
+                                           source={macParam}
+                                           error={trilaterationError}
+                                           onRetry={onTrilaterationRefresh}
+                                           onRefresh={onTrilaterationRefresh}
+                                           timeRange={trilaterationTimeRange}
+                                           setTimeRange={applyTrilaterationTimeRange} />
                   </div>
                 </div>
               </div>

@@ -83,8 +83,8 @@ public class TapsResource extends TapDataHandlingResource {
             String floorName;
             if (location.isPresent()) {
                 locationName = location.get().name();
-                Optional<TenantLocationFloorEntry> floor = nzyme.getAuthenticationService()
-                        .findFloorOfTenantLocation(location.get().uuid(), tap.floorId());
+                Optional<TenantLocationFloorEntry> floor = nzyme.getFloorPlans()
+                        .findFloor(location.get().uuid(), tap.floorId());
                 if (floor.isPresent()) {
                     floorName = floor.get().name();
                 } else {
@@ -134,8 +134,8 @@ public class TapsResource extends TapDataHandlingResource {
         String floorName;
         if (location.isPresent()) {
             locationName = location.get().name();
-            Optional<TenantLocationFloorEntry> floor = nzyme.getAuthenticationService()
-                    .findFloorOfTenantLocation(location.get().uuid(), tap.get().floorId());
+            Optional<TenantLocationFloorEntry> floor = nzyme.getFloorPlans()
+                    .findFloor(location.get().uuid(), tap.get().floorId());
             floorName = floor.map(TenantLocationFloorEntry::name).orElse(null);
         } else {
             locationName = null;
@@ -182,8 +182,8 @@ public class TapsResource extends TapDataHandlingResource {
 
             Optional<TenantLocationFloorEntry> floor;
             if (location.isPresent()) {
-                floor = nzyme.getAuthenticationService()
-                        .findFloorOfTenantLocation(location.get().uuid(), tap.floorId());
+                floor = nzyme.getFloorPlans()
+                        .findFloor(location.get().uuid(), tap.floorId());
             } else {
                 floor = Optional.empty();
             }
@@ -225,8 +225,8 @@ public class TapsResource extends TapDataHandlingResource {
 
             Optional<TenantLocationFloorEntry> floor;
             if (location.isPresent()) {
-                floor = nzyme.getAuthenticationService()
-                        .findFloorOfTenantLocation(location.get().uuid(), tap.get().floorId());
+                floor = nzyme.getFloorPlans()
+                        .findFloor(location.get().uuid(), tap.get().floorId());
             } else {
                 floor = Optional.empty();
             }

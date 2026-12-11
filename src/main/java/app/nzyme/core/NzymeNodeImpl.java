@@ -62,6 +62,7 @@ import app.nzyme.core.ethernet.segmentation.SegmentationThread;
 import app.nzyme.core.ethernet.icmp.IcmpThread;
 import app.nzyme.core.ethernet.portalintegrity.PortalIntegrityMonitor;
 import app.nzyme.core.dashboards.Dashboards;
+import app.nzyme.core.floorplans.FloorPlans;
 import app.nzyme.core.search.SearchService;
 import app.nzyme.core.monitors.Monitors;
 import app.nzyme.core.monitors.MonitorsThread;
@@ -176,6 +177,7 @@ public class NzymeNodeImpl implements NzymeNode {
     private final EventEngine eventEngine;
     private final Monitors monitors;
     private final Dashboards dashboards;
+    private final FloorPlans floorPlans;
     private final SearchService search;
 
     private final ConnectService connect;
@@ -261,6 +263,7 @@ public class NzymeNodeImpl implements NzymeNode {
         this.eventEngine = new EventEngineImpl(this);
         this.monitors = new Monitors(this);
         this.dashboards = new Dashboards(this);
+        this.floorPlans = new FloorPlans(this);
         this.search = new SearchService(this);
 
         this.tablesService = new TablesService(this);
@@ -558,6 +561,11 @@ public class NzymeNodeImpl implements NzymeNode {
     @Override
     public Monitors getMonitors() {
         return monitors;
+    }
+
+    @Override
+    public FloorPlans getFloorPlans() {
+        return floorPlans;
     }
 
     @Override

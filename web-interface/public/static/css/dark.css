@@ -1126,18 +1126,28 @@ div.condition-form {
     background-color: #141418;
 }
 
-div.floorplan-floor-selector {
+div.building-stage {
     border-color: #33333d;
+    background-color: #121216;
 }
 
-span.floorplan-tooltip-title {
+div.building-stage-controls .btn {
+    background-color: #1c1c22;
+}
+
+div.building-stage-hint {
+    background-color: #121216;
+    color: #8b8fa3;
+}
+
+input.building-length-input {
+    border-color: #8ea4ff;
+    background-color: #141418;
     color: #e8e8ed;
 }
 
-.leaflet-control-messagebox {
-    border-color: #33333d !important;
-    color: #9a9ab0 !important;
-    background-color: #1c1c22 !important;
+tr.building-floor-run td {
+    color: #8b8fa3;
 }
 
 .leaflet-layer,

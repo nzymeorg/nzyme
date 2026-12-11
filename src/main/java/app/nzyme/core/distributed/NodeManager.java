@@ -468,6 +468,8 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.SEARCH_INSTANT_TIMER));
             writeTimer(MetricExternalName.SEARCH_RECORDED_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.SEARCH_RECORDED_TIMER));
+            writeTimer(MetricExternalName.TRILATERATION_SOLVE_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.TRILATERATION_SOLVE_TIMER));
 
             // Write all monitor execution timers.
             for (Map.Entry<String, Timer> timer : metrics.getTimers().entrySet()) {

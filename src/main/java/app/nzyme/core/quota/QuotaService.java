@@ -101,6 +101,8 @@ public class QuotaService {
                 return (int) nzyme.getDashboards().countDashboardsOfOrganization(organizationUuid);
             case DASHBOARD_DISPLAYS:
                 return (int) nzyme.getDashboards().countDisplaysOfOrganization(organizationUuid);
+            case LOCATIONS:
+                return (int) nzyme.getAuthenticationService().countAllLocationsOfOrganization(organizationUuid);
         };
 
         return -1;
@@ -124,6 +126,8 @@ public class QuotaService {
                 return (int) nzyme.getDashboards().countDashboards(organizationUuid, tenantUuid);
             case DASHBOARD_DISPLAYS:
                 return (int) nzyme.getDashboards().countDisplays(organizationUuid, tenantUuid, null, null);
+            case LOCATIONS:
+                return (int) nzyme.getAuthenticationService().countAllTenantLocations(organizationUuid, tenantUuid);
         };
 
         return -1;

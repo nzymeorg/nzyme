@@ -14638,4 +14638,383 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="replace_floor_plans_with_floor_layouts" author="lennartkoopmann">
+        <sql>UPDATE taps SET floor_uuid = NULL;</sql>
+        <dropColumn tableName="taps" columnName="floor_location_x" />
+        <dropColumn tableName="taps" columnName="floor_location_y" />
+        <addColumn tableName="taps">
+            <column name="floor_x" type="double precision" />
+            <column name="floor_y" type="double precision" />
+        </addColumn>
+        <dropTable tableName="auth_tenants_locations_floors" />
+
+        <createTable tableName="location_floors">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="location_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="number" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="name" type="varchar(128)" />
+            <column name="ceiling_height" type="real" defaultValueNumeric="3.0">
+                <constraints nullable="false" />
+            </column>
+            <column name="path_loss_exponent" type="real" defaultValueNumeric="3.0">
+                <constraints nullable="false" />
+            </column>
+            <column name="layout_floor_id" type="uuid" />
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="location_floors" indexName="location_floors_uuid_key" unique="true">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="location_floors" indexName="location_floors_location_id_number_key" unique="true">
+            <column name="location_id" />
+            <column name="number" />
+        </createIndex>
+        <createIndex tableName="location_floors" indexName="location_floors_layout_floor_id_idx">
+            <column name="layout_floor_id" />
+        </createIndex>
+        <addForeignKeyConstraint constraintName="link_location_floors2locations"
+                                 baseTableName="location_floors"
+                                 baseColumnNames="location_id"
+                                 referencedTableName="auth_tenants_locations"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint constraintName="link_location_floors2layout_floors"
+                                 baseTableName="location_floors"
+                                 baseColumnNames="layout_floor_id"
+                                 referencedTableName="location_floors"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="NO ACTION" />
+
+        <createTable tableName="location_floor_shapes">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="floor_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="kind" type="varchar(16)">
+                <constraints nullable="false" />
+            </column>
+            <column name="outdoor_type" type="varchar(16)" />
+            <column name="name" type="varchar(128)" />
+            <column name="closed" type="boolean">
+                <constraints nullable="false" />
+            </column>
+            <column name="path_loss_exponent" type="real" />
+            <column name="points" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="position" type="integer">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="location_floor_shapes" indexName="location_floor_shapes_uuid_key" unique="true">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="location_floor_shapes" indexName="location_floor_shapes_floor_id_position_idx">
+            <column name="floor_id" />
+            <column name="position" />
+        </createIndex>
+        <addForeignKeyConstraint constraintName="link_location_floor_shapes2location_floors"
+                                 baseTableName="location_floor_shapes"
+                                 baseColumnNames="floor_id"
+                                 referencedTableName="location_floors"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+
+        <createTable tableName="location_infrastructure">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="floor_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="device_type" type="varchar(32)">
+                <constraints nullable="false" />
+            </column>
+            <column name="name" type="varchar(128)">
+                <constraints nullable="false" />
+            </column>
+            <column name="x" type="double precision">
+                <constraints nullable="false" />
+            </column>
+            <column name="y" type="double precision">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="location_infrastructure" indexName="location_infrastructure_uuid_key" unique="true">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="location_infrastructure" indexName="location_infrastructure_floor_id_idx">
+            <column name="floor_id" />
+        </createIndex>
+        <addForeignKeyConstraint constraintName="link_location_infrastructure2location_floors"
+                                 baseTableName="location_infrastructure"
+                                 baseColumnNames="floor_id"
+                                 referencedTableName="location_floors"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+
+        <createTable tableName="location_connections">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="location_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="infrastructure_a_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="infrastructure_b_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="speed_mbps" type="integer" />
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="location_connections" indexName="location_connections_uuid_key" unique="true">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="location_connections" indexName="location_connections_location_id_idx">
+            <column name="location_id" />
+        </createIndex>
+        <createIndex tableName="location_connections" indexName="location_connections_infrastructure_a_id_idx">
+            <column name="infrastructure_a_id" />
+        </createIndex>
+        <createIndex tableName="location_connections" indexName="location_connections_infrastructure_b_id_idx">
+            <column name="infrastructure_b_id" />
+        </createIndex>
+        <addForeignKeyConstraint constraintName="link_location_connections2locations"
+                                 baseTableName="location_connections"
+                                 baseColumnNames="location_id"
+                                 referencedTableName="auth_tenants_locations"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint constraintName="link_location_connections2infrastructure_a"
+                                 baseTableName="location_connections"
+                                 baseColumnNames="infrastructure_a_id"
+                                 referencedTableName="location_infrastructure"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint constraintName="link_location_connections2infrastructure_b"
+                                 baseTableName="location_connections"
+                                 baseColumnNames="infrastructure_b_id"
+                                 referencedTableName="location_infrastructure"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+
+        <createTable tableName="location_tap_attachments">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="attachment_type" type="varchar(16)">
+                <constraints nullable="false" />
+            </column>
+            <column name="infrastructure_id" type="uuid" />
+            <column name="connection_id" type="uuid" />
+            <column name="created_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="location_tap_attachments" indexName="location_tap_attachments_uuid_key" unique="true">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="location_tap_attachments" indexName="location_tap_attachments_tap_uuid_key" unique="true">
+            <column name="tap_uuid" />
+        </createIndex>
+        <createIndex tableName="location_tap_attachments" indexName="location_tap_attachments_infrastructure_id_idx">
+            <column name="infrastructure_id" />
+        </createIndex>
+        <createIndex tableName="location_tap_attachments" indexName="location_tap_attachments_connection_id_idx">
+            <column name="connection_id" />
+        </createIndex>
+        <addForeignKeyConstraint constraintName="link_location_tap_attachments2taps"
+                                 baseTableName="location_tap_attachments"
+                                 baseColumnNames="tap_uuid"
+                                 referencedTableName="taps"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint constraintName="link_location_tap_attachments2infrastructure"
+                                 baseTableName="location_tap_attachments"
+                                 baseColumnNames="infrastructure_id"
+                                 referencedTableName="location_infrastructure"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint constraintName="link_location_tap_attachments2connections"
+                                 baseTableName="location_tap_attachments"
+                                 baseColumnNames="connection_id"
+                                 referencedTableName="location_connections"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+        <sql>
+            ALTER TABLE location_tap_attachments ADD CONSTRAINT location_tap_attachments_target_check
+                CHECK ((infrastructure_id IS NULL) != (connection_id IS NULL));
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_building_revision_to_locations" author="lennartkoopmann">
+        <addColumn tableName="auth_tenants_locations">
+            <column name="building_revision" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_mac_address_to_location_infrastructure" author="lennartkoopmann">
+        <addColumn tableName="location_infrastructure">
+            <column name="mac_address" type="varchar(17)" />
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_room_use_and_surroundings_to_floor_layouts" author="lennartkoopmann">
+        <addColumn tableName="location_floor_shapes">
+            <column name="room_use" type="varchar(32)" />
+            <column name="color" type="varchar(7)" />
+            <column name="width" type="real" />
+            <column name="landmark_type" type="varchar(16)" />
+        </addColumn>
+
+        <addColumn tableName="location_infrastructure">
+            <column name="type_label" type="varchar(64)" />
+        </addColumn>
+
+        <addColumn tableName="auth_tenants_locations">
+            <column name="building_north" type="real" />
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="make_streets_areas_in_floor_layouts" author="lennartkoopmann">
+        <sql>DELETE FROM location_floor_shapes WHERE kind = 'STREET' AND closed = false</sql>
+
+        <dropColumn tableName="location_floor_shapes" columnName="width" />
+    </changeSet>
+
+    <changeSet id="create_location_infrastructure_bssids" author="lennartkoopmann">
+        <createTable tableName="location_infrastructure_bssids">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="infrastructure_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="location_infrastructure_bssids" indexName="location_infrastructure_bssids_tenant_bssid_key" unique="true">
+            <column name="tenant_id" />
+            <column name="bssid" />
+        </createIndex>
+        <createIndex tableName="location_infrastructure_bssids" indexName="location_infrastructure_bssids_infrastructure_id_idx">
+            <column name="infrastructure_id" />
+        </createIndex>
+        <addForeignKeyConstraint constraintName="link_location_infrastructure_bssids2infrastructure"
+                                 baseTableName="location_infrastructure_bssids"
+                                 baseColumnNames="infrastructure_id"
+                                 referencedTableName="location_infrastructure"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+    </changeSet>
+
+    <changeSet id="create_tap_placements" author="lennartkoopmann">
+        <createTable tableName="tap_placements">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="floor_uuid" type="uuid" />
+            <column name="x" type="double precision" />
+            <column name="y" type="double precision" />
+            <column name="placed_at" type="timestamp with time zone">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="tap_placements" indexName="tap_placements_tap_uuid_placed_at_idx">
+            <column name="tap_uuid" />
+            <column name="placed_at" />
+        </createIndex>
+        <createIndex tableName="tap_placements" indexName="tap_placements_floor_uuid_idx">
+            <column name="floor_uuid" />
+        </createIndex>
+        <addForeignKeyConstraint constraintName="link_tap_placements2taps"
+                                 baseTableName="tap_placements"
+                                 baseColumnNames="tap_uuid"
+                                 referencedTableName="taps"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint constraintName="link_tap_placements2location_floors"
+                                 baseTableName="tap_placements"
+                                 baseColumnNames="floor_uuid"
+                                 referencedTableName="location_floors"
+                                 referencedColumnNames="uuid"
+                                 onUpdate="NO ACTION"
+                                 onDelete="SET NULL" />
+
+        <sql>
+            INSERT INTO tap_placements(tap_uuid, floor_uuid, x, y, placed_at)
+            SELECT t.uuid, t.floor_uuid, t.floor_x, t.floor_y, t.created_at FROM taps t
+            WHERE t.deleted = false AND t.floor_x IS NOT NULL AND t.floor_y IS NOT NULL
+              AND EXISTS (SELECT 1 FROM location_floors f WHERE f.uuid = t.floor_uuid)
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

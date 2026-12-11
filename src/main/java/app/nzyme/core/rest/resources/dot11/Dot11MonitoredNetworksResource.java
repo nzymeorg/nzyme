@@ -15,7 +15,9 @@ import app.nzyme.core.rest.requests.*;
 import app.nzyme.core.rest.responses.dot11.Dot11MacAddressContextResponse;
 import app.nzyme.core.rest.responses.dot11.Dot11MacAddressResponse;
 import app.nzyme.core.rest.responses.dot11.SSIDSimilarityResponse;
+import app.nzyme.core.floorplans.FloorPlans;
 import app.nzyme.core.rest.responses.dot11.monitoring.*;
+import app.nzyme.core.rest.responses.locations.BssidAccessPointResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.clients.ClientMonitoringConfigurationResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.clients.KnownClientDetailsResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.clients.KnownClientsListResponse;
@@ -198,7 +200,8 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/ssids/show/{uuid}")
     @Operation(operationId = "findMonitoredNetwork", summary = "Get monitored network details",
-            description = "Returns the full configuration of a monitored network: expected BSSIDs with fingerprints, "
+            description = "Returns the full configuration of a monitored network: expected BSSIDs with fingerprints "
+                    + "and the access point of a building each of them is assigned to, "
                     + "channels, security suites, restricted SSID substrings, which monitors are enabled and which "
                     + "monitors currently have an active alert. "
                     + "Requires the dot11_monitoring_manage feature permission.")
@@ -222,8 +225,15 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         }
 
         // Find all monitored BSSIDs.
+        List<MonitoredBSSID> monitoredBSSIDs = nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(ssid.id());
+        Map<String, FloorPlans.AccessPointOfBssid> accessPoints = nzyme.getFloorPlans().findAccessPointsOfBssids(
+                ssid.organizationId(),
+                ssid.tenantId(),
+                monitoredBSSIDs.stream().map(MonitoredBSSID::bssid).collect(Collectors.toList())
+        );
+
         List<MonitoredBSSIDDetailsResponse> bssids = Lists.newArrayList();
-        for (MonitoredBSSID bssid : nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(ssid.id())) {
+        for (MonitoredBSSID bssid : monitoredBSSIDs) {
             List<MonitoredFingerprintResponse> fingerprints = Lists.newArrayList();
             for (MonitoredFingerprint fp : nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(bssid.id())) {
                 fingerprints.add(MonitoredFingerprintResponse.create(fp.uuid(), fp.fingerprint()));
@@ -254,7 +264,9 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                                     .orElse(null)
                     ),
                     isOnline,
-                    fingerprints
+                    fingerprints,
+                    accessPoints.containsKey(bssid.bssid())
+                            ? BssidAccessPointResponse.create(accessPoints.get(bssid.bssid())) : null
             ));
         }
 
