@@ -56,7 +56,7 @@ public class DHCPTable implements DataTable {
     // A DUID has at most 130 bytes and is reported as hex.
     private static final int MAX_DUID_LENGTH = 260;
 
-    private static final Set<String> V6_TRANSACTION_TYPES = Set.of(
+    public static final Set<String> V6_TRANSACTION_TYPES = Set.of(
             "Initial", "Renew", "Rebind", "Confirm", "Release", "Decline", "Inform"
     );
 

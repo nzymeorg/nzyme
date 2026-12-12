@@ -463,6 +463,8 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.DASHBOARD_CONTENT_BUILD_TIMER));
             writeTimer(MetricExternalName.DASHBOARD_TOPOLOGY_BUILD_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.DASHBOARD_TOPOLOGY_BUILD_TIMER));
+            writeTimer(MetricExternalName.ACTIVE_ASSET_HISTORY_REBUILD_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.ACTIVE_ASSET_HISTORY_REBUILD_TIMER));
 
             writeTimer(MetricExternalName.SEARCH_INSTANT_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.SEARCH_INSTANT_TIMER));

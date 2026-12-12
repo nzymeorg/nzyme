@@ -15017,4 +15017,33 @@
         </sql>
     </changeSet>
 
+    <changeSet id="add_l4_sessions_long_sessions_idx" author="lennartkoopmann" runInTransaction="false">
+        <sql>
+            CREATE INDEX CONCURRENTLY l4_sessions_long_tap_uuid_most_recent_segment_time_idx
+                ON l4_sessions (tap_uuid, most_recent_segment_time) INCLUDE (start_time, source_mac)
+                WHERE most_recent_segment_time - start_time > interval '30 minutes';
+        </sql>
+        <rollback>
+            DROP INDEX CONCURRENTLY l4_sessions_long_tap_uuid_most_recent_segment_time_idx;
+        </rollback>
+    </changeSet>
+
+    <changeSet id="add_arp_packets_tap_uuid_timestamp_idx" author="lennartkoopmann" runInTransaction="false">
+        <sql>
+            CREATE INDEX CONCURRENTLY arp_packets_tap_uuid_timestamp_idx ON arp_packets (tap_uuid, timestamp);
+        </sql>
+        <rollback>
+            DROP INDEX CONCURRENTLY arp_packets_tap_uuid_timestamp_idx;
+        </rollback>
+    </changeSet>
+
+    <changeSet id="drop_arp_packets_tap_uuid_idx" author="lennartkoopmann" runInTransaction="false">
+        <sql>
+            DROP INDEX CONCURRENTLY arp_packets_tap_uuid_idx;
+        </sql>
+        <rollback>
+            CREATE INDEX CONCURRENTLY arp_packets_tap_uuid_idx ON arp_packets (tap_uuid);
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>

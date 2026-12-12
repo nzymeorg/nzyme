@@ -75,6 +75,7 @@ public enum MetricExternalName {
 
     DASHBOARD_CONTENT_BUILD_TIMER("dashboard_content_build_timer"),
     DASHBOARD_TOPOLOGY_BUILD_TIMER("dashboard_topology_build_timer"),
+    ACTIVE_ASSET_HISTORY_REBUILD_TIMER("active_asset_history_rebuild_timer"),
 
     SEARCH_INSTANT_TIMER("search_instant_timer"),
     SEARCH_RECORDED_TIMER("search_recorded_timer"),

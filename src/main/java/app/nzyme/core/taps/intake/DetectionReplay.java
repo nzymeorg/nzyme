@@ -76,6 +76,11 @@ public class DetectionReplay {
             return new Budget(thread.getClass().getSimpleName(), BUDGET_PER_RUN);
         }
 
+        // For work on late data that is no detection and can wait longer than one.
+        public static Budget of(Object thread, Duration duration) {
+            return new Budget(thread.getClass().getSimpleName(), duration);
+        }
+
         public boolean isUsedUp() {
             return System.currentTimeMillis() >= deadlineMs;
         }

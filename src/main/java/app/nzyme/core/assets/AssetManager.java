@@ -33,7 +33,7 @@ public class AssetManager {
 
     private static final Logger LOG = LogManager.getLogger(AssetManager.class);
 
-    private static final int ACTIVE_ASSET_TIMEOUT_MINUTES = 30;
+    static final int ACTIVE_ASSET_TIMEOUT_MINUTES = 30;
 
     public enum OrderColumn {
 

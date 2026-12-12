@@ -34,6 +34,7 @@ import app.nzyme.core.ethernet.spoofing.DhcpSpoofingDetector;
 import app.nzyme.core.ethernet.spoofing.DnsSpoofingDetector;
 import app.nzyme.core.ethernet.dns.tunnels.DnsTunnelDetector;
 import app.nzyme.core.ethernet.segmentation.SegmentationEngine;
+import app.nzyme.core.assets.ActiveAssetHistory;
 import app.nzyme.core.assets.identity.DuplicateMacDetector;
 import app.nzyme.core.assets.identity.IdentityChangeDetector;
 import app.nzyme.core.assets.identity.AssetSuccessorDetector;
@@ -158,6 +159,7 @@ public class MetricNames {
     public static final String SEARCH_RECORDED_TIMER = name(SearchService.class, "recorded-timing");
     public static final String TRILATERATION_SOLVE_TIMER = name(LocationSolver.class, "solve-timing");
     public static final String DASHBOARD_TOPOLOGY_BUILD_TIMER = name(DashboardTopology.class, "build-timing");
+    public static final String ACTIVE_ASSET_HISTORY_REBUILD_TIMER = name(ActiveAssetHistory.class, "rebuild-timing");
 
     public static final String DATABASE_STATISTICS_COLLECTION_TIMER = name(DatabaseMaintenance.class, "statistics-collection-timing");
     public static final String DATABASE_USAGE_CALCULATION_TIMER = name(DatabaseMaintenance.class, "usage-calculation-timing");
