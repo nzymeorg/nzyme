@@ -44,8 +44,8 @@ public class CaptureMapper implements RowMapper<Capture> {
                 rs.getLong("dropped_interface"),
                 rs.getInt("cycle_time"),
                 offloads,
-                new DateTime(rs.getTimestamp("created_at")),
-                new DateTime(rs.getTimestamp("updated_at"))
+                new DateTime(rs.getTimestamp("updated_at")),
+                new DateTime(rs.getTimestamp("created_at"))
         );
     }
 
