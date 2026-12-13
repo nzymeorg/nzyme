@@ -337,6 +337,7 @@ pub struct DNSLogReport {
 #[derive(Serialize)]
 pub struct Dot11TableReport {
     pub bssids: HashMap<String, BssidReport>,
+    pub fingerprint_parameters: HashMap<String, HashMap<&'static str, String>>,
     pub clients: HashMap<String, Dot11ClientReport>,
     pub disco: Dot11DiscoReport,
     pub connection_frames: Vec<Dot11ConnectionFrameReport>,
@@ -353,6 +354,7 @@ pub struct BssidReport {
     pub hidden_network: Option<AdvertisedNetworkReport>,
     pub signal_strength: SignalStrengthReport,
     pub fingerprints: Vec<String>,
+    pub fingerprint_frame_types: Vec<u8>,
     pub declared_frequencies: HashMap<u16, u64>
 }
 

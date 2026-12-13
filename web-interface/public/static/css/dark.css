@@ -405,6 +405,11 @@ button.btn-text:focus {
     background-color: #2e2e38;
 }
 
+.table > tbody > tr.table-active > * {
+    --bs-table-accent-bg: #2a2a34;
+    color: #e8e8ed !important;
+}
+
 .table th {
     background-color: #1c1c22;
     color: #9a9ab0;

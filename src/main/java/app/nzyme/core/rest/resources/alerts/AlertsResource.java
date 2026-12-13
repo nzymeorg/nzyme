@@ -1,5 +1,12 @@
 package app.nzyme.core.rest.resources.alerts;
 
+import app.nzyme.core.rest.responses.dot11.fingerprints.FingerprintComparisons;
+import app.nzyme.core.rest.responses.dot11.fingerprints.FingerprintComparisonResponse;
+import app.nzyme.core.dot11.fingerprints.Fingerprints;
+import app.nzyme.core.dot11.fingerprints.FingerprintParameters;
+import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
+import app.nzyme.core.dot11.db.monitoring.MonitoredFingerprint;
+import app.nzyme.core.dot11.db.monitoring.MonitoredBSSID;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.generic.StringNumberAggregationResult;
@@ -480,6 +487,80 @@ public class AlertsResource extends UserAuthenticatedResource {
         return Response.ok(buildAlertDetailsResponse(nzyme, alert.get(), attributes)).build();
     }
 
+
+    @GET
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "alerts_view" })
+    @Path("/show/{uuid}/dot11/fingerprints/comparison")
+    @Operation(operationId = "findAlertFingerprintComparison", summary = "Compare the fingerprints of an unexpected fingerprint alert",
+            description = "Returns how the fingerprint that raised an unexpected fingerprint alert of a monitored WiFi "
+                    + "network differs from the closest expected fingerprint: every parameter both are built from, "
+                    + "whether it differs, the decoded fields that differ, and for every resolution whether the two "
+                    + "are the same fingerprint at it. The parameters of the expected fingerprint are those stored "
+                    + "with the monitored network. The parameters of the observed fingerprint are those any tap of "
+                    + "the tenant of the alert reported, whichever taps the calling user has access to. They are "
+                    + "removed with the recorded WiFi data, so an old alert may have none. "
+                    + "Requires the alerts_view feature permission.")
+    @ApiResponse(responseCode = "200", description = "Comparison returned. It holds no parameters unless the parameters of both fingerprints are known.",
+            content = @Content(schema = @Schema(implementation = FingerprintComparisonResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Alert not found, not accessible by the calling user, not an "
+            + "unexpected fingerprint alert, or raised without a closest expected fingerprint.", content = @Content)
+    public Response fingerprintComparison(@Parameter(hidden = true) @Context SecurityContext sc,
+                                          @Parameter(description = "Alert UUID.") @PathParam("uuid") UUID uuid) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<DetectionAlertEntry> alert = findAlertOfSelectedTenant(authenticatedUser, uuid);
+
+        if (alert.isEmpty() || !DetectionType.DOT11_MONITOR_FINGERPRINT.name().equals(alert.get().detectionType())) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        Map<String, String> attributes = Maps.newHashMap();
+        for (DetectionAlertAttributeEntry attribute : nzyme.getDetectionAlertService().findAlertAttributes(alert.get().id())) {
+            attributes.put(attribute.key(), attribute.value());
+        }
+
+        String observed = attributes.get("fingerprint");
+        String expected = attributes.get("closest_expected_fingerprint");
+        if (!FingerprintParameters.isFingerprint(observed) || !FingerprintParameters.isFingerprint(expected)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        Fingerprints fingerprints = nzyme.getDot11().fingerprints();
+        Map<String, FingerprintParameters> reported = fingerprints.findParameters(
+                List.of(observed, expected),
+                nzyme.getTapManager().findAllTapUuidsIncludingDeleted(alert.get().organizationId(), alert.get().tenantId())
+        );
+
+        FingerprintParameters observedParameters = reported.get(observed);
+        FingerprintParameters expectedParameters = reported.get(expected);
+
+        // What is stored with the monitored network does not go away with the recorded WiFi data.
+        Optional<MonitoredSSID> network = alert.get().dot11MonitoredNetworkId() == null
+                ? Optional.empty() : nzyme.getDot11().findMonitoredSSID(alert.get().dot11MonitoredNetworkId());
+        if (network.isPresent() && network.get().organizationId().equals(alert.get().organizationId())
+                && network.get().tenantId().equals(alert.get().tenantId())) {
+            for (MonitoredBSSID bssid : nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(network.get().id())) {
+                if (!bssid.bssid().equals(attributes.get("bssid"))) {
+                    continue;
+                }
+
+                for (MonitoredFingerprint fingerprint : nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(bssid.id())) {
+                    if (fingerprint.fingerprint().equals(expected)) {
+                        expectedParameters = fingerprints.parseStoredParameters(expected, fingerprint.parameters())
+                                .orElse(expectedParameters);
+                    }
+                }
+            }
+        }
+
+        if (observedParameters == null || expectedParameters == null) {
+            return Response.ok(FingerprintComparisons.unknown(
+                    expected, observed, expectedParameters != null, observedParameters != null
+            )).build();
+        }
+
+        return Response.ok(FingerprintComparisons.between(expectedParameters, observedParameters)).build();
+    }
 
     @GET
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "alerts_view" })

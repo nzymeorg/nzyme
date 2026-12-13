@@ -57,7 +57,19 @@ function MonitoredNetworkConfigurationImportDialog(props) {
     selectedBSSIDs.forEach((b) => {
       importData.bssids.forEach((ib) => {
         if (ib.bssid.address === b) {
-          bssidsData.push({bssid: ib.bssid.address, fingerprints: ib.fingerprints.map((fp) => {return fp.fingerprint})})
+          const frameTypes = {};
+          ib.fingerprints.forEach((fp) => {
+            const types = (fp.in_beacons ? 1 : 0) | (fp.in_probe_responses ? 2 : 0);
+            if (types !== 0) {
+              frameTypes[fp.fingerprint] = types;
+            }
+          });
+
+          bssidsData.push({
+            bssid: ib.bssid.address,
+            fingerprints: ib.fingerprints.map((fp) => fp.fingerprint),
+            frame_types: frameTypes
+          })
         }
       });
     });
@@ -167,6 +179,8 @@ function MonitoredNetworkConfigurationImportDialog(props) {
     return <LoadingSpinner />
   }
 
+  const withoutParameters = (bssid) => bssid.fingerprints.filter((fp) => !fp.parameters_known).length;
+
   return (
       <React.Fragment>
         <h4>BSSIDs</h4>
@@ -196,6 +210,14 @@ function MonitoredNetworkConfigurationImportDialog(props) {
                   <td>{bssid.bssid.oui ? bssid.bssid.oui : "Unknown"}</td>
                   <td>
                     {bssid.fingerprints.length}
+                    {withoutParameters(bssid) > 0 ?
+                        <span className="text-muted"> ({withoutParameters(bssid)} without known parameters)</span>
+                        : null}
+                    {bssid.fingerprints_limited ?
+                        <span className="text-muted"> (limited to the {bssid.fingerprints_limit} most reported)</span>
+                        : null}
+                    {bssid.fingerprints_unavailable ?
+                        <span className="text-muted"> (too many to read)</span> : null}
                   </td>
                 </tr>
             )

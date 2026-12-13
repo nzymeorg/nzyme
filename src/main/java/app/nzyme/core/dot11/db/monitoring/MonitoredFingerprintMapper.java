@@ -14,7 +14,9 @@ public class MonitoredFingerprintMapper implements RowMapper<MonitoredFingerprin
         return MonitoredFingerprint.create(
                 rs.getLong("monitored_network_bssid_id"),
                 UUID.fromString(rs.getString("uuid")),
-                rs.getString("fingerprint")
+                rs.getString("fingerprint"),
+                rs.getString("parameters"),
+                rs.getInt("frame_types")
         );
     }
 

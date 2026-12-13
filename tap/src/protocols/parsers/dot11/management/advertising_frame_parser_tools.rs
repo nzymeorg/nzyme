@@ -1,10 +1,9 @@
 use std::sync::{Arc, Mutex};
 use anyhow::{bail, Error};
-use crate::wireless::dot11::frames::{CipherSuite, CipherSuites, CountryInformation, Dot11Capabilities, Dot11Frame, EncryptionProtocol, InfraStructureType, KeyManagementMode, PmfMode, PwnagotchiData, RegulatoryEnvironment, SecurityInformation, TaggedParameters};
+use crate::wireless::dot11::frames::{CipherSuite, CipherSuites, CountryInformation, Dot11Capabilities, Dot11Frame, EncryptionProtocol, FingerprintParameters, InfraStructureType, KeyManagementMode, PmfMode, PwnagotchiData, RegulatoryEnvironment, SecurityInformation, TaggedParameters};
 use bitvec::{view::BitView, order::Lsb0};
 use byteorder::{ByteOrder, LittleEndian};
 use log::{debug, trace, warn};
-use sha2::{Digest, Sha256};
 use crate::messagebus::bus::Bus;
 use crate::metrics::Metrics;
 use crate::protocols::detection::dot11_tagged_parameters_tagger::tag_advertisement_frame_tags;
@@ -100,11 +99,24 @@ pub fn parse_tagged_parameters(payload: &[u8],
     let ssid = payload.get(36..).and_then(read_first_ssid);
     let mut supported_rates: Option<Vec<f32>> = Option::None;
     let mut extended_supported_rates: Option<Vec<f32>> = Option::None;
+    let mut supported_rates_bytes: Option<Vec<u8>> = Option::None;
+    let mut extended_supported_rates_bytes: Option<Vec<u8>> = Option::None;
     let mut country_information: Option<CountryInformation> = Option::None;
     let mut ht_capabilities: Option<Vec<u8>> = Option::None;
+    let mut vht_capabilities: Option<Vec<u8>> = Option::None;
+    let mut he_capabilities: Option<Vec<u8>> = Option::None;
     let mut extended_capabilities: Option<Vec<u8>> = Option::None;
     let mut security: Vec<SecurityInformation> = Vec::new();
-    let mut security_bytes: Vec<u8> = Vec::new(); // Raw bytes for quick fingerprint calculation.
+
+    /*
+     * What the fingerprint is built from is taken from the first element of a kind, like a client does, and as it
+     * was sent, whether or not it can be parsed. Anything else could be changed without changing the fingerprint.
+     */
+    let mut rsn_element: Option<Vec<u8>> = Option::None;
+    let mut wpa_element: Option<Vec<u8>> = Option::None;
+    let mut rsnx_element: Option<Vec<u8>> = Option::None;
+    let mut rsn_override_elements: [Option<Vec<u8>>; 3] = [Option::None, Option::None, Option::None];
+    let mut mobility_domain_element: Option<Vec<u8>> = Option::None;
     let mut pwnagotchi_parts: Vec<String> = Vec::new();
     let mut tags: Vec<Tag> = Vec::new();
 
@@ -135,7 +147,10 @@ pub fn parse_tagged_parameters(payload: &[u8],
             match number {
                 1 => {
                     // Supported rates.
-                    supported_rates = Option::Some(parse_supported_rates(data));
+                    if supported_rates_bytes.is_none() {
+                        supported_rates = Option::Some(parse_rates(data));
+                        supported_rates_bytes = Option::Some(data.to_vec());
+                    }
                 }
                 7 => {
                     // Country information.
@@ -148,27 +163,43 @@ pub fn parse_tagged_parameters(payload: &[u8],
                 }
                 45 => {
                     // HT capabilities.
-                    ht_capabilities = Option::Some(data.to_vec());
+                    if ht_capabilities.is_none() {
+                        ht_capabilities = Option::Some(data.to_vec());
+                    }
+                },
+                54 => {
+                    // Mobility domain.
+                    if mobility_domain_element.is_none() {
+                        mobility_domain_element = Option::Some(element_as_sent(*number, data));
+                    }
                 },
                 48 => {
                     // RSN. (WPA 2/3)
+                    if rsn_element.is_none() {
+                        rsn_element = Option::Some(element_as_sent(*number, data));
+                    }
+
+                    // An element that cannot be read is still an attempt at security: the network is not open.
                     let suites: CipherSuites = match parse_wpa_security(data) {
                         Ok(suites) => suites,
                         Err(e) => {
-                            warn!("Could not parse RSN information: {}", e);
+                            trace!("Could not parse RSN information: {}", e);
+                            security.push(unreadable_security());
                             continue;
                         }
                     };
 
                     if data.len() < suites.cursor+2 {
-                        warn!("Could not parse PMF information: Payload too short.");
+                        trace!("Could not parse PMF information: Payload too short.");
+                        security.push(unreadable_security());
                         continue;
                     }
 
                     let pmf = match parse_pmf_mode(&data[suites.cursor..data.len()]) {
                         Ok(pmf) => pmf,
                         Err(e) => {
-                            warn!("Could not parse PMF mode: {}", e);
+                            trace!("Could not parse PMF mode: {}", e);
+                            security.push(unreadable_security());
                             continue;
                         }
                     };
@@ -193,21 +224,52 @@ pub fn parse_tagged_parameters(payload: &[u8],
                         operating_channel_validation,
                         beacon_protection: false
                     });
-                    security_bytes.extend(data);
                 }
                 50 => {
                     // Extended supported rates.
-                    extended_supported_rates = Option::Some(parse_extended_supported_rates(data));
+                    if extended_supported_rates_bytes.is_none() {
+                        extended_supported_rates = Option::Some(parse_rates(data));
+                        extended_supported_rates_bytes = Option::Some(data.to_vec());
+                    }
                 },
                 127 => {
                     // Extended capabilities.
-                    extended_capabilities = Option::Some(data.to_vec());
+                    if extended_capabilities.is_none() {
+                        extended_capabilities = Option::Some(data.to_vec());
+                    }
+                }
+                191 => {
+                    // VHT capabilities.
+                    if vht_capabilities.is_none() {
+                        vht_capabilities = Option::Some(data.to_vec());
+                    }
+                }
+                244 => {
+                    // RSN extension.
+                    if rsnx_element.is_none() {
+                        rsnx_element = Option::Some(element_as_sent(*number, data));
+                    }
+                }
+                255 => {
+                    // Element ID extension: HE capabilities.
+                    if data.first() == Some(&ELEMENT_EXTENSION_HE_CAPABILITIES) && he_capabilities.is_none() {
+                        he_capabilities = Option::Some(data.to_vec());
+                    }
                 }
                 221 => {
                     // Vendor tags.
                     if data.len() < 4 {
                         trace!("Vendor tag too short to hold even OUI tag. Skipping.");
                         continue;
+                    }
+
+                    // RSN overriding: security settings for clients that support them, next to the RSN element.
+                    if data[0..3] == WIFI_ALLIANCE_OUI {
+                        if let Some(position) = RSN_OVERRIDE_TYPES.iter().position(|kind| *kind == data[3]) {
+                            if rsn_override_elements[position].is_none() {
+                                rsn_override_elements[position] = Option::Some(element_as_sent(*number, data));
+                            }
+                        }
                     }
 
                     match &data[0..3] {
@@ -219,10 +281,15 @@ pub fn parse_tagged_parameters(payload: &[u8],
 
                                 // WPA 1.
                                 0x01 => {
+                                    if wpa_element.is_none() {
+                                        wpa_element = Option::Some(element_as_sent(*number, data));
+                                    }
+
                                     let suites: CipherSuites = match parse_wpa_security(&data[4..data.len()]) {
                                         Ok(suites) => suites,
                                         Err(e) => {
                                             trace!("Could not parse WPA1 information: {}", e);
+                                            security.push(unreadable_security());
                                             continue;
                                         }
                                     };
@@ -234,7 +301,6 @@ pub fn parse_tagged_parameters(payload: &[u8],
                                         operating_channel_validation: false,
                                         beacon_protection: false
                                     });
-                                    security_bytes.extend(data);
                                 }
 
                                 _ => {}
@@ -295,8 +361,12 @@ pub fn parse_tagged_parameters(payload: &[u8],
         ssid,
         supported_rates,
         extended_supported_rates,
+        supported_rates_bytes,
+        extended_supported_rates_bytes,
         country_information,
         ht_capabilities,
+        vht_capabilities,
+        he_capabilities,
         extended_capabilities,
         pwnagotchi_data,
         channel_switch: channel_elements.announcement,
@@ -314,6 +384,14 @@ pub fn parse_tagged_parameters(payload: &[u8],
         });
     }
 
+    let mut security_bytes = rsn_element.unwrap_or_default();
+    security_bytes.extend(wpa_element.unwrap_or_default());
+    security_bytes.extend(rsnx_element.unwrap_or_default());
+    for element in rsn_override_elements {
+        security_bytes.extend(element.unwrap_or_default());
+    }
+    security_bytes.extend(mobility_domain_element.unwrap_or_default());
+
     Ok(TaggedParameterParserData {
         tagged_parameters,
         security,
@@ -323,9 +401,10 @@ pub fn parse_tagged_parameters(payload: &[u8],
     })
 }
 
+// Read from the country string and the first triplet. More triplets can follow.
 fn parse_country_information(data: &[u8]) -> Result<CountryInformation, Error> {
-    if !data.len() != 6 {
-        bail!("Country information must be 8 bytes, provided <{}>.", data.len());
+    if data.len() < 6 {
+        bail!("Country information must be at least 6 bytes, provided <{}>.", data.len());
     }
 
     let country_code = String::from_utf8_lossy(&data[0..2]).to_string();
@@ -351,40 +430,19 @@ fn parse_country_information(data: &[u8]) -> Result<CountryInformation, Error> {
 }
 
 
-fn parse_supported_rates(data: &[u8]) -> Vec<f32> {
-    let mut rates: Vec<f32> = Vec::new();
+const BASIC_RATE: u8 = 0b1000_0000;
+const LOWEST_BSS_MEMBERSHIP_SELECTOR: u8 = 122;
 
-    for rate in data {
-        match rate ^ 0b1000_0000 {
-            2   => rates.push(1.0),
-            4   => rates.push(2.0),
-            11  => rates.push(5.5),
-            12  => rates.push(6.0),
-            18  => rates.push(9.0),
-            22  => rates.push(11.0),
-            24  => rates.push(12.0),
-            36  => rates.push(18.0),
-            44  => rates.push(22.0),
-            48  => rates.push(24.0),
-            66  => rates.push(33.0),
-            72  => rates.push(36.0),
-            96  => rates.push(48.0),
-            108 => rates.push(54.0),
-            _   => trace!("Invalid supported rate <{}>", rate)
-        }
-    }
-
-    rates
-}
-
-fn parse_extended_supported_rates(data: &[u8]) -> Vec<f32> {
-    let mut rates: Vec<f32> = Vec::new();
-
-    for rate in data {
-        rates.push((rate >> 1) as f32);
-    }
-
-    rates
+/*
+ * A rate is given in units of 500 kbit/s, with the top bit set if every client must support it. The highest values
+ * with that bit set are no rates but BSS membership selectors: features a client must support to join.
+ */
+fn parse_rates(data: &[u8]) -> Vec<f32> {
+    data.iter()
+        .filter(|rate| **rate & BASIC_RATE == 0 || **rate & !BASIC_RATE < LOWEST_BSS_MEMBERSHIP_SELECTOR)
+        .map(|rate| (rate & !BASIC_RATE) as f32 / 2.0)
+        .filter(|rate| *rate > 0.0)
+        .collect()
 }
 
 fn parse_wpa_security(data: &[u8]) -> Result<CipherSuites, Error> {
@@ -540,63 +598,57 @@ fn parse_cipher_suite(data: &[u8]) -> Result<CipherSuite, Error> {
     }
 }
 
-pub fn calculate_fingerprint(bssid: &str,
-                             caps: &Dot11Capabilities,
-                             tagged_params: &TaggedParameters,
-                             has_wps: &bool,
-                             security: &Vec<u8>) -> String {
-    let mut factors: Vec<u8> = Vec::new();
+const ELEMENT_EXTENSION_HE_CAPABILITIES: u8 = 35;
+const WIFI_ALLIANCE_OUI: [u8; 3] = [0x50, 0x6f, 0x9a];
 
-    // Infrastructure type.
-    match caps.infrastructure_type {
-        InfraStructureType::Invalid => factors.push(0),
-        InfraStructureType::AccessPoint => factors.push(1),
-        InfraStructureType::AdHoc => factors.push(2),
+// RSNE Override, RSNE Override 2 and RSNXE Override.
+const RSN_OVERRIDE_TYPES: [u8; 3] = [0x28, 0x29, 0x2a];
+
+fn unreadable_security() -> SecurityInformation {
+    SecurityInformation {
+        protocols: vec![EncryptionProtocol::Invalid],
+        suites: Option::None,
+        pmf: PmfMode::Unavailable,
+        operating_channel_validation: false,
+        beacon_protection: false
     }
+}
 
-    // Additional capabitilies information.
-    factors.push(caps.privacy as u8);
-    factors.push(caps.short_preamble as u8);
-    factors.push(caps.pbcc as u8);
-    factors.push(caps.channel_agility as u8);
-    factors.push(caps.short_slot_time as u8);
-    factors.push(caps.dsss_ofdm as u8);
+// With its header, so that two elements in a row cannot be read as one with a longer body.
+fn element_as_sent(number: u8, data: &[u8]) -> Vec<u8> {
+    let mut element = vec![number, data.len() as u8];
+    element.extend(data);
 
-    // Supported rates.
-    if tagged_params.supported_rates.is_some() {
-        for rate in tagged_params.supported_rates.as_ref().unwrap() {
-            factors.extend(rate.to_le_bytes());
-        }
-    }
+    element
+}
 
-    // Extended spported rates.
-    if tagged_params.extended_supported_rates.is_some() {
-        for rate in tagged_params.extended_supported_rates.as_ref().unwrap() {
-            factors.extend(rate.to_le_bytes());
-        }
-    }
+pub fn fingerprint_parameters(caps: &Dot11Capabilities,
+                              tagged_params: &TaggedParameters,
+                              has_wps: bool,
+                              security: &[u8]) -> FingerprintParameters {
+    let infrastructure_type: u8 = match caps.infrastructure_type {
+        InfraStructureType::Invalid => 0,
+        InfraStructureType::AccessPoint => 1,
+        InfraStructureType::AdHoc => 2
+    };
 
-    // HT capabilities.
-    if tagged_params.ht_capabilities.is_some() {
-        factors.extend(tagged_params.ht_capabilities.as_ref().unwrap());
-    }
-
-    // Extended capabilities.
-    if tagged_params.extended_capabilities.is_some() {
-        factors.extend(tagged_params.extended_capabilities.as_ref().unwrap());
-    }
-
-    // WPS
-    factors.push(*has_wps as u8);
-
-    // Security / Encryption.
-    factors.extend(security);
-
-    let hash = Sha256::digest(factors);
-
-    trace!("Fingerprint debug: [{}] Caps: [{:?}] TagParams: [{:?}] WPS: [{}]", bssid, caps, tagged_params, has_wps);
-
-    hash.iter().map(|b| format!("{:02x}", b)).collect()
+    FingerprintParameters::new([
+        &[infrastructure_type],
+        &[caps.privacy as u8],
+        &[caps.short_preamble as u8],
+        &[caps.pbcc as u8],
+        &[caps.channel_agility as u8],
+        &[caps.short_slot_time as u8],
+        &[caps.dsss_ofdm as u8],
+        tagged_params.supported_rates_bytes.as_deref().unwrap_or(&[]),
+        tagged_params.extended_supported_rates_bytes.as_deref().unwrap_or(&[]),
+        tagged_params.ht_capabilities.as_deref().unwrap_or(&[]),
+        tagged_params.vht_capabilities.as_deref().unwrap_or(&[]),
+        tagged_params.he_capabilities.as_deref().unwrap_or(&[]),
+        tagged_params.extended_capabilities.as_deref().unwrap_or(&[]),
+        &[has_wps as u8],
+        security
+    ])
 }
 
 pub fn decide_wpa_identifier(suites: &CipherSuites, pmf: &PmfMode) -> Result<EncryptionProtocol, Error> {
@@ -667,14 +719,21 @@ pub fn decide_wpa_identifier(suites: &CipherSuites, pmf: &PmfMode) -> Result<Enc
 
 pub fn decide_encryption_protocol(capabilities: &Dot11Capabilities,
                                   tagged_data: &mut TaggedParameterParserData) -> bool {
-    if capabilities.privacy && tagged_data.security.is_empty() {
+    // A network without security elements was marked as open. With the privacy bit set, it uses WEP.
+    let open = tagged_data.security.len() == 1
+        && tagged_data.security[0].protocols == vec![EncryptionProtocol::None];
+
+    if capabilities.privacy && (open || tagged_data.security.is_empty()) {
+        let beacon_protection = tagged_data.security.first().map(|open| open.beacon_protection).unwrap_or(false);
+
+        tagged_data.security.clear();
         tagged_data.security.push(
             SecurityInformation {
                 protocols: vec![EncryptionProtocol::WEP],
                 suites: Option::None,
                 pmf: PmfMode::Unavailable,
                 operating_channel_validation: false,
-                beacon_protection: false
+                beacon_protection
             }
         )
     };
@@ -684,7 +743,130 @@ pub fn decide_encryption_protocol(capabilities: &Dot11Capabilities,
 
 #[cfg(test)]
 mod tests {
+    use sha2::{Digest, Sha256};
+
     use super::*;
+
+    fn tagged(supported_rates: Option<Vec<u8>>, extended_supported_rates: Option<Vec<u8>>,
+              ht_capabilities: Option<Vec<u8>>, extended_capabilities: Option<Vec<u8>>) -> TaggedParameters {
+        TaggedParameters {
+            ssid: Some("corp".to_string()),
+            supported_rates: supported_rates.as_deref().map(parse_rates),
+            extended_supported_rates: extended_supported_rates.as_deref().map(parse_rates),
+            supported_rates_bytes: supported_rates,
+            extended_supported_rates_bytes: extended_supported_rates,
+            country_information: None,
+            pwnagotchi_data: None,
+            channel_switch: None,
+            current_frequency: None,
+            ht_capabilities,
+            vht_capabilities: None,
+            he_capabilities: None,
+            extended_capabilities
+        }
+    }
+
+    #[test]
+    fn reads_basic_and_other_rates() {
+        assert_eq!(
+            parse_rates(&[0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24]),
+            vec![1.0, 2.0, 5.5, 11.0, 6.0, 9.0, 12.0, 18.0]
+        );
+        assert_eq!(parse_rates(&[0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 0x6c]), vec![6.0, 9.0, 12.0, 18.0, 24.0, 36.0, 48.0, 54.0]);
+        assert_eq!(parse_rates(&[0x30, 0x48, 0x60, 0x6c]), vec![24.0, 36.0, 48.0, 54.0]);
+        assert_eq!(parse_rates(&[0xb0, 0xc8, 0xe0, 0xec]), vec![24.0, 36.0, 48.0, 54.0]);
+        assert_eq!(parse_rates(&[0x0b, 0x8b]), vec![5.5, 5.5]);
+        assert_eq!(parse_rates(&[]), Vec::<f32>::new());
+    }
+
+    #[test]
+    fn membership_selectors_and_empty_values_are_no_rates() {
+        assert_eq!(parse_rates(&[0x8c, 0xff, 0xfe, 0xfb, 0xfa]), vec![6.0]);
+        assert_eq!(parse_rates(&[0x00, 0x80, 0x6c]), vec![54.0]);
+
+        // Without the top bit, the same number is a rate.
+        assert_eq!(parse_rates(&[0x7f, 0xf9]), vec![63.5, 60.5]);
+    }
+
+    // The node rebuilds fingerprints from reported parameters. It was run against this one.
+    #[test]
+    fn fingerprint_is_the_one_the_node_calculates() {
+        let caps = parse_capabilities(&[0x11, 0x04]).unwrap();
+        let tagged = tagged(
+            Some(vec![0x82, 0x84, 0x8b, 0x96]),
+            Some(vec![0x30, 0x48, 0x60, 0x6c]),
+            Some([0xad, 0x01].repeat(13)),
+            Some(vec![0x04, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x40])
+        );
+        let tagged = TaggedParameters {
+            vht_capabilities: Some(vec![0xb2, 0x01, 0x80, 0x33, 0xea, 0xff, 0x00, 0x00, 0xea, 0xff, 0x00, 0x00]),
+            he_capabilities: Some(vec![0x23, 0x01, 0x02, 0x03]),
+            ..tagged
+        };
+
+        let mut security = element_as_sent(
+            48, &[1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 2, 0x0c, 0x00]
+        );
+        security.extend(element_as_sent(244, &[0x20]));
+        security.extend(element_as_sent(54, &[0xa1, 0xb2, 0x01]));
+
+        // The node has a test with the same values and the same fingerprint: FingerprintParametersTest.
+        assert_eq!(
+            fingerprint_parameters(&caps, &tagged, true, &security).fingerprint(),
+            "d429cd684ee5c20cd342fd1f074bbadd7decd15d54bc68ad6475e972e9dca051"
+        );
+    }
+
+    #[test]
+    fn bytes_that_move_to_the_next_parameter_change_the_fingerprint() {
+        let caps = parse_capabilities(&[0x11, 0x04]).unwrap();
+
+        let together = tagged(Some(vec![0x0c, 0x12]), Some(vec![]), None, None);
+        let split = tagged(Some(vec![0x0c]), Some(vec![0x12]), None, None);
+        let moved = tagged(Some(vec![0x0c, 0x12]), None, Some(vec![0xad]), None);
+        let moved_on = tagged(Some(vec![0x0c, 0x12]), None, None, Some(vec![0xad]));
+
+        let fingerprint = |tagged: &TaggedParameters| fingerprint_parameters(&caps, tagged, false, &[]).fingerprint();
+
+        assert_ne!(fingerprint(&together), fingerprint(&split));
+        assert_ne!(fingerprint(&moved), fingerprint(&moved_on));
+        assert_eq!(fingerprint(&together), fingerprint(&tagged(Some(vec![0x0c, 0x12]), None, None, None)));
+    }
+
+    #[test]
+    fn fingerprint_parameters_are_named_in_the_order_they_are_hashed() {
+        let caps = parse_capabilities(&[0x11, 0x04]).unwrap();
+        let tagged = tagged(Some(vec![0x82, 0x0c, 0xff]), None, Some(vec![0xad, 0x01]), Some(vec![0x04]));
+        let parameters = fingerprint_parameters(&caps, &tagged, true, &[0x01, 0x00]);
+
+        assert_eq!(parameters.values(), vec![
+            ("infrastructure_type", &[1u8][..]),
+            ("privacy", &[1][..]),
+            ("short_preamble", &[0][..]),
+            ("pbcc", &[0][..]),
+            ("channel_agility", &[0][..]),
+            ("short_slot_time", &[1][..]),
+            ("dsss_ofdm", &[0][..]),
+            ("supported_rates", &[0x82, 0x0c, 0xff][..]),
+            ("extended_supported_rates", &[][..]),
+            ("ht_capabilities", &[0xad, 0x01][..]),
+            ("vht_capabilities", &[][..]),
+            ("he_capabilities", &[][..]),
+            ("extended_capabilities", &[0x04][..]),
+            ("wps", &[1][..]),
+            ("security", &[0x01, 0x00][..])
+        ]);
+
+        let hashed: Vec<u8> = parameters.values().iter()
+            .flat_map(|(_, value)| [(value.len() as u32).to_le_bytes().to_vec(), value.to_vec()].concat())
+            .collect();
+        assert_eq!(parameters.size(), 16);
+        assert_eq!(hashed.len(), 16 + 15 * 4);
+        assert_eq!(
+            parameters.fingerprint(),
+            Sha256::digest(hashed).iter().map(|b| format!("{:02x}", b)).collect::<String>()
+        );
+    }
 
     #[test]
     fn empty_and_null_byte_ssids_are_hidden() {
@@ -714,6 +896,19 @@ mod tests {
         assert_eq!(read_first_ssid(&[0]), None);
         assert_eq!(read_first_ssid(&[0, 4, b'c', b'o']), None);
         assert_eq!(read_first_ssid(&[1, 9, 0x82, 0, 4, b'c', b'o', b'r', b'p']), None);
+    }
+
+    #[test]
+    fn reads_country_information_of_any_length() {
+        let country = parse_country_information(&[b'U', b'S', 32, 1, 11, 30, 36, 4, 23, 0]).unwrap();
+        assert_eq!(country.country_code, "US");
+        assert_eq!(country.first_channel, 1);
+        assert_eq!(country.channel_count, 11);
+        assert_eq!(country.max_transmit_power, 30);
+
+        assert!(parse_country_information(&[b'D', b'E', 73, 1, 13, 20]).is_ok());
+        assert!(parse_country_information(&[b'D', b'E', 73, 1, 13]).is_err());
+        assert!(parse_country_information(&[]).is_err());
     }
 
     #[test]

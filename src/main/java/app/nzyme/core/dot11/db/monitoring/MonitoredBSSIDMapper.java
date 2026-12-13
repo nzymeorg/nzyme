@@ -1,5 +1,6 @@
 package app.nzyme.core.dot11.db.monitoring;
 
+import app.nzyme.core.dot11.fingerprints.FingerprintResolution;
 import org.jdbi.v3.core.mapper.RowMapper;
 import org.jdbi.v3.core.statement.StatementContext;
 
@@ -15,7 +16,8 @@ public class MonitoredBSSIDMapper implements RowMapper<MonitoredBSSID> {
                 rs.getLong("id"),
                 rs.getLong("monitored_network_id"),
                 UUID.fromString(rs.getString("uuid")),
-                rs.getString("bssid")
+                rs.getString("bssid"),
+                FingerprintResolution.ofName(rs.getString("fingerprint_resolution")).orElse(FingerprintResolution.HIGH)
         );
     }
 

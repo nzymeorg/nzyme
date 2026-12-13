@@ -1673,6 +1673,42 @@
         "tags" : [ "Alerts" ]
       }
     },
+    "/api/alerts/show/{uuid}/dot11/fingerprints/comparison" : {
+      "get" : {
+        "description" : "Returns how the fingerprint that raised an unexpected fingerprint alert of a monitored WiFi network differs from the closest expected fingerprint: every parameter both are built from, whether it differs, the decoded fields that differ, and for every resolution whether the two are the same fingerprint at it. The parameters of the expected fingerprint are those stored with the monitored network. The parameters of the observed fingerprint are those any tap of the tenant of the alert reported, whichever taps the calling user has access to. They are removed with the recorded WiFi data, so an old alert may have none. Requires the alerts_view feature permission.",
+        "operationId" : "findAlertFingerprintComparison",
+        "parameters" : [ {
+          "description" : "Alert UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FingerprintComparisonResponse"
+                }
+              }
+            },
+            "description" : "Comparison returned. It holds no parameters unless the parameters of both fingerprints are known."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Alert not found, not accessible by the calling user, not an unexpected fingerprint alert, or raised without a closest expected fingerprint."
+          }
+        },
+        "summary" : "Compare the fingerprints of an unexpected fingerprint alert",
+        "tags" : [ "Alerts" ]
+      }
+    },
     "/api/alerts/show/{uuid}/resolve" : {
       "put" : {
         "description" : "A resolved alert stays in the list but immediately stops counting as active. If the underlying condition still exists, the next detection run re-triggers the alert. Requires the alerts_manage feature permission.",
@@ -9409,7 +9445,7 @@
     },
     "/api/dot11/monitoring/ssids/show/{ssid_uuid}/bssids/show/{bssid_uuid}/fingerprints" : {
       "post" : {
-        "description" : "Adds a fingerprint that the BSSID is expected to produce. A fingerprint is a 64 character hash that Nzyme calculates from the tagged parameters of the beacon and probe response frames of an access point. List every fingerprint an expected BSSID produces, because Nzyme alerts on any fingerprint that is not listed. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Adds a fingerprint that the BSSID is expected to produce. A fingerprint is a 64 character hash that Nzyme calculates from the tagged parameters of the beacon and probe response frames of an access point. List every fingerprint an expected BSSID produces, because Nzyme alerts on any fingerprint that is not listed. The fingerprint is given at the high resolution. If a tap of the tenant has reported its parameters, they are stored with it and it can be compared at the lower resolutions too. Otherwise it is only compared at the high resolution. Requires the dot11_monitoring_manage feature permission.",
         "externalDocs" : {
           "description" : "WiFi fingerprinting in the Nzyme documentation",
           "url" : "https://go.nzyme.org/wifi-fingerprinting"
@@ -9456,7 +9492,7 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "The fingerprint is not 64 characters long or is already monitored for this BSSID."
+            "description" : "The fingerprint is not 64 hexadecimal characters, is already expected for this BSSID in the given frames, or is expected in neither beacons nor probe responses."
           },
           "404" : {
             "content" : {
@@ -9762,6 +9798,55 @@
           }
         },
         "summary" : "Add an expected BSSID to a monitored network",
+        "tags" : [ "Monitoring" ]
+      }
+    },
+    "/api/dot11/monitoring/ssids/show/{uuid}/bssids/fingerprint-resolution" : {
+      "put" : {
+        "description" : "Sets the resolution at which the fingerprints recorded for the given BSSIDs of this monitored network are compared to their expected fingerprints. A lower resolution leaves out the parameters that change most often for the same access point, so it alerts less often on such changes and tells fewer devices apart. Use it for access points that change parameters on their own. An expected fingerprint whose parameters are not known is always compared at the HIGH resolution. BSSIDs that are not part of the network are ignored. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "updateMonitoredNetworkBssidFingerprintResolution",
+        "parameters" : [ {
+          "description" : "Monitored network UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateDot11MonitoredBSSIDsFingerprintResolutionRequest"
+              }
+            }
+          },
+          "description" : "The BSSIDs and the resolution: HIGH, MEDIUM or LOW.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Resolution set."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The resolution does not exist or more than 10,000 BSSIDs were given."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Monitored network not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "Set the fingerprint resolution of monitored BSSIDs",
         "tags" : [ "Monitoring" ]
       }
     },
@@ -10948,6 +11033,61 @@
         "tags" : [ "Networks" ]
       }
     },
+    "/api/dot11/networks/bssids/show/{bssid}/fingerprints" : {
+      "get" : {
+        "description" : "Returns the fingerprints the selected taps recorded for the BSSID in the time range, the one held by the most reports first, and for every other one the parameters in which it differs from that most common fingerprint and the resolutions at which the two are the same. At most 50 fingerprints are returned.",
+        "operationId" : "findDot11BssidFingerprints",
+        "parameters" : [ {
+          "description" : "BSSID MAC address.",
+          "in" : "path",
+          "name" : "bssid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BSSIDFingerprintsResponse"
+                }
+              }
+            },
+            "description" : "Fingerprints found. The list is empty if there are none."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The BSSID is not a MAC address."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more reports than can be read in time."
+          }
+        },
+        "summary" : "List the fingerprints of a BSSID",
+        "tags" : [ "Networks" ]
+      }
+    },
     "/api/dot11/networks/bssids/show/{bssid}/frequencies/histogram" : {
       "get" : {
         "description" : "Returns the channels the BSSID declared as its own in the time range, with the number of beacon and probe response frames that declared each, and the frequencies taps were tuned to when they recorded it, with the number of frames and bytes recorded on each. Taps also record frames of neighboring channels, so the tap frequencies are not the channels of the BSSID.",
@@ -11454,6 +11594,96 @@
           }
         },
         "summary" : "Get signal waterfall of an SSID",
+        "tags" : [ "Networks" ]
+      }
+    },
+    "/api/dot11/networks/fingerprints/compare" : {
+      "get" : {
+        "description" : "Returns, for every parameter that fingerprints are built from, the value of both fingerprints as the selected taps reported them, whether the values differ and the decoded fields that differ, and for every resolution whether the two are the same fingerprint at it. Use it to find the element of the frames of an access point that made its fingerprint change.",
+        "operationId" : "compareDot11Fingerprints",
+        "parameters" : [ {
+          "description" : "A fingerprint, 64 hexadecimal characters.",
+          "in" : "query",
+          "name" : "left",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The fingerprint to compare it to, 64 hexadecimal characters.",
+          "in" : "query",
+          "name" : "right",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and no parameters are found.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FingerprintComparisonResponse"
+                }
+              }
+            },
+            "description" : "Comparison returned. It holds no parameters unless the parameters of both fingerprints are known."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "One of the two is not a fingerprint."
+          }
+        },
+        "summary" : "Compare two access point fingerprints",
+        "tags" : [ "Networks" ]
+      }
+    },
+    "/api/dot11/networks/fingerprints/show/{fingerprint}" : {
+      "get" : {
+        "description" : "Returns the parameter values a fingerprint was built from, as one of the selected taps reported them, with the fields that can be decoded from them, and the fingerprint at every resolution. A fingerprint is the SHA-256 hash of its parameter values in the order returned, each behind its length in bytes as a 32 bit little-endian number.",
+        "operationId" : "findDot11Fingerprint",
+        "parameters" : [ {
+          "description" : "The fingerprint, 64 hexadecimal characters.",
+          "in" : "path",
+          "name" : "fingerprint",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and no parameters are found.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FingerprintDetailsResponse"
+                }
+              }
+            },
+            "description" : "Fingerprint returned. Its parameters are empty if no selected tap reported them."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Not a fingerprint."
+          }
+        },
+        "summary" : "Get the parameters of an access point fingerprint",
         "tags" : [ "Networks" ]
       }
     },
@@ -47583,6 +47813,78 @@
           }
         }
       },
+      "BSSIDFingerprintResponse" : {
+        "type" : "object",
+        "description" : "The fingerprint held by the most reports first.",
+        "properties" : {
+          "differences" : {
+            "type" : "array",
+            "description" : "Parameters that differ from the most common fingerprint of the BSSID, the first of the list. Null if the parameters of one of the two are not known.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintParameterReferenceResponse"
+            }
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "First report in the time range that held the fingerprint."
+          },
+          "in_beacons" : {
+            "type" : "boolean",
+            "description" : "True if beacons had this fingerprint. Taps that do not report the frame types of a fingerprint only show it in reports whose frames all had the same fingerprint."
+          },
+          "in_probe_responses" : {
+            "type" : "boolean",
+            "description" : "True if probe responses had this fingerprint. Taps that do not report the frame types of a fingerprint only show it in reports whose frames all had the same fingerprint."
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Last report in the time range that held the fingerprint."
+          },
+          "matching_resolutions" : {
+            "type" : "array",
+            "description" : "Resolutions at which this is the same fingerprint as the most common one. Null if the parameters of one of the two are not known.",
+            "items" : {
+              "type" : "string",
+              "description" : "Resolutions at which this is the same fingerprint as the most common one. Null if the parameters of one of the two are not known."
+            }
+          },
+          "parameters_known" : {
+            "type" : "boolean",
+            "description" : "False if none of the selected taps reported the parameters of this fingerprint."
+          },
+          "reports" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of tap reports in the time range that held the fingerprint."
+          }
+        }
+      },
+      "BSSIDFingerprintsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "fingerprints" : {
+            "type" : "array",
+            "description" : "The fingerprint held by the most reports first.",
+            "items" : {
+              "$ref" : "#/components/schemas/BSSIDFingerprintResponse"
+            }
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The most fingerprints that are returned."
+          },
+          "limited" : {
+            "type" : "boolean",
+            "description" : "True if the BSSID had more fingerprints in the time range than are returned."
+          }
+        }
+      },
       "BSSIDImportDataResponse" : {
         "type" : "object",
         "properties" : {
@@ -47597,6 +47899,19 @@
             "items" : {
               "$ref" : "#/components/schemas/FingerprintImportDataResponse"
             }
+          },
+          "fingerprints_limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The most fingerprints that are returned for a BSSID."
+          },
+          "fingerprints_limited" : {
+            "type" : "boolean",
+            "description" : "True if the BSSID had more fingerprints in the last 24 hours than are returned."
+          },
+          "fingerprints_unavailable" : {
+            "type" : "boolean",
+            "description" : "True if the fingerprints of the BSSID could not be read in time. None are returned then."
           }
         }
       },
@@ -50089,8 +50404,18 @@
         "properties" : {
           "fingerprint" : {
             "type" : "string",
-            "description" : "Expected WiFi fingerprint of the access point.",
+            "description" : "Expected WiFi fingerprint of the access point, at the high resolution.",
             "minLength" : 1,
+            "writeOnly" : true
+          },
+          "in_beacons" : {
+            "type" : "boolean",
+            "description" : "Whether the fingerprint is expected in beacons. Defaults to true.",
+            "writeOnly" : true
+          },
+          "in_probe_responses" : {
+            "type" : "boolean",
+            "description" : "Whether the fingerprint is expected in probe responses. Defaults to true.",
             "writeOnly" : true
           }
         },
@@ -54259,6 +54584,100 @@
           }
         }
       },
+      "FingerprintComparisonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "left" : {
+            "type" : "string"
+          },
+          "left_parameters_known" : {
+            "type" : "boolean",
+            "description" : "False if none of the selected taps reported the parameters of the left fingerprint."
+          },
+          "parameters" : {
+            "type" : "array",
+            "description" : "All parameters in the order they are hashed. Empty unless the parameters of both fingerprints are known.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintParameterComparisonResponse"
+            }
+          },
+          "resolutions" : {
+            "type" : "array",
+            "description" : "Empty unless the parameters of both fingerprints are known.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintResolutionComparisonResponse"
+            }
+          },
+          "right" : {
+            "type" : "string"
+          },
+          "right_parameters_known" : {
+            "type" : "boolean",
+            "description" : "False if none of the selected taps reported the parameters of the right fingerprint."
+          },
+          "shareable" : {
+            "type" : "string",
+            "description" : "Both fingerprints with their parameter values in the order they are hashed, one line of text each, to pass on, for example to support. Null unless the parameters of both fingerprints are known."
+          }
+        }
+      },
+      "FingerprintDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "parameters" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintParameterResponse"
+            }
+          },
+          "parameters_known" : {
+            "type" : "boolean",
+            "description" : "False if none of the selected taps reported the parameters of this fingerprint. The lists are empty then."
+          },
+          "resolutions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintResolutionResponse"
+            }
+          },
+          "shareable" : {
+            "type" : "string",
+            "description" : "The fingerprint and its parameter values in the order they are hashed, as one line of text to pass on, for example to support. Null if the parameters are not known."
+          }
+        }
+      },
+      "FingerprintFieldComparisonResponse" : {
+        "type" : "object",
+        "description" : "The decoded fields whose values differ. Empty for a parameter that has no fields.",
+        "properties" : {
+          "left" : {
+            "type" : "string",
+            "description" : "Null if the left fingerprint does not have this field."
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "right" : {
+            "type" : "string",
+            "description" : "Null if the right fingerprint does not have this field."
+          }
+        }
+      },
+      "FingerprintFieldResponse" : {
+        "type" : "object",
+        "description" : "The fields decoded from the value.",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        }
+      },
       "FingerprintImportDataResponse" : {
         "type" : "object",
         "properties" : {
@@ -54266,6 +54685,144 @@
             "type" : "boolean"
           },
           "fingerprint" : {
+            "type" : "string"
+          },
+          "in_beacons" : {
+            "type" : "boolean",
+            "description" : "True if beacons of the BSSID had this fingerprint."
+          },
+          "in_probe_responses" : {
+            "type" : "boolean",
+            "description" : "True if probe responses of the BSSID had this fingerprint."
+          },
+          "parameters_known" : {
+            "type" : "boolean",
+            "description" : "False if no tap reported the parameters of the fingerprint. It can be imported, but is only compared at the high resolution."
+          }
+        }
+      },
+      "FingerprintParameterComparisonResponse" : {
+        "type" : "object",
+        "description" : "All parameters in the order they are hashed. Empty unless the parameters of both fingerprints are known.",
+        "properties" : {
+          "differing_fields" : {
+            "type" : "array",
+            "description" : "The decoded fields whose values differ. Empty for a parameter that has no fields.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintFieldComparisonResponse"
+            }
+          },
+          "differs" : {
+            "type" : "boolean"
+          },
+          "left_summary" : {
+            "type" : "string"
+          },
+          "left_value" : {
+            "type" : "string",
+            "description" : "The bytes of the parameter as they are hashed, in hexadecimal."
+          },
+          "parameter" : {
+            "type" : "string"
+          },
+          "right_summary" : {
+            "type" : "string"
+          },
+          "right_value" : {
+            "type" : "string",
+            "description" : "The bytes of the parameter as they are hashed, in hexadecimal."
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FingerprintParameterReferenceResponse" : {
+        "type" : "object",
+        "description" : "Parameters this resolution leaves out.",
+        "properties" : {
+          "parameter" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FingerprintParameterResponse" : {
+        "type" : "object",
+        "properties" : {
+          "fields" : {
+            "type" : "array",
+            "description" : "The fields decoded from the value.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintFieldResponse"
+            }
+          },
+          "parameter" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string",
+            "description" : "The value in readable form, for parameters that have one."
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string",
+            "description" : "The bytes of the parameter as they are hashed, in hexadecimal."
+          }
+        }
+      },
+      "FingerprintResolutionComparisonResponse" : {
+        "type" : "object",
+        "description" : "Empty unless the parameters of both fingerprints are known.",
+        "properties" : {
+          "excluded_parameters" : {
+            "type" : "array",
+            "description" : "Parameters this resolution leaves out.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintParameterReferenceResponse"
+            }
+          },
+          "left" : {
+            "type" : "string",
+            "description" : "The left fingerprint at this resolution."
+          },
+          "matches" : {
+            "type" : "boolean"
+          },
+          "resolution" : {
+            "type" : "string"
+          },
+          "right" : {
+            "type" : "string",
+            "description" : "The right fingerprint at this resolution."
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "FingerprintResolutionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "excluded_parameters" : {
+            "type" : "array",
+            "description" : "Parameters this resolution leaves out.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintParameterReferenceResponse"
+            }
+          },
+          "fingerprint" : {
+            "type" : "string",
+            "description" : "The fingerprint at this resolution. At the HIGH resolution, it is the fingerprint itself."
+          },
+          "resolution" : {
+            "type" : "string"
+          },
+          "title" : {
             "type" : "string"
           }
         }
@@ -55824,11 +56381,21 @@
           },
           "fingerprints" : {
             "type" : "array",
-            "description" : "Expected WiFi fingerprints of this BSSID.",
+            "description" : "Expected WiFi fingerprints of this BSSID, at the high resolution.",
             "items" : {
               "type" : "string",
-              "description" : "Expected WiFi fingerprints of this BSSID."
+              "description" : "Expected WiFi fingerprints of this BSSID, at the high resolution."
             },
+            "writeOnly" : true
+          },
+          "frame_types" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int32",
+              "description" : "The frames each fingerprint is expected in, by fingerprint: 1 for beacons, 2 for probe responses, 3 for both. A fingerprint that is not listed is expected in both."
+            },
+            "description" : "The frames each fingerprint is expected in, by fingerprint: 1 for beacons, 2 for probe responses, 3 for both. A fingerprint that is not listed is expected in both.",
             "writeOnly" : true
           }
         },
@@ -57298,6 +57865,11 @@
           "access_point" : {
             "$ref" : "#/components/schemas/BssidAccessPointResponse"
           },
+          "fingerprint_resolution" : {
+            "type" : "string",
+            "description" : "The resolution at which fingerprints recorded for this BSSID are compared to the expected ones.",
+            "enum" : [ "HIGH", "MEDIUM", "LOW" ]
+          },
           "fingerprints" : {
             "type" : "array",
             "items" : {
@@ -57341,7 +57913,28 @@
         "type" : "object",
         "properties" : {
           "fingerprint" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "The fingerprint at the high resolution."
+          },
+          "fingerprint_low" : {
+            "type" : "string",
+            "description" : "The fingerprint at the low resolution. Null if the parameters of the fingerprint are not known."
+          },
+          "fingerprint_medium" : {
+            "type" : "string",
+            "description" : "The fingerprint at the medium resolution. Null if the parameters of the fingerprint are not known."
+          },
+          "in_beacons" : {
+            "type" : "boolean",
+            "description" : "True if the fingerprint is expected in beacons."
+          },
+          "in_probe_responses" : {
+            "type" : "boolean",
+            "description" : "True if the fingerprint is expected in probe responses."
+          },
+          "parameters_known" : {
+            "type" : "boolean",
+            "description" : "False if no tap had reported the parameters of the fingerprint when it was added. Such a fingerprint is only compared at the high resolution, whatever the resolution of its BSSID."
           },
           "uuid" : {
             "type" : "string",
@@ -65230,6 +65823,30 @@
           }
         },
         "required" : [ "configuration", "method_type", "monitored_network_id" ]
+      },
+      "UpdateDot11MonitoredBSSIDsFingerprintResolutionRequest" : {
+        "type" : "object",
+        "description" : "Body for setting the fingerprint resolution of BSSIDs of a monitored WiFi network.",
+        "properties" : {
+          "bssids" : {
+            "type" : "array",
+            "description" : "UUIDs of the monitored BSSIDs to change. At most 10,000.",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid",
+              "description" : "UUIDs of the monitored BSSIDs to change. At most 10,000."
+            },
+            "writeOnly" : true
+          },
+          "resolution" : {
+            "type" : "string",
+            "description" : "Resolution at which recorded fingerprints of these BSSIDs are compared to the expected ones.",
+            "enum" : [ "HIGH", "MEDIUM", "LOW" ],
+            "minLength" : 1,
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "bssids", "resolution" ]
       },
       "UpdateEmailEventActionRequest" : {
         "type" : "object",

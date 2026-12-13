@@ -610,6 +610,12 @@ public class DatabaseImpl implements Database {
                 ));
 
                 tables.add(new DataTableInformation(
+                        "dot11_fingerprints",
+                        "SELECT COUNT(*) FROM dot11_fingerprints WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM dot11_fingerprints WHERE last_seen < :since AND tap_uuid IN (<taps>)"
+                ));
+
+                tables.add(new DataTableInformation(
                         "dot11_clients",
                         "SELECT COUNT(*) FROM dot11_clients WHERE tap_uuid IN (<taps>)",
                         "DELETE FROM dot11_clients WHERE created_at < :since AND tap_uuid IN (<taps>)"

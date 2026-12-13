@@ -61,6 +61,32 @@ class Dot11Service {
     })
   }
 
+  findFingerprintsOfBSSID(bssid, timeRange, taps, successCallback, errorCallback, signal = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/networks/bssids/show/" + bssid + "/fingerprints", { time_range: timeRange, taps: tapsList },
+        (response) => successCallback(response.data), errorCallback, signal)
+  }
+
+  findFingerprint(fingerprint, taps, successCallback, errorCallback, signal = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/networks/fingerprints/show/" + fingerprint, { taps: tapsList },
+        (response) => successCallback(response.data), errorCallback, signal)
+  }
+
+  compareFingerprints(left, right, taps, successCallback, errorCallback, signal = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/networks/fingerprints/compare", { left: left, right: right, taps: tapsList },
+        (response) => successCallback(response.data), errorCallback, signal)
+  }
+
+  compareFingerprintsOfAlert(alertUUID, successCallback, errorCallback, signal = undefined) {
+    RESTClient.get("/alerts/show/" + alertUUID + "/dot11/fingerprints/comparison", {},
+        (response) => successCallback(response.data), errorCallback, signal)
+  }
+
   findSiblingsOfBSSID(bssid, timeRange, withoutSsidOnly, taps, successCallback, errorCallback) {
     const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
 
@@ -220,9 +246,15 @@ class Dot11Service {
     RESTClient.delete("/dot11/monitoring/ssids/show/" + ssidUUID + "/bssids", successCallback);
   }
 
-  createMonitoredBSSIDFingerprint(ssidUUID, bssidUUID, fingerprint, successCallback, errorCallback) {
+  createMonitoredBSSIDFingerprint(ssidUUID, bssidUUID, fingerprint, inBeacons, inProbeResponses, successCallback, errorCallback) {
     RESTClient.post("/dot11/monitoring/ssids/show/" + ssidUUID + "/bssids/show/" + bssidUUID + "/fingerprints",
-        {fingerprint: fingerprint}, successCallback, errorCallback);
+        {fingerprint: fingerprint, in_beacons: inBeacons, in_probe_responses: inProbeResponses},
+        successCallback, errorCallback);
+  }
+
+  setMonitoredBSSIDFingerprintResolution(ssidUUID, bssidUUIDs, resolution, successCallback, errorCallback) {
+    RESTClient.put("/dot11/monitoring/ssids/show/" + ssidUUID + "/bssids/fingerprint-resolution",
+        {bssids: bssidUUIDs, resolution: resolution}, successCallback, errorCallback);
   }
 
   deleteMonitoredBSSIDFingerprint(ssidUUID, bssidUUID, fingerprintUUID, successCallback) {

@@ -13,6 +13,7 @@ import java.util.Collections;
 public abstract class Dot11TablesReport {
 
     public abstract Map<String, Dot11BSSIDReport> bssids();
+    public abstract Map<String, Map<String, String>> fingerprintParameters();
     public abstract Map<String, Dot11ClientReport> clients();
     public abstract Dot11DiscoReport disco();
     public abstract List<Dot11ConnectionFrameReport> connectionFrames();
@@ -22,6 +23,7 @@ public abstract class Dot11TablesReport {
 
     @JsonCreator
     public static Dot11TablesReport create(@JsonProperty("bssids") Map<String, Dot11BSSIDReport> bssids,
+                                           @JsonProperty("fingerprint_parameters") @Nullable Map<String, Map<String, String>> fingerprintParameters,
                                            @JsonProperty("clients") Map<String, Dot11ClientReport> clients,
                                            @JsonProperty("disco") Dot11DiscoReport disco,
                                            @JsonProperty("connection_frames") List<Dot11ConnectionFrameReport> connectionFrames,
@@ -30,6 +32,7 @@ public abstract class Dot11TablesReport {
                                            @JsonProperty("alerts") List<Dot11AlertReport> alerts) {
         return builder()
                 .bssids(bssids)
+                .fingerprintParameters(fingerprintParameters == null ? Collections.emptyMap() : fingerprintParameters)
                 .clients(clients)
                 .disco(disco)
                 .connectionFrames(connectionFrames)
@@ -46,6 +49,8 @@ public abstract class Dot11TablesReport {
     @AutoValue.Builder
     public abstract static class Builder {
         public abstract Builder bssids(Map<String, Dot11BSSIDReport> bssids);
+
+        public abstract Builder fingerprintParameters(Map<String, Map<String, String>> fingerprintParameters);
 
         public abstract Builder clients(Map<String, Dot11ClientReport> clients);
 

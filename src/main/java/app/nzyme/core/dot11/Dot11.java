@@ -1,5 +1,8 @@
 package app.nzyme.core.dot11;
 
+import app.nzyme.core.dot11.fingerprints.FingerprintParameters;
+import app.nzyme.core.dot11.fingerprints.FingerprintResolution;
+import app.nzyme.core.dot11.fingerprints.Fingerprints;
 import app.nzyme.core.taps.intake.DetectionReplay;
 import app.nzyme.core.taps.intake.TapBackfills;
 import app.nzyme.core.NzymeNode;
@@ -79,6 +82,7 @@ public class Dot11 {
     private final HiddenAccessPoints hiddenAccessPoints;
     private final AccessPointSiblings accessPointSiblings;
     private final FrameSignalAnalysis frameSignalAnalysis;
+    private final Fingerprints fingerprints;
 
     public enum BssidOrderColumn {
 
@@ -287,6 +291,11 @@ public class Dot11 {
         this.hiddenAccessPoints = new HiddenAccessPoints(nzyme);
         this.accessPointSiblings = new AccessPointSiblings(nzyme);
         this.frameSignalAnalysis = new FrameSignalAnalysis(nzyme);
+        this.fingerprints = new Fingerprints(nzyme);
+    }
+
+    public Fingerprints fingerprints() {
+        return fingerprints;
     }
 
     public FrameSignalAnalysis frameSignalAnalysis() {
@@ -1873,6 +1882,48 @@ public class Dot11 {
         );
     }
 
+    public record ExpectedFingerprintOfBSSID(long bssidId, String fingerprint, @Nullable String parameters, int frameTypes) {}
+
+    /*
+     * The expected fingerprints of all BSSIDs of a monitored network, for the checks of every tap report. Parameters
+     * come with those of BSSIDs that are compared at a lower resolution, which need them all the time. For the
+     * others they are only read when a fingerprint is not an expected one.
+     */
+    public List<ExpectedFingerprintOfBSSID> findExpectedFingerprintsOfMonitoredNetwork(long monitoredNetworkId) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT f.monitored_network_bssid_id, f.fingerprint, f.frame_types, " +
+                                "CASE WHEN b.fingerprint_resolution = 'HIGH' THEN NULL ELSE f.parameters::text END AS parameters " +
+                                "FROM dot11_monitored_networks_fingerprints AS f " +
+                                "JOIN dot11_monitored_networks_bssids AS b ON b.id = f.monitored_network_bssid_id " +
+                                "WHERE b.monitored_network_id = :monitored_network_id")
+                        .bind("monitored_network_id", monitoredNetworkId)
+                        .map((rs, ctx) -> new ExpectedFingerprintOfBSSID(
+                                rs.getLong("monitored_network_bssid_id"),
+                                rs.getString("fingerprint"),
+                                rs.getString("parameters"),
+                                rs.getInt("frame_types")
+                        ))
+                        .list()
+        );
+    }
+
+    public List<Fingerprints.ExpectedFingerprint> findExpectedFingerprintsWithParameters(Collection<Long> bssidIds) {
+        if (bssidIds.isEmpty()) {
+            return List.of();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT fingerprint, parameters::text AS parameters, frame_types " +
+                                "FROM dot11_monitored_networks_fingerprints " +
+                                "WHERE monitored_network_bssid_id IN (<bssid_ids>)")
+                        .bindList("bssid_ids", bssidIds)
+                        .map((rs, ctx) -> new Fingerprints.ExpectedFingerprint(
+                                rs.getString("fingerprint"), rs.getString("parameters"), rs.getInt("frame_types")
+                        ))
+                        .list()
+        );
+    }
+
     public long createMonitoredBSSID(long monitoredNetworkId, String bssid) {
         String uppercaseBSSID = bssid.toUpperCase();
         if (!Tools.isValidMacAddress(uppercaseBSSID)) {
@@ -1907,18 +1958,64 @@ public class Dot11 {
         );
     }
 
-    public void createdMonitoredBSSIDFingerprint(long bssidId, String fingerprint) {
-        if (fingerprint == null || fingerprint.length() != 64) {
+    public void createMonitoredBSSIDFingerprint(long bssidId,
+                                                String fingerprint,
+                                                @Nullable String parameters,
+                                                int frameTypes) {
+        if (!FingerprintParameters.isFingerprint(fingerprint)) {
             throw new RuntimeException("Invalid fingerprint: " + fingerprint);
+        }
+
+        if (frameTypes < Fingerprints.IN_BEACONS || frameTypes > (Fingerprints.IN_BEACONS | Fingerprints.IN_PROBE_RESPONSES)) {
+            throw new RuntimeException("Invalid frame types: " + frameTypes);
         }
 
         nzyme.getDatabase().useHandle(handle ->
                 handle.createUpdate("INSERT INTO dot11_monitored_networks_fingerprints(uuid, " +
-                                "monitored_network_bssid_id, fingerprint) VALUES(:uuid, :monitored_network_bssid_id, " +
-                                ":fingerprint)")
+                                "monitored_network_bssid_id, fingerprint, parameters, frame_types) VALUES(:uuid, " +
+                                ":monitored_network_bssid_id, :fingerprint, CAST(:parameters AS jsonb), :frame_types)")
                         .bind("uuid", UUID.randomUUID())
                         .bind("monitored_network_bssid_id", bssidId)
                         .bind("fingerprint", fingerprint)
+                        .bind("parameters", parameters)
+                        .bind("frame_types", frameTypes)
+                        .execute()
+        );
+    }
+
+    // For a fingerprint that is expected already: more frames it is expected in, and its parameters if they were missing.
+    public void extendMonitoredBSSIDFingerprint(long bssidId,
+                                                String fingerprint,
+                                                @Nullable String parameters,
+                                                int frameTypes) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("UPDATE dot11_monitored_networks_fingerprints " +
+                                "SET frame_types = frame_types | :frame_types, " +
+                                "parameters = COALESCE(parameters, CAST(:parameters AS jsonb)) " +
+                                "WHERE monitored_network_bssid_id = :monitored_network_bssid_id " +
+                                "AND fingerprint = :fingerprint")
+                        .bind("monitored_network_bssid_id", bssidId)
+                        .bind("fingerprint", fingerprint)
+                        .bind("parameters", parameters)
+                        .bind("frame_types", frameTypes & (Fingerprints.IN_BEACONS | Fingerprints.IN_PROBE_RESPONSES))
+                        .execute()
+        );
+    }
+
+    public int setMonitoredBSSIDFingerprintResolution(long monitoredNetworkId,
+                                                      Collection<UUID> bssidUuids,
+                                                      FingerprintResolution resolution) {
+        if (bssidUuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("UPDATE dot11_monitored_networks_bssids " +
+                                "SET fingerprint_resolution = :resolution " +
+                                "WHERE monitored_network_id = :monitored_network_id AND uuid IN (<uuids>)")
+                        .bind("resolution", resolution.name())
+                        .bind("monitored_network_id", monitoredNetworkId)
+                        .bindList("uuids", bssidUuids)
                         .execute()
         );
     }

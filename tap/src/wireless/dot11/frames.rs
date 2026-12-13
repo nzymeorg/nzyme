@@ -1,6 +1,8 @@
 use std::time::Instant;
+use crate::helpers::encoding::to_hex;
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use strum_macros::Display;
 
 #[derive(Debug, Clone)]
@@ -166,7 +168,11 @@ pub struct TaggedParameters {
     pub current_frequency: Option<u16>,
     
     // Not parsing, only keeping for fingerprint calculation.
+    pub supported_rates_bytes: Option<Vec<u8>>,
+    pub extended_supported_rates_bytes: Option<Vec<u8>>,
     pub ht_capabilities: Option<Vec<u8>>,
+    pub vht_capabilities: Option<Vec<u8>>,
+    pub he_capabilities: Option<Vec<u8>>,
     pub extended_capabilities: Option<Vec<u8>>
 }
 
@@ -302,6 +308,62 @@ pub enum PmfMode {
     Unavailable
 }
 
+pub const FINGERPRINT_PARAMETERS: [&str; 15] = [
+    "infrastructure_type", "privacy", "short_preamble", "pbcc", "channel_agility", "short_slot_time", "dsss_ofdm",
+    "supported_rates", "extended_supported_rates", "ht_capabilities", "vht_capabilities", "he_capabilities",
+    "extended_capabilities", "wps", "security"
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FingerprintParameters {
+    // All values one after the other. The node rebuilds the fingerprint from them, so order and bytes must not change.
+    bytes: Vec<u8>,
+    lengths: [usize; FINGERPRINT_PARAMETERS.len()]
+}
+
+impl FingerprintParameters {
+
+    pub fn new(values: [&[u8]; FINGERPRINT_PARAMETERS.len()]) -> Self {
+        let mut bytes = Vec::with_capacity(values.iter().map(|value| value.len()).sum());
+        let mut lengths = [0; FINGERPRINT_PARAMETERS.len()];
+
+        for (i, value) in values.iter().enumerate() {
+            bytes.extend_from_slice(value);
+            lengths[i] = value.len();
+        }
+
+        Self { bytes, lengths }
+    }
+
+    // Every value is hashed behind its length, so that bytes cannot move from one parameter to the next unnoticed.
+    pub fn fingerprint(&self) -> String {
+        let mut hasher = Sha256::new();
+        for (_, value) in self.values() {
+            hasher.update((value.len() as u32).to_le_bytes());
+            hasher.update(value);
+        }
+
+        to_hex(&hasher.finalize())
+    }
+
+    pub fn size(&self) -> usize {
+        self.bytes.len()
+    }
+
+    pub fn values(&self) -> Vec<(&'static str, &[u8])> {
+        let mut cursor = 0;
+
+        FINGERPRINT_PARAMETERS.iter().zip(self.lengths.iter())
+            .map(|(name, length)| {
+                let value = &self.bytes[cursor..cursor + length];
+                cursor += length;
+                (*name, value)
+            })
+            .collect()
+    }
+
+}
+
 #[derive(Debug)]
 pub struct Dot11BeaconFrame {
     pub length: usize,
@@ -313,6 +375,7 @@ pub struct Dot11BeaconFrame {
     pub capabilities: Dot11Capabilities,
     pub tagged_parameters: TaggedParameters,
     pub fingerprint: String,
+    pub fingerprint_parameters: FingerprintParameters,
     pub security: Vec<SecurityInformation>,
     pub has_wps: bool
 }
@@ -328,6 +391,7 @@ pub struct Dot11ProbeResponseFrame {
     pub capabilities: Dot11Capabilities,
     pub tagged_parameters: TaggedParameters,
     pub fingerprint: String,
+    pub fingerprint_parameters: FingerprintParameters,
     pub security: Vec<SecurityInformation>,
     pub has_wps: bool
 }

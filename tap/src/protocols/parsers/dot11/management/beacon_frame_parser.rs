@@ -7,7 +7,7 @@ use byteorder::{ByteOrder, LittleEndian};
 use crate::helpers::network::to_mac_address_string;
 use crate::messagebus::bus::Bus;
 use crate::metrics::Metrics;
-use crate::protocols::parsers::dot11::management::advertising_frame_parser_tools::{calculate_fingerprint, decide_encryption_protocol, parse_capabilities, parse_tagged_parameters};
+use crate::protocols::parsers::dot11::management::advertising_frame_parser_tools::{fingerprint_parameters, decide_encryption_protocol, parse_capabilities, parse_tagged_parameters};
 use crate::wireless::dot11::frames::{Dot11BeaconFrame, Dot11Frame};
 
 pub fn parse(frame: &Arc<Dot11Frame>,
@@ -49,11 +49,10 @@ pub fn parse(frame: &Arc<Dot11Frame>,
     // If there is no WPA1/2/3, but the privacy bit is set, WEP is in use.
     decide_encryption_protocol(&capabilities, &mut tagged_data);
 
-    let fingerprint = calculate_fingerprint(
-        &transmitter,
+    let fingerprint_parameters = fingerprint_parameters(
         &capabilities,
         &tagged_data.tagged_parameters,
-        &tagged_data.has_wps,
+        tagged_data.has_wps,
         &tagged_data.security_bytes
     );
 
@@ -68,6 +67,7 @@ pub fn parse(frame: &Arc<Dot11Frame>,
         timestamp,
         interval,
         capabilities,
-        fingerprint
+        fingerprint: fingerprint_parameters.fingerprint(),
+        fingerprint_parameters
     })
 }

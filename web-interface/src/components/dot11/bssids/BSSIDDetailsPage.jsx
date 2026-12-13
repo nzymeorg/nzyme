@@ -20,6 +20,7 @@ import MacAddressContextLine from "../../shared/context/macs/details/MacAddressC
 import TapBasedSignalStrengthTable from "../../shared/TapBasedSignalStrengthTable";
 import BSSIDSignalWaterfallChart from "./BSSIDSignalWaterfallChart";
 import BSSIDSiblings from "./BSSIDSiblings";
+import BSSIDFingerprints from "../fingerprints/BSSIDFingerprints";
 import TrilaterationBuilding from "../../shared/floorplan/TrilaterationBuilding";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import {Presets} from "../../shared/timerange/TimeRange";
@@ -45,6 +46,7 @@ function BSSIDDetailsPage() {
 
   const [ssidsTimeRange, setSsidsTimeRange] = useState(Presets.ALL_TIME);
   const [siblingsTimeRange, setSiblingsTimeRange] = useState(Presets.RELATIVE_HOURS_24);
+  const [fingerprintsTimeRange, setFingerprintsTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "fingerprints");
   const [signalWaterfallTimeRange, setSignalWaterfallTimeRange] = useState(Presets.RELATIVE_HOURS_24);
   const [advertisementsBeaconTimeRange, setAdvertisementsBeaconTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "beacon_advertisements");
   const [advertisementsProbeRespTimeRange, setAdvertisementsProbeRespTimeRange] =useUrlTimeRange(Presets.RELATIVE_HOURS_24, "proberesp_advertisements");
@@ -134,18 +136,6 @@ function BSSIDDetailsPage() {
           </tbody>
         </table>
     )
-  }
-
-  const fingerprints = () => {
-    if (bssid.summary.fingerprints.length === 0) {
-      return <div className="alert alert-info mb-0">No fingerprints recorded.</div>
-    }
-
-    return <ul className="mb-0">
-      {bssid.summary.fingerprints.map((fp, i) => {
-        return <li key={i}>{fp}</li>
-      })}
-    </ul>
   }
 
   const onTrilaterationRefresh = () => {
@@ -279,22 +269,13 @@ function BSSIDDetailsPage() {
           </div>
         </div>
 
+        <BSSIDFingerprints bssid={bssid.summary.bssid.address}
+                           timeRange={fingerprintsTimeRange}
+                           setTimeRange={setFingerprintsTimeRange} />
+
         <div className="row mt-3">
           <div className="col-md-8">
             <div className="row">
-              <div className="col-md-12">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title="Fingerprints"
-                                           fixedAppliedTimeRange={Presets.ALL_TIME} />
-
-                    {fingerprints()}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="row mt-3">
               <div className="col-md-12">
                 <div className="card">
                   <div className="card-body">

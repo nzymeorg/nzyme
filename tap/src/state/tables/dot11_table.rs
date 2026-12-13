@@ -15,14 +15,22 @@ use crate::alerting::alert_types::Dot11Alert;
 use crate::state::tables::dot11_channel_switch_table::{sent_on, ChannelSwitchFrameType, ChannelSwitchTable};
 use crate::state::tables::dot11_frame_tables::{ConnectionFrames, DiscoFrames, DiscoType};
 use crate::state::tables::table_helpers::{clear_mutex_hashmap, clear_mutex_vector};
-use crate::wireless::dot11::frames::{DisconnectionFrameDetails, Dot11Capabilities, Dot11ChannelSwitchActionFrame, Dot11ConnectionFrame, Dot11DeauthenticationFrame, Dot11DisassociationFrame, Dot11ProbeResponseFrame, PmfMode, RadiotapHeader, TaggedParameters};
+use crate::wireless::dot11::frames::{DisconnectionFrameDetails, Dot11Capabilities, Dot11ChannelSwitchActionFrame, Dot11ConnectionFrame, Dot11DeauthenticationFrame, Dot11DisassociationFrame, Dot11ProbeResponseFrame, FingerprintParameters, PmfMode, RadiotapHeader, TaggedParameters};
 use crate::link::report_queue::ReportQueue;
+use crate::helpers::encoding::to_hex;
 use crate::metrics::Metrics;
 use crate::link::payloads::{Dot11AlertReport, Dot11DiscoReport, FrequencySignalStrengthReport, PmfReport};
 use crate::wireless::dot11::frames::{Dot11BeaconFrame, Dot11DataFrame, Dot11DataFrameDirection, Dot11ProbeRequestFrame, FrameSubType, InfraStructureType, SecurityInformation};
 
 const KNOWN_ACCESS_POINT_MINIMUM_AGE: Duration = Duration::from_secs(300);
 pub const MAX_DECLARED_FREQUENCIES_PER_NETWORK: usize = 16;
+pub const MAX_FINGERPRINTS_PER_BSSID: usize = 32;
+
+// The node takes no more than this in a report and of a fingerprint.
+pub const MAX_FINGERPRINT_PARAMETER_SETS: usize = 2048;
+pub const MAX_FINGERPRINT_PARAMETERS_SIZE: usize = 1024;
+pub const FINGERPRINT_IN_BEACONS: u8 = 1;
+pub const FINGERPRINT_IN_PROBE_RESPONSES: u8 = 2;
 
 pub struct Dot11Table {
     pub reports: Arc<ReportQueue>,
@@ -33,7 +41,10 @@ pub struct Dot11Table {
     pub connection_frames: Mutex<ConnectionFrames>,
     pub channel_switches: Mutex<ChannelSwitchTable>,
     pub alerts: Mutex<Vec<Dot11Alert>>,
-    dropped_declared_frequencies: AtomicU64
+    pub fingerprint_parameters: Mutex<HashMap<String, FingerprintParameters>>,
+    dropped_declared_frequencies: AtomicU64,
+    dropped_fingerprint_parameters: AtomicU64,
+    dropped_fingerprints: AtomicU64
 }
 
 #[derive(Debug)]
@@ -44,6 +55,36 @@ pub struct Bssid {
     pub hidden_ssid_frames: u128,
     pub signal_strengths: Vec<i8>,
     pub fingerprints: Vec<String>,
+
+    // Of the fingerprint at the same position: FINGERPRINT_IN_BEACONS, FINGERPRINT_IN_PROBE_RESPONSES or both.
+    pub fingerprint_frame_types: Vec<u8>,
+}
+
+impl Bssid {
+
+    // Anyone can send frames in the name of a BSSID. It keeps the fingerprints it had first.
+    fn accepts_fingerprint(&self, fingerprint: &str) -> bool {
+        self.fingerprints.len() < MAX_FINGERPRINTS_PER_BSSID || self.fingerprints.iter().any(|known| known == fingerprint)
+    }
+
+    fn register_fingerprint(&mut self, fingerprint: String, frame_type: u8) {
+        match self.fingerprints.iter().position(|known| *known == fingerprint) {
+            Some(position) => self.fingerprint_frame_types[position] |= frame_type,
+            None => {
+                self.fingerprints.push(fingerprint);
+                self.fingerprint_frame_types.push(frame_type);
+            }
+        }
+    }
+
+}
+
+fn fingerprint_frame_type(frame_type: &FrameSubType) -> u8 {
+    match frame_type {
+        FrameSubType::Beacon => FINGERPRINT_IN_BEACONS,
+        FrameSubType::ProbeResponse => FINGERPRINT_IN_PROBE_RESPONSES,
+        _ => 0
+    }
 }
 
 #[derive(Debug)]
@@ -150,6 +191,7 @@ pub struct AdvertisementFrame<'a> {
     pub security: Vec<SecurityInformation>,
     pub has_wps: bool,
     pub fingerprint: &'a str,
+    pub fingerprint_accepted: bool,
     pub infrastructure_type: InfraStructureType
 }
 
@@ -167,7 +209,7 @@ impl AdvertisedNetwork {
             self.wps.push(frame.has_wps);
         }
 
-        if !self.fingerprints.iter().any(|f| f == frame.fingerprint) {
+        if frame.fingerprint_accepted && !self.fingerprints.iter().any(|f| f == frame.fingerprint) {
             self.fingerprints.push(frame.fingerprint.to_string());
         }
 
@@ -222,7 +264,10 @@ impl Dot11Table {
             connection_frames: Mutex::new(ConnectionFrames::default()),
             channel_switches: Mutex::new(ChannelSwitchTable::default()),
             alerts: Mutex::new(Vec::new()),
+            fingerprint_parameters: Mutex::new(HashMap::new()),
             dropped_declared_frequencies: AtomicU64::new(0),
+            dropped_fingerprint_parameters: AtomicU64::new(0),
+            dropped_fingerprints: AtomicU64::new(0),
             reports,
             metrics
         }
@@ -260,6 +305,7 @@ impl Dot11Table {
             beacon.security,
             beacon.has_wps,
             beacon.fingerprint,
+            beacon.fingerprint_parameters,
             beacon.capabilities
         );
     }
@@ -288,6 +334,7 @@ impl Dot11Table {
             proberesp.security,
             proberesp.has_wps,
             proberesp.fingerprint,
+            proberesp.fingerprint_parameters,
             proberesp.capabilities
         );
     }
@@ -302,8 +349,13 @@ impl Dot11Table {
                               security: Vec<SecurityInformation>,
                               has_wps: bool,
                               fingerprint: String,
+                              fingerprint_parameters: FingerprintParameters,
                               capabilities: Dot11Capabilities
     ) {
+        let fingerprint_frame_type = fingerprint_frame_type(&frame_type);
+        let parameters_fingerprint = fingerprint.clone();
+        let mut fingerprint_accepted = true;
+
         let signal_strength: i8 = header.antenna_signal.unwrap_or(0);
         let declared_frequency = sent_on(header.frequency, tagged_parameters.current_frequency);
 
@@ -311,6 +363,11 @@ impl Dot11Table {
             Ok(mut bssids) => {
                 match bssids.get_mut(&transmitter) {
                     Some(bssid) => {
+                        fingerprint_accepted = bssid.accepts_fingerprint(&fingerprint);
+                        if !fingerprint_accepted {
+                            self.dropped_fingerprints.fetch_add(1, Ordering::Relaxed);
+                        }
+
                         // Update existing SSIDs of BSSID.
                         match tagged_parameters.ssid {
                             Some(ssid) => {
@@ -327,7 +384,7 @@ impl Dot11Table {
                                             ssid.wps.push(has_wps);
                                         }
 
-                                        if !ssid.fingerprints.contains(&fingerprint) {
+                                        if fingerprint_accepted && !ssid.fingerprints.contains(&fingerprint) {
                                             ssid.fingerprints.push(fingerprint.clone());
                                         }
 
@@ -381,7 +438,7 @@ impl Dot11Table {
                                             ssid,
                                             AdvertisedNetwork {
                                                 security,
-                                                fingerprints: vec![fingerprint.clone()],
+                                                fingerprints: if fingerprint_accepted { vec![fingerprint.clone()] } else { vec![] },
                                                 beacon_advertisements,
                                                 proberesp_advertisements,
                                                 rates: Self::build_initial_ssid_rates(
@@ -417,6 +474,7 @@ impl Dot11Table {
                                         security,
                                         has_wps,
                                         fingerprint: &fingerprint,
+                                        fingerprint_accepted,
                                         infrastructure_type: capabilities.infrastructure_type
                                     });
 
@@ -427,8 +485,8 @@ impl Dot11Table {
                         }
 
                         // Update BSSID.
-                        if !bssid.fingerprints.contains(&fingerprint) {
-                            bssid.fingerprints.push(fingerprint);
+                        if fingerprint_accepted {
+                            bssid.register_fingerprint(fingerprint, fingerprint_frame_type);
                         }
                         bssid.signal_strengths.push(signal_strength);
                     }
@@ -481,6 +539,7 @@ impl Dot11Table {
                                     security,
                                     has_wps,
                                     fingerprint: &fingerprint,
+                                    fingerprint_accepted,
                                     infrastructure_type: capabilities.infrastructure_type
                                 });
 
@@ -496,6 +555,7 @@ impl Dot11Table {
                                 hidden_network,
                                 clients: HashMap::new(),
                                 signal_strengths: vec![signal_strength],
+                                fingerprint_frame_types: vec![fingerprint_frame_type],
                                 fingerprints: vec![fingerprint]
                             },
                         );
@@ -503,6 +563,29 @@ impl Dot11Table {
                 };
             }
             Err(e) => error!("Could not acquire BSSIDs table mutex: {}", e),
+        }
+
+        // Not for a fingerprint that is not reported, and not while the table of BSSIDs is locked.
+        if fingerprint_accepted {
+            self.register_fingerprint_parameters(&parameters_fingerprint, fingerprint_parameters);
+        }
+    }
+
+    fn register_fingerprint_parameters(&self, fingerprint: &str, parameters: FingerprintParameters) {
+        match self.fingerprint_parameters.lock() {
+            Ok(mut known) => {
+                if known.contains_key(fingerprint) {
+                    return;
+                }
+
+                if known.len() >= MAX_FINGERPRINT_PARAMETER_SETS || parameters.size() > MAX_FINGERPRINT_PARAMETERS_SIZE {
+                    self.dropped_fingerprint_parameters.fetch_add(1, Ordering::Relaxed);
+                    return;
+                }
+
+                known.insert(fingerprint.to_string(), parameters);
+            },
+            Err(e) => error!("Could not acquire fingerprint parameters table mutex: {}", e)
         }
     }
 
@@ -828,11 +911,27 @@ impl Dot11Table {
         // Clean up.
         clear_mutex_hashmap(&self.bssids);
         clear_mutex_hashmap(&self.clients);
+        let fingerprint_parameter_sets = match self.fingerprint_parameters.lock() {
+            Ok(sets) => sets.len(),
+            Err(_) => 0
+        };
+        clear_mutex_hashmap(&self.fingerprint_parameters);
         match self.metrics.lock() {
-            Ok(mut metrics) => metrics.set_gauge(
-                "tables.dot11.bssids.declared_frequencies.dropped",
-                self.dropped_declared_frequencies.swap(0, Ordering::Relaxed) as i128
-            ),
+            Ok(mut metrics) => {
+                metrics.set_gauge("tables.dot11.fingerprint_parameters.size", fingerprint_parameter_sets as i128);
+                metrics.set_gauge(
+                    "tables.dot11.bssids.fingerprints.dropped_frames",
+                    self.dropped_fingerprints.swap(0, Ordering::Relaxed) as i128
+                );
+                metrics.set_gauge(
+                    "tables.dot11.bssids.declared_frequencies.dropped",
+                    self.dropped_declared_frequencies.swap(0, Ordering::Relaxed) as i128
+                );
+                metrics.set_gauge(
+                    "tables.dot11.fingerprint_parameters.dropped_frames",
+                    self.dropped_fingerprint_parameters.swap(0, Ordering::Relaxed) as i128
+                );
+            },
             Err(e) => error!("Could not acquire metrics mutex: {}", e)
         }
         match self.disco.lock() {
@@ -952,6 +1051,7 @@ impl Dot11Table {
                             &info.signal_strengths,
                         ),
                         fingerprints: info.fingerprints.clone(),
+                        fingerprint_frame_types: info.fingerprint_frame_types.clone(),
                         declared_frequencies: declared_frequencies.remove(bssid).unwrap_or_default()
                     },
                 );
@@ -1022,8 +1122,19 @@ impl Dot11Table {
             Err(e) => error!("Could not acquire alerts table mutex: {}", e),
         }
 
+        let fingerprint_parameters_report = match self.fingerprint_parameters.lock() {
+            Ok(parameters) => parameters.iter()
+                .map(|(fingerprint, parameters)| (fingerprint.clone(), fingerprint_parameters_report(parameters)))
+                .collect(),
+            Err(e) => {
+                error!("Could not acquire fingerprint parameters table mutex: {}", e);
+                HashMap::new()
+            }
+        };
+
         Dot11TableReport {
             bssids: bssid_report,
+            fingerprint_parameters: fingerprint_parameters_report,
             clients: clients_report,
             disco: disco_report,
             connection_frames: connection_frames_report,
@@ -1032,6 +1143,12 @@ impl Dot11Table {
             alerts: alerts_report
         }
     }
+}
+
+fn fingerprint_parameters_report(parameters: &FingerprintParameters) -> HashMap<&'static str, String> {
+    parameters.values().into_iter()
+        .map(|(name, value)| (name, to_hex(value)))
+        .collect()
 }
 
 // yo this all below here needs some serious refactoring and dedup lmao
@@ -1261,6 +1378,63 @@ mod declared_frequency_tests {
 }
 
 #[cfg(test)]
+mod fingerprint_parameter_tests {
+    use std::collections::HashMap;
+
+    use crate::wireless::dot11::frames::{FingerprintParameters, FrameSubType, FINGERPRINT_PARAMETERS};
+
+    use super::{fingerprint_frame_type, fingerprint_parameters_report, Bssid};
+
+    #[test]
+    fn keeps_the_frame_types_each_fingerprint_came_from() {
+        let mut bssid = Bssid {
+            advertised_networks: HashMap::new(),
+            hidden_network: None,
+            clients: HashMap::new(),
+            hidden_ssid_frames: 0,
+            signal_strengths: Vec::new(),
+            fingerprints: Vec::new(),
+            fingerprint_frame_types: Vec::new()
+        };
+
+        bssid.register_fingerprint("aa".to_string(), fingerprint_frame_type(&FrameSubType::Beacon));
+        bssid.register_fingerprint("bb".to_string(), fingerprint_frame_type(&FrameSubType::ProbeResponse));
+        bssid.register_fingerprint("aa".to_string(), fingerprint_frame_type(&FrameSubType::Beacon));
+        bssid.register_fingerprint("cc".to_string(), fingerprint_frame_type(&FrameSubType::ProbeResponse));
+        bssid.register_fingerprint("cc".to_string(), fingerprint_frame_type(&FrameSubType::Beacon));
+
+        assert_eq!(bssid.fingerprints, vec!["aa".to_string(), "bb".to_string(), "cc".to_string()]);
+        assert_eq!(bssid.fingerprint_frame_types, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn reports_every_parameter_as_hex_of_its_hashed_bytes() {
+        let parameters = FingerprintParameters::new([
+            &[1], &[1], &[0], &[0], &[0], &[1], &[0], &[0x82, 0x0c], &[], &[0xad, 0x01], &[], &[0x23, 0x01], &[0x04, 0xff],
+            &[0], &[0x01, 0x00]
+        ]);
+
+        let report = fingerprint_parameters_report(&parameters);
+
+        assert_eq!(report.len(), FINGERPRINT_PARAMETERS.len());
+        assert_eq!(report["infrastructure_type"], "01");
+        assert_eq!(report["supported_rates"], "820c");
+        assert_eq!(report["extended_supported_rates"], "");
+        assert_eq!(report["ht_capabilities"], "ad01");
+        assert_eq!(report["vht_capabilities"], "");
+        assert_eq!(report["he_capabilities"], "2301");
+        assert_eq!(report["extended_capabilities"], "04ff");
+        assert_eq!(report["wps"], "00");
+        assert_eq!(report["security"], "0100");
+
+        assert_eq!(
+            serde_json::to_value(&report).unwrap()["short_slot_time"],
+            serde_json::Value::String("01".to_string())
+        );
+    }
+}
+
+#[cfg(test)]
 mod hidden_network_tests {
     use crate::wireless::dot11::frames::{FrameSubType, InfraStructureType, TaggedParameters};
 
@@ -1271,11 +1445,15 @@ mod hidden_network_tests {
             ssid: None,
             supported_rates: rates,
             extended_supported_rates: Some(vec![54.0]),
+            supported_rates_bytes: None,
+            extended_supported_rates_bytes: None,
             country_information: None,
             pwnagotchi_data: None,
             channel_switch: None,
             current_frequency: None,
             ht_capabilities: None,
+            vht_capabilities: None,
+            he_capabilities: None,
             extended_capabilities: None
         }
     }
@@ -1292,6 +1470,7 @@ mod hidden_network_tests {
             security: Vec::new(),
             has_wps: false,
             fingerprint,
+            fingerprint_accepted: true,
             infrastructure_type: InfraStructureType::AccessPoint
         }
     }
@@ -1357,5 +1536,250 @@ mod client_signal_strength_tests {
         assert_eq!((by_frequency[&2437].min, by_frequency[&2437].max, by_frequency[&2437].frames), (-64, -60, 2));
         assert!((by_frequency[&2437].average - -62.0).abs() < 0.01);
         assert_eq!((by_frequency[&2442].min, by_frequency[&2442].max, by_frequency[&2442].frames), (-80, -80, 1));
+    }
+}
+
+#[cfg(test)]
+mod advertising_frame_tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+
+    use nzyme_tap_journal::JournalConfig;
+
+    use super::*;
+    use crate::configuration::Configuration;
+    use crate::link::report_queue::core::Outgoing;
+    use crate::link::report_queue::transport::{SendResult, Transport};
+    use crate::link::report_queue::ReportQueue;
+    use crate::log_monitor::LogMonitor;
+    use crate::messagebus::bus::Bus;
+    use crate::protocols::parsers::dot11::management::{beacon_frame_parser, probe_response_frame_parser};
+    use crate::telemetry::EventLog;
+    use crate::wireless::dot11::frames::{Dot11Frame, RadiotapHeader};
+
+    struct NoTransport;
+    impl Transport for NoTransport {
+        fn send(&self, _: &Outgoing) -> SendResult { unimplemented!() }
+    }
+
+    struct Rig { table: Dot11Table, bus: Arc<Bus>, metrics: Arc<Mutex<Metrics>>, _journal: tempfile::TempDir }
+
+    fn rig() -> Rig {
+        let metrics = Arc::new(Mutex::new(Metrics::new(Arc::new(LogMonitor::default()))));
+        let configuration: Configuration = toml::from_str(include_str!("../../../nzyme-tap.conf.example")).unwrap();
+        let bus = Arc::new(Bus::new(metrics.clone(), "test".to_string(), configuration));
+        let journal = tempfile::tempdir().unwrap();
+        let reports = ReportQueue::with_transport(
+            JournalConfig::new(journal.path().to_path_buf(), 16 * 1024 * 1024), Box::new(NoTransport), metrics.clone(),
+            Arc::new(EventLog::new())
+        );
+
+        Rig { table: Dot11Table::new(reports, metrics.clone()), bus, metrics, _journal: journal }
+    }
+
+    fn element(number: u8, body: &[u8]) -> Vec<u8> {
+        let mut element = vec![number, body.len() as u8];
+        element.extend_from_slice(body);
+        element
+    }
+
+    fn frame(beacon: bool, bssid: [u8; 6], elements: &[Vec<u8>]) -> Arc<Dot11Frame> {
+        frame_with_capabilities(beacon, bssid, [0x11, 0x04], elements)
+    }
+
+    fn frame_with_capabilities(beacon: bool, bssid: [u8; 6], capabilities: [u8; 2], elements: &[Vec<u8>]) -> Arc<Dot11Frame> {
+        let mut payload = vec![if beacon { 0x80 } else { 0x50 }, 0x00, 0, 0];
+        payload.extend([0xff; 6]);
+        payload.extend(bssid);
+        payload.extend(bssid);
+        payload.extend([0u8; 10]);
+        payload.extend([0x64, 0x00]);
+        payload.extend(capabilities);
+        payload.extend(element(0, b"corp"));
+        for element in elements {
+            payload.extend(element);
+        }
+
+        Arc::new(Dot11Frame {
+            header: RadiotapHeader {
+                is_wep: None, data_rate: None, frequency: Some(2412), channel: None, antenna_signal: Some(-50),
+                antenna: None, captured_at: Instant::now()
+            },
+            frame_type: if beacon { FrameSubType::Beacon } else { FrameSubType::ProbeResponse },
+            length: payload.len(),
+            payload
+        })
+    }
+
+    fn register(rig: &mut Rig, beacon: bool, bssid: [u8; 6], elements: &[Vec<u8>]) -> String {
+        let frame = frame(beacon, bssid, elements);
+        if beacon {
+            let parsed = beacon_frame_parser::parse(&frame, rig.bus.clone(), rig.metrics.clone()).unwrap();
+            let fingerprint = parsed.fingerprint.clone();
+            rig.table.register_beacon_frame(parsed);
+            fingerprint
+        } else {
+            let parsed = probe_response_frame_parser::parse(&frame, rig.bus.clone(), rig.metrics.clone()).unwrap();
+            let fingerprint = parsed.fingerprint.clone();
+            rig.table.register_probe_response_frame(parsed);
+            fingerprint
+        }
+    }
+
+    const AP: [u8; 6] = [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x01];
+    const SAE: [u8; 20] = [1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 8, 0xc0, 0x00];
+    const PSK_WITHOUT_CAPABILITIES: [u8; 18] = [1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 2];
+    const WPA: [u8; 22] = [0x00, 0x50, 0xf2, 0x01, 1, 0, 0x00, 0x50, 0xf2, 2, 1, 0, 0x00, 0x50, 0xf2, 2, 1, 0, 0x00, 0x50, 0xf2, 2];
+
+    #[test]
+    fn first_element_of_a_kind_is_hashed_like_a_client_reads_it() {
+        let mut rig = rig();
+
+        for number in [1u8, 50, 45, 127] {
+            let own = element(number, &[0x82, 0x84, 0x8b, 0x96]);
+            let other = element(number, &[0x0c, 0x12, 0x18, 0x24]);
+
+            let alone = register(&mut rig, true, AP, &[own.clone()]);
+            let followed = register(&mut rig, true, AP, &[own.clone(), other.clone()]);
+            let preceded = register(&mut rig, true, AP, &[other.clone(), own.clone()]);
+
+            assert_eq!(alone, followed, "element {}", number);
+            assert_ne!(alone, preceded, "element {}", number);
+        }
+    }
+
+    #[test]
+    fn rsn_element_that_cannot_be_parsed_is_still_hashed() {
+        let mut rig = rig();
+
+        let expected = register(&mut rig, true, AP, &[element(48, &SAE)]);
+
+        for first in [PSK_WITHOUT_CAPABILITIES.to_vec(), vec![1, 0], vec![1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4]] {
+            let downgraded = register(&mut rig, true, AP, &[element(48, &first), element(48, &SAE)]);
+            assert_ne!(expected, downgraded);
+        }
+
+        assert_ne!(expected, register(&mut rig, true, AP, &[]));
+    }
+
+    #[test]
+    fn elements_a_client_acts_on_are_part_of_the_fingerprint() {
+        let mut rig = rig();
+
+        let base = [element(1, &[0x82]), element(48, &SAE)];
+        let expected = register(&mut rig, true, AP, &base);
+
+        let added: [Vec<u8>; 7] = [
+            element(191, &[0xb2, 0x01, 0x80, 0x33, 0xea, 0xff, 0x00, 0x00, 0xea, 0xff, 0x00, 0x00]),
+            element(255, &[35, 0x01, 0x02, 0x03]),
+            element(244, &[0x20]),
+            element(54, &[0xa1, 0xb2, 0x01]),
+            element(221, &[0x50, 0x6f, 0x9a, 0x28, 1, 0, 0x00, 0x0f, 0xac, 4]),
+            element(221, &[0x50, 0x6f, 0x9a, 0x29, 1, 0, 0x00, 0x0f, 0xac, 9]),
+            element(221, &[0x50, 0x6f, 0x9a, 0x2a, 0x20])
+        ];
+
+        let mut seen = vec![expected.clone()];
+        for element in &added {
+            let fingerprint = register(&mut rig, true, AP, &[base[0].clone(), base[1].clone(), element.clone()]);
+            assert!(!seen.contains(&fingerprint));
+            seen.push(fingerprint);
+        }
+
+        // Not HE capabilities, and other elements of the Wi-Fi Alliance.
+        assert_eq!(expected, register(&mut rig, true, AP, &[base[0].clone(), base[1].clone(), element(255, &[36, 0x01])]));
+        assert_eq!(expected, register(&mut rig, true, AP, &[base[0].clone(), base[1].clone(), element(221, &[0x50, 0x6f, 0x9a, 0x09, 1])]));
+
+        // The first of two counts.
+        let first = register(&mut rig, true, AP, &[base[0].clone(), base[1].clone(), element(244, &[0x20])]);
+        assert_eq!(first, register(&mut rig, true, AP, &[base[0].clone(), base[1].clone(), element(244, &[0x20]), element(244, &[0x00])]));
+    }
+
+    #[test]
+    fn privacy_without_security_elements_is_wep_and_unreadable_elements_are_not_open() {
+        let rig = rig();
+        let security = |capabilities: [u8; 2], elements: &[Vec<u8>]| {
+            let frame = frame_with_capabilities(true, AP, capabilities, elements);
+            beacon_frame_parser::parse(&frame, rig.bus.clone(), rig.metrics.clone()).unwrap().security
+                .iter().flat_map(|security| security.protocols.iter().map(|protocol| format!("{:?}", protocol))).collect::<Vec<String>>()
+        };
+
+        assert_eq!(security([0x01, 0x04], &[]), vec!["None"]);
+        assert_eq!(security([0x11, 0x04], &[]), vec!["WEP"]);
+        assert_eq!(security([0x11, 0x04], &[element(48, &SAE)]), vec!["WPA3Personal"]);
+        assert_eq!(security([0x11, 0x04], &[element(48, &[1, 0])]), vec!["Invalid"]);
+        assert_eq!(security([0x11, 0x04], &[element(48, &[1, 0, 0x00, 0x40, 0x96, 0, 1, 0, 0x00, 0x40, 0x96, 0, 1, 0, 0x00, 0x40, 0x96, 0, 0, 0])]), vec!["Invalid"]);
+        assert_eq!(security([0x01, 0x04], &[element(48, &[1, 0])]), vec!["Invalid"]);
+        assert_eq!(security([0x11, 0x04], &[element(221, &[0x00, 0x50, 0xf2, 0x01, 1])]), vec!["Invalid"]);
+    }
+
+    #[test]
+    fn security_elements_keep_their_boundaries() {
+        let mut rig = rig();
+
+        let two = register(&mut rig, true, AP, &[element(48, &SAE), element(221, &WPA)]);
+
+        let mut joined = SAE.to_vec();
+        joined.extend(WPA);
+        let one = register(&mut rig, true, AP, &[element(48, &joined)]);
+
+        assert_ne!(two, one);
+        assert_eq!(two, register(&mut rig, true, AP, &[element(221, &WPA), element(48, &SAE)]));
+    }
+
+    #[test]
+    fn bssid_keeps_the_fingerprints_it_had_first() {
+        let mut rig = rig();
+
+        let own = register(&mut rig, true, AP, &[element(1, &[0x82])]);
+        let mut made_up = Vec::new();
+        for i in 0..(MAX_FINGERPRINTS_PER_BSSID as u8 + 20) {
+            made_up.push(register(&mut rig, i % 2 == 0, AP, &[element(1, &[0x82, i + 1])]));
+        }
+        let own_in_probe_response = register(&mut rig, false, AP, &[element(1, &[0x82])]);
+        assert_eq!(own, own_in_probe_response);
+
+        let other_ap = [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x02];
+        let other = register(&mut rig, true, other_ap, &[element(1, &[0x8c])]);
+
+        let report = rig.table.generate_report();
+        let bssid = report.bssids.get("AA:BB:CC:00:00:01").unwrap();
+        assert_eq!(bssid.fingerprints.len(), MAX_FINGERPRINTS_PER_BSSID);
+        assert_eq!(bssid.fingerprint_frame_types.len(), MAX_FINGERPRINTS_PER_BSSID);
+        assert_eq!(bssid.fingerprints[0], own);
+        assert_eq!(bssid.fingerprint_frame_types[0], FINGERPRINT_IN_BEACONS | FINGERPRINT_IN_PROBE_RESPONSES);
+        assert!(!bssid.fingerprints.contains(made_up.last().unwrap()));
+        assert_eq!(bssid.advertised_networks.get("corp").unwrap().fingerprints.len(), MAX_FINGERPRINTS_PER_BSSID);
+
+        // Only what is reported for a BSSID takes a place among the parameter sets.
+        assert_eq!(report.fingerprint_parameters.len(), MAX_FINGERPRINTS_PER_BSSID + 1);
+        assert!(report.fingerprint_parameters.contains_key(&other));
+        assert!(!report.fingerprint_parameters.contains_key(made_up.last().unwrap()));
+        assert_eq!(rig.table.dropped_fingerprints.load(Ordering::Relaxed), 21);
+    }
+
+    #[test]
+    fn parameter_sets_are_limited_in_number_and_size() {
+        let mut rig = rig();
+
+        for i in 0..(MAX_FINGERPRINT_PARAMETER_SETS + 10) {
+            let bssid = [0x02, 0x00, 0x00, 0x00, (i >> 8) as u8, i as u8];
+            register(&mut rig, true, bssid, &[element(1, &[0x82, (i >> 8) as u8, i as u8])]);
+        }
+
+        let report = rig.table.generate_report();
+        assert_eq!(report.bssids.len(), MAX_FINGERPRINT_PARAMETER_SETS + 10);
+        assert_eq!(report.fingerprint_parameters.len(), MAX_FINGERPRINT_PARAMETER_SETS);
+        assert_eq!(rig.table.dropped_fingerprint_parameters.load(Ordering::Relaxed), 10);
+
+        let mut large = super::advertising_frame_tests::rig();
+        let fits = [element(1, &[0x82; 255]), element(50, &[0x0c; 255]), element(45, &[0x01; 255]), element(127, &[0x02; 251])];
+        let too_large = [element(1, &[0x82; 255]), element(50, &[0x0c; 255]), element(45, &[0x01; 255]), element(127, &[0x02; 252])];
+        let kept = register(&mut large, true, AP, &fits);
+        let dropped = register(&mut large, true, [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x02], &too_large);
+
+        let report = large.table.generate_report();
+        assert!(report.fingerprint_parameters.contains_key(&kept));
+        assert!(!report.fingerprint_parameters.contains_key(&dropped));
     }
 }

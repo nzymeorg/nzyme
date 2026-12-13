@@ -8,6 +8,7 @@ import app.nzyme.core.assets.identity.AssetIdentityType;
 import app.nzyme.core.assets.identity.db.AssetLinkEntry;
 import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.detection.alerts.db.DetectionAlertEntry;
+import app.nzyme.core.dot11.fingerprints.Fingerprints;
 import app.nzyme.core.dot11.Dot11;
 import app.nzyme.core.dot11.db.Dot11KnownClient;
 import app.nzyme.core.dot11.db.Dot11KnownNetwork;
@@ -184,15 +185,22 @@ public class AlertActions {
                         ? List.of() : findMonitoredBssids(network, bssid);
                 if (fingerprint != null && !monitoredBssids.isEmpty()) {
                     // A BSSID that was stored twice counts with the fingerprints of all its rows, like in detection.
+                    // Expected only if it is expected in the frames the alert saw it in. Alerts from before frames
+                    // were told apart do not name them.
+                    Long alertedFrameTypes = scope.longAttribute("frame_types");
+                    int frameTypes = alertedFrameTypes == null || alertedFrameTypes < 1 || alertedFrameTypes > 3
+                            ? Fingerprints.IN_BEACONS | Fingerprints.IN_PROBE_RESPONSES : alertedFrameTypes.intValue();
                     boolean monitored = monitoredBssids.stream()
                             .flatMap(b -> nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(b.id()).stream())
-                            .map(MonitoredFingerprint::fingerprint)
-                            .anyMatch(fingerprint::equals);
+                            .anyMatch(f -> f.fingerprint().equals(fingerprint)
+                                    && (alertedFrameTypes == null || (f.frameTypes() & frameTypes) == frameTypes));
                     actions.add(AlertAction.of(DOT11_ADD_FINGERPRINT, monitored,
                             "network_uuid", networkUuid,
                             "bssid_uuid", monitoredBssids.get(0).uuid().toString(),
                             "bssid", bssid,
-                            "fingerprint", fingerprint));
+                            "fingerprint", fingerprint,
+                            "in_beacons", String.valueOf((frameTypes & Fingerprints.IN_BEACONS) != 0),
+                            "in_probe_responses", String.valueOf((frameTypes & Fingerprints.IN_PROBE_RESPONSES) != 0)));
                 }
                 actions.add(AlertAction.available(DOT11_OPEN_MONITORED_NETWORK, "network_uuid", networkUuid));
             }

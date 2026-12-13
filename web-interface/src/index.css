@@ -687,6 +687,29 @@ dl dl {
     margin-bottom: 0;
 }
 
+@media (min-width: 1400px) {
+    td.fingerprint-hash {
+        white-space: nowrap;
+    }
+}
+
+div.fingerprint-block {
+    margin-bottom: 24px;
+}
+
+div.card-body > div.fingerprint-block:last-child {
+    margin-bottom: 0;
+}
+
+table.fingerprint-parameters td:first-child {
+    width: 58%;
+}
+
+p.fingerprint-bytes {
+    margin-top: 8px;
+    font-size: 12px;
+}
+
 div.tls-cert-success dt {
     text-transform: none;
 }

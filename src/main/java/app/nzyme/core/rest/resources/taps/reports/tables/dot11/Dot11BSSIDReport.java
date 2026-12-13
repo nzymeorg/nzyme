@@ -18,6 +18,8 @@ public abstract class Dot11BSSIDReport {
     public abstract Dot11AdvertisedNetworkReport hiddenNetwork();
     public abstract Dot11SignalStrengthReport signalStrength();
     public abstract List<String> fingerprints();
+    @Nullable
+    public abstract List<Integer> fingerprintFrameTypes();
     public abstract Map<Integer, Long> declaredFrequencies();
 
     @JsonCreator
@@ -27,6 +29,7 @@ public abstract class Dot11BSSIDReport {
                                           @JsonProperty("hidden_network") @Nullable Dot11AdvertisedNetworkReport hiddenNetwork,
                                           @JsonProperty("signal_strength") Dot11SignalStrengthReport signalStrength,
                                           @JsonProperty("fingerprints") List<String> fingerprints,
+                                          @JsonProperty("fingerprint_frame_types") @Nullable List<Integer> fingerprintFrameTypes,
                                           @JsonProperty("declared_frequencies") Map<Integer, Long> declaredFrequencies) {
         return builder()
                 .advertisedNetworks(advertisedNetworks)
@@ -35,6 +38,7 @@ public abstract class Dot11BSSIDReport {
                 .hiddenNetwork(hiddenNetwork)
                 .signalStrength(signalStrength)
                 .fingerprints(fingerprints)
+                .fingerprintFrameTypes(fingerprintFrameTypes)
                 .declaredFrequencies(declaredFrequencies)
                 .build();
     }
@@ -56,6 +60,8 @@ public abstract class Dot11BSSIDReport {
         public abstract Builder signalStrength(Dot11SignalStrengthReport signalStrength);
 
         public abstract Builder fingerprints(List<String> fingerprints);
+
+        public abstract Builder fingerprintFrameTypes(@Nullable List<Integer> fingerprintFrameTypes);
 
         public abstract Builder declaredFrequencies(Map<Integer, Long> declaredFrequencies);
 

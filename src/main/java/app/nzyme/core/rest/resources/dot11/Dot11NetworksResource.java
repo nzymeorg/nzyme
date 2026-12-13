@@ -1,5 +1,12 @@
 package app.nzyme.core.rest.resources.dot11;
 
+import app.nzyme.core.database.TooMuchDataException;
+import app.nzyme.core.dot11.fingerprints.FingerprintParameter;
+import app.nzyme.core.dot11.fingerprints.FingerprintParameterDecoder;
+import app.nzyme.core.dot11.fingerprints.FingerprintParameters;
+import app.nzyme.core.dot11.fingerprints.FingerprintResolution;
+import app.nzyme.core.dot11.fingerprints.Fingerprints;
+import app.nzyme.core.rest.responses.dot11.fingerprints.*;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.database.OrderDirection;
@@ -336,6 +343,179 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                         .map(DeclaredChannel::frequency)
                         .toList()
         )).build();
+    }
+
+    @GET
+    @Path("/bssids/show/{bssid}/fingerprints")
+    @Operation(operationId = "findDot11BssidFingerprints", summary = "List the fingerprints of a BSSID",
+            description = "Returns the fingerprints the selected taps recorded for the BSSID in the time range, the "
+                    + "one held by the most reports first, and for every other one the parameters in which it "
+                    + "differs from that most common fingerprint and the resolutions at which the two are the same. "
+                    + "At most 50 fingerprints are returned.")
+    @ApiResponse(responseCode = "200", description = "Fingerprints found. The list is empty if there are none.",
+            content = @Content(schema = @Schema(implementation = BSSIDFingerprintsResponse.class)))
+    @ApiResponse(responseCode = "400", description = "The BSSID is not a MAC address.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The time range holds more reports than can be read in time.", content = @Content)
+    public Response bssidFingerprints(@Parameter(hidden = true) @Context SecurityContext sc,
+                                      @Parameter(description = "BSSID MAC address.") @PathParam("bssid") String bssidParam,
+                                      @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
+                                      @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+        List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+
+        if (!Tools.isValidMacAddress(bssidParam)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Fingerprints fingerprints = nzyme.getDot11().fingerprints();
+
+        List<Fingerprints.Observation> observations;
+        try {
+            observations = fingerprints.findObservationsOfBSSID(bssidParam.toUpperCase(), timeRange, tapUuids);
+        } catch (TooMuchDataException e) {
+            return Response.status(422).build();
+        }
+
+        boolean limited = observations.size() > Fingerprints.MAX_FINGERPRINTS_OF_BSSID;
+        if (limited) {
+            observations = observations.subList(0, Fingerprints.MAX_FINGERPRINTS_OF_BSSID);
+        }
+
+        Map<String, FingerprintParameters> known = fingerprints.findParameters(
+                observations.stream().map(Fingerprints.Observation::fingerprint).toList(), tapUuids
+        );
+        FingerprintParameters mostCommon = observations.isEmpty() ? null : known.get(observations.get(0).fingerprint());
+
+        List<BSSIDFingerprintResponse> response = Lists.newArrayList();
+        for (Fingerprints.Observation observation : observations) {
+            FingerprintParameters parameters = known.get(observation.fingerprint());
+
+            List<FingerprintParameterReferenceResponse> differences = null;
+            List<String> matchingResolutions = null;
+            if (parameters != null && mostCommon != null) {
+                differences = parameters.differences(mostCommon).stream()
+                        .map(Dot11NetworksResource::fingerprintParameterReference)
+                        .toList();
+                matchingResolutions = Arrays.stream(FingerprintResolution.values())
+                        .filter(resolution -> parameters.matches(mostCommon, resolution))
+                        .map(Enum::name)
+                        .toList();
+            }
+
+            response.add(BSSIDFingerprintResponse.create(
+                    observation.fingerprint(),
+                    observation.firstSeen(),
+                    observation.lastSeen(),
+                    observation.reports(),
+                    observation.inBeacons(),
+                    observation.inProbeResponses(),
+                    parameters != null,
+                    differences,
+                    matchingResolutions
+            ));
+        }
+
+        return Response.ok(
+                BSSIDFingerprintsResponse.create(response, limited, Fingerprints.MAX_FINGERPRINTS_OF_BSSID)
+        ).build();
+    }
+
+    @GET
+    @Path("/fingerprints/show/{fingerprint}")
+    @Operation(operationId = "findDot11Fingerprint", summary = "Get the parameters of an access point fingerprint",
+            description = "Returns the parameter values a fingerprint was built from, as one of the selected taps "
+                    + "reported them, with the fields that can be decoded from them, and the fingerprint at every "
+                    + "resolution. A fingerprint is the SHA-256 hash of its parameter values in the order returned, each "
+                    + "behind its length in bytes as a 32 bit little-endian number.")
+    @ApiResponse(responseCode = "200", description = "Fingerprint returned. Its parameters are empty if no selected tap reported them.",
+            content = @Content(schema = @Schema(implementation = FingerprintDetailsResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Not a fingerprint.", content = @Content)
+    public Response fingerprint(@Parameter(hidden = true) @Context SecurityContext sc,
+                                @Parameter(description = "The fingerprint, 64 hexadecimal characters.") @PathParam("fingerprint") String fingerprint,
+                                @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and no parameters are found.") @QueryParam("taps") String taps) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+        List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
+
+        if (!FingerprintParameters.isFingerprint(fingerprint)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        FingerprintParameters parameters = nzyme.getDot11().fingerprints()
+                .findParameters(List.of(fingerprint), tapUuids)
+                .get(fingerprint);
+
+        if (parameters == null) {
+            return Response.ok(FingerprintDetailsResponse.create(fingerprint, false, List.of(), List.of(), null)).build();
+        }
+
+        List<FingerprintParameterResponse> parameterResponses = Lists.newArrayList();
+        for (FingerprintParameter parameter : FingerprintParameter.values()) {
+            byte[] value = parameters.value(parameter);
+
+            parameterResponses.add(FingerprintParameterResponse.create(
+                    parameter.id(),
+                    parameter.title(),
+                    parameters.hexValue(parameter),
+                    FingerprintParameterDecoder.summary(parameter, value),
+                    FingerprintParameterDecoder.fields(parameter, value).stream()
+                            .map(field -> FingerprintFieldResponse.create(field.name(), field.value()))
+                            .toList()
+            ));
+        }
+
+        List<FingerprintResolutionResponse> resolutions = Lists.newArrayList();
+        for (FingerprintResolution resolution : FingerprintResolution.values()) {
+            resolutions.add(FingerprintResolutionResponse.create(
+                    resolution.name(),
+                    resolution.title(),
+                    parameters.fingerprint(resolution),
+                    resolution.excluded().stream().map(Dot11NetworksResource::fingerprintParameterReference).toList()
+            ));
+        }
+
+        return Response.ok(FingerprintDetailsResponse.create(
+                fingerprint, true, parameterResponses, resolutions, parameters.shareable()
+        )).build();
+    }
+
+    @GET
+    @Path("/fingerprints/compare")
+    @Operation(operationId = "compareDot11Fingerprints", summary = "Compare two access point fingerprints",
+            description = "Returns, for every parameter that fingerprints are built from, the value of both "
+                    + "fingerprints as the selected taps reported them, whether the values differ and the decoded "
+                    + "fields that differ, and for every resolution whether the two are the same fingerprint at it. "
+                    + "Use it to find the element of the frames of an access point that made its fingerprint change.")
+    @ApiResponse(responseCode = "200", description = "Comparison returned. It holds no parameters unless the parameters of both fingerprints are known.",
+            content = @Content(schema = @Schema(implementation = FingerprintComparisonResponse.class)))
+    @ApiResponse(responseCode = "400", description = "One of the two is not a fingerprint.", content = @Content)
+    public Response compareFingerprints(@Parameter(hidden = true) @Context SecurityContext sc,
+                                        @Parameter(description = "A fingerprint, 64 hexadecimal characters.") @QueryParam("left") String left,
+                                        @Parameter(description = "The fingerprint to compare it to, 64 hexadecimal characters.") @QueryParam("right") String right,
+                                        @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and no parameters are found.") @QueryParam("taps") String taps) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+        List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
+
+        if (!FingerprintParameters.isFingerprint(left) || !FingerprintParameters.isFingerprint(right)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Map<String, FingerprintParameters> known = nzyme.getDot11().fingerprints()
+                .findParameters(List.of(left, right), tapUuids);
+        FingerprintParameters leftParameters = known.get(left);
+        FingerprintParameters rightParameters = known.get(right);
+
+        if (leftParameters == null || rightParameters == null) {
+            return Response.ok(FingerprintComparisonResponse.create(
+                    left, right, leftParameters != null, rightParameters != null, List.of(), List.of(), null
+            )).build();
+        }
+
+        return Response.ok(FingerprintComparisons.between(leftParameters, rightParameters)).build();
+    }
+
+    private static FingerprintParameterReferenceResponse fingerprintParameterReference(FingerprintParameter parameter) {
+        return FingerprintParameterReferenceResponse.create(parameter.id(), parameter.title());
     }
 
     @GET

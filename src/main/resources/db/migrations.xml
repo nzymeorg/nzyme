@@ -15046,4 +15046,114 @@
         </rollback>
     </changeSet>
 
+    <changeSet id="create_dot11_fingerprints" author="lennartkoopmann">
+        <createTable tableName="dot11_fingerprints">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="fingerprint" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="parameters" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <createIndex tableName="dot11_fingerprints" indexName="dot11_fingerprints_fingerprint_tap_uuid_idx" unique="true">
+            <column name="fingerprint" />
+            <column name="tap_uuid" />
+        </createIndex>
+        <createIndex tableName="dot11_fingerprints" indexName="dot11_fingerprints_tap_uuid_last_seen_idx">
+            <column name="tap_uuid" />
+            <column name="last_seen" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="add_fingerprint_resolution_to_dot11_monitored_networks" author="lennartkoopmann">
+        <addColumn tableName="dot11_monitored_networks">
+            <column name="dconf_fingerprint_resolution" type="varchar(16)" defaultValue="HIGH">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_fingerprint_frame_types_to_dot11_bssids" author="lennartkoopmann">
+        <sql>
+            ALTER TABLE dot11_bssids ADD COLUMN fingerprint_frame_types smallint[];
+        </sql>
+    </changeSet>
+
+    <changeSet id="delete_dot11_fingerprints_of_earlier_hashing" author="lennartkoopmann">
+        <sql>DELETE FROM dot11_fingerprints;</sql>
+    </changeSet>
+
+    <changeSet id="add_lower_resolutions_to_dot11_fingerprints" author="lennartkoopmann">
+        <addColumn tableName="dot11_fingerprints">
+            <column name="fingerprint_medium" type="varchar(64)" />
+            <column name="fingerprint_low" type="varchar(64)" />
+        </addColumn>
+
+        <createIndex tableName="dot11_fingerprints" indexName="dot11_fingerprints_fingerprint_medium_idx">
+            <column name="fingerprint_medium" />
+        </createIndex>
+        <createIndex tableName="dot11_fingerprints" indexName="dot11_fingerprints_fingerprint_low_idx">
+            <column name="fingerprint_low" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="rebuild_dot11_monitored_network_fingerprints" author="lennartkoopmann">
+        <validCheckSum>9:b2efc0c2efb5f762dd53f9e42a1b66ec</validCheckSum>
+
+        <sql>
+            UPDATE dot11_monitored_networks SET enabled = false
+            WHERE id IN (SELECT monitored_network_id FROM dot11_monitored_networks_bssids);
+
+            DELETE FROM dot11_monitored_networks_fingerprints;
+        </sql>
+
+        <dropColumn tableName="dot11_monitored_networks" columnName="dconf_fingerprint_resolution" />
+
+        <addColumn tableName="dot11_monitored_networks_bssids">
+            <column name="fingerprint_resolution" type="varchar(16)" defaultValue="HIGH">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+
+        <addColumn tableName="dot11_monitored_networks_fingerprints">
+            <column name="parameters" type="jsonb" />
+            <column name="frame_types" type="smallint" defaultValueNumeric="3">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="delete_dot11_fingerprints_of_earlier_parameters" author="lennartkoopmann">
+        <sql>DELETE FROM dot11_fingerprints;</sql>
+    </changeSet>
+
+    <changeSet id="rework_dot11_fingerprints_indexes" author="lennartkoopmann">
+        <sql>
+            ALTER INDEX dot11_fingerprints_fingerprint_tap_uuid_idx RENAME TO dot11_fingerprints_fingerprint_tap_uuid_key;
+        </sql>
+
+        <dropIndex tableName="dot11_fingerprints" indexName="dot11_fingerprints_tap_uuid_last_seen_idx" />
+        <createIndex tableName="dot11_fingerprints" indexName="dot11_fingerprints_tap_uuid_idx">
+            <column name="tap_uuid" />
+        </createIndex>
+
+        <createIndex tableName="dot11_monitored_networks_fingerprints"
+                     indexName="dot11_monitored_networks_fingerprints_bssid_id_idx">
+            <column name="monitored_network_bssid_id" />
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

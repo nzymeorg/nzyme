@@ -1,5 +1,9 @@
 package app.nzyme.core.tables.dot11;
 
+import app.nzyme.core.dot11.fingerprints.FingerprintParameter;
+import app.nzyme.core.dot11.fingerprints.FingerprintParameters;
+import app.nzyme.core.dot11.fingerprints.FingerprintResolution;
+import app.nzyme.core.dot11.fingerprints.Fingerprints;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
@@ -23,6 +27,7 @@ import app.nzyme.core.util.MetricNames;
 import app.nzyme.core.util.Tools;
 import app.nzyme.plugin.Subsystem;
 import tools.jackson.databind.ObjectMapper;
+import com.google.common.base.Suppliers;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
@@ -39,6 +44,7 @@ import jakarta.annotation.Nullable;
 import java.sql.Types;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.Supplier;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -47,6 +53,7 @@ public class Dot11Table implements DataTable {
     private static final Logger LOG = LogManager.getLogger(Dot11Table.class);
 
     private static final String SSID_SAVEPOINT = "ssid";
+    private static final String FINGERPRINTS_SAVEPOINT = "fingerprints";
     private static final int CHECKS_WAIT_SECONDS = 30;
 
     private final TablesService tablesService;
@@ -91,8 +98,22 @@ public class Dot11Table implements DataTable {
 
             // Alerts are raised once the report is stored.
             tablesService.getNzyme().getDatabase().useTransaction(handle -> {
+                Fingerprints fingerprints = tablesService.getNzyme().getDot11().fingerprints();
+                StorageErrors.isolated(handle, FINGERPRINTS_SAVEPOINT,
+                        () -> {
+                            List<String> stored = fingerprints
+                                    .store(handle, tap.get().uuid(), timestamp, report.fingerprintParameters());
+                            // A late report leaves the last seen time behind, and the next report has to move it.
+                            if (!ReportIntake.isLate(timestamp, DateTime.now())) {
+                                ReportIntake.afterStored(() -> fingerprints.markStored(stored));
+                            }
+                        },
+                        e -> LOG.error("Could not write fingerprint parameters that tap [{}] reported. Skipping them.",
+                                tap.get().uuid(), e));
+
                 try (Timer.Context ignored2 = bssidReportTimer.time()) {
-                    writeBSSIDs(handle, tap.get(), timestamp, report.bssids(), tap.get().organizationId(), tap.get().tenantId());
+                    writeBSSIDs(handle, tap.get(), timestamp, report.bssids(), report.fingerprintParameters(),
+                            tap.get().organizationId(), tap.get().tenantId());
                 }
 
                 try (Timer.Context ignored2 = clientsReportTimer.time()) {
@@ -188,6 +209,7 @@ public class Dot11Table implements DataTable {
 
     private void writeBSSIDs(Handle handle, Tap tap, DateTime timestamp,
                             Map<String, Dot11BSSIDReport> bssids,
+                            @Nullable Map<String, Map<String, String>> fingerprintParameters,
                             UUID organizationId,
                             UUID tenantId) {
         // Collect all monitored SSIDs and their attributes.
@@ -202,20 +224,31 @@ public class Dot11Table implements DataTable {
 
             monitoredSSIDNames.add(s.ssid());
 
+            Map<Long, List<Fingerprints.ExpectedFingerprint>> expectedFingerprints = Maps.newHashMap();
+            for (Dot11.ExpectedFingerprintOfBSSID f : nzyme.getDot11().findExpectedFingerprintsOfMonitoredNetwork(s.id())) {
+                expectedFingerprints.computeIfAbsent(f.bssidId(), id -> Lists.newArrayList())
+                        .add(new Fingerprints.ExpectedFingerprint(f.fingerprint(), f.parameters(), f.frameTypes()));
+            }
+
             Map<String, PreLoadedMonitoredBSSID> preLoadedBSSIDs = Maps.newHashMap();
             for (MonitoredBSSID b : nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(s.id())) {
-                List<String> fingerprints = Lists.newArrayList();
-                for (MonitoredFingerprint f : nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(b.id())) {
-                    fingerprints.add(f.fingerprint());
-                }
+                List<Long> ids = Lists.newArrayList(b.id());
+                List<Fingerprints.ExpectedFingerprint> fingerprints =
+                        Lists.newArrayList(expectedFingerprints.getOrDefault(b.id(), List.of()));
 
-                // Two requests at the same time can have stored a BSSID twice. Both rows count.
+                // Two requests at the same time can have stored a BSSID twice. Both rows count, at the lower of
+                // their resolutions.
+                FingerprintResolution resolution = b.fingerprintResolution();
                 PreLoadedMonitoredBSSID existing = preLoadedBSSIDs.get(b.bssid());
                 if (existing != null) {
+                    ids.addAll(existing.ids());
                     fingerprints.addAll(existing.fingerprints());
+                    if (existing.fingerprintResolution().compareTo(resolution) > 0) {
+                        resolution = existing.fingerprintResolution();
+                    }
                 }
 
-                preLoadedBSSIDs.put(b.bssid(), PreLoadedMonitoredBSSID.create(b.bssid(), fingerprints));
+                preLoadedBSSIDs.put(b.bssid(), PreLoadedMonitoredBSSID.create(b.bssid(), ids, resolution, fingerprints));
             }
 
             List<Integer> preLoadedChannels = Lists.newArrayList();
@@ -267,12 +300,20 @@ public class Dot11Table implements DataTable {
         }
 
         List<SSIDProcessingTask> ssidProcessingTasks = Lists.newArrayList();
+        Map<String, Map<String, Integer>> frameTypesOfBSSIDs = Maps.newHashMap();
+        ReportedFingerprints reportedFingerprints = new ReportedFingerprints(
+                frameTypesOfBSSIDs,
+                fingerprintParameters,
+                Suppliers.memoize(() -> nzyme.getTapManager()
+                        .findAllTapUuidsIncludingDeleted(tap.organizationId(), tap.tenantId()))
+        );
 
         for (Map.Entry<String, Dot11BSSIDReport> entry : bssids.entrySet()) {
             String bssid = entry.getKey();
             Dot11BSSIDReport report = entry.getValue();
+            frameTypesOfBSSIDs.put(bssid, fingerprintFrameTypes(report));
 
-            String[] fingerprintsArr = report.fingerprints().toArray(new String[0]);
+            String[] fingerprintsArr = Fingerprints.reported(report.fingerprints()).toArray(new String[0]);
 
             // A name that is empty once sanitized is no name. Its frames belong to the hidden network.
             long hiddenSSIDFrames = count(report.hiddenSSIDFrames());
@@ -289,17 +330,18 @@ public class Dot11Table implements DataTable {
             }
 
             HiddenNetwork hiddenNetwork = HiddenNetwork.of(hiddenNetworks, om);
-            ReportIntake.afterStored(() -> checkHiddenNetworks(nzyme, monitoredSSIDs, bssid, hiddenNetworks, tap));
+            ReportIntake.afterStored(() -> checkHiddenNetworks(nzyme, monitoredSSIDs, bssid, hiddenNetworks, reportedFingerprints, tap));
 
             long bssidDatabaseId = handle.createQuery(
                     "INSERT INTO dot11_bssids(tap_uuid, bssid, oui, " +
                             "signal_strength_average, signal_strength_max, signal_strength_min, " +
-                            "hidden_ssid_frames, fingerprints, declared_frequencies, " +
+                            "hidden_ssid_frames, fingerprints, fingerprint_frame_types, declared_frequencies, " +
                             "hidden_beacon_advertisements, hidden_proberesp_advertisements, " +
                             "hidden_channel_statistics, hidden_signal_histogram, hidden_declared_frequencies, " +
                             "created_at) VALUES(:tap_uuid, :bssid, NULL, " +
                             ":signal_strength_average, :signal_strength_max, :signal_strength_min, " +
-                            ":hidden_ssid_frames, :fingerprints, CAST(:declared_frequencies AS jsonb), " +
+                            ":hidden_ssid_frames, :fingerprints, :fingerprint_frame_types, " +
+                            "CAST(:declared_frequencies AS jsonb), " +
                             ":hidden_beacon_advertisements, :hidden_proberesp_advertisements, " +
                             "CAST(:hidden_channel_statistics AS jsonb), CAST(:hidden_signal_histogram AS jsonb), " +
                             "CAST(:hidden_declared_frequencies AS jsonb), :created_at) RETURNING id")
@@ -315,6 +357,8 @@ public class Dot11Table implements DataTable {
                     .bind("signal_strength_min", report.signalStrength().min())
                     .bind("hidden_ssid_frames", hiddenSSIDFrames)
                     .bindBySqlType("fingerprints", fingerprintsArr, Types.ARRAY)
+                    .bindBySqlType("fingerprint_frame_types",
+                            Fingerprints.frameTypes(report.fingerprints(), report.fingerprintFrameTypes()), Types.ARRAY)
                     .bind("declared_frequencies", declaredFrequenciesJson(
                             declaredFrequencies(report.declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_BSSID)
                     ))
@@ -400,7 +444,35 @@ public class Dot11Table implements DataTable {
                             task.bssid(), tap.uuid(), e));
         }
 
-        ReportIntake.afterStored(() -> checkSSIDs(nzyme, monitoredSSIDNames, monitoredSSIDs, checks));
+        ReportIntake.afterStored(() -> checkSSIDs(nzyme, monitoredSSIDNames, monitoredSSIDs, reportedFingerprints, checks));
+    }
+
+    /*
+     * What a report says about its fingerprints, for the checks that run once it is stored: the frames each
+     * fingerprint of a BSSID was built from, as far as the tap reported them, and the parameters. The taps of the
+     * tenant are only looked up for a fingerprint the report holds no parameters for: they are the same whichever
+     * tap of the tenant reported them, also one that was deleted since.
+     */
+    private record ReportedFingerprints(Map<String, Map<String, Integer>> frameTypesOfBSSIDs,
+                                        @Nullable Map<String, Map<String, String>> parameters,
+                                        Supplier<List<UUID>> tapsOfTenant) {
+
+        Map<String, Integer> frameTypes(String bssid) {
+            return frameTypesOfBSSIDs.getOrDefault(bssid, Map.of());
+        }
+
+    }
+
+    private static Map<String, Integer> fingerprintFrameTypes(Dot11BSSIDReport report) {
+        Map<String, Integer> frameTypes = Maps.newHashMap();
+        Short[] reported = Fingerprints.frameTypes(report.fingerprints(), report.fingerprintFrameTypes());
+        if (reported != null) {
+            for (int i = 0; i < reported.length; i++) {
+                frameTypes.merge(report.fingerprints().get(i), (int) reported[i], (a, b) -> a | b);
+            }
+        }
+
+        return frameTypes;
     }
 
     private Optional<SSIDCheck> writeSSID(Handle handle, SSIDProcessingTask task) {
@@ -418,7 +490,7 @@ public class Dot11Table implements DataTable {
         Double[] ratesArr = task.ssidReport().rates().toArray(new Double[0]);
         String[] infraArr = task.ssidReport().infrastructureTypes().toArray(new String[0]);
         Boolean[] wpsArr = task.ssidReport().wps().toArray(new Boolean[0]);
-        String[] fingerprintsArr = task.ssidReport().fingerprints().toArray(new String[0]);
+        String[] fingerprintsArr = Fingerprints.reported(task.ssidReport().fingerprints()).toArray(new String[0]);
         String securitySettingsJson = om.writeValueAsString(task.ssidReport().security());
         Map<Integer, Long> declaredFrequencies = declaredFrequencies(
                 task.ssidReport().declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_SSID
@@ -503,12 +575,13 @@ public class Dot11Table implements DataTable {
     private void checkSSIDs(NzymeNode nzyme,
                             List<String> monitoredSSIDNames,
                             Map<String, PreLoadedMonitoredSSID> monitoredSSIDs,
+                            ReportedFingerprints reportedFingerprints,
                             List<SSIDCheck> checks) {
         CountDownLatch latch = new CountDownLatch(checks.size());
         for (SSIDCheck check : checks) {
             tablesService.getProcessorPool().submit(ObservationTime.keep(() -> {
                 try {
-                    checkSSID(nzyme, monitoredSSIDNames, monitoredSSIDs, check);
+                    checkSSID(nzyme, monitoredSSIDNames, monitoredSSIDs, reportedFingerprints, check);
                 } catch (Exception e) {
                     LOG.error("Could not check SSID of BSSID [{}].", check.task().bssid(), e);
                 } finally {
@@ -534,6 +607,7 @@ public class Dot11Table implements DataTable {
     private void checkSSID(NzymeNode nzyme,
                            List<String> monitoredSSIDNames,
                            Map<String, PreLoadedMonitoredSSID> monitoredSSIDs,
+                           ReportedFingerprints reportedFingerprints,
                            SSIDCheck check) {
         String ssid = check.ssid();
 
@@ -627,7 +701,7 @@ public class Dot11Table implements DataTable {
                 }
             } else {
                 checkFingerprints(nzyme, monitoredSSID, monitoredBSSID, check.task().bssid(),
-                        check.task().ssidReport().fingerprints(), check.task().tap());
+                        check.task().ssidReport().fingerprints(), reportedFingerprints, check.task().tap());
             }
 
             checkChannels(nzyme, monitoredSSID, check.declaredFrequencies().keySet(), check.task().tap());
@@ -640,6 +714,7 @@ public class Dot11Table implements DataTable {
                                      Map<String, PreLoadedMonitoredSSID> monitoredSSIDs,
                                      String bssid,
                                      List<Dot11AdvertisedNetworkReport> hiddenNetworks,
+                                     ReportedFingerprints reportedFingerprints,
                                      Tap tap) {
         if (hiddenNetworks.isEmpty()) {
             return;
@@ -653,7 +728,8 @@ public class Dot11Table implements DataTable {
 
             for (Dot11AdvertisedNetworkReport hiddenNetwork : hiddenNetworks) {
                 try {
-                    checkFingerprints(nzyme, monitoredSSID, monitoredBSSID, bssid, hiddenNetwork.fingerprints(), tap);
+                    checkFingerprints(nzyme, monitoredSSID, monitoredBSSID, bssid, hiddenNetwork.fingerprints(),
+                            reportedFingerprints, tap);
                     checkChannels(nzyme, monitoredSSID, declaredFrequencies(
                             hiddenNetwork.declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_SSID
                     ).keySet(), tap);
@@ -670,30 +746,77 @@ public class Dot11Table implements DataTable {
                                    PreLoadedMonitoredBSSID monitoredBSSID,
                                    String bssid,
                                    List<String> fingerprints,
+                                   ReportedFingerprints reported,
                                    Tap tap) {
         if (!monitoredSSID.enabledUnexpectedFingerprint()) {
             return;
         }
 
-        for (String observedFingerprint : fingerprints) {
-            if (!monitoredBSSID.fingerprints().contains(observedFingerprint)) {
-                Map<String, String> attributes = Maps.newHashMap();
-                attributes.put("bssid", bssid);
-                attributes.put("fingerprint", observedFingerprint);
-
-                nzyme.getDetectionAlertService().raiseAlert(
-                        tap.organizationId(),
-                        tap.tenantId(),
-                        monitoredSSID.uuid(),
-                        AlertOrigin.tap(tap.uuid()),
-                        DetectionType.DOT11_MONITOR_FINGERPRINT,
-                        Subsystem.DOT11,
-                        "Monitored network \"" + monitoredSSID.ssid() + "\" advertised " +
-                                "with unexpected fingerprint \"" + observedFingerprint + "\".",
-                        attributes,
-                        Set.of("bssid", "fingerprint")
-                );
+        for (String observedFingerprint : Fingerprints.reported(fingerprints)) {
+            int observedFrameTypes = reported.frameTypes(bssid).getOrDefault(observedFingerprint, 0);
+            if (Fingerprints.isExpectedAsReported(observedFingerprint, observedFrameTypes, monitoredBSSID.fingerprints())) {
+                continue;
             }
+
+            // An unexpected fingerprint that cannot be compared is still one to alert on.
+            Fingerprints.ExpectedComparison comparison;
+            try {
+                // The report holds the parameters of its fingerprints, unless the tap had too many of them.
+                FingerprintParameters observedParameters = Fingerprints
+                        .reportedParameters(observedFingerprint, reported.parameters())
+                        .orElseGet(() -> nzyme.getDot11().fingerprints()
+                                .findParameters(List.of(observedFingerprint), reported.tapsOfTenant().get())
+                                .get(observedFingerprint));
+
+                List<Fingerprints.ExpectedFingerprint> expected = monitoredBSSID.fingerprints();
+                if (observedParameters != null && monitoredBSSID.fingerprintResolution() == FingerprintResolution.HIGH) {
+                    expected = nzyme.getDot11().findExpectedFingerprintsWithParameters(monitoredBSSID.ids());
+                }
+
+                comparison = nzyme.getDot11().fingerprints().compareToExpected(
+                        observedFingerprint, observedFrameTypes, observedParameters, expected,
+                        monitoredBSSID.fingerprintResolution()
+                );
+            } catch (Exception e) {
+                LOG.error("Could not compare fingerprint [{}] of BSSID [{}] to the expected ones.", observedFingerprint, bssid, e);
+                comparison = new Fingerprints.ExpectedComparison(false, null, List.of());
+            }
+
+            if (comparison.matches()) {
+                continue;
+            }
+
+            Map<String, String> attributes = Maps.newHashMap();
+            attributes.put("bssid", bssid);
+            attributes.put("fingerprint", observedFingerprint);
+            attributes.put("resolution", monitoredBSSID.fingerprintResolution().name());
+            if (observedFrameTypes != 0) {
+                attributes.put("frame_types", String.valueOf(observedFrameTypes));
+            }
+
+            String difference = "";
+            if (comparison.closest() != null) {
+                String changed = comparison.differences().stream()
+                        .map(FingerprintParameter::title)
+                        .collect(Collectors.joining(", "));
+                attributes.put("closest_expected_fingerprint", comparison.closest());
+                attributes.put("changed_parameters", changed);
+
+                difference = " It differs from expected fingerprint \"" + comparison.closest() + "\" in: " + changed + ".";
+            }
+
+            nzyme.getDetectionAlertService().raiseAlert(
+                    tap.organizationId(),
+                    tap.tenantId(),
+                    monitoredSSID.uuid(),
+                    AlertOrigin.tap(tap.uuid()),
+                    DetectionType.DOT11_MONITOR_FINGERPRINT,
+                    Subsystem.DOT11,
+                    "Monitored network \"" + monitoredSSID.ssid() + "\" advertised " +
+                            "with unexpected fingerprint \"" + observedFingerprint + "\"." + difference,
+                    attributes,
+                    Set.of("bssid", "fingerprint")
+            );
         }
     }
 

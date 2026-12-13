@@ -25,6 +25,10 @@ public abstract class MonitoredBSSIDDetailsResponse {
     @JsonProperty("is_online")
     public abstract boolean isOnline();
 
+    @Schema(description = "The resolution at which fingerprints recorded for this BSSID are compared to the expected ones.", allowableValues = {"HIGH", "MEDIUM", "LOW"})
+    @JsonProperty("fingerprint_resolution")
+    public abstract String fingerprintResolution();
+
     @JsonProperty("fingerprints")
     public abstract List<MonitoredFingerprintResponse> fingerprints();
 
@@ -34,12 +38,13 @@ public abstract class MonitoredBSSIDDetailsResponse {
     @JsonProperty("access_point")
     public abstract BssidAccessPointResponse accessPoint();
 
-    public static MonitoredBSSIDDetailsResponse create(UUID ssidUUID, UUID uuid, Dot11MacAddressResponse mac, boolean isOnline, List<MonitoredFingerprintResponse> fingerprints, @Nullable BssidAccessPointResponse accessPoint) {
+    public static MonitoredBSSIDDetailsResponse create(UUID ssidUUID, UUID uuid, Dot11MacAddressResponse mac, boolean isOnline, String fingerprintResolution, List<MonitoredFingerprintResponse> fingerprints, @Nullable BssidAccessPointResponse accessPoint) {
         return builder()
                 .ssidUUID(ssidUUID)
                 .uuid(uuid)
                 .mac(mac)
                 .isOnline(isOnline)
+                .fingerprintResolution(fingerprintResolution)
                 .fingerprints(fingerprints)
                 .accessPoint(accessPoint)
                 .build();
@@ -59,6 +64,7 @@ public abstract class MonitoredBSSIDDetailsResponse {
 
         public abstract Builder isOnline(boolean isOnline);
 
+        public abstract Builder fingerprintResolution(String fingerprintResolution);
         public abstract Builder fingerprints(List<MonitoredFingerprintResponse> fingerprints);
 
         public abstract Builder accessPoint(BssidAccessPointResponse accessPoint);

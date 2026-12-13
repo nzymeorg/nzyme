@@ -46,7 +46,7 @@ public enum TableClass {
                     "tap_captures", "bus_channels", "health_indicators", "registry", "context_mac_addresses",
                     "database_usage_snapshots",
                     "context_mac_addresses_transparent", "auth_users", "dot11_known_networks",
-                    "dot11_known_hidden_access_points", "monitors",
+                    "dot11_known_hidden_access_points", "dot11_fingerprints", "monitors",
                     "beacons", "beacon_sources", "beacon_exclusions", "recon_scan_targets", "recon_scans",
                     "dot11_disco_anomalies",
                     "detection_alerts", "detection_alert_attributes", "detection_alert_timeline", "certificates",

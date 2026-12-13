@@ -1,5 +1,9 @@
 package app.nzyme.core.rest.resources.dot11;
 
+import app.nzyme.core.database.TooMuchDataException;
+import app.nzyme.core.dot11.fingerprints.FingerprintParameters;
+import app.nzyme.core.dot11.fingerprints.FingerprintResolution;
+import app.nzyme.core.dot11.fingerprints.Fingerprints;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.detection.alerts.DetectionType;
@@ -31,6 +35,7 @@ import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
 import tools.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import info.debatty.java.stringsimilarity.JaroWinkler;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
@@ -236,7 +241,18 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         for (MonitoredBSSID bssid : monitoredBSSIDs) {
             List<MonitoredFingerprintResponse> fingerprints = Lists.newArrayList();
             for (MonitoredFingerprint fp : nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(bssid.id())) {
-                fingerprints.add(MonitoredFingerprintResponse.create(fp.uuid(), fp.fingerprint()));
+                Optional<FingerprintParameters> parameters = nzyme.getDot11().fingerprints()
+                        .parseStoredParameters(fp.fingerprint(), fp.parameters());
+
+                fingerprints.add(MonitoredFingerprintResponse.create(
+                        fp.uuid(),
+                        fp.fingerprint(),
+                        parameters.map(p -> p.fingerprint(FingerprintResolution.MEDIUM)).orElse(null),
+                        parameters.map(p -> p.fingerprint(FingerprintResolution.LOW)).orElse(null),
+                        (fp.frameTypes() & Fingerprints.IN_BEACONS) != 0,
+                        (fp.frameTypes() & Fingerprints.IN_PROBE_RESPONSES) != 0,
+                        parameters.isPresent()
+                ));
             }
 
             boolean isOnline = nzyme.getDot11()
@@ -264,6 +280,7 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                                     .orElse(null)
                     ),
                     isOnline,
+                    bssid.fingerprintResolution().name(),
                     fingerprints,
                     accessPoints.containsKey(bssid.bssid())
                             ? BssidAccessPointResponse.create(accessPoints.get(bssid.bssid())) : null
@@ -611,11 +628,14 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
             description = "Adds a fingerprint that the BSSID is expected to produce. A fingerprint is a 64 character "
                     + "hash that Nzyme calculates from the tagged parameters of the beacon and probe response frames "
                     + "of an access point. List every fingerprint an expected BSSID produces, because Nzyme alerts on "
-                    + "any fingerprint that is not listed. Requires the dot11_monitoring_manage feature permission.",
+                    + "any fingerprint that is not listed. The fingerprint is given at the high resolution. If a tap "
+                    + "of the tenant has reported its parameters, they are stored with it and it can be compared at "
+                    + "the lower resolutions too. Otherwise it is only compared at the high resolution. "
+                    + "Requires the dot11_monitoring_manage feature permission.",
             externalDocs = @ExternalDocumentation(description = "WiFi fingerprinting in the Nzyme documentation",
                     url = "https://go.nzyme.org/wifi-fingerprinting"))
     @ApiResponse(responseCode = "201", description = "Fingerprint added.", content = @Content)
-    @ApiResponse(responseCode = "400", description = "The fingerprint is not 64 characters long or is already monitored for this BSSID.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The fingerprint is not 64 hexadecimal characters, is already expected for this BSSID in the given frames, or is expected in neither beacons nor probe responses.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Monitored network or BSSID not found, or not accessible by the calling user.", content = @Content)
     public Response createMonitoredBSSIDFingerprint(@Parameter(hidden = true) @Context SecurityContext sc,
                                                     @Parameter(description = "Monitored network UUID.") @PathParam("ssid_uuid") UUID ssidUUID,
@@ -640,20 +660,33 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        if (req.fingerprint().length() != 64) {
+        int frameTypes = (!Boolean.FALSE.equals(req.inBeacons()) ? Fingerprints.IN_BEACONS : 0)
+                | (!Boolean.FALSE.equals(req.inProbeResponses()) ? Fingerprints.IN_PROBE_RESPONSES : 0);
+        if (!FingerprintParameters.isFingerprint(req.fingerprint()) || frameTypes == 0) {
             return Response.status(Response.Status.BAD_REQUEST).build();
         }
 
-        List<String> existingFingerprints = Lists.newArrayList();
-        for (MonitoredFingerprint fp : nzyme.getDot11().findMonitoredFingerprintsOfMonitoredBSSID(bssidId.get())) {
-            existingFingerprints.add(fp.fingerprint());
-        }
+        String parameters = nzyme.getDot11().fingerprints()
+                .findStoredParameters(List.of(req.fingerprint()), tapsOfTenant(ssid.get()))
+                .get(req.fingerprint());
 
-        if (existingFingerprints.contains(req.fingerprint())) {
-            return Response.status(Response.Status.BAD_REQUEST).build();
-        }
+        Optional<MonitoredFingerprint> existing = nzyme.getDot11()
+                .findMonitoredFingerprintsOfMonitoredBSSID(bssidId.get())
+                .stream()
+                .filter(fp -> fp.fingerprint().equals(req.fingerprint()))
+                .findFirst();
 
-        nzyme.getDot11().createdMonitoredBSSIDFingerprint(bssidId.get(), req.fingerprint());
+        if (existing.isPresent()) {
+            // Expected already, but not in all of these frames or without its parameters: adding it again adds those.
+            boolean addsParameters = existing.get().parameters() == null && parameters != null;
+            if ((existing.get().frameTypes() & frameTypes) == frameTypes && !addsParameters) {
+                return Response.status(Response.Status.BAD_REQUEST).build();
+            }
+
+            nzyme.getDot11().extendMonitoredBSSIDFingerprint(bssidId.get(), req.fingerprint(), parameters, frameTypes);
+        } else {
+            nzyme.getDot11().createMonitoredBSSIDFingerprint(bssidId.get(), req.fingerprint(), parameters, frameTypes);
+        }
 
         nzyme.getDot11().bumpMonitoredSSIDUpdatedAt(ssid.get().id());
 
@@ -945,6 +978,11 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         return Response.ok().build();
     }
 
+    // Parameters are the same whichever tap of the tenant reported them, also one that was deleted since.
+    private List<UUID> tapsOfTenant(MonitoredSSID ssid) {
+        return nzyme.getTapManager().findAllTapUuidsIncludingDeleted(ssid.organizationId(), ssid.tenantId());
+    }
+
     @GET
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/ssids/show/{uuid}/import/data")
@@ -958,7 +996,6 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
     @ApiResponse(responseCode = "404", description = "Monitored network not found or not accessible by the calling user.", content = @Content)
     public Response getImportData(@Parameter(hidden = true) @Context SecurityContext sc, @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID uuid) {
         AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
-        List<UUID> allAccessibleTapUUIDs = parseAndValidateTapIds(authenticatedUser, nzyme, "*");
 
         Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(uuid);
 
@@ -970,11 +1007,40 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
+
+        // An administrator can have taps of other tenants selected. Those say nothing about this network.
+        Set<UUID> tapsOfTenant = Sets.newHashSet(tapsOfTenant(ssid.get()));
+        List<UUID> allAccessibleTapUUIDs = parseAndValidateTapIds(authenticatedUser, nzyme, "*")
+                .stream()
+                .filter(tapsOfTenant::contains)
+                .toList();
+
         List<MonitoredBSSID> monitoredBSSIDs = nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(ssid.get().id());
         List<BSSIDImportDataResponse> bssidsResponse = Lists.newArrayList();
         for (String bssid : nzyme.getDot11().findBSSIDsAdvertisingSSID(ssid.get().ssid(), allAccessibleTapUUIDs)) {
             MonitoredBSSID monitoredBSSID = null;
             List<String> monitoredFingerprints = Lists.newArrayList();
+
+            // Anyone can send frames in the name of a BSSID, with more fingerprints than can be read. The others
+            // can still be imported.
+            List<Fingerprints.Observation> observations;
+            boolean unavailable = false;
+            try {
+                observations = nzyme.getDot11().fingerprints()
+                        .findObservationsOfBSSID(bssid, TimeRangeFactory.oneDay(), allAccessibleTapUUIDs);
+            } catch (TooMuchDataException e) {
+                observations = List.of();
+                unavailable = true;
+            }
+
+            boolean limited = observations.size() > Fingerprints.MAX_FINGERPRINTS_OF_BSSID;
+            if (limited) {
+                observations = observations.subList(0, Fingerprints.MAX_FINGERPRINTS_OF_BSSID);
+            }
+
+            Set<String> withParameters = nzyme.getDot11().fingerprints().findParameters(
+                    observations.stream().map(Fingerprints.Observation::fingerprint).toList(), allAccessibleTapUUIDs
+            ).keySet();
             for (MonitoredBSSID b : monitoredBSSIDs) {
                 if (b.bssid().equals(bssid)) {
                     monitoredBSSID = b;
@@ -987,14 +1053,14 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
             }
 
             List<FingerprintImportDataResponse> fingerprints = Lists.newArrayList();
-            for (String fingerprint : nzyme.getDot11()
-                    .findFingerprintsOfBSSID(bssid, TimeRangeFactory.oneDay(), allAccessibleTapUUIDs)) {
-                if (fingerprint != null) {
-                    fingerprints.add(FingerprintImportDataResponse.create(
-                            fingerprint,
-                            monitoredFingerprints.contains(fingerprint)
-                    ));
-                }
+            for (Fingerprints.Observation observation : observations) {
+                fingerprints.add(FingerprintImportDataResponse.create(
+                        observation.fingerprint(),
+                        monitoredFingerprints.contains(observation.fingerprint()),
+                        observation.inBeacons(),
+                        observation.inProbeResponses(),
+                        withParameters.contains(observation.fingerprint())
+                ));
             }
 
             Optional<MacAddressContextEntry> ctx = nzyme.getContextService().findMacAddressContext(
@@ -1013,7 +1079,10 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                             ).orElse(null)
                     ),
                     fingerprints,
-                    monitoredBSSID != null
+                    monitoredBSSID != null,
+                    limited,
+                    Fingerprints.MAX_FINGERPRINTS_OF_BSSID,
+                    unavailable
             ));
         }
 
@@ -1073,7 +1142,10 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         long entries = (long) req.bssids().size() + req.channels().size() + req.securitySuites().size();
         for (ImportMonitoredNetworkDataBSSIDRequest bssid : req.bssids()) {
             if (bssid == null || !Tools.isValidMacAddress(bssid.bssid())
-                    || bssid.fingerprints().stream().anyMatch(f -> f == null || f.length() != 64)) {
+                    || bssid.fingerprints().stream().anyMatch(f -> !FingerprintParameters.isFingerprint(f))
+                    || (bssid.frameTypes() != null && bssid.frameTypes().values().stream().anyMatch(types ->
+                    types == null || types < Fingerprints.IN_BEACONS
+                            || types > (Fingerprints.IN_BEACONS | Fingerprints.IN_PROBE_RESPONSES)))) {
                 return Response.status(Response.Status.BAD_REQUEST).build();
             }
 
@@ -1097,6 +1169,11 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                 return Response.status(Response.Status.BAD_REQUEST).build();
             }
         }
+
+        // The parameters of a fingerprint are not taken from the request. They are what a tap of the tenant reported.
+        Map<String, String> parametersOfFingerprints = nzyme.getDot11().fingerprints().findStoredParameters(
+                req.bssids().stream().flatMap(bssid -> bssid.fingerprints().stream()).toList(), tapsOfTenant(ssid.get())
+        );
 
         // Two imports of the same network at the same time would both add what neither of them sees yet.
         nzyme.getDatabase().useTransaction(lock -> {
@@ -1129,6 +1206,8 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                 // Monitored BSSIDs are stored in upper case.
                 String mac = bssid.bssid().toUpperCase();
                 Set<String> fingerprints = Sets.newLinkedHashSet(bssid.fingerprints());
+                Map<String, Integer> frameTypes = bssid.frameTypes() == null ? Map.of() : bssid.frameTypes();
+                int both = Fingerprints.IN_BEACONS | Fingerprints.IN_PROBE_RESPONSES;
 
                 if (currentBSSIDs.contains(mac)) {
                     // Existing BSSID. Check if we need to add fingeprints.
@@ -1142,7 +1221,11 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
 
                     for (String fingerprint : fingerprints) {
                         if (!existingFingerprints.contains(fingerprint)) {
-                            nzyme.getDot11().createdMonitoredBSSIDFingerprint(bssidId, fingerprint);
+                            nzyme.getDot11().createMonitoredBSSIDFingerprint(bssidId, fingerprint,
+                                    parametersOfFingerprints.get(fingerprint), frameTypes.getOrDefault(fingerprint, both));
+                        } else if (frameTypes.containsKey(fingerprint)) {
+                            nzyme.getDot11().extendMonitoredBSSIDFingerprint(bssidId, fingerprint,
+                                    parametersOfFingerprints.get(fingerprint), frameTypes.get(fingerprint));
                         }
                     }
                 } else {
@@ -1151,7 +1234,8 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                     currentBSSIDs.add(mac);
 
                     for (String fingerprint : fingerprints) {
-                        nzyme.getDot11().createdMonitoredBSSIDFingerprint(bssidId, fingerprint);
+                        nzyme.getDot11().createMonitoredBSSIDFingerprint(bssidId, fingerprint,
+                                parametersOfFingerprints.get(fingerprint), frameTypes.getOrDefault(fingerprint, both));
                     }
                 }
             }
@@ -1284,6 +1368,48 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         }
 
         nzyme.getDot11().setChannelSwitchMonitorConfiguration(ssid.get().id(), (int) req.burstThreshold());
+
+        nzyme.getDot11().bumpMonitoredSSIDUpdatedAt(ssid.get().id());
+
+        return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/ssids/show/{uuid}/bssids/fingerprint-resolution")
+    @Operation(operationId = "updateMonitoredNetworkBssidFingerprintResolution", summary = "Set the fingerprint resolution of monitored BSSIDs",
+            description = "Sets the resolution at which the fingerprints recorded for the given BSSIDs of this "
+                    + "monitored network are compared to their expected fingerprints. A lower resolution leaves "
+                    + "out the parameters that change most often for the same access point, so it alerts less "
+                    + "often on such changes and tells fewer devices apart. Use it for access points that change "
+                    + "parameters on their own. An expected fingerprint whose parameters are not known is always "
+                    + "compared at the HIGH resolution. BSSIDs that are not part of the network are ignored. "
+                    + "Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Resolution set.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The resolution does not exist or more than 10,000 BSSIDs were given.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Monitored network not found or not accessible by the calling user.", content = @Content)
+    public Response setBSSIDFingerprintResolution(@Parameter(hidden = true) @Context SecurityContext sc,
+                                                  @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID uuid,
+                                                  @RequestBody(description = "The BSSIDs and the resolution: HIGH, MEDIUM or LOW.", required = true, content = @Content(mediaType = "application/json"))
+                                                  @Valid UpdateDot11MonitoredBSSIDsFingerprintResolutionRequest req) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(uuid);
+
+        if (ssid.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!entityAccessible(authenticatedUser, ssid.get())){
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        Optional<FingerprintResolution> resolution = FingerprintResolution.ofName(req.resolution());
+        if (resolution.isEmpty() || req.bssids().size() > MAX_IMPORT_ENTRIES || req.bssids().stream().anyMatch(Objects::isNull)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        nzyme.getDot11().setMonitoredBSSIDFingerprintResolution(ssid.get().id(), Sets.newHashSet(req.bssids()), resolution.get());
 
         nzyme.getDot11().bumpMonitoredSSIDUpdatedAt(ssid.get().id());
 

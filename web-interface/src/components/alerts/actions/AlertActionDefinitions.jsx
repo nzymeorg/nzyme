@@ -93,7 +93,8 @@ const AlertActionDefinitions = {
     confirmation: (t) => "Add fingerprint " + t.fingerprint + " to BSSID " + t.bssid + "?",
     success: "Fingerprint added.",
     run: (t, alert, onSuccess, onError) => dot11Service.createMonitoredBSSIDFingerprint(
-      t.network_uuid, t.bssid_uuid, t.fingerprint, onSuccess, onError)
+      t.network_uuid, t.bssid_uuid, t.fingerprint, t.in_beacons !== "false", t.in_probe_responses !== "false",
+      onSuccess, onError)
   },
 
   DOT11_ADD_CHANNEL: {
