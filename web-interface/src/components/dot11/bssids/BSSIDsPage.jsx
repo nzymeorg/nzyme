@@ -15,8 +15,16 @@ import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import {useUrlTimeRange} from "../../shared/timerange/TimeRangeSelector";
 import RenderConditionally from "../../misc/RenderConditionally";
 import onSaveFiltersAsMonitor from "../../shared/filtering/monitors/SaveMonitorCallback";
+import useUrlParams, {valueIn} from "../../shared/useUrlParams";
+import BSSIDFingerprintDistribution from "../fingerprints/BSSIDFingerprintDistribution";
+import {FINGERPRINT_RESOLUTIONS} from "../fingerprints/FingerprintResolutions";
 
 const dot11Service = new Dot11Service();
+
+const URL_OPTIONS = {
+  fingerprints: null,
+  fingerprints_resolution: "HIGH"
+};
 
 function BSSIDsPage() {
 
@@ -37,6 +45,10 @@ function BSSIDsPage() {
 
   const [orderColumn, setOrderColumn] = useState("signal_strength_average");
   const [orderDirection, setOrderDirection] = useState("DESC");
+
+  const [urlOptions, setUrlOptions] = useUrlParams(URL_OPTIONS);
+  const fingerprintAnalysis = urlOptions.fingerprints === "1";
+  const fingerprintResolution = valueIn(FINGERPRINT_RESOLUTIONS.map((r) => [r.id]), urlOptions.fingerprints_resolution, "HIGH");
 
   const PER_PAGE = 75;
   const [page, setPage] = useState(1);
@@ -88,7 +100,9 @@ function BSSIDsPage() {
                         setOrderColumn={setOrderColumn}
                         setOrderDirection={setOrderDirection}
                         setPage={setPage}
-                        perPage={PER_PAGE} />
+                        perPage={PER_PAGE}
+                        fingerprintAnalysis={fingerprintAnalysis}
+                        onToggleFingerprintAnalysis={() => setUrlOptions({fingerprints: fingerprintAnalysis ? null : "1"})} />
   }
 
   return (
@@ -147,6 +161,20 @@ function BSSIDsPage() {
               </div>
             </div>
           </div>
+
+          {fingerprintAnalysis ?
+              <div className="row mt-3">
+                <div className="col-12">
+                  <BSSIDFingerprintDistribution timeRange={timeRange}
+                                                filters={filters}
+                                                setFilters={setFilters}
+                                                resolution={fingerprintResolution}
+                                                setResolution={(resolution) => setUrlOptions({fingerprints_resolution: resolution})}
+                                                revision={revision}
+                                                onRefresh={() => setRevision(new Date())}
+                                                onClose={() => setUrlOptions({fingerprints: null})} />
+                </div>
+              </div> : null}
 
           <div className="row mt-3">
             <div className="col-12">

@@ -10905,6 +10905,97 @@
         "tags" : [ "Networks" ]
       }
     },
+    "/api/dot11/networks/bssids/fingerprints/histogram" : {
+      "get" : {
+        "description" : "Returns how the BSSIDs that match the filters spread over fingerprints at one fingerprint resolution: the number of distinct fingerprints, how many of them only one BSSID has, how many BSSIDs have more than one, and a page of fingerprints with the number of BSSIDs and distinct SSIDs each one was recorded for. Takes the same time range, filters and taps as the BSSID list. At a lower resolution, a BSSID is only counted if a selected tap reported the parameters of one of its fingerprints. Fingerprints on the most BSSIDs come first by default.",
+        "operationId" : "findDot11BssidFingerprintDistribution",
+        "parameters" : [ {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Fingerprint resolution: HIGH, MEDIUM or LOW. Defaults to HIGH.",
+          "in" : "query",
+          "name" : "resolution",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: KEY (fingerprint), VALUE1 (BSSIDs) or VALUE2 (SSIDs). Defaults to VALUE1. Ignored without a sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FingerprintDistributionResponse"
+                }
+              }
+            },
+            "description" : "Fingerprints counted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown resolution, sorting column or direction."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more data than can be summarized within 30 seconds. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Count the fingerprints of the BSSIDs of a search",
+        "tags" : [ "Networks" ]
+      }
+    },
     "/api/dot11/networks/bssids/histogram" : {
       "get" : {
         "description" : "Returns how many distinct BSSIDs and SSIDs the selected taps recorded per time bucket. The response also carries the bucket size in milliseconds.",
@@ -54646,6 +54737,43 @@
           "shareable" : {
             "type" : "string",
             "description" : "The fingerprint and its parameter values in the order they are hashed, as one line of text to pass on, for example to support. Null if the parameters are not known."
+          }
+        }
+      },
+      "FingerprintDistributionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "access_points" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of access points that match the filters."
+          },
+          "access_points_with_several_fingerprints" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of counted access points that have more than one fingerprint."
+          },
+          "counted_access_points" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of matching access points that have a fingerprint at the resolution. The others are not counted: they were recorded without a fingerprint or, at a lower resolution, without the parameters of their fingerprints."
+          },
+          "fingerprints" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of distinct fingerprints of the counted access points."
+          },
+          "fingerprints_of_one_access_point" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of fingerprints that only one of the counted access points has."
+          },
+          "histogram" : {
+            "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+          },
+          "resolution" : {
+            "type" : "string",
+            "description" : "The resolution the fingerprints were counted at: HIGH, MEDIUM or LOW."
           }
         }
       },

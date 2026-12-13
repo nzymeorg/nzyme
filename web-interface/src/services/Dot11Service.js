@@ -52,6 +52,13 @@ class Dot11Service {
     })
   }
 
+  findBSSIDFingerprintDistribution(timeRange, filters, resolution, orderColumn, orderDirection, limit, taps, successCallback, errorCallback, signal = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/networks/bssids/fingerprints/histogram", { time_range: timeRange, filters: filters, resolution: resolution, order_column: orderColumn, order_direction: orderDirection, limit: limit, offset: 0, taps: tapsList },
+        (response) => successCallback(response.data), errorCallback, signal)
+  }
+
   findSSIDsOfBSSID(bssid, timeRange, taps, successCallback) {
     const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
 

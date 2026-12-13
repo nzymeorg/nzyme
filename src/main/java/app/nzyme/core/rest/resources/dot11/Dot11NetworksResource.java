@@ -10,17 +10,23 @@ import app.nzyme.core.rest.responses.dot11.fingerprints.*;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.database.OrderDirection;
+import app.nzyme.core.database.generic.ThreeColumnWithKeyHistogramOrderColumn;
 import app.nzyme.core.dot11.AccessPointSiblings;
 import app.nzyme.core.dot11.Dot11;
 import app.nzyme.core.dot11.db.*;
 import app.nzyme.core.dot11.tracks.Track;
 import app.nzyme.core.dot11.tracks.TrackDetector;
 import app.nzyme.core.dot11.tracks.db.TrackDetectorConfig;
+import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.core.rest.TapDataHandlingResource;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.UpdateTrackDetectorConfigurationRequest;
 import app.nzyme.core.rest.responses.dot11.*;
+import app.nzyme.core.rest.responses.shared.HistogramValueStructureResponse;
+import app.nzyme.core.rest.responses.shared.HistogramValueType;
 import app.nzyme.core.rest.responses.shared.TapBasedSignalStrengthResponse;
+import app.nzyme.core.rest.responses.shared.ThreeColumnTableHistogramResponse;
+import app.nzyme.core.rest.responses.shared.ThreeColumnTableHistogramValueResponse;
 import app.nzyme.core.shared.db.TapBasedSignalStrengthResult;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.Bucketing;
@@ -667,6 +673,82 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
         }
 
         return Response.ok(SSIDChannelListResponse.create(ssidsResult)).build();
+    }
+
+    @GET
+    @Path("/bssids/fingerprints/histogram")
+    @Operation(operationId = "findDot11BssidFingerprintDistribution", summary = "Count the fingerprints of the BSSIDs of a search",
+            description = "Returns how the BSSIDs that match the filters spread over fingerprints at one fingerprint "
+                    + "resolution: the number of distinct fingerprints, how many of them only one BSSID has, how "
+                    + "many BSSIDs have more than one, and a page of fingerprints with the number of BSSIDs and "
+                    + "distinct SSIDs each one was recorded for. Takes the same time range, filters and taps as "
+                    + "the BSSID list. At a lower resolution, a BSSID is only counted if a selected tap reported "
+                    + "the parameters of one of its fingerprints. Fingerprints on the most BSSIDs come first by "
+                    + "default.")
+    @ApiResponse(responseCode = "200", description = "Fingerprints counted.",
+            content = @Content(schema = @Schema(implementation = FingerprintDistributionResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Unknown resolution, sorting column or direction.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The time range holds more data than can be summarized within 30 seconds. Select a shorter time range or fewer taps.", content = @Content)
+    public Response bssidFingerprintDistribution(@Parameter(hidden = true) @Context SecurityContext sc,
+                                                 @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
+                                                 @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
+                                                 @Parameter(description = "Fingerprint resolution: HIGH, MEDIUM or LOW. Defaults to HIGH.") @QueryParam("resolution") @Nullable String resolutionParam,
+                                                 @Parameter(description = "Sorting column: KEY (fingerprint), VALUE1 (BSSIDs) or VALUE2 (SSIDs). Defaults to VALUE1. Ignored without a sorting direction.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                                                 @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
+                                                 @Parameter(description = "Page size. 25 if not set, 250 at most.") @QueryParam("limit") int limit,
+                                                 @Parameter(description = "Page offset.") @QueryParam("offset") int offset,
+                                                 @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+        List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+        Filters filters = parseFilters(filtersParameter, sc);
+
+        Optional<FingerprintResolution> resolution = resolutionParam == null
+                ? Optional.of(FingerprintResolution.HIGH) : FingerprintResolution.ofName(resolutionParam);
+        if (resolution.isEmpty()) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        ThreeColumnWithKeyHistogramOrderColumn orderColumn = ThreeColumnWithKeyHistogramOrderColumn.VALUE1;
+        OrderDirection orderDirection = OrderDirection.DESC;
+        if (orderColumnParam != null && orderDirectionParam != null) {
+            try {
+                orderColumn = ThreeColumnWithKeyHistogramOrderColumn.valueOf(orderColumnParam.toUpperCase());
+                orderDirection = OrderDirection.valueOf(orderDirectionParam.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                return Response.status(Response.Status.BAD_REQUEST).build();
+            }
+        }
+
+        Fingerprints.Distribution distribution;
+        try {
+            distribution = nzyme.getDot11().fingerprints().findDistribution(
+                    timeRange, filters, resolution.get(), orderColumn, orderDirection, RestHelpers.pageSize(limit),
+                    Math.max(offset, 0), tapUuids
+            );
+        } catch (TooMuchDataException e) {
+            return Response.status(422).build();
+        }
+
+        List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
+        for (Fingerprints.FingerprintAccessPoints fingerprint : distribution.page()) {
+            values.add(ThreeColumnTableHistogramValueResponse.create(
+                    HistogramValueStructureResponse.create(fingerprint.fingerprint(), HistogramValueType.MACHINE_DATA, null),
+                    HistogramValueStructureResponse.create(fingerprint.accessPoints(), HistogramValueType.INTEGER, null),
+                    HistogramValueStructureResponse.create(fingerprint.ssids(), HistogramValueType.INTEGER, null),
+                    fingerprint.fingerprint().substring(0, Math.min(12, fingerprint.fingerprint().length()))
+            ));
+        }
+
+        return Response.ok(FingerprintDistributionResponse.create(
+                resolution.get().name(),
+                distribution.accessPoints(),
+                distribution.countedAccessPoints(),
+                distribution.fingerprints(),
+                distribution.fingerprintsOfOneAccessPoint(),
+                distribution.accessPointsWithSeveralFingerprints(),
+                ThreeColumnTableHistogramResponse.create(distribution.fingerprints(), true, values)
+        )).build();
     }
 
     @GET

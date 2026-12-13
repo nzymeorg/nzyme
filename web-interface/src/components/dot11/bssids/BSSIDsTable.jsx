@@ -19,6 +19,9 @@ function BSSIDsTable(props) {
   const setOrderDirection = props.setOrderDirection;
   const orderDirection = props.orderDirection;
 
+  const fingerprintAnalysis = props.fingerprintAnalysis;
+  const onToggleFingerprintAnalysis = props.onToggleFingerprintAnalysis;
+
   const columnSorting = (columnName) => {
     return <ColumnSorting thisColumn={columnName}
                           orderColumn={orderColumn}
@@ -35,8 +38,12 @@ function BSSIDsTable(props) {
 
   return (
     <React.Fragment>
-      <div className="mb-1">
-        Total: {numeral(bssids.total).format("0,0")}
+      <div className="mb-1 d-flex justify-content-between">
+        <span>Total: {numeral(bssids.total).format("0,0")}</span>
+
+        <a href="#" className="small" onClick={(e) => { e.preventDefault(); onToggleFingerprintAnalysis(); }}>
+          {fingerprintAnalysis ? "Hide Fingerprint Analysis" : "Fingerprint Analysis"}
+        </a>
       </div>
 
       <table className="table table-sm table-hover table-striped">

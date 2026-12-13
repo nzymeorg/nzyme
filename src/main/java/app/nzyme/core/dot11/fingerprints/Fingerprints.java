@@ -1,8 +1,14 @@
 package app.nzyme.core.dot11.fingerprints;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.StatementTimeLimit;
+import app.nzyme.core.database.generic.ThreeColumnWithKeyHistogramOrderColumn;
+import app.nzyme.core.dot11.db.filters.Dot11BSSIDFilters;
 import app.nzyme.core.util.TimeRange;
+import app.nzyme.core.util.filters.FilterSql;
+import app.nzyme.core.util.filters.FilterSqlFragment;
+import app.nzyme.core.util.filters.Filters;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.google.common.cache.Cache;
@@ -53,6 +59,15 @@ public class Fingerprints {
 
     public record Observation(String fingerprint, DateTime firstSeen, DateTime lastSeen, long reports,
                               boolean inBeacons, boolean inProbeResponses) {}
+
+    public record FingerprintAccessPoints(String fingerprint, long accessPoints, long ssids) {}
+
+    public record Distribution(long accessPoints,
+                               long countedAccessPoints,
+                               long fingerprints,
+                               long fingerprintsOfOneAccessPoint,
+                               long accessPointsWithSeveralFingerprints,
+                               List<FingerprintAccessPoints> page) {}
 
     private final NzymeNode nzyme;
     private final ObjectMapper om;
@@ -436,6 +451,107 @@ public class Fingerprints {
                     ))
                     .list()
         );
+    }
+
+    /*
+     * The fingerprints of an access point are those of its rows that match the filters, not all it was recorded with.
+     * Throws TooMuchDataException if the taps recorded more than can be read in time.
+     */
+    public Distribution findDistribution(TimeRange timeRange,
+                                         Filters filters,
+                                         FingerprintResolution resolution,
+                                         ThreeColumnWithKeyHistogramOrderColumn orderColumn,
+                                         OrderDirection orderDirection,
+                                         int limit,
+                                         int offset,
+                                         List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return new Distribution(0, 0, 0, 0, 0, List.of());
+        }
+
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11BSSIDFilters());
+
+        String resolved;
+        String resolving;
+        switch (resolution) {
+            case HIGH -> {
+                resolved = "f.fp";
+                resolving = "";
+            }
+            case MEDIUM, LOW -> {
+                String column = resolution == FingerprintResolution.MEDIUM ? "fingerprint_medium" : "fingerprint_low";
+                resolved = "at_resolution." + column;
+                resolving = "LEFT JOIN LATERAL (SELECT d." + column + " FROM dot11_fingerprints AS d " +
+                        "WHERE d.fingerprint = f.fp AND d.tap_uuid IN (<taps>) AND d." + column + " IS NOT NULL " +
+                        "LIMIT 1) AS at_resolution ON TRUE ";
+            }
+            default -> throw new IllegalArgumentException("Unknown resolution [" + resolution + "].");
+        }
+
+        String order = switch (orderColumn) {
+            case KEY -> "fingerprint " + orderDirection;
+            case VALUE1 -> "access_points " + orderDirection + ", fingerprint";
+            case VALUE2 -> "ssids " + orderDirection + ", fingerprint";
+        };
+
+        return StatementTimeLimit.run(nzyme.getDatabase(), STATEMENT_TIMEOUT_MS, handle -> {
+            List<Distribution> rows = handle.createQuery("WITH matching AS (" +
+                            "SELECT b.bssid, ARRAY_AGG(DISTINCT fp) FILTER (WHERE fp IS NOT NULL) AS fingerprints, " +
+                            "ARRAY_AGG(DISTINCT s.ssid) FILTER (WHERE s.ssid IS NOT NULL) AS ssids " +
+                            "FROM dot11_bssids AS b " +
+                            "LEFT JOIN dot11_ssids AS s ON b.id = s.bssid_id " +
+                            "LEFT JOIN dot11_bssid_clients AS c ON b.id = c.bssid_id " +
+                            "LEFT JOIN LATERAL UNNEST(b.fingerprints) AS fp ON TRUE " +
+                            "WHERE b.created_at >= :tr_from AND b.created_at <= :tr_to " +
+                            "AND b.tap_uuid IN (<taps>) " + filterFragment.whereSql() +
+                            "GROUP BY b.bssid HAVING 1=1 " + filterFragment.havingSql() + "), " +
+                            "pairs AS (" +
+                            "SELECT DISTINCT m.bssid, " + resolved + " AS fingerprint, m.ssids " +
+                            "FROM matching AS m CROSS JOIN LATERAL UNNEST(m.fingerprints) AS f(fp) " + resolving +
+                            "WHERE " + resolved + " IS NOT NULL), " +
+                            "groups AS (" +
+                            "SELECT p.fingerprint, COUNT(DISTINCT p.bssid) AS access_points, " +
+                            "COUNT(DISTINCT ssid) AS ssids " +
+                            "FROM pairs AS p LEFT JOIN LATERAL UNNEST(p.ssids) AS ssid ON TRUE " +
+                            "GROUP BY p.fingerprint), " +
+                            "totals AS (" +
+                            "SELECT (SELECT COUNT(*) FROM matching) AS total_access_points, " +
+                            "(SELECT COUNT(DISTINCT bssid) FROM pairs) AS counted_access_points, " +
+                            "(SELECT COUNT(*) FROM groups) AS total_fingerprints, " +
+                            "(SELECT COUNT(*) FROM groups WHERE access_points = 1) AS of_one_access_point, " +
+                            "(SELECT COUNT(*) FROM (SELECT bssid FROM pairs GROUP BY bssid HAVING COUNT(*) > 1) " +
+                            "AS several) AS with_several_fingerprints) " +
+                            "SELECT totals.*, page.* FROM totals " +
+                            "LEFT JOIN (SELECT * FROM groups ORDER BY " + order + " LIMIT :limit OFFSET :offset) " +
+                            "AS page ON TRUE ORDER BY " + order)
+                    .bindList("taps", taps)
+                    .bindMap(filterFragment.bindings())
+                    .bind("tr_from", timeRange.from())
+                    .bind("tr_to", timeRange.to())
+                    .bind("limit", limit)
+                    .bind("offset", offset)
+                    .map((rs, ctx) -> new Distribution(
+                            rs.getLong("total_access_points"),
+                            rs.getLong("counted_access_points"),
+                            rs.getLong("total_fingerprints"),
+                            rs.getLong("of_one_access_point"),
+                            rs.getLong("with_several_fingerprints"),
+                            rs.getString("fingerprint") == null ? List.of() : List.of(new FingerprintAccessPoints(
+                                    rs.getString("fingerprint"), rs.getLong("access_points"), rs.getLong("ssids")
+                            ))
+                    ))
+                    .list();
+
+            Distribution totals = rows.get(0);
+            return new Distribution(
+                    totals.accessPoints(),
+                    totals.countedAccessPoints(),
+                    totals.fingerprints(),
+                    totals.fingerprintsOfOneAccessPoint(),
+                    totals.accessPointsWithSeveralFingerprints(),
+                    rows.stream().flatMap(row -> row.page().stream()).toList()
+            );
+        });
     }
 
 }
