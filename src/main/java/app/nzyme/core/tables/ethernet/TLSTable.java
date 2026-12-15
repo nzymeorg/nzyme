@@ -2,6 +2,7 @@ package app.nzyme.core.tables.ethernet;
 
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
+import app.nzyme.core.assets.recognition.DeviceRecognition;
 import app.nzyme.core.assets.profile.AssetAttributeDimension;
 import app.nzyme.core.ethernet.tls.CertificateDetails;
 import app.nzyme.core.ethernet.tls.CertificateStore;
@@ -202,10 +203,11 @@ public class TLSTable implements DataTable {
 
         batch.execute();
 
-        writeAssetProfiles(handle, tapUuid, sessions);
+        writeAssetProfiles(handle, tapUuid, sessions, certificates);
     }
 
-    private void writeAssetProfiles(Handle handle, UUID tapUuid, List<TlsSessionReport> sessions) {
+    private void writeAssetProfiles(Handle handle, UUID tapUuid, List<TlsSessionReport> sessions,
+                                    Map<String, CertificateDetails> certificates) {
         Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
         if (tap.isEmpty()) {
             return;
@@ -215,6 +217,8 @@ public class TLSTable implements DataTable {
                 tap.get(), tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get())
         );
 
+        DeviceRecognition recognition = tablesService.getNzyme().getAssetsManager().recognition();
+
         for (TlsSessionReport session : sessions) {
             DateTime timestamp = session.mostRecentSegmentTime() != null
                     ? session.mostRecentSegmentTime() : session.establishedAt();
@@ -222,6 +226,17 @@ public class TLSTable implements DataTable {
             if (session.clientHello() != null) {
                 profile.attribute(session.sourceMac(), AssetAttributeDimension.JA4,
                         JA4.calculate(session.clientHello()), timestamp);
+
+                for (String watched : recognition.watchedDomainsOf(session.clientHello().serverName())) {
+                    profile.claimedAttribute(session.sourceMac(), session.sourceAddress(),
+                            AssetAttributeDimension.WATCHED_DOMAIN, watched, timestamp);
+                }
+            }
+
+            List<CertificateDetails> served = resolveChain(session.serverChainSha256(), certificates);
+            if (!served.isEmpty() && served.get(0).parsed()) {
+                profile.claimedAttribute(session.destinationMac(), session.destinationAddress(),
+                        AssetAttributeDimension.TLS_CERTIFICATE_SUBJECT, served.get(0).subject(), timestamp);
             }
 
             if (session.serverHello() != null && session.serverHello().version() != null) {

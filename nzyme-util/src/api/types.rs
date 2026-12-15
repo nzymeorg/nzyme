@@ -735,6 +735,56 @@ pub struct AssetFindingResponse {
 }
 
 #[derive(Deserialize, Debug, Clone)]
+pub struct AssetRecognitionsResponse {
+    pub available: Option<bool>,
+    #[serde(default)]
+    pub recognitions: Vec<AssetRecognitionResponse>,
+    pub evaluation_pending: Option<bool>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct AssetRecognitionResponse {
+    pub definition: Option<DeviceReferenceResponse>,
+    pub category: Option<DeviceReferenceResponse>,
+    pub vendor: Option<String>,
+    pub vampire: Option<bool>,
+    pub conflicting: Option<bool>,
+    pub score: Option<i64>,
+    #[serde(default)]
+    pub evidence: Vec<AssetRecognitionEvidenceResponse>,
+    pub first_recognized_at: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct DeviceReferenceResponse {
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct AssetRecognitionEvidenceResponse {
+    pub observable_title: Option<String>,
+    pub value: Option<String>,
+    pub weight: Option<i64>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct AssetMdnsServicesResponse {
+    #[serde(default)]
+    pub services: Vec<AssetMdnsServiceResponse>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct AssetMdnsServiceResponse {
+    pub service_type: Option<String>,
+    pub instance: Option<String>,
+    pub host: Option<String>,
+    pub port: Option<i64>,
+    #[serde(default)]
+    pub txt: Option<Vec<String>>,
+    pub last_seen: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
 pub struct AssetExclusionsResponse {
     #[serde(default)]
     pub exclusions: Vec<AssetExclusionMatchResponse>,

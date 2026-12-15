@@ -151,7 +151,9 @@ export default function AssetTimelineCard({asset, organizationId, tenantId, revi
       <p className="text-muted small mb-0 mt-3">
         First seen, hostname and IP address changes are kept for as long as the asset exists. Attribute changes are
         kept for the attribute retention time{retentionDays} set in the asset settings, counted from when the value
-        was last seen, so a value that is still in use keeps its change. Alerts stay until they are deleted.
+        was last seen, so a value that is still in use keeps its change. Alerts stay until they are deleted. Device
+        recognitions are kept while they hold and, after they ended, for the retention time of device recognition
+        data.
       </p>
     );
   }

@@ -15156,4 +15156,480 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="create_device_recognition" author="lennartkoopmann">
+        <createTable tableName="assets_recognitions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="mac" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="definition_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="definition_name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="category_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="category_name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="vendor" type="text" />
+            <column name="ancestor_ids" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="ancestor_names" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="vampire" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+            <column name="conflicting" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+            <column name="score" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="threshold" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="evidence" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="definitions_version" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_recognized_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_confirmed_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="ended_at" type="timestamptz" />
+            <column name="end_reason" type="text" />
+            <column name="alert_checked_at" type="timestamptz" />
+        </createTable>
+        <sql>
+            CREATE UNIQUE INDEX assets_recognitions_active_key ON assets_recognitions
+                (organization_id, tenant_id, mac, definition_id) WHERE ended_at IS NULL;
+            CREATE INDEX assets_recognitions_active_definition_id_idx ON assets_recognitions
+                (organization_id, tenant_id, definition_id) WHERE ended_at IS NULL;
+            CREATE INDEX assets_recognitions_vampires_alert_checked_at_idx ON assets_recognitions
+                (organization_id, tenant_id, alert_checked_at) WHERE ended_at IS NULL AND vampire;
+        </sql>
+        <createIndex tableName="assets_recognitions" indexName="assets_recognitions_uuid_idx">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="assets_recognitions" indexName="assets_recognitions_org_tenant_mac_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+            <column name="mac" />
+        </createIndex>
+        <createIndex tableName="assets_recognitions" indexName="assets_recognitions_ended_at_idx">
+            <column name="ended_at" />
+        </createIndex>
+
+        <createTable tableName="assets_recognition_state">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="mac" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="dirty_at" type="timestamptz" />
+            <column name="due_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="claimed_until" type="timestamptz" />
+            <column name="evaluated_at" type="timestamptz" />
+            <column name="definitions_version" type="bigint" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="assets_recognition_state"
+                             constraintName="assets_recognition_state_org_tenant_mac_key"
+                             columnNames="organization_id, tenant_id, mac" />
+        <createIndex tableName="assets_recognition_state" indexName="assets_recognition_state_org_tenant_due_at_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+            <column name="due_at" />
+        </createIndex>
+        <createIndex tableName="assets_recognition_state" indexName="assets_recognition_state_due_at_idx">
+            <column name="due_at" />
+        </createIndex>
+
+        <createTable tableName="assets_recognition_settings">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="target_type" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="target_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="recognition_enabled" type="boolean" />
+            <column name="alert_enabled" type="boolean" />
+            <column name="alert_scope" type="text" />
+            <column name="alert_segments" type="jsonb" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="assets_recognition_settings"
+                             constraintName="assets_recognition_settings_org_tenant_target_key"
+                             columnNames="organization_id, tenant_id, target_type, target_id" />
+
+        <createTable tableName="assets_recognition_exclusions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="description" type="text" />
+            <column name="enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false" />
+            </column>
+            <column name="effect" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="mac" type="text" />
+            <column name="address_cidr" type="text" />
+            <column name="segment_uuid" type="uuid" />
+            <column name="definition_ids" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="category_ids" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="match_count" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_matched_at" type="timestamptz" />
+            <column name="created_by_user_id" type="uuid" />
+            <column name="created_by_name" type="text" />
+            <column name="created_by_email" type="text" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="assets_recognition_exclusions" indexName="assets_recognition_exclusions_uuid_idx">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="assets_recognition_exclusions" indexName="assets_recognition_exclusions_org_tenant_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_assets_mdns_services" author="lennartkoopmann">
+        <createTable tableName="assets_mdns_services">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="mac" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="service_type" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="instance" type="text" defaultValue="">
+                <constraints nullable="false" />
+            </column>
+            <column name="host" type="text" />
+            <column name="port" type="integer" />
+            <column name="txt" type="jsonb" />
+            <column name="count" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="assets_mdns_services"
+                             constraintName="assets_mdns_services_org_tenant_mac_service_instance_key"
+                             columnNames="organization_id, tenant_id, mac, service_type, instance" />
+        <createIndex tableName="assets_mdns_services" indexName="assets_mdns_services_last_seen_idx">
+            <column name="last_seen" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_assets_vampire_findings" author="lennartkoopmann">
+        <createTable tableName="assets_vampire_findings">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="mac" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="definition_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="definition_name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="category_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="category_name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="vendor" type="text" />
+            <column name="hostname" type="text" />
+            <column name="score" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="threshold" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="evidence" type="jsonb" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_confirmed_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="ended_at" type="timestamptz" />
+            <column name="end_reason" type="text" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="assets_vampire_findings"
+                             constraintName="assets_vampire_findings_org_tenant_mac_definition_key"
+                             columnNames="organization_id, tenant_id, mac, definition_id" />
+        <createIndex tableName="assets_vampire_findings" indexName="assets_vampire_findings_uuid_idx">
+            <column name="uuid" />
+        </createIndex>
+        <createIndex tableName="assets_vampire_findings" indexName="assets_vampire_findings_last_seen_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+            <column name="last_seen_at" />
+        </createIndex>
+        <createIndex tableName="assets_vampire_findings" indexName="assets_vampire_findings_ended_at_idx">
+            <column name="ended_at" />
+        </createIndex>
+
+        <createTable tableName="assets_vampire_finding_hours">
+            <column name="finding_id" type="bigint">
+                <constraints nullable="false" foreignKeyName="assets_vampire_finding_hours_finding_id_fkey"
+                             references="assets_vampire_findings(id)" deleteCascade="true" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bucket" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="assets_vampire_finding_hours"
+                       constraintName="assets_vampire_finding_hours_pkey"
+                       columnNames="finding_id, bucket" />
+        <createIndex tableName="assets_vampire_finding_hours" indexName="assets_vampire_finding_hours_bucket_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+            <column name="bucket" />
+        </createIndex>
+
+        <sql>
+            INSERT INTO assets_vampire_findings(uuid, organization_id, tenant_id, mac, definition_id, definition_name,
+                category_id, category_name, vendor, hostname, score, threshold, evidence, first_seen_at,
+                last_seen_at, last_confirmed_at, ended_at, end_reason, created_at, updated_at)
+            SELECT gen_random_uuid(), l.organization_id, l.tenant_id, l.mac, l.definition_id, l.definition_name,
+                l.category_id, l.category_name, l.vendor,
+                (SELECT h.hostname FROM assets AS a JOIN assets_hostnames AS h ON h.asset_id = a.id
+                    WHERE a.organization_id = l.organization_id AND a.tenant_id = l.tenant_id AND a.mac = l.mac
+                    ORDER BY h.last_seen DESC, h.hostname ASC LIMIT 1),
+                l.score, l.threshold, l.evidence, s.first_seen_at,
+                GREATEST(s.first_seen_at, COALESCE((SELECT LEAST(a.last_seen, COALESCE(l.ended_at, a.last_seen))
+                    FROM assets AS a WHERE a.organization_id = l.organization_id AND a.tenant_id = l.tenant_id
+                    AND a.mac = l.mac), l.last_confirmed_at)),
+                l.last_confirmed_at, l.ended_at, l.end_reason, NOW(), NOW()
+            FROM (SELECT DISTINCT ON (organization_id, tenant_id, mac, definition_id) *
+                    FROM assets_recognitions WHERE vampire
+                    ORDER BY organization_id, tenant_id, mac, definition_id, (ended_at IS NULL) DESC,
+                        ended_at DESC, id DESC) AS l
+            JOIN (SELECT organization_id, tenant_id, mac, definition_id, MIN(first_recognized_at) AS first_seen_at
+                    FROM assets_recognitions WHERE vampire GROUP BY organization_id, tenant_id, mac, definition_id) AS s
+                ON s.organization_id = l.organization_id AND s.tenant_id = l.tenant_id AND s.mac = l.mac
+                AND s.definition_id = l.definition_id;
+
+            INSERT INTO assets_vampire_finding_hours(finding_id, organization_id, tenant_id, bucket)
+            SELECT DISTINCT f.id, f.organization_id, f.tenant_id, act.bucket
+            FROM assets_vampire_findings AS f
+            JOIN assets_recognitions AS r ON r.organization_id = f.organization_id AND r.tenant_id = f.tenant_id
+                AND r.mac = f.mac AND r.definition_id = f.definition_id AND r.vampire
+            JOIN assets_activity AS act ON act.organization_id = f.organization_id AND act.tenant_id = f.tenant_id
+                AND act.mac = f.mac AND act.bucket + interval '1 hour' &gt; r.first_recognized_at
+                AND (r.ended_at IS NULL OR act.bucket &lt;= r.ended_at)
+            ON CONFLICT DO NOTHING;
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_device_recognition_marks" author="lennartkoopmann">
+        <createTable tableName="assets_recognition_marks">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="mac" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="assets_recognition_marks" indexName="assets_recognition_marks_org_tenant_id_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+            <column name="id" />
+        </createIndex>
+
+        <createTable tableName="assets_recognition_tenants">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="all_due_since" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="assets_recognition_tenants"
+                             constraintName="assets_recognition_tenants_org_tenant_key"
+                             columnNames="organization_id, tenant_id" />
+        <addForeignKeyConstraint baseTableName="assets_recognition_tenants"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="assets_recognition_tenants_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+
+        <addColumn tableName="assets_recognition_state">
+            <column name="forwards" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+        <createIndex tableName="assets_recognition_state" indexName="assets_recognition_state_org_tenant_evaluated_at_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+            <column name="evaluated_at" />
+        </createIndex>
+
+        <dropIndex tableName="assets_recognitions" indexName="assets_recognitions_uuid_idx" />
+        <dropIndex tableName="assets_vampire_findings" indexName="assets_vampire_findings_uuid_idx" />
+        <sql>
+            ALTER INDEX assets_recognitions_vampires_alert_checked_at_idx RENAME TO assets_recognitions_vampires_org_tenant_alert_checked_at_idx;
+            ALTER INDEX assets_vampire_findings_last_seen_idx RENAME TO assets_vampire_findings_org_tenant_last_seen_at_idx;
+            ALTER INDEX assets_vampire_finding_hours_bucket_idx RENAME TO assets_vampire_finding_hours_org_tenant_bucket_idx;
+
+            DELETE FROM assets_recognition_settings WHERE tenant_id NOT IN (SELECT uuid FROM auth_tenants);
+            DELETE FROM assets_recognition_exclusions WHERE tenant_id NOT IN (SELECT uuid FROM auth_tenants);
+        </sql>
+        <addForeignKeyConstraint baseTableName="assets_recognition_settings"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="assets_recognition_settings_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint baseTableName="assets_recognition_exclusions"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="assets_recognition_exclusions_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+    </changeSet>
+
+    <changeSet id="add_asset_profile_counts_by_tap" author="lennartkoopmann">
+        <addColumn tableName="assets_attributes">
+            <column name="counts_by_tap" type="jsonb" defaultValueComputed="'{}'::jsonb">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+
+        <addColumn tableName="assets_communication">
+            <column name="counts_by_tap" type="jsonb" defaultValueComputed="'{}'::jsonb">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

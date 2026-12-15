@@ -15,6 +15,7 @@ export default function AlertSourceLink({alert}) {
       return a.monitor_uuid ? link(ApiRoutes.ALERTS.MONITORS.DETAILS(a.monitor_uuid), "Monitor") : null;
     case "ASSETS_NEW":
     case "ASSETS_DHCP_FINGERPRINT_NEW":
+    case "ASSETS_VAMPIRE":
       return a.asset_uuid ? link(ApiRoutes.ETHERNET.ASSETS.DETAILS(a.asset_uuid), "Asset") : null;
     case "ASSETS_MAC_DUPLICATE":
       return a.finding_uuid ? link(ApiRoutes.ETHERNET.ASSETS.IDENTITY.DUPLICATE_DETAILS(a.finding_uuid), "Finding") : null;

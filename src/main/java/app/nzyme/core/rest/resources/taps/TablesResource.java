@@ -5,6 +5,7 @@ import app.nzyme.core.NzymeNode;
 import app.nzyme.core.rest.authentication.AuthenticatedTap;
 import app.nzyme.core.rest.authentication.TapSecured;
 import app.nzyme.core.rest.resources.taps.reports.tables.arp.ArpPacketsReport;
+import app.nzyme.core.rest.resources.taps.reports.tables.mdns.MdnsServicesReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.nameres.NameResolutionResponsesReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.icmp.IcmpReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.ndp.NdpReport;
@@ -165,6 +166,13 @@ public class TablesResource {
     public Response nameResolutionResponses(@Context SecurityContext sc, @Context HttpHeaders headers, NameResolutionResponsesReport report) {
         return store(sc, headers, Subsystem.ETHERNET, "name resolution responses report", report, (tap, generatedAt) ->
                 nzyme.getTablesService().nameres().handleReport(tap.getUuid(), generatedAt, report));
+    }
+
+    @POST
+    @Path("/mdns/services")
+    public Response mdnsServices(@Context SecurityContext sc, @Context HttpHeaders headers, MdnsServicesReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "mDNS services report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().mdns().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST

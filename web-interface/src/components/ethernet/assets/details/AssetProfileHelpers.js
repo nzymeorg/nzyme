@@ -54,6 +54,12 @@ export const DIMENSION_TITLES = {
   NTP_SERVER: "NTP Server",
   ROLE: "Role",
   NAME_RESOLUTION_PROTOCOL: "Name Resolution Protocol",
+  WATCHED_DOMAIN: "Contacted Domain",
+  SSH_CLIENT_SOFTWARE: "SSH Client Software",
+  SSH_SERVER_SOFTWARE: "SSH Server Software",
+  RTSP_SERVER: "RTSP Server",
+  TLS_CERTIFICATE_SUBJECT: "Served TLS Certificate",
+  MDNS_SERVICE: "mDNS Service",
   TAP: "Tap"
 }
 
@@ -110,7 +116,26 @@ const ATTRIBUTE_CHANGES = {
   NTP_SERVER: { action: "New NTP server", explanation: () => "The asset started synchronizing its clock with this server." },
   ROLE: { action: "New role", explanation: () => "The asset was observed on the server side of the protocol behind this role for the first time." },
   NAME_RESOLUTION_PROTOCOL: { action: "New name resolution protocol", explanation: (v) => "The asset answered " + v + " queries for the first time." },
+  WATCHED_DOMAIN: { action: "New contacted domain", explanation: () => "The asset asked for this domain by DNS or named it in a TLS handshake for the first time. Only domains that device definitions look for are recorded." },
+  SSH_CLIENT_SOFTWARE: { action: "New SSH client software", explanation: () => "The asset opened SSH sessions with client software not seen from it before." },
+  SSH_SERVER_SOFTWARE: { action: "New SSH server software", explanation: () => "The asset answered SSH sessions with server software not seen from it before." },
+  RTSP_SERVER: { action: "New RTSP server", explanation: () => "The asset answered RTSP requests with server software not seen from it before." },
+  TLS_CERTIFICATE_SUBJECT: { action: "New served TLS certificate", explanation: () => "The asset served a TLS certificate with a subject not seen from it before." },
+  MDNS_SERVICE: { action: "New mDNS service", explanation: () => "The asset announced this service by mDNS for the first time." },
   TAP: { action: "New tap", explanation: () => "This tap observed the asset for the first time." }
+}
+
+const RECOGNITION_END_REASONS = {
+  EVIDENCE: { title: "No longer supported by evidence", explanation: "The evidence no longer supports this device." },
+  DISABLED: { title: "Definition or category switched off", explanation: "The definition or its category was switched off." },
+  EXCLUDED: { title: "Excluded", explanation: "An exclusion keeps the asset from being recognized as this device." },
+  MORE_SPECIFIC: { title: "Replaced by a more specific device", explanation: "The asset was recognized as a more specific device." },
+  DEFINITION_REMOVED: { title: "Definition removed", explanation: "The definition was removed from the device definitions." },
+  DEFINITIONS_UNAVAILABLE: { title: "Definitions no longer available", explanation: "Device definitions were no longer available on the node." }
+}
+
+export function recognitionEndReasonTitle(reason) {
+  return RECOGNITION_END_REASONS[reason] ? RECOGNITION_END_REASONS[reason].title : reason;
 }
 
 export function timelineKindTitle(kind) {
@@ -124,6 +149,8 @@ export function timelineKindTitle(kind) {
     case "HOSTNAME": return "Hostname";
     case "IP_ADDRESS": return "IP Address";
     case "ALERT": return "Alert";
+    case "RECOGNIZED": return "Device Recognized";
+    case "RECOGNITION_ENDED": return "Device Recognition Ended";
     default: return kind;
   }
 }
@@ -142,6 +169,10 @@ export function describeChange(type, value, detail) {
       return { action: "New IP address", value: value, machineData: true, explanation: "The asset used an IP address it had not used before, learned via " + detail + "." };
     case "ALERT":
       return { action: "Alert", value: value ? value.replace(/_/g, " ") : null, machineData: false, explanation: "A detection alert involved this asset." };
+    case "RECOGNIZED":
+      return { action: "Recognized as", value: value, machineData: false, explanation: detail ? "The device belongs to the category " + detail + "." : null };
+    case "RECOGNITION_ENDED":
+      return { action: "No longer recognized as", value: value, machineData: false, explanation: RECOGNITION_END_REASONS[detail] ? RECOGNITION_END_REASONS[detail].explanation : null };
     case "ATTRIBUTE": {
       const change = ATTRIBUTE_CHANGES[detail];
       if (!change) {
@@ -221,6 +252,7 @@ export function findingTitle(type) {
 export const EXCLUSION_TITLES = {
   DHCP_FINGERPRINT: "DHCP Fingerprint",
   ASSET_IDENTITY: "Asset Identity",
+  DEVICE_RECOGNITION: "Device Recognition",
   SPOOFING: "Spoofing",
   BEACON: "Beacons",
   ICMP: "ICMP",

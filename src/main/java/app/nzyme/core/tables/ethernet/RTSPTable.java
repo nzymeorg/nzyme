@@ -2,6 +2,9 @@ package app.nzyme.core.tables.ethernet;
 
 import app.nzyme.core.rest.resources.taps.reports.tables.rtsp.RtspStreamReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.rtsp.RtspStreamsReport;
+import app.nzyme.core.assets.profile.AssetAttributeDimension;
+import app.nzyme.core.assets.profile.AssetProfileBatch;
+import app.nzyme.core.taps.Tap;
 import app.nzyme.core.tables.DataTable;
 import app.nzyme.core.tables.TablesService;
 import app.nzyme.core.util.MetricNames;
@@ -159,6 +162,28 @@ public class RTSPTable implements DataTable  {
 
         insertBatch.execute();
         updateBatch.execute();
+
+        writeAssetProfiles(handle, tapUuid, streams);
+    }
+
+    // The report names no MAC address: the server string goes to the asset that claimed the server address.
+    private void writeAssetProfiles(Handle handle, UUID tapUuid, List<RtspStreamReport> streams) {
+        Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
+        if (tap.isEmpty()) {
+            return;
+        }
+
+        AssetProfileBatch profile = new AssetProfileBatch(
+                tap.get(), tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get())
+        );
+
+        for (RtspStreamReport stream : streams) {
+            profile.claimedAttribute(null, stream.setupDestinationAddress(), AssetAttributeDimension.RTSP_SERVER,
+                    stream.serverInfo(), stream.setupMostRecentSegmentTime() != null
+                            ? stream.setupMostRecentSegmentTime() : stream.setupEstablishedAt());
+        }
+
+        profile.flush(handle);
     }
 
     @Override

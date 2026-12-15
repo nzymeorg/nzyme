@@ -228,6 +228,8 @@ public class NzymeHttpServer {
         resourceConfig.register(DHCPFingerprintExclusionsResource.class);
         resourceConfig.register(AssetIdentityResource.class);
         resourceConfig.register(AssetIdentityExclusionsResource.class);
+        resourceConfig.register(DeviceRecognitionResource.class);
+        resourceConfig.register(DeviceRecognitionExclusionsResource.class);
         resourceConfig.register(AssetsResource.class);
         resourceConfig.register(BeaconsResource.class);
         resourceConfig.register(BeaconExclusionsResource.class);

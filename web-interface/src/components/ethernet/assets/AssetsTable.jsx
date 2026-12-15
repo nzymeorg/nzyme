@@ -6,6 +6,7 @@ import moment from "moment";
 import AssetHostnames from "./AssetHostnames";
 import AssetIpAddresses from "./AssetIpAddresses";
 import AssetTags from "./AssetTags";
+import AssetRecognizedDevices from "./AssetRecognizedDevices";
 import Paginator from "../../misc/Paginator";
 import {truncate} from "../../../util/Tools";
 import ApiRoutes from "../../../util/ApiRoutes";
@@ -55,6 +56,7 @@ export default function AssetsTable(props) {
             <th>OUI</th>
             <th>Active</th>
             <th>Name</th>
+            <th>Recognized As</th>
             <th>Hostname</th>
             <th>IP Address</th>
             <th>Tags</th>
@@ -75,7 +77,7 @@ export default function AssetsTable(props) {
                                                                         field="mac"
                                                                         value={a.mac.address} />} />
                   </td>
-                  <td>{a.oui ? truncate(a.oui, 30, false) : <span className="text-muted">Unknown</span>}</td>
+                  <td>{a.oui ? <span title={a.oui}>{truncate(a.oui, 20, false)}</span> : <span className="text-muted">Unknown</span>}</td>
                   <td>
                     <AssetActiveIndicator active={a.is_active}
                                           filterElement={a.is_active == null ? null :
@@ -85,6 +87,21 @@ export default function AssetsTable(props) {
                                                              value={a.is_active ? "true" : "false"} />} />
                   </td>
                   <td>{a.name ? <span className="context-name context-name-asset">{a.name}</span> : <span className="text-muted">None</span>}</td>
+                  <td>
+                    <AssetRecognizedDevices recognitions={a.recognitions}
+                                            filterElementOf={(name) => (
+                                              <FilterValueIcon setFilters={setFilters}
+                                                               fields={ASSET_FILTER_FIELDS}
+                                                               field="device"
+                                                               value={name} />
+                                            )}
+                                            conflictFilterElement={
+                                              <FilterValueIcon setFilters={setFilters}
+                                                               fields={ASSET_FILTER_FIELDS}
+                                                               field="has_conflicting_devices"
+                                                               value="true" />
+                                            } />
+                  </td>
                   <td>
                     <AssetHostnames hostnames={a.hostnames}
                                     filterElement={a.hostnames && a.hostnames.length > 0 ?

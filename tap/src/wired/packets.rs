@@ -1282,6 +1282,15 @@ impl NtpPacket {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MdnsServiceRecord {
+    pub service_type: String,
+    pub instance: Option<String>,
+    pub host: Option<String>,
+    pub port: Option<u16>,
+    pub txt: Option<Vec<String>>
+}
+
 #[derive(Debug)]
 pub struct NameResolutionPacket {
     pub protocol: NameResolutionProtocol,

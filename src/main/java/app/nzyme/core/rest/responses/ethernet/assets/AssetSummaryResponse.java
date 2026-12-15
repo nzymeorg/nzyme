@@ -2,6 +2,7 @@ package app.nzyme.core.rest.responses.ethernet.assets;
 
 import app.nzyme.core.rest.responses.context.MacAddressTagResponse;
 import app.nzyme.core.rest.responses.ethernet.EthernetMacAddressResponse;
+import app.nzyme.core.rest.responses.ethernet.assets.recognition.AssetRecognitionReferenceResponse;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
 import jakarta.annotation.Nullable;
@@ -40,6 +41,9 @@ public abstract class AssetSummaryResponse {
     @JsonProperty("ip_addresses")
     public abstract List<String> ipAddresses();
 
+    @JsonProperty("recognitions")
+    public abstract List<AssetRecognitionReferenceResponse> recognitions();
+
     @Nullable
     @JsonProperty("dhcp_fingerprint_initial")
     public abstract String dhcpFingerprintInitial();
@@ -62,7 +66,7 @@ public abstract class AssetSummaryResponse {
     @JsonProperty("last_seen")
     public abstract DateTime lastSeen();
 
-    public static AssetSummaryResponse create(UUID uuid, EthernetMacAddressResponse mac, String oui, boolean isActive, String name, List<String> hostnames, List<MacAddressTagResponse> tags, List<String> ipAddresses, String dhcpFingerprintInitial, String dhcpFingerprintRenew, String dhcpFingerprintReboot, String dhcpFingerprintRebind, DateTime firstSeen, DateTime lastSeen) {
+    public static AssetSummaryResponse create(UUID uuid, EthernetMacAddressResponse mac, String oui, boolean isActive, String name, List<String> hostnames, List<MacAddressTagResponse> tags, List<String> ipAddresses, List<AssetRecognitionReferenceResponse> recognitions, String dhcpFingerprintInitial, String dhcpFingerprintRenew, String dhcpFingerprintReboot, String dhcpFingerprintRebind, DateTime firstSeen, DateTime lastSeen) {
         return builder()
                 .uuid(uuid)
                 .mac(mac)
@@ -72,6 +76,7 @@ public abstract class AssetSummaryResponse {
                 .hostnames(hostnames)
                 .tags(tags)
                 .ipAddresses(ipAddresses)
+                .recognitions(recognitions)
                 .dhcpFingerprintInitial(dhcpFingerprintInitial)
                 .dhcpFingerprintRenew(dhcpFingerprintRenew)
                 .dhcpFingerprintReboot(dhcpFingerprintReboot)
@@ -102,6 +107,8 @@ public abstract class AssetSummaryResponse {
         public abstract Builder tags(List<MacAddressTagResponse> tags);
 
         public abstract Builder ipAddresses(List<String> ipAddresses);
+
+        public abstract Builder recognitions(List<AssetRecognitionReferenceResponse> recognitions);
 
         public abstract Builder dhcpFingerprintInitial(String dhcpFingerprintInitial);
 

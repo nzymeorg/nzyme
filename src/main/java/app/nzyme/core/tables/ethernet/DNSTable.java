@@ -20,6 +20,7 @@ package app.nzyme.core.tables.ethernet;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.assets.profile.AssetProfileBatch;
+import app.nzyme.core.assets.recognition.DeviceRecognition;
 import app.nzyme.core.assets.profile.AssetAttributeDimension;
 import app.nzyme.core.assets.profile.AssetRole;
 import app.nzyme.core.ethernet.dns.DnsNames;
@@ -207,11 +208,17 @@ public class DNSTable implements DataTable {
         }
 
         AssetProfileBatch profile = new AssetProfileBatch(tap.get(), internalAddresses);
+        DeviceRecognition recognition = tablesService.getNzyme().getAssetsManager().recognition();
 
         for (DnsLogReport d : queries) {
             profile.activity(d.clientMac(), d.timestamp(), AssetProfileBatch.ActivityKind.DNS, 1, 0, 0);
             profile.tap(d.clientMac(), d.timestamp(), 1);
             profile.attribute(d.clientMac(), AssetAttributeDimension.DNS_SERVER, d.serverAddress(), d.timestamp());
+
+            for (String watched : recognition.watchedDomainsOf(d.dataValue())) {
+                profile.claimedAttribute(d.clientMac(), d.clientAddress(), AssetAttributeDimension.WATCHED_DOMAIN,
+                        watched, d.timestamp());
+            }
 
             if (AssetProfileBatch.isUsableMac(d.serverMac())) {
                 profile.activity(d.serverMac(), d.timestamp(), AssetProfileBatch.ActivityKind.DNS, 1, 0, 0);

@@ -374,6 +374,12 @@ const AlertActionDefinitions = {
     () => "An exclusion keeps this address out of this identity detection.",
     (t) => withParameters(ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.CREATE, {mac: t.mac, type: t.type})),
 
+  DEVICE_RECOGNITION_CREATE_EXCLUSION: link(
+    "Create Device Recognition Exclusion",
+    () => "An exclusion keeps this asset from raising alerts for this vampire.",
+    (t) => withParameters(ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.CREATE,
+      {mac: t.mac, definition_id: t.definition_id, effect: "ALERT"})),
+
   ASSET_LINK_CONFIRM: {
     kind: "call",
     title: "Confirm Asset Link",

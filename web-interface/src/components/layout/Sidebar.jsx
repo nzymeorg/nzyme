@@ -61,6 +61,10 @@ function Sidebar(props) {
                 title="Assets"
                 icon={<i className="sidebar-icon fa-solid fa-list"/>}/>
             <NavigationLink
+                href={ApiRoutes.ETHERNET.VAMPIRES.INDEX}
+                title="Vampires"
+                icon={<i className="sidebar-icon fa-solid fa-droplet"/>}/>
+            <NavigationLink
                 href={ApiRoutes.ETHERNET.BEACONS.INDEX}
                 pathMatch="/ethernet/beacons"
                 title="Beacons"

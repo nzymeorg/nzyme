@@ -53,6 +53,7 @@ function HealthConsole(props) {
             <Indicator indicator={indicators.node_heap} name="Node Heap" />
             <Indicator indicator={indicators.tap_offload} name="Tap Offload" />
             <Indicator indicator={indicators.tap_journal} name="Tap Journal" />
+            <Indicator indicator={indicators.device_recognition_backlog} name="Device Backlog" />
           </div>
 
           <div style={{clear: "both"}} />

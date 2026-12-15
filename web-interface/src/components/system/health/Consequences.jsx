@@ -22,6 +22,7 @@ import MessageStuckConsequence from "./consequences/MessageStuckConsequence";
 import MessageFailureConsequence from "./consequences/MessageFailureConsequence";
 import ConnectConsequence from "./consequences/ConnectConsequence";
 import AssetIdentityBacklogConsequence from "./consequences/AssetIdentityBacklogConsequence";
+import DeviceRecognitionBacklogConsequence from "./consequences/DeviceRecognitionBacklogConsequence";
 import SegmentationLagConsequence from "./consequences/SegmentationLagConsequence";
 import DatabaseConfigurationConsequence from "./consequences/DatabaseConfigurationConsequence";
 import DatabaseVacuumConsequence from "./consequences/DatabaseVacuumConsequence";
@@ -85,6 +86,7 @@ function Consequences(props) {
         <MessageStuckConsequence show={consequences.includes("message_bus_message_stuck")} />
         <ConnectConsequence show={consequences.includes("connect")} />
         <AssetIdentityBacklogConsequence show={consequences.includes("asset_identity_backlog")} />
+        <DeviceRecognitionBacklogConsequence show={consequences.includes("device_recognition_backlog")} />
         <SegmentationLagConsequence show={consequences.includes("segmentation_lag")} />
         <DatabaseConfigurationConsequence show={consequences.includes("db_configuration")} />
         <DatabaseVacuumConsequence show={consequences.includes("db_vacuum")} />

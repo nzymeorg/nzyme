@@ -6,8 +6,9 @@ use crate::context::context_source::ContextSource;
 use crate::to_pipeline;
 use crate::protocols::detection::l7_tagger::L7Tag;
 use crate::protocols::detection::l7_tagger::L7Tag::{Unencrypted, DHCP4, DHCP6, DNS, NTP};
-use crate::protocols::parsers::{dhcpv4_parser, dhcpv6_parser, dns_parser, nbtns_parser, ntp_parser};
+use crate::protocols::parsers::{dhcpv4_parser, dhcpv6_parser, dns_parser, mdns_service_parser, nbtns_parser, ntp_parser};
 use crate::state::tables::name_resolution_table::NameResolutionTable;
+use crate::state::tables::mdns_services_table::MdnsServicesTable;
 use crate::state::tables::udp_table::UdpTable;
 use crate::helpers::timer::{record_timer, Timer};
 use crate::messagebus::bus::Bus;
@@ -30,6 +31,7 @@ pub struct UDPProcessor {
     metrics: Arc<Mutex<Metrics>>,
     udp_table: Arc<Mutex<UdpTable>>,
     nameres_table: Arc<Mutex<NameResolutionTable>>,
+    mdns_services_table: Arc<Mutex<MdnsServicesTable>>,
     context: Arc<ContextEngine>
 }
 
@@ -39,8 +41,9 @@ impl UDPProcessor {
                metrics: Arc<Mutex<Metrics>>, 
                udp_table: Arc<Mutex<UdpTable>>, 
                nameres_table: Arc<Mutex<NameResolutionTable>>,
+               mdns_services_table: Arc<Mutex<MdnsServicesTable>>,
                context: Arc<ContextEngine>) -> Self {
-        Self { bus, metrics, udp_table, nameres_table, context }
+        Self { bus, metrics, udp_table, nameres_table, mdns_services_table, context }
     }
 
     pub fn process(&mut self, datagram: Arc<Datagram>) {
@@ -105,6 +108,16 @@ impl UDPProcessor {
                 Arc::new(dns),
                 size
             );
+        }
+
+        // Read on its own: the DNS parser gives up on packets with record types it does not know.
+        if datagram.source_port == MDNS_PORT {
+            if let (Some(mac), Some(services)) = (&datagram.source_mac, mdns_service_parser::parse(datagram)) {
+                match self.mdns_services_table.lock() {
+                    Ok(table) => table.register(mac, datagram.source_address, services, datagram.timestamp),
+                    Err(e) => error!("Could not acquire mDNS services table mutex: {}", e)
+                }
+            }
         }
 
         if let Some(dhcp) = dhcpv4_parser::parse(datagram) {

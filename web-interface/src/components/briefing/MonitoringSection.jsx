@@ -18,7 +18,8 @@ const HEALTH_NAMES = {
   message_bus_message_failure: "Message failure",
   message_bus_message_stuck: "Message stuck", tap_file_permissions: "Tap file permissions",
   node_file_permissions: "Node file permissions", node_heap: "Node heap", connect: "Connect",
-  asset_identity_backlog: "Asset identity backlog", segmentation_lag: "Segmentation lag",
+  asset_identity_backlog: "Asset identity backlog", device_recognition_backlog: "Device recognition backlog",
+  segmentation_lag: "Segmentation lag",
   db_configuration: "DB configuration",
   db_vacuum: "DB vacuum", db_bloat: "DB bloat", db_performance: "DB performance",
   db_transactions: "DB transactions"

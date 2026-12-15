@@ -69,7 +69,7 @@ function CardTitleWithControls(props) {
     }
 
     return (
-      <a href={helpLink} className="card-title-option" title="Help" target="_blank">
+      <a href={helpLink} className="card-title-option" title="Help" target="_blank" rel="noreferrer">
         <i className="fa-solid fa-question"></i>
       </a>
     )

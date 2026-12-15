@@ -1,7 +1,5 @@
 import React from "react";
-import numeral from "numeral";
-
-const pad = (value) => numeral(value).format(value < 100 ? "00" : "0,0");
+import {padCount as pad} from "./WidgetCatalog";
 
 const STATES = {CROSSED: "Crossed", ATTEMPTED: "Attempted"};
 

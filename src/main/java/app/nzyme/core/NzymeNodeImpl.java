@@ -19,6 +19,7 @@ package app.nzyme.core;
 
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import app.nzyme.core.assets.AssetManager;
+import app.nzyme.core.assets.recognition.DeviceRecognitionThread;
 import app.nzyme.core.assets.AssetMonitor;
 import app.nzyme.core.ethernet.InternalAddressRewriteThread;
 import app.nzyme.core.assets.identity.AssetIdentityThread;
@@ -277,6 +278,7 @@ public class NzymeNodeImpl implements NzymeNode {
         services.put("OUI", this.ouiService::initialize);
         services.put("Bluetooth SIG", this.bluetoothSigService::initialize);
         services.put("UAV", this.uav::initializeConnectModels);
+        services.put("Device Definitions", this.assets.recognition()::initialize);
         services.put("Environment", this.environmentService::initialize);
 
         ExecutorService initializers = Executors.newFixedThreadPool(
@@ -401,6 +403,7 @@ public class NzymeNodeImpl implements NzymeNode {
         periodicalManager.scheduleAtFixedRate(new DatabaseMaintenanceThread(this), 0, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new AssetMonitor(this), 1, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new AssetIdentityThread(this), 2, 1, TimeUnit.MINUTES);
+        periodicalManager.scheduleAtFixedRate(new DeviceRecognitionThread(this), 2, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new MonitorsThread(this), 1, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new BeaconsThread(this), 1, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new ReconThread(this), 1, 1, TimeUnit.MINUTES);

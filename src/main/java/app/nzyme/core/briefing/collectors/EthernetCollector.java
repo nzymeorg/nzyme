@@ -3,6 +3,7 @@ package app.nzyme.core.briefing.collectors;
 import java.util.ArrayList;
 import app.nzyme.core.ethernet.spoofing.DhcpSpoofingDetector;
 import app.nzyme.core.assets.identity.AssetIdentityConfiguration;
+import app.nzyme.core.assets.recognition.DeviceRecognition;
 import app.nzyme.core.briefing.*;
 import app.nzyme.core.ethernet.beacons.BeaconsConfiguration;
 import app.nzyme.core.ethernet.dns.tunnels.DnsTunnelConfiguration;
@@ -24,6 +25,8 @@ import java.util.Map;
 import static app.nzyme.core.briefing.BriefingItems.plural;
 
 public class EthernetCollector {
+
+    private static final int MAX_VAMPIRE_NAMES = 5;
 
     private final BriefingContext ctx;
     private final AlertsCollector alerts;
@@ -50,6 +53,9 @@ public class EthernetCollector {
 
     private boolean macChangeDetectionEnabled;
     private long openAssetLinks;
+
+    private boolean deviceRecognitionInUse;
+    private DeviceRecognition.Vampires vampires;
 
     public EthernetCollector(BriefingContext ctx, AlertsCollector alerts) {
         this.ctx = ctx;
@@ -138,6 +144,13 @@ public class EthernetCollector {
         method("MAC address changes", identity.successorDetectionEnabled());
         method("segmentation", ctx.nzyme().getEthernet().segmentation()
                 .getConfiguration(ctx.organizationId(), ctx.tenantId()).enabled());
+
+        DeviceRecognition recognition = ctx.nzyme().getAssetsManager().recognition();
+        deviceRecognitionInUse = recognition.appliedVersion() > 0 && !recognition.definitionsWithdrawn();
+        if (deviceRecognitionInUse) {
+            method("vampire alerts", recognition.settings().load(ctx.organizationId(), ctx.tenantId()).anyAlerting());
+            vampires = recognition.findVampires(ctx.organizationId(), ctx.tenantId(), null, null);
+        }
 
         beaconDetectionEnabled = beacons.detectionEnabled();
         dhcpDetectionEnabled = spoofing.dhcpDetectionEnabled();
@@ -292,6 +305,10 @@ public class EthernetCollector {
             }
         }
 
+        if (deviceRecognitionInUse) {
+            checks.add(vampiresCheck());
+        }
+
         // A probe that stopped reporting raises its own alert, for the control URLs that have an expectation.
         if (!portalIntegrityLastReport.isEmpty()) {
             checks.add(BriefingItems.ok("portal_integrity",
@@ -301,6 +318,30 @@ public class EthernetCollector {
         }
 
         return checks;
+    }
+
+    // Assets are not bound to taps, and neither is this check: it covers what the asset list shows.
+    private BriefingCheckResponse vampiresCheck() {
+        BriefingLinkResponse link = BriefingLinks.to("ETHERNET_VAMPIRES");
+        long assets = vampires.openAssets();
+
+        if (assets == 0) {
+            return BriefingItems.ok("device_vampires", "No vampires recognized",
+                    vampires.excluded() == 0 ? null : vampires.excluded() + " recognized "
+                            + plural(vampires.excluded(), "vampire is", "vampires are") + " excluded from alerts.",
+                    link);
+        }
+
+        List<String> names = vampires.open().stream().map(DeviceRecognition.Vampire::definitionName).distinct().toList();
+        String devices = String.join(", ", names.subList(0, Math.min(names.size(), MAX_VAMPIRE_NAMES)))
+                + (names.size() > MAX_VAMPIRE_NAMES ? " and " + (names.size() - MAX_VAMPIRE_NAMES) + " more" : "");
+
+        return BriefingItems.warn("device_vampires",
+                (vampires.limited() ? "More than " : "") + assets + " "
+                        + plural(assets, "asset is recognized as a vampire", "assets are recognized as vampires"),
+                "Recognized: " + devices + ". Remove the ones that do not belong on the network and exclude the "
+                        + "ones that do from alerts.",
+                link);
     }
 
     public Map<String, Object> activity() {

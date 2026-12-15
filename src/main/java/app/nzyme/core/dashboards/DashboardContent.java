@@ -1,6 +1,7 @@
 package app.nzyme.core.dashboards;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.assets.recognition.DeviceRecognition;
 import app.nzyme.core.briefing.BriefingContext;
 import app.nzyme.core.briefing.BriefingSinceMode;
 import app.nzyme.core.briefing.BriefingWindow;
@@ -62,6 +63,8 @@ public class DashboardContent {
     public static final int MAXIMUM_TAP_PROBLEMS = 50;
     public static final int MAXIMUM_LOCATIONS = 100;
     public static final int MAXIMUM_SEGMENTATION_POLICIES = 6;
+    public static final int MAXIMUM_DEVICES = 30;
+    public static final int MAXIMUM_VAMPIRE_ASSET_NAMES = 3;
 
     private static final long DEGRADED_CLOCK_DRIFT_MS = 5000;
 
@@ -93,9 +96,12 @@ public class DashboardContent {
 
     private record CachedMetric(long builtAt, @Nullable MetricWidgetResponse metric) { }
 
+    private record CachedDevices(long builtAt, DevicesWidgetResponse devices) { }
+
     private final NzymeNode nzyme;
     private final Cache<String, DashboardContentResponse> cache;
     private final Cache<String, CachedMetric> metricCache;
+    private final Cache<String, CachedDevices> devicesCache;
     private final Timer buildTimer;
 
     public DashboardContent(NzymeNode nzyme) {
@@ -108,6 +114,10 @@ public class DashboardContent {
         this.metricCache = CacheBuilder.newBuilder()
                 .expireAfterWrite(10, TimeUnit.MINUTES)
                 .maximumSize(10000)
+                .build();
+        this.devicesCache = CacheBuilder.newBuilder()
+                .expireAfterWrite(10, TimeUnit.MINUTES)
+                .maximumSize(1000)
                 .build();
     }
 
@@ -173,6 +183,10 @@ public class DashboardContent {
                 data.put(entry.getKey(), SegmentationWidgetResponse.create(segmentation.holding(),
                         segmentation.crossed(), segmentation.attempted(), segmentation.notObservable(),
                         segmentation.audit(), segmentation.paused(), List.of()));
+            } else if (entry.getValue() instanceof DevicesWidgetResponse devices) {
+                data.put(entry.getKey(), DevicesWidgetResponse.create(devices.definitionsAvailable(), true,
+                        List.of(), devices.activeAssets(), devices.recognizedAssets(), devices.vampireAssets(),
+                        devices.vampiresLimited(), devices.categories().size(), devices.categories()));
             } else {
                 data.put(entry.getKey(), entry.getValue());
             }
@@ -308,6 +322,7 @@ public class DashboardContent {
                     }
                     yield segmentationWidget.orElse(null);
                 }
+                case DEVICES -> cachedDevices();
             };
         }
 
@@ -361,6 +376,102 @@ public class DashboardContent {
 
             return Optional.of(SegmentationWidgetResponse.create(holding, crossed, attempted, notObservable,
                     audit, paused, policies));
+        }
+
+        @Nullable
+        private DevicesWidgetResponse cachedDevices() {
+            if (disabled(Subsystem.ETHERNET)) {
+                return null;
+            }
+
+            String key = cacheKey(dashboard);
+            CachedDevices cached = devicesCache.getIfPresent(key);
+            long maximumAge = metricCacheSeconds(dashboard.settings().windowMinutes()) * 1000;
+            if (cached != null && System.currentTimeMillis() - cached.builtAt() < maximumAge) {
+                return cached.devices();
+            }
+
+            DevicesWidgetResponse built = devices();
+            devicesCache.put(key, new CachedDevices(System.currentTimeMillis(), built));
+
+            return built;
+        }
+
+        private DevicesWidgetResponse devices() {
+            if (tapIds.isEmpty()) {
+                return DevicesWidgetResponse.create(nzyme.getAssetsManager().recognition().catalog().isPresent(),
+                        false, List.of(), 0, 0, 0, false, 0, List.of());
+            }
+
+            record Device(String id, String categoryId, String name, String category, long assets) { }
+
+            List<Device> rows = nzyme.getDatabase().withHandle(handle ->
+                    handle.createQuery("SELECT r.definition_id, r.category_id, MAX(r.definition_name) AS name, " +
+                                    "MAX(r.category_name) AS category, COUNT(DISTINCT r.mac) AS assets " +
+                                    "FROM assets_recognitions AS r WHERE r.organization_id = :organization_id " +
+                                    "AND r.tenant_id = :tenant_id AND r.ended_at IS NULL AND r.mac IN (" +
+                                    "SELECT mac FROM assets_activity WHERE organization_id = :organization_id " +
+                                    "AND tenant_id = :tenant_id AND tap_uuid IN (<taps>) AND bucket >= :start " +
+                                    "AND bucket < :end) GROUP BY GROUPING SETS ((r.definition_id), (r.category_id), ())")
+                            .bind("organization_id", organizationId)
+                            .bind("tenant_id", tenantId)
+                            .bindList("taps", tapIds)
+                            .bind("start", hour(from))
+                            .bind("end", to)
+                            .map((rs, ctx) -> new Device(rs.getString("definition_id"), rs.getString("category_id"),
+                                    rs.getString("name"), rs.getString("category"), rs.getLong("assets")))
+                            .list()
+            );
+
+            DeviceRecognition.Vampires vampires = nzyme.getAssetsManager().recognition()
+                    .findVampires(organizationId, tenantId, tapIds, hour(from));
+            Map<String, List<DeviceRecognition.Vampire>> vampiresByDevice = vampires.open().stream()
+                    .collect(Collectors.groupingBy(DeviceRecognition.Vampire::definitionId));
+
+            // The row without a device and a category is the total: an asset can be recognized as several devices.
+            long recognized = rows.stream().filter(r -> r.id() == null && r.categoryId() == null)
+                    .mapToLong(Device::assets).sum();
+
+            Map<String, Long> vampiresByCategory = vampires.open().stream().collect(Collectors.groupingBy(
+                    DeviceRecognition.Vampire::categoryName,
+                    Collectors.collectingAndThen(Collectors.mapping(DeviceRecognition.Vampire::mac, Collectors.toSet()),
+                            macs -> (long) macs.size())));
+
+            List<DevicesWidgetDeviceResponse> categories = rows.stream()
+                    .filter(r -> r.id() == null && r.categoryId() != null)
+                    .map(r -> DevicesWidgetDeviceResponse.create(r.category(), "", r.assets(),
+                            vampiresByCategory.getOrDefault(r.category(), 0L), null))
+                    .sorted(Comparator.comparing((DevicesWidgetDeviceResponse d) -> -d.vampireAssets())
+                            .thenComparing(d -> -d.assets())
+                            .thenComparing(d -> d.name().toLowerCase()))
+                    .toList();
+
+            List<DevicesWidgetDeviceResponse> devices = rows.stream()
+                    .filter(r -> r.id() != null)
+                    .map(r -> {
+                        List<DeviceRecognition.Vampire> of = vampiresByDevice.getOrDefault(r.id(), List.of());
+                        return DevicesWidgetDeviceResponse.create(r.name(), r.category(), r.assets(), of.size(),
+                                of.isEmpty() ? null : of.stream()
+                                        .map(v -> v.hostname() == null ? v.mac() : v.hostname())
+                                        .limit(MAXIMUM_VAMPIRE_ASSET_NAMES)
+                                        .toList());
+                    })
+                    .sorted(Comparator.comparing((DevicesWidgetDeviceResponse d) -> -d.vampireAssets())
+                            .thenComparing(d -> -d.assets())
+                            .thenComparing(d -> d.name().toLowerCase()))
+                    .toList();
+
+            return DevicesWidgetResponse.create(
+                    nzyme.getAssetsManager().recognition().catalog().isPresent(),
+                    false,
+                    categories,
+                    countActiveAssets(hour(from), to),
+                    recognized,
+                    vampires.openAssets(),
+                    vampires.limited(),
+                    devices.size(),
+                    devices.stream().limit(MAXIMUM_DEVICES).toList()
+            );
         }
 
         private List<TenantLocationEntry> tenantLocations() {

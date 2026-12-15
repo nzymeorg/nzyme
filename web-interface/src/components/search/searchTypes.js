@@ -3,6 +3,7 @@ const ICONS = {
   ASSET: "fa-solid fa-desktop",
   ASSET_TAG: "fa-solid fa-tag",
   ASSET_DUPLICATE_MAC: "fa-solid fa-clone",
+  VAMPIRE_FINDING: "fa-solid fa-droplet",
   ASSET_IDENTITY_CHANGE: "fa-solid fa-fingerprint",
   ASSET_LINK: "fa-solid fa-right-left",
   BEACON: "fa-solid fa-location-arrow",

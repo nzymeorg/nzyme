@@ -138,6 +138,7 @@ impl ProcessorController {
                 self.metrics.clone(),
                 self.tables.udp.clone(),
                 self.tables.nameres.clone(),
+                self.tables.mdns_services.clone(),
                 self.context.clone()
             );
 

@@ -11,7 +11,8 @@ const IDENTITY_DIMENSIONS = [
   "DHCP6_FINGERPRINT", "DHCP6_CLIENT_DUID",
   "TCP_STACK", "TCP_FINGERPRINT", "TCP_SIGNATURE", "TCP_FINGERPRINT_FORWARDED", "TCP_SERVER_FINGERPRINT",
   "TCP_SERVER_SIGNATURE",
-  "SOURCE_PORT_RANGE", "TCP_TIMESTAMP_RATE", "IP_ID_BEHAVIOR", "JA4", "TLS_VERSION", "NTP_CLIENT_VERSION"
+  "SOURCE_PORT_RANGE", "TCP_TIMESTAMP_RATE", "IP_ID_BEHAVIOR", "JA4", "TLS_VERSION", "NTP_CLIENT_VERSION",
+  "SSH_CLIENT_SOFTWARE", "SSH_SERVER_SOFTWARE", "RTSP_SERVER", "TLS_CERTIFICATE_SUBJECT"
 ];
 
 const isTcpStackDimension = (dimension) => dimension.startsWith("TCP_") && dimension !== "TCP_TIMESTAMP_RATE";
@@ -84,8 +85,8 @@ export default function AssetIdentityCard({attributes, onRefresh}) {
                              helpLink="https://go.nzyme.org/ethernet-assets-identity-attributes" />
 
       <p className="text-muted">
-        Fingerprints and client software presented by this asset, kept long-term. Hover over a value for the meaning
-        of its fields.
+        Fingerprints, software and certificates presented by this asset, kept long-term. Hover over a value for the
+        meaning of its fields.
       </p>
     </React.Fragment>
   );
@@ -125,7 +126,7 @@ export default function AssetIdentityCard({attributes, onRefresh}) {
       </button>
 
       {content.length === 0
-        ? <div className="alert alert-info mb-0">No identity attributes recorded yet. They are collected from DHCP, TCP, TLS and NTP traffic as it is observed.</div>
+        ? <div className="alert alert-info mb-0">No identity attributes recorded yet. They are collected from DHCP, TCP, TLS, NTP, SSH and RTSP traffic as it is observed.</div>
         : <table className="table table-sm table-hover table-striped mb-0">
             <thead>
             <tr>

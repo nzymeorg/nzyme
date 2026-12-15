@@ -48,6 +48,14 @@ public enum AssetAttributeDimension {
 
     NAME_RESOLUTION_PROTOCOL,
 
+    WATCHED_DOMAIN,
+    SSH_CLIENT_SOFTWARE,
+    SSH_SERVER_SOFTWARE,
+    RTSP_SERVER,
+    TLS_CERTIFICATE_SUBJECT,
+
+    MDNS_SERVICE,
+
     TAP
 
 }

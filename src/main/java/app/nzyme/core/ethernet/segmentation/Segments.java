@@ -304,6 +304,8 @@ public class Segments {
 
         Map<UUID, List<String>> references = Policies.segmentReferences(
                 segmentation.policies().findAll(organizationId, tenantId));
+        Set<UUID> alerting = nzyme.getAssetsManager().recognition().settings()
+                .segmentsOfAlerting(organizationId, tenantId);
 
         BulkResult result = nzyme.getDatabase().inTransaction(handle -> {
             segmentation.state(handle, organizationId, tenantId, true);
@@ -334,7 +336,10 @@ public class Segments {
             List<BulkResult.Skipped> skipped = Lists.newArrayList();
             for (Target target : targets) {
                 List<String> policies = references.get(target.uuid());
-                if (policies == null) {
+                if (alerting.contains(target.uuid())) {
+                    skipped.add(new BulkResult.Skipped(target.uuid(), target.name(),
+                            "In use by the vampire alerting of device recognition."));
+                } else if (policies == null) {
                     free.add(target.id());
                 } else {
                     skipped.add(new BulkResult.Skipped(target.uuid(), target.name(), "In use by "

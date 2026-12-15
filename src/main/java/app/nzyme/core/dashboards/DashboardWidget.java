@@ -22,7 +22,8 @@ public record DashboardWidget(String id,
         LOCATIONS(4, 1),
         TEXT(2, 1),
         TOPOLOGY(4, 2),
-        SEGMENTATION(3, 1);
+        SEGMENTATION(3, 1),
+        DEVICES(3, 1);
 
         private final int minimumWidth;
         private final int minimumHeight;

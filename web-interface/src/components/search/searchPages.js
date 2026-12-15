@@ -58,6 +58,7 @@ const SECTIONS = [
   {path: ["Ethernet"], show: subsystem("ethernet"), items: [
     {name: "Briefing", href: ApiRoutes.ETHERNET.OVERVIEW, keywords: "overview"},
     {name: "Topology", href: ApiRoutes.ETHERNET.TOPOLOGY.INDEX, keywords: "graph map connections"},
+    {name: "Vampires", href: ApiRoutes.ETHERNET.VAMPIRES.INDEX, keywords: "unwanted devices kvm travel router"},
     {name: "Portal Integrity", href: ApiRoutes.ETHERNET.PORTAL_INTEGRITY.INDEX, keywords: "captive portal"}
   ]},
   {path: ["Ethernet", "Segmentation"], show: subsystem("ethernet"), items: SEGMENTATION_MENU_ITEMS},

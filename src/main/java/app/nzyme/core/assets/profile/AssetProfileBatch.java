@@ -2,6 +2,7 @@ package app.nzyme.core.assets.profile;
 
 import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.assets.AssetManager;
+import app.nzyme.core.assets.recognition.DeviceRecognition;
 import app.nzyme.core.ethernet.InternalAddresses;
 import app.nzyme.core.ethernet.l4.tcp.TcpSignature;
 
@@ -35,12 +36,18 @@ public class AssetProfileBatch {
             AssetAttributeDimension.TCP_SIGNATURE.name(), AssetAttributeDimension.TCP_FINGERPRINT_FORWARDED.name(),
             AssetAttributeDimension.TCP_SERVER_FINGERPRINT.name(), AssetAttributeDimension.TCP_SERVER_SIGNATURE.name(),
             AssetAttributeDimension.DHCP_PARAMETER_REQUEST_LIST.name(), AssetAttributeDimension.DHCP_CLIENT_IDENTIFIER.name(),
-            AssetAttributeDimension.DHCP6_CLIENT_DUID.name(), AssetAttributeDimension.JA4.name()
+            AssetAttributeDimension.DHCP_VENDOR_CLASS.name(),
+            AssetAttributeDimension.DHCP6_CLIENT_DUID.name(), AssetAttributeDimension.JA4.name(),
+            AssetAttributeDimension.WATCHED_DOMAIN.name(), AssetAttributeDimension.SSH_CLIENT_SOFTWARE.name(),
+            AssetAttributeDimension.SSH_SERVER_SOFTWARE.name(), AssetAttributeDimension.RTSP_SERVER.name(),
+            AssetAttributeDimension.TLS_CERTIFICATE_SUBJECT.name(), AssetAttributeDimension.MDNS_SERVICE.name()
     );
     private static final int MAX_VALUES_PER_DIMENSION = 1000;
     private static final int MAX_PORTS_PER_EDGE = 64;
     // Per report. A server that does not fit gets its role with a later report, without the count of this one.
     private static final int MAX_SERVER_ROLES = 2000;
+    private static final int MAX_CLAIMED_ATTRIBUTES = 5000;
+    private static final int MAX_CLAIMED_VALUE_LENGTH = 256;
     // An address that nobody announced for longer is no longer taken as the address of the asset.
     private static final int CLAIM_MAX_AGE_DAYS = 7;
     public static final String BROADCAST_MAC = "FF:FF:FF:FF:FF:FF";
@@ -77,6 +84,11 @@ public class AssetProfileBatch {
     // count, first and last time.
     private final Map<ServerRole, Object[]> serverRoles = new LinkedHashMap<>();
     private long serverRolesDropped = 0;
+
+    private record ClaimedAttribute(@Nullable String mac, InetAddress address, AssetAttributeDimension dimension,
+                                    String value) { }
+
+    private final Map<ClaimedAttribute, Object[]> claimedAttributes = new LinkedHashMap<>();
 
     private final InternalAddresses.Rules internalAddresses;
 
@@ -189,6 +201,78 @@ public class AssetProfileBatch {
         if (timestamp.isAfter((DateTime) seen[2])) {
             seen[2] = timestamp;
         }
+    }
+
+    // A router sends the traffic of everything behind it under its own MAC address, so this is only written for
+    // the asset that claimed the address by ARP or neighbor discovery. A null MAC stands for that asset.
+    public void claimedAttribute(@Nullable String mac, @Nullable String address, AssetAttributeDimension dimension,
+                                 @Nullable String value, @Nullable DateTime timestamp) {
+        if (address == null || Strings.isNullOrEmpty(value) || timestamp == null
+                || (mac != null && (!isUsableMac(mac) || !Tools.isValidMacAddress(mac)))) {
+            return;
+        }
+
+        InetAddress parsed;
+        try {
+            parsed = InetAddresses.forString(address);
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+
+        if (!claimable(parsed)) {
+            return;
+        }
+
+        String cleaned = value.replace("\0", "");
+        if (cleaned.length() > MAX_CLAIMED_VALUE_LENGTH) {
+            cleaned = cleaned.substring(0, MAX_CLAIMED_VALUE_LENGTH);
+        }
+        if (cleaned.isEmpty()) {
+            return;
+        }
+
+        ClaimedAttribute key = new ClaimedAttribute(mac, parsed, dimension, cleaned);
+        Object[] seen = claimedAttributes.get(key);
+        if (seen == null) {
+            if (claimedAttributes.size() < MAX_CLAIMED_ATTRIBUTES) {
+                claimedAttributes.put(key, new Object[]{1L, timestamp, timestamp});
+            }
+            return;
+        }
+
+        seen[0] = (long) seen[0] + 1;
+        if (timestamp.isBefore((DateTime) seen[1])) {
+            seen[1] = timestamp;
+        }
+        if (timestamp.isAfter((DateTime) seen[2])) {
+            seen[2] = timestamp;
+        }
+    }
+
+    private boolean claimable(InetAddress address) {
+        return internalAddresses.isSiteLocal(address) && !address.isMulticastAddress() && !address.isLoopbackAddress()
+                && !address.isAnyLocalAddress();
+    }
+
+    public record Sender(String mac, InetAddress address) { }
+
+    public Set<Sender> claimedSenders(Handle handle, Collection<Sender> senders) {
+        Set<String> pairs = new LinkedHashSet<>();
+        for (Sender sender : senders) {
+            if (isUsableMac(sender.mac()) && Tools.isValidMacAddress(sender.mac()) && claimable(sender.address())) {
+                pairs.add(claimKey(sender.mac(), sender.address()));
+            }
+        }
+
+        Set<String> claims = claims(handle, pairs);
+        Set<Sender> claimed = new HashSet<>();
+        for (Sender sender : senders) {
+            if (claims.contains(claimKey(sender.mac(), sender.address()))) {
+                claimed.add(sender);
+            }
+        }
+
+        return claimed;
     }
 
     public void serverRole(@Nullable String mac, @Nullable String address, AssetRole role,
@@ -483,7 +567,8 @@ public class AssetProfileBatch {
     }
 
     public boolean isEmpty() {
-        return activity.isEmpty() && attributes.isEmpty() && communication.isEmpty() && serverRoles.isEmpty();
+        return activity.isEmpty() && attributes.isEmpty() && communication.isEmpty() && serverRoles.isEmpty()
+                && claimedAttributes.isEmpty();
     }
 
     public void flush(Handle handle) {
@@ -502,6 +587,7 @@ public class AssetProfileBatch {
             }, e -> LOG.error("Could not write asset profile of a report of tap [{}]. Skipping it.", tapUuid, e));
 
             serverRoles.clear();
+            claimedAttributes.clear();
             activity.clear();
             attributes.clear();
             communication.clear();
@@ -515,6 +601,7 @@ public class AssetProfileBatch {
             LOG.error("Could not decide asset roles.", e);
         }
         serverRoles.clear();
+        claimedAttributes.clear();
 
         try {
             flushActivity(handle);
@@ -540,7 +627,7 @@ public class AssetProfileBatch {
     }
 
     private void decideRoles(Handle handle) {
-        if (serverRoles.isEmpty()) {
+        if (serverRoles.isEmpty() && claimedAttributes.isEmpty()) {
             return;
         }
 
@@ -550,15 +637,59 @@ public class AssetProfileBatch {
             serverRolesDropped = 0;
         }
 
+        Set<String> pairs = new LinkedHashSet<>();
+        Set<String> unattributed = new LinkedHashSet<>();
+        for (ServerRole r : serverRoles.keySet()) {
+            pairs.add(claimKey(r.mac(), r.address()));
+        }
+        for (ClaimedAttribute a : claimedAttributes.keySet()) {
+            if (a.mac() == null) {
+                unattributed.add(InetAddresses.toAddrString(a.address()));
+            } else {
+                pairs.add(claimKey(a.mac(), a.address()));
+            }
+        }
+
+        Set<String> claims = claims(handle, pairs);
+        Map<String, String> claimants = claimants(handle, unattributed);
+
+        for (Map.Entry<ServerRole, Object[]> entry : serverRoles.entrySet()) {
+            ServerRole r = entry.getKey();
+            if (claims.contains(claimKey(r.mac(), r.address()))) {
+                Object[] seen = entry.getValue();
+                attribute(r.mac(), AssetAttributeDimension.ROLE, r.role().name(), (DateTime) seen[1], (long) seen[0]);
+                attribute(r.mac(), AssetAttributeDimension.ROLE, r.role().name(), (DateTime) seen[2], 0);
+            }
+        }
+
+        for (Map.Entry<ClaimedAttribute, Object[]> entry : claimedAttributes.entrySet()) {
+            ClaimedAttribute a = entry.getKey();
+            String mac = a.mac() == null
+                    ? claimants.get(InetAddresses.toAddrString(a.address()))
+                    : (claims.contains(claimKey(a.mac(), a.address())) ? a.mac() : null);
+            if (mac != null) {
+                Object[] seen = entry.getValue();
+                attribute(mac, a.dimension(), a.value(), (DateTime) seen[1], (long) seen[0]);
+                attribute(mac, a.dimension(), a.value(), (DateTime) seen[2], 0);
+            }
+        }
+    }
+
+    private Set<String> claims(Handle handle, Set<String> pairs) {
+        if (pairs.isEmpty()) {
+            return Set.of();
+        }
+
         List<String> macs = new ArrayList<>();
         List<String> addresses = new ArrayList<>();
-        for (ServerRole r : serverRoles.keySet()) {
-            macs.add(r.mac());
-            addresses.add(InetAddresses.toAddrString(r.address()));
+        for (String pair : pairs) {
+            int separator = pair.indexOf('|');
+            macs.add(pair.substring(0, separator));
+            addresses.add(pair.substring(separator + 1));
         }
 
         // The pairs of MAC and address in question, one per position of the two lists.
-        Set<String> claims = new HashSet<>(handle.createQuery("SELECT a.mac, host(i.address) AS address " +
+        return new HashSet<>(handle.createQuery("SELECT a.mac, host(i.address) AS address " +
                         "FROM unnest(string_to_array(:macs, ','), string_to_array(:addresses, ',')::inet[]) " +
                         "AS p(mac, address) " +
                         "JOIN assets AS a ON a.mac = p.mac AND a.organization_id = :organization_id " +
@@ -573,15 +704,32 @@ public class AssetProfileBatch {
                 .bind("claimed_since", DateTime.now().minusDays(CLAIM_MAX_AGE_DAYS))
                 .map((rs, ctx) -> claimKey(rs.getString("mac"), InetAddresses.forString(rs.getString("address"))))
                 .list());
+    }
 
-        for (Map.Entry<ServerRole, Object[]> entry : serverRoles.entrySet()) {
-            ServerRole r = entry.getKey();
-            if (claims.contains(claimKey(r.mac(), r.address()))) {
-                Object[] seen = entry.getValue();
-                attribute(r.mac(), AssetAttributeDimension.ROLE, r.role().name(), (DateTime) seen[1], (long) seen[0]);
-                attribute(r.mac(), AssetAttributeDimension.ROLE, r.role().name(), (DateTime) seen[2], 0);
-            }
+    private Map<String, String> claimants(Handle handle, Set<String> addresses) {
+        if (addresses.isEmpty()) {
+            return Map.of();
         }
+
+        Map<String, String> result = new HashMap<>();
+        handle.createQuery("SELECT host(i.address) AS address, MIN(a.mac) AS mac " +
+                        "FROM unnest(string_to_array(:addresses, ',')::inet[]) AS p(address) " +
+                        "JOIN assets_ip_addresses AS i ON i.address = p.address " +
+                        "JOIN assets AS a ON a.id = i.asset_id AND a.organization_id = :organization_id " +
+                        "AND a.tenant_id = :tenant_id " +
+                        "WHERE i.source IN " + AssetManager.IP_ADDRESS_CLAIM_SOURCES_SQL + " " +
+                        "AND i.last_seen > :claimed_since " +
+                        "GROUP BY i.address HAVING COUNT(DISTINCT a.mac) = 1")
+                .bind("organization_id", organizationId)
+                .bind("tenant_id", tenantId)
+                .bind("addresses", String.join(",", addresses))
+                .bind("claimed_since", DateTime.now().minusDays(CLAIM_MAX_AGE_DAYS))
+                .map((rs, ctx) -> Map.entry(
+                        InetAddresses.toAddrString(InetAddresses.forString(rs.getString("address"))),
+                        rs.getString("mac")))
+                .forEach(e -> result.put(e.getKey(), e.getValue()));
+
+        return result;
     }
 
     private static String claimKey(String mac, InetAddress address) {
@@ -643,12 +791,18 @@ public class AssetProfileBatch {
          * A role is observed by sessions that count only in their first report: a role row that starts with a
          * session reported before (open since before an upgrade, or its address claim came later) starts at one.
          */
+        String ofTap = ofTap("assets_attributes", "count", 0);
+        String bytesOfTap = ofTap("assets_attributes", "bytes", 1);
+
         PreparedBatch batch = handle.prepareBatch("INSERT INTO assets_attributes(organization_id, tenant_id, mac, " +
-                "dimension, value, count, first_seen, last_seen, bytes) VALUES(:organization_id, :tenant_id, :mac, " +
-                ":dimension, :value, :first_count, :first_seen, :last_seen, :bytes) " +
+                "dimension, value, count, first_seen, last_seen, bytes, counts_by_tap) VALUES(:organization_id, " +
+                ":tenant_id, :mac, :dimension, :value, :first_count, :first_seen, :last_seen, :bytes, " +
+                "jsonb_build_object(:tap::text, jsonb_build_array(:first_count::bigint, :bytes::bigint))) " +
                 "ON CONFLICT (organization_id, tenant_id, mac, dimension, value) DO UPDATE SET " +
-                "count = assets_attributes.count + :count, " +
-                "bytes = assets_attributes.bytes + EXCLUDED.bytes, " +
+                "counts_by_tap = jsonb_set(assets_attributes.counts_by_tap, ARRAY[:tap::text], jsonb_build_array(" +
+                ofTap + " + :count, " + bytesOfTap + " + EXCLUDED.bytes)), " +
+                "count = GREATEST(assets_attributes.count, " + ofTap + " + :count), " +
+                "bytes = GREATEST(assets_attributes.bytes, " + bytesOfTap + " + EXCLUDED.bytes), " +
                 "first_seen = LEAST(assets_attributes.first_seen, EXCLUDED.first_seen), " +
                 "last_seen = GREATEST(assets_attributes.last_seen, EXCLUDED.last_seen)");
 
@@ -664,10 +818,26 @@ public class AssetProfileBatch {
                     .bind("first_seen", (DateTime) a[4])
                     .bind("last_seen", (DateTime) a[5])
                     .bind("bytes", (long) a[6])
+                    .bind("tap", tapUuid.toString())
                     .add();
         }
 
+        Set<String> recognitionCandidates = DeviceRecognition.candidates(handle, organizationId, tenantId,
+                attributes.values());
+
         batch.execute();
+
+        DeviceRecognition.markDirty(handle, organizationId, tenantId, recognitionCandidates);
+    }
+
+    /*
+     * Taps that record the same traffic each report it. A row keeps what every tap counted (counts_by_tap) and
+     * shows the highest of them, never their sum. This is what one tap counted so far, to which a report adds.
+     * A row from before the counts were kept per tap hands what it has to the first tap that reports for it.
+     */
+    private static String ofTap(String table, String column, int position) {
+        return "COALESCE((" + table + ".counts_by_tap->(:tap::text)->>" + position + ")::bigint, CASE WHEN " + table
+                + ".counts_by_tap = '{}'::jsonb THEN " + table + "." + column + " ELSE 0 END)";
     }
 
     private void flushCommunication(Handle handle) {
@@ -677,20 +847,28 @@ public class AssetProfileBatch {
 
         capCommunicationPorts(handle);
 
+        String sessionsOfTap = ofTap("assets_communication", "sessions", 0);
+        String rxOfTap = ofTap("assets_communication", "bytes_rx", 1);
+        String txOfTap = ofTap("assets_communication", "bytes_tx", 2);
+
         PreparedBatch batch = handle.prepareBatch("INSERT INTO assets_communication(organization_id, tenant_id, " +
                 "mac, direction, l4_type, peer_type, peer_key, peer_mac, peer_address, peer_asn_number, " +
                 "peer_asn_name, peer_country_code, bucket, sessions, bytes_rx, bytes_tx, first_seen, last_seen, " +
-                "port, protocol, peer_city, peer_latitude, peer_longitude) " +
+                "port, protocol, peer_city, peer_latitude, peer_longitude, counts_by_tap) " +
                 "VALUES(:organization_id, :tenant_id, :mac, :direction, :l4_type, :peer_type, :peer_key, " +
                 ":peer_mac, :peer_address::inet, :peer_asn_number, :peer_asn_name, :peer_country_code, :bucket::date, " +
                 ":sessions, :bytes_rx, :bytes_tx, :first_seen, :last_seen, :port, :protocol, :peer_city, " +
-                ":peer_latitude, :peer_longitude) " +
+                ":peer_latitude, :peer_longitude, jsonb_build_object(:tap::text, " +
+                "jsonb_build_array(:sessions::bigint, :bytes_rx::bigint, :bytes_tx::bigint))) " +
                 "ON CONFLICT (organization_id, tenant_id, mac, direction, l4_type, peer_type, peer_key, port, " +
                 "protocol, bucket) " +
                 "DO UPDATE SET " +
-                "sessions = assets_communication.sessions + EXCLUDED.sessions, " +
-                "bytes_rx = assets_communication.bytes_rx + EXCLUDED.bytes_rx, " +
-                "bytes_tx = assets_communication.bytes_tx + EXCLUDED.bytes_tx, " +
+                "counts_by_tap = jsonb_set(assets_communication.counts_by_tap, ARRAY[:tap::text], " +
+                "jsonb_build_array(" + sessionsOfTap + " + EXCLUDED.sessions, " + rxOfTap + " + EXCLUDED.bytes_rx, " +
+                txOfTap + " + EXCLUDED.bytes_tx)), " +
+                "sessions = GREATEST(assets_communication.sessions, " + sessionsOfTap + " + EXCLUDED.sessions), " +
+                "bytes_rx = GREATEST(assets_communication.bytes_rx, " + rxOfTap + " + EXCLUDED.bytes_rx), " +
+                "bytes_tx = GREATEST(assets_communication.bytes_tx, " + txOfTap + " + EXCLUDED.bytes_tx), " +
                 "peer_mac = COALESCE(EXCLUDED.peer_mac, assets_communication.peer_mac), " +
                 "peer_asn_name = COALESCE(EXCLUDED.peer_asn_name, assets_communication.peer_asn_name), " +
                 "peer_country_code = COALESCE(EXCLUDED.peer_country_code, assets_communication.peer_country_code), " +
@@ -724,6 +902,7 @@ public class AssetProfileBatch {
                     .bind("peer_city", (String) c[18])
                     .bind("peer_latitude", (Double) c[19])
                     .bind("peer_longitude", (Double) c[20])
+                    .bind("tap", tapUuid.toString())
                     .add();
         }
 
@@ -732,6 +911,10 @@ public class AssetProfileBatch {
 
     // Past MAX_VALUES_PER_DIMENSION values per asset and dimension, new values are dropped and existing ones still updated.
     private void capAttributes(Handle handle) {
+        Map<String, Integer> inFlush = new HashMap<>();
+        attributes.values().removeIf(a -> CAPPED_DIMENSIONS.contains((String) a[1])
+                && inFlush.merge(a[0] + "|" + a[1], 1, Integer::sum) > MAX_VALUES_PER_DIMENSION);
+
         Set<String> macs = new HashSet<>();
         for (Object[] a : attributes.values()) {
             if (CAPPED_DIMENSIONS.contains((String) a[1])) {

@@ -38,6 +38,8 @@ import app.nzyme.core.assets.ActiveAssetHistory;
 import app.nzyme.core.assets.identity.DuplicateMacDetector;
 import app.nzyme.core.assets.identity.IdentityChangeDetector;
 import app.nzyme.core.assets.identity.AssetSuccessorDetector;
+import app.nzyme.core.assets.recognition.RecognitionEvaluator;
+import app.nzyme.core.assets.recognition.VampireAlerts;
 import app.nzyme.core.ethernet.spoofing.NameResolutionSpoofingDetector;
 import app.nzyme.core.bluetooth.sig.BluetoothSigService;
 import app.nzyme.core.context.ContextService;
@@ -113,6 +115,7 @@ public class MetricNames {
     public static final String ARP_TOTAL_REPORT_PROCESSING_TIMER = name(ARPTable.class, "total-report-processing-timing");
     public static final String ARP_ASSET_REGISTRATION_PROCESSING_TIMER = name(ARPTable.class, "asset-registration-processing-timing");
     public static final String NAMERES_TOTAL_REPORT_PROCESSING_TIMER = name(NameResolutionTable.class, "total-report-processing-timing");
+    public static final String MDNS_TOTAL_REPORT_PROCESSING_TIMER = name(MdnsServicesTable.class, "total-report-processing-timing");
     public static final String ICMP_TOTAL_REPORT_PROCESSING_TIMER = name(ICMPTable.class, "total-report-processing-timing");
     public static final String NDP_TOTAL_REPORT_PROCESSING_TIMER = name(NDPTable.class, "total-report-processing-timing");
 
@@ -187,6 +190,8 @@ public class MetricNames {
     public static final String IDENTITY_DUPLICATE_MAC_DETECTION_RUN_TIMER = name(DuplicateMacDetector.class, "detection-run-timing");
     public static final String IDENTITY_CHANGE_DETECTION_RUN_TIMER = name(IdentityChangeDetector.class, "detection-run-timing");
     public static final String IDENTITY_SUCCESSOR_DETECTION_RUN_TIMER = name(AssetSuccessorDetector.class, "detection-run-timing");
+    public static final String DEVICE_RECOGNITION_EVALUATION_RUN_TIMER = name(RecognitionEvaluator.class, "evaluation-run-timing");
+    public static final String DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER = name(VampireAlerts.class, "alert-run-timing");
     public static final String UAV_CONNECT_TYPE_LOOKUP_TIMING = name(Uav.class, "connect-type-lookup-timing");
 
     public static final String MONITOR_EXECUTION_TIMER_BASE = name(MonitorExecutionTaskHandler.class, "execution-timer-");

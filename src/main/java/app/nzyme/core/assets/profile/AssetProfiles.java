@@ -1,5 +1,6 @@
 package app.nzyme.core.assets.profile;
 
+import app.nzyme.core.assets.recognition.db.RecognitionExclusionEntry;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.detection.alerts.DetectionAlertService;
@@ -28,6 +29,7 @@ import org.apache.logging.log4j.Logger;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.statement.Query;
 import org.joda.time.DateTime;
+import org.joda.time.DateTimeZone;
 import org.joda.time.LocalDate;
 
 import javax.annotation.Nullable;
@@ -291,8 +293,9 @@ public class AssetProfiles {
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bind("mac", mac)
-                        .bind("tr_from", timeRange.from().toLocalDate().toString())
-                        .bind("tr_to", timeRange.to().toLocalDate().toString())
+                        // The buckets are days in UTC, wherever the node or the user is.
+                        .bind("tr_from", timeRange.from().withZone(DateTimeZone.UTC).toLocalDate().toString())
+                        .bind("tr_to", timeRange.to().withZone(DateTimeZone.UTC).toLocalDate().toString())
                         .bind("limit", limit)
                         .map((rs, ctx) -> new CommunicationEdge(
                                 rs.getString("direction"), rs.getString("l4_type"), rs.getString("peer_type"),
@@ -318,6 +321,12 @@ public class AssetProfiles {
             "UNION ALL SELECT 'ATTRIBUTE', at.first_seen, at.value, at.dimension FROM assets_attributes AS at " +
             "WHERE at.organization_id = :organization_id AND at.tenant_id = :tenant_id AND at.mac = :mac " +
             "AND at.dimension <> 'INBOUND_PORT_PROTOCOL' " +
+            "UNION ALL SELECT 'RECOGNIZED', r.first_recognized_at, r.definition_name, r.category_name " +
+            "FROM assets_recognitions AS r WHERE r.organization_id = :organization_id AND r.tenant_id = :tenant_id " +
+            "AND r.mac = :mac " +
+            "UNION ALL SELECT 'RECOGNITION_ENDED', r.ended_at, r.definition_name, r.end_reason " +
+            "FROM assets_recognitions AS r WHERE r.organization_id = :organization_id AND r.tenant_id = :tenant_id " +
+            "AND r.mac = :mac AND r.ended_at IS NOT NULL " +
             "UNION ALL SELECT 'ALERT', da.created_at, da.detection_type, da.uuid::text FROM detection_alerts AS da " +
             "WHERE da.organization_id = :organization_id AND da.tenant_id = :tenant_id " +
             "AND EXISTS (SELECT 1 FROM detection_alert_attributes AS aa WHERE aa.detection_alert_id = da.id " +
@@ -640,6 +649,17 @@ public class AssetProfiles {
                 }
             }
 
+            for (RecognitionExclusionEntry e : nzyme.getAssetsManager().recognition().exclusions()
+                    .findAllOfTenant(handle, organizationId, tenantId, false)) {
+                // Not by segment: that the asset is in one cannot be told from its addresses alone.
+                String matchedBy = e.segmentUuid() != null ? null
+                        : recognitionMatchedBy(e.mac(), e.addressCidr(), normalizedMac, ipAddresses);
+                if (matchedBy != null) {
+                    result.add(new ExclusionMatch("DEVICE_RECOGNITION", e.uuid(), e.name(), e.enabled(), matchedBy,
+                            e.matchCount(), e.lastMatchedAt()));
+                }
+            }
+
             for (DnsTunnelExclusionEntry e : handle.createQuery("SELECT * FROM dns_tunnel_exclusions " +
                             "WHERE organization_id = :organization_id AND tenant_id = :tenant_id ORDER BY name ASC")
                     .bind("organization_id", organizationId).bind("tenant_id", tenantId)
@@ -653,6 +673,32 @@ public class AssetProfiles {
         });
 
         return result;
+    }
+
+    @Nullable
+    private static String recognitionMatchedBy(@Nullable String exclusionMac, @Nullable String exclusionCidr,
+                                               String mac, List<String> ipAddresses) {
+        String by = null;
+        if (!Strings.isNullOrEmpty(exclusionMac)) {
+            String m = exclusionMac.trim().toUpperCase();
+            if (m.equals(mac)) {
+                by = "MAC address";
+            } else if (m.length() == 8 && mac.startsWith(m + ":")) {
+                by = "Vendor prefix";
+            } else {
+                return null;
+            }
+        }
+
+        if (!Strings.isNullOrEmpty(exclusionCidr)) {
+            String byAddress = matchedBy(null, exclusionCidr, mac, ipAddresses);
+            if (byAddress == null) {
+                return null;
+            }
+            by = by == null ? byAddress : by + " and " + byAddress;
+        }
+
+        return by;
     }
 
     @Nullable

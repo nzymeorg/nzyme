@@ -26,6 +26,18 @@ const geoIp = (provided) => {
   }
 }
 
+const DEVICE_LEVELS = {devices_free: "Free", devices_protect: "Protect", devices_mission: "Mission"};
+
+const deviceDefinitions = (provided) => {
+  const id = provided.find((type) => type === "devices" || type.startsWith("devices_"));
+
+  return {
+    description: "Definitions that device recognition uses to tell what an Ethernet asset likely is.",
+    source: id && DEVICE_LEVELS[id] ? "Nzyme (" + DEVICE_LEVELS[id] + ")" : "Nzyme",
+    provided: id !== undefined
+  }
+}
+
 const dataTypes = (provided) => [
   {
     name: "MAC Address Vendors",
@@ -40,6 +52,7 @@ const dataTypes = (provided) => [
     provided: provided.includes("bluetooth")
   },
   {name: "GeoIP", ...geoIp(provided)},
+  {name: "Device Definitions", ...deviceDefinitions(provided)},
   {
     name: "UAV",
     description: "Make, model and classification of unmanned aerial vehicles.",

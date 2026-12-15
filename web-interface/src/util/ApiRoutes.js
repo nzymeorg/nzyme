@@ -191,9 +191,13 @@ const ApiRoutes = {
         SESSION_DETAILS: (sessionKey, startTime) => `/ethernet/l4/udp/${sessionKey}/${startTime}`
       }
     },
+    VAMPIRES: {
+      INDEX: '/ethernet/vampires'
+    },
     ASSETS: {
       INDEX: '/ethernet/assets',
       DETAILS: uuid => `/ethernet/assets/${uuid}`,
+      EXPORT: uuid => `/ethernet/assets/${uuid}/export`,
       DHCP: {
         INDEX: '/ethernet/assets/dhcp',
         TRANSACTION_DETAILS: transactionId => `/ethernet/assets/dhcp/show/${transactionId}`,
@@ -225,6 +229,17 @@ const ApiRoutes = {
           CREATE: '/ethernet/assets/identity/exclusions/create',
           DETAILS: uuid => `/ethernet/assets/identity/exclusions/show/${uuid}`,
           EDIT: uuid => `/ethernet/assets/identity/exclusions/show/${uuid}/edit`
+        }
+      },
+      RECOGNITION: {
+        DEFINITIONS: '/ethernet/assets/recognition/definitions',
+        DEFINITION_DETAILS: id => `/ethernet/assets/recognition/definitions/show/${id}`,
+        VAMPIRES: '/ethernet/assets/recognition/vampires',
+        EXCLUSIONS: {
+          INDEX: '/ethernet/assets/recognition/exclusions',
+          CREATE: '/ethernet/assets/recognition/exclusions/create',
+          DETAILS: uuid => `/ethernet/assets/recognition/exclusions/show/${uuid}`,
+          EDIT: uuid => `/ethernet/assets/recognition/exclusions/show/${uuid}/edit`
         }
       },
       TAGS: {

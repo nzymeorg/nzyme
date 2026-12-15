@@ -108,6 +108,11 @@ fn main() {
                                 mac, organization_id, tenant_id, last_minutes: last, activity_days, sections: section,
                             });
                         }
+                        AssetsSubcommand::Export { mac, organization_id, tenant_id, last, from, to, description, files, output_dir } => {
+                            assets::export::run(connection, assets::export::ExportOptions {
+                                mac, organization_id, tenant_id, last_minutes: last, from, to, description, files, output_dir,
+                            });
+                        }
                     },
                 },
 

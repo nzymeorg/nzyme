@@ -6,7 +6,8 @@ use crate::api::error::ApiError;
 use crate::api::types::{
     AssetActivityResponse, AssetAlertsResponse, AssetAttributesResponse, AssetCommunicationResponse,
     AssetDetailsResponse, AssetExclusionsResponse, AssetFindingsResponse, AssetHostnameDetailsResponse,
-    AssetIpAddressDetailsResponse, AssetProfileSummaryResponse, AssetRisksResponse, AssetTimelineResponse,
+    AssetIpAddressDetailsResponse, AssetMdnsServicesResponse, AssetProfileSummaryResponse, AssetRecognitionsResponse,
+    AssetRisksResponse, AssetTimelineResponse,
 };
 
 pub const DEFAULT_ACTIVITY_DAYS: u32 = 90;
@@ -116,6 +117,8 @@ pub struct AssetProfile {
     pub findings: Section<AssetFindingsResponse>,
     pub exclusions: Section<AssetExclusionsResponse>,
     pub risks: Section<AssetRisksResponse>,
+    pub recognitions: Section<AssetRecognitionsResponse>,
+    pub mdns_services: Section<AssetMdnsServicesResponse>,
     pub raw: Value,
 }
 
@@ -133,7 +136,7 @@ impl AssetProfile {
     }
 
     pub fn section_errors(&self) -> Vec<(&'static str, &str)> {
-        let sections: [(&'static str, Option<&String>); 11] = [
+        let sections: [(&'static str, Option<&String>); 13] = [
             ("hostnames", self.hostnames.as_ref().err()),
             ("ip addresses", self.ip_addresses.as_ref().err()),
             ("summary", self.summary.as_ref().err()),
@@ -145,6 +148,8 @@ impl AssetProfile {
             ("findings", self.findings.as_ref().err()),
             ("exclusions", self.exclusions.as_ref().err()),
             ("risks", self.risks.as_ref().err()),
+            ("recognized devices", self.recognitions.as_ref().err()),
+            ("mdns services", self.mdns_services.as_ref().err()),
         ];
         sections.into_iter().filter_map(|(name, error)| error.map(|e| (name, e.as_str()))).collect()
     }
@@ -180,6 +185,8 @@ pub fn load(client: &ApiClient, located: LocatedAsset, options: &ProfileOptions)
     let findings = section(&mut raw, "findings", assets::find_profile_findings(client, &asset));
     let exclusions = section(&mut raw, "exclusions", assets::find_profile_exclusions(client, &asset));
     let risks = section(&mut raw, "risks", assets::find_profile_risks(client, &asset, &options.time_range));
+    let recognitions = section(&mut raw, "recognitions", assets::find_recognitions(client, &asset));
+    let mdns_services = section(&mut raw, "mdns_services", assets::find_profile_mdns_services(client, &asset));
 
     let located = match details {
         Ok(fresh) => LocatedAsset { scope: located.scope, asset: fresh },
@@ -191,7 +198,7 @@ pub fn load(client: &ApiClient, located: LocatedAsset, options: &ProfileOptions)
         options_label: options.time_range_label.clone(),
         activity_days: options.activity_days,
         hostnames, ip_addresses, summary, attributes, activity, communication, timeline, alerts, findings,
-        exclusions, risks,
+        exclusions, risks, recognitions, mdns_services,
         raw: Value::Object(raw),
     }
 }

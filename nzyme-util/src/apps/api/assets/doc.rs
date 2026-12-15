@@ -1193,6 +1193,46 @@ fn identity(doc: &mut Doc, profile: &AssetProfile, now: i64) {
     doc.fact("Seen in", vec![s(if seen.is_empty() { "n/a".to_string() } else { seen.join(", ") }, text())]);
     doc.fact("Asset UUID", vec![s(profile.located.uuid().to_string(), faint())]);
 
+    doc.subsection("Recognized devices");
+    match &profile.recognitions {
+        Err(e) => unavailable(doc, "The recognized devices", e),
+        Ok(r) if r.recognitions.is_empty() => doc.note(if !r.available.unwrap_or(true) {
+            "Device definitions are not available on this node."
+        } else if r.evaluation_pending.unwrap_or(false) {
+            "Not evaluated yet."
+        } else {
+            "Not recognized as a known device."
+        }),
+        Ok(r) => {
+            let rows = r.recognitions.iter().map(|d| {
+                let vampire = d.vampire.unwrap_or(false);
+                let mut name = d.definition.as_ref().and_then(|n| n.name.clone()).unwrap_or_default();
+                if vampire {
+                    name.push_str(" (vampire)");
+                }
+                vec![
+                    s(name, if vampire { bad() } else { bright() }),
+                    s(d.category.as_ref().and_then(|c| c.name.clone()).unwrap_or_default(), text()),
+                    s(d.vendor.clone().unwrap_or_default(), label()),
+                    s(count(d.score), text()),
+                    s(when(d.first_recognized_at.as_deref()), label()),
+                ]
+            }).collect();
+            doc.table(&[Column::left("Device", 36), Column::left("Category", 20), Column::left("Vendor", 20), Column::left("Score", 7), Column::left("Since", 0)], rows);
+            if r.recognitions.iter().any(|d| d.conflicting.unwrap_or(false)) {
+                doc.note("The evidence matches several devices of one category. Several devices may share this MAC address.");
+            }
+            for d in &r.recognitions {
+                let evidence: Vec<String> = d.evidence.iter().map(|e| format!(
+                    "{}: {} ({})", e.observable_title.as_deref().unwrap_or("Indicator"), e.value.as_deref().unwrap_or(""), e.weight.unwrap_or(0)
+                )).collect();
+                if !evidence.is_empty() {
+                    doc.text(2, &format!("{}: {}", d.definition.as_ref().and_then(|n| n.name.as_deref()).unwrap_or("Device"), evidence.join(", ")), label());
+                }
+            }
+        }
+    }
+
     doc.subsection("Hostnames");
     match &profile.hostnames {
         Err(e) => unavailable(doc, "The hostnames", e),
@@ -1268,6 +1308,30 @@ fn identity(doc: &mut Doc, profile: &AssetProfile, now: i64) {
     }
     if !any {
         doc.note("No fingerprints recorded.");
+    }
+
+    doc.subsection("mDNS services");
+    match &profile.mdns_services {
+        Err(e) => unavailable(doc, "The mDNS services", e),
+        Ok(m) if m.services.is_empty() => doc.note("No mDNS services recorded."),
+        Ok(m) => {
+            let rows = m.services.iter().map(|service| {
+                let host = match (service.host.as_deref(), service.port) {
+                    (Some(host), Some(port)) => format!("{}:{}", host, port),
+                    (Some(host), None) => host.to_string(),
+                    (None, Some(port)) => format!(":{}", port),
+                    (None, None) => String::new(),
+                };
+                vec![
+                    s(service.service_type.clone().unwrap_or_default(), machine()),
+                    s(service.instance.clone().unwrap_or_default(), text()),
+                    s(host, label()),
+                    s(age(service.last_seen.as_deref(), now), text()),
+                    s(service.txt.as_ref().map(|t| t.join(" ")).unwrap_or_default(), label()),
+                ]
+            }).collect();
+            doc.table(&[Column::left("Service", 24), Column::left("Instance", 32), Column::left("Host", 30), Column::left("Last seen", 14), Column::left("TXT", 0)], rows);
+        }
     }
 }
 

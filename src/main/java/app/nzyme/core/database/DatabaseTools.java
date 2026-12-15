@@ -3,6 +3,7 @@ package app.nzyme.core.database;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.assets.AssetRegistryKeys;
 import app.nzyme.core.assets.identity.AssetIdentityRegistryKeys;
+import app.nzyme.core.assets.recognition.RecognitionRegistryKeys;
 import app.nzyme.core.dot11.Dot11RegistryKeys;
 import app.nzyme.core.ethernet.EthernetRegistryKeys;
 import app.nzyme.core.ethernet.segmentation.SegmentationRegistryKeys;
@@ -73,6 +74,14 @@ public class DatabaseTools {
             case ASSET_IDENTITY -> {
                 key = AssetIdentityRegistryKeys.RETENTION_TIME_DAYS.key();
                 defaultValue = AssetIdentityRegistryKeys.RETENTION_TIME_DAYS.defaultValue().orElse("MISSING");
+            }
+            case ASSET_RECOGNITION -> {
+                key = RecognitionRegistryKeys.RETENTION_TIME_DAYS.key();
+                defaultValue = RecognitionRegistryKeys.RETENTION_TIME_DAYS.defaultValue().orElse("MISSING");
+            }
+            case ASSET_VAMPIRE_FINDINGS -> {
+                key = RecognitionRegistryKeys.VAMPIRE_FINDINGS_RETENTION_TIME_DAYS.key();
+                defaultValue = RecognitionRegistryKeys.VAMPIRE_FINDINGS_RETENTION_TIME_DAYS.defaultValue().orElse("MISSING");
             }
             case SEGMENTATION_FLOWS -> {
                 key = SegmentationRegistryKeys.FLOW_RETENTION_TIME_DAYS.key();

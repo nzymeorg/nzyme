@@ -110,7 +110,8 @@ public class AlertActions {
                     ethernetMonitoring(type, scope, actions);
                 }
             }
-            case ASSETS_DHCP_FINGERPRINT_NEW, ASSETS_MAC_DUPLICATE, ASSETS_IDENTITY_CHANGED, ASSETS_MAC_CHANGED -> {
+            case ASSETS_DHCP_FINGERPRINT_NEW, ASSETS_MAC_DUPLICATE, ASSETS_IDENTITY_CHANGED, ASSETS_MAC_CHANGED,
+                 ASSETS_VAMPIRE -> {
                 if (allowed(scope, ASSETS_PERMISSION, Subsystem.ETHERNET)) {
                     assets(type, scope, actions);
                 }
@@ -537,6 +538,13 @@ public class AlertActions {
                 }
                 if (mac != null) {
                     actions.add(AlertAction.available(DHCP_FINGERPRINT_CREATE_EXCLUSION, "mac", mac));
+                }
+            }
+            case ASSETS_VAMPIRE -> {
+                String definitionId = scope.attribute("definition_id");
+                if (mac != null && definitionId != null) {
+                    actions.add(AlertAction.available(DEVICE_RECOGNITION_CREATE_EXCLUSION,
+                            "mac", mac, "definition_id", definitionId));
                 }
             }
             case ASSETS_MAC_DUPLICATE -> identityExclusion(mac, AssetIdentityType.DUPLICATE_MAC, actions);

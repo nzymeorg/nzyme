@@ -1,5 +1,5 @@
 import React from "react";
-import numeral from "numeral";
+import {padCount as pad} from "./WidgetCatalog";
 
 // Roman numerals, because a digit next to "Alert" reads as a number of alerts.
 const LADDER = [
@@ -7,8 +7,6 @@ const LADDER = [
   {level: "WARN", label: "Attention", numeral: "II", className: "dashboard-ladder-warn"},
   {level: "OK", label: "Normal", numeral: "I", className: ""}
 ];
-
-const pad = (value) => numeral(value).format(value < 100 ? "00" : "0,0");
 
 export default function StatusWidget({data}) {
 

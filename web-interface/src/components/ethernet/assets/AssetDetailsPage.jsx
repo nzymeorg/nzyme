@@ -18,6 +18,8 @@ import ContextNotes from "../../context/ContextNotes";
 import AssetProfileSummaryStrip from "./details/AssetProfileSummaryStrip";
 import AssetIdentityCard from "./details/AssetIdentityCard";
 import AssetRolesCard from "./details/AssetRolesCard";
+import AssetRecognitionCard from "./details/AssetRecognitionCard";
+import AssetMdnsServicesCard from "./details/AssetMdnsServicesCard";
 import AssetRiskSignalsCard from "./details/AssetRiskSignalsCard";
 import AssetExclusionsCard from "./details/AssetExclusionsCard";
 import AssetActivityCard from "./details/AssetActivityCard";
@@ -187,19 +189,22 @@ export default function AssetDetailsPage() {
         </div>
 
         <div className="row mt-2">
-          <div className="col-8">
+          <div className="col-12 d-flex flex-wrap justify-content-between align-items-start gap-2">
             <h1>
               Asset <span className="machine-data">{asset.mac.address}</span>{' '}
               {asset.name ? <span className="context-name context-name-asset">{asset.name}</span>
                   : null}
             </h1>
-          </div>
 
-          <div className="col-4 text-end">
+            <div className="text-end">
             {asset.mac && asset.mac.context ?
               <Link to={ApiRoutes.CONTEXT.MAC_ADDRESSES.SHOW(asset.mac.context.uuid)} className="btn btn-secondary me-1">Open Asset Context</Link>
               : null}
+            {canManage ?
+              <Link to={ApiRoutes.ETHERNET.ASSETS.EXPORT(asset.uuid)} className="btn btn-secondary me-1">Export Asset Data</Link>
+              : null}
             <Link to={ApiRoutes.ETHERNET.ASSETS.INDEX} className="btn btn-primary">Back to Assets List</Link>
+            </div>
           </div>
         </div>
 
@@ -333,6 +338,35 @@ export default function AssetDetailsPage() {
                                        setOrderDirection={setIpAddressesOrderDirection}
                                        orderDirection={ipAddressesOrderDirection}
                                        onDeleteIpAddress={onDeleteIpAddress} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-12">
+            <div className="card">
+              <div className="card-body">
+                <AssetRecognitionCard asset={asset}
+                                      organizationId={organizationId}
+                                      tenantId={tenantId}
+                                      revision={revision}
+                                      onRefresh={refresh}
+                                      canEdit={canManage} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-12">
+            <div className="card">
+              <div className="card-body">
+                <AssetMdnsServicesCard asset={asset}
+                                       organizationId={organizationId}
+                                       tenantId={tenantId}
+                                       revision={revision}
+                                       onRefresh={refresh} />
               </div>
             </div>
           </div>

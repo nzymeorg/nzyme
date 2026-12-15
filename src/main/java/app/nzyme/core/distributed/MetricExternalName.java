@@ -25,6 +25,7 @@ public enum MetricExternalName {
     REPORT_PROCESSING_TCP_TIMER("report_processing_tcp_timer"),
     REPORT_PROCESSING_DNS_TIMER("report_processing_dns_timer"),
     REPORT_PROCESSING_SSH_TIMER("report_processing_ssh_timer"),
+    REPORT_PROCESSING_MDNS_TIMER("report_processing_mdns_timer"),
     REPORT_PROCESSING_SOCKS_TIMER("report_processing_socks_timer"),
     REPORT_PROCESSING_VPN_TIMER("report_processing_vpn_timer"),
     REPORT_PROCESSING_IPV6_TRANSITION_TIMER("report_processing_ipv6_transition_timer"),
@@ -51,6 +52,8 @@ public enum MetricExternalName {
     IDENTITY_DUPLICATE_MAC_DETECTION_RUN_TIMER("identity_duplicate_mac_detection_run_timer"),
     IDENTITY_CHANGE_DETECTION_RUN_TIMER("identity_change_detection_run_timer"),
     IDENTITY_SUCCESSOR_DETECTION_RUN_TIMER("identity_successor_detection_run_timer"),
+    DEVICE_RECOGNITION_EVALUATION_RUN_TIMER("device_recognition_evaluation_run_timer"),
+    DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER("device_recognition_vampire_alert_run_timer"),
 
     GEOIP_CACHE_SIZE("geoip_cache_size"),
     CONTEXT_MAC_CACHE_SIZE("context_mac_cache_size"),

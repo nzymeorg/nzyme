@@ -404,6 +404,8 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.DNS_TOTAL_REPORT_PROCESSING_TIMER));
             writeTimer(MetricExternalName.REPORT_PROCESSING_SSH_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.SSH_TOTAL_REPORT_PROCESSING_TIMER));
+            writeTimer(MetricExternalName.REPORT_PROCESSING_MDNS_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.MDNS_TOTAL_REPORT_PROCESSING_TIMER));
             writeTimer(MetricExternalName.REPORT_PROCESSING_SOCKS_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.SOCKS_TOTAL_REPORT_PROCESSING_TIMER));
             writeTimer(MetricExternalName.REPORT_PROCESSING_VPN_TIMER.database_label,
@@ -458,6 +460,10 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.IDENTITY_CHANGE_DETECTION_RUN_TIMER));
             writeTimer(MetricExternalName.IDENTITY_SUCCESSOR_DETECTION_RUN_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.IDENTITY_SUCCESSOR_DETECTION_RUN_TIMER));
+            writeTimer(MetricExternalName.DEVICE_RECOGNITION_EVALUATION_RUN_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.DEVICE_RECOGNITION_EVALUATION_RUN_TIMER));
+            writeTimer(MetricExternalName.DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER));
 
             writeTimer(MetricExternalName.DASHBOARD_CONTENT_BUILD_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.DASHBOARD_CONTENT_BUILD_TIMER));

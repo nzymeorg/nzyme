@@ -72,6 +72,18 @@ export default class AssetsService {
     )
   }
 
+  exportAssetData(assetId, organizationId, tenantId, timeRange, description, signal) {
+    return RESTClient.stream(`/ethernet/assets/show/${assetId}/export`, { organization_id: organizationId,
+      tenant_id: tenantId, time_range: timeRange, description: description ? description : undefined,
+      format: "bundle" }, signal)
+  }
+
+  getAssetProfileMdnsServices(assetId, organizationId, tenantId, setServices) {
+    RESTClient.get(`/ethernet/assets/show/${assetId}/profile/mdns-services`, { organization_id: organizationId, tenant_id: tenantId },
+        (response) => setServices(response.data)
+    )
+  }
+
   getAssetProfileRolesAndProtocols(assetId, organizationId, tenantId, timeRange, setAttributes) {
     RESTClient.get(`/ethernet/assets/show/${assetId}/profile/attributes`, {
       organization_id: organizationId, tenant_id: tenantId, time_range: timeRange,

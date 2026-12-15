@@ -23,6 +23,7 @@ import app.nzyme.core.timelines.TimelinesRegistryKeys;
 import app.nzyme.core.uav.UavRegistryKeys;
 import app.nzyme.core.assets.AssetRegistryKeys;
 import app.nzyme.core.assets.identity.AssetIdentityRegistryKeys;
+import app.nzyme.core.assets.recognition.RecognitionRegistryKeys;
 import app.nzyme.plugin.Subsystem;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
@@ -325,6 +326,8 @@ public class DatabaseResource extends UserAuthenticatedResource {
             case ASSET_IP_ADDRESSES -> key = AssetRegistryKeys.ASSETS_IP_ADDRESSES_RETENTION_TIME_DAYS.key();
             case ASSET_STATISTICS -> key = AssetRegistryKeys.ASSETS_STATISTICS_RETENTION_TIME_DAYS.key();
             case ASSET_IDENTITY -> key = AssetIdentityRegistryKeys.RETENTION_TIME_DAYS.key();
+            case ASSET_RECOGNITION -> key = RecognitionRegistryKeys.RETENTION_TIME_DAYS.key();
+            case ASSET_VAMPIRE_FINDINGS -> key = RecognitionRegistryKeys.VAMPIRE_FINDINGS_RETENTION_TIME_DAYS.key();
             case SEGMENTATION_FLOWS -> key = SegmentationRegistryKeys.FLOW_RETENTION_TIME_DAYS.key();
             case SEGMENTATION_FINDINGS -> key = SegmentationRegistryKeys.FINDING_RETENTION_TIME_DAYS.key();
         }

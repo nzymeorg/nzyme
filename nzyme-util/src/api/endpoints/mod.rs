@@ -50,7 +50,10 @@ pub const ALL_ENDPOINTS: &[&Endpoint] = &[
     &assets::FIND_ASSET_PROFILE_ALERTS,
     &assets::FIND_ASSET_PROFILE_FINDINGS,
     &assets::FIND_ASSET_PROFILE_EXCLUSIONS,
+    &assets::FIND_ASSET_PROFILE_MDNS_SERVICES,
+    &assets::FIND_ASSET_RECOGNITIONS,
     &assets::FIND_ASSET_PROFILE_RISKS,
+    &assets::EXPORT_ASSET_DATA,
     &search::SEARCH,
     &search::SEARCH_SOURCE,
 ];

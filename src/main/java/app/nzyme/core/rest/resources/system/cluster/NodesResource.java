@@ -264,6 +264,8 @@ public class NodesResource {
                     node.uuid(), MetricExternalName.REPORT_PROCESSING_DNS_TIMER.database_label, handle)));
             timers.put("report_processing_ssh", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
                     node.uuid(), MetricExternalName.REPORT_PROCESSING_SSH_TIMER.database_label, handle)));
+            timers.put("report_processing_mdns", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
+                    node.uuid(), MetricExternalName.REPORT_PROCESSING_MDNS_TIMER.database_label, handle)));
             timers.put("report_processing_socks", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
                     node.uuid(), MetricExternalName.REPORT_PROCESSING_SOCKS_TIMER.database_label, handle)));
             timers.put("report_processing_vpn", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(

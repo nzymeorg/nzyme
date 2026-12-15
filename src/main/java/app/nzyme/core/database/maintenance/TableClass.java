@@ -15,7 +15,7 @@ public enum TableClass {
                     "vpn_tunnels", "ipv6_transition_tunnels", "ssh_sessions", "socks_tunnels", "rtsp_streams", "dhcp_transactions",
                     "webrtc_conversations", "tcp_probes", "assets_attributes", "assets_communication",
                     "assets_activity", "beacon_checkins", "tasks_queue", "recon_probe_history", "segmentation_flows",
-                    "segmentation_crossings")
+                    "segmentation_crossings", "assets_recognitions", "assets_mdns_services", "assets_vampire_findings")
     ),
 
     APPEND(
@@ -33,7 +33,7 @@ public enum TableClass {
                     "dot11_timeline_events", "bluetooth_devices", "uavs",
                     "uavs_timelines", "uavs_vectors", "tap_metrics_gauges", "tap_metrics_timers",
                     "node_metrics_gauges", "node_metrics_timers", "tap_captures_frequencies", "events",
-                    "database_maintenance_log", "tap_report_receipts")
+                    "database_maintenance_log", "tap_report_receipts", "assets_vampire_finding_hours")
     ),
 
     HOT(
@@ -52,7 +52,8 @@ public enum TableClass {
                     "detection_alerts", "detection_alert_attributes", "detection_alert_timeline", "certificates",
                     "spoofing_dhcp_detection_state", "dashboard_displays", "segmentation_findings",
                     "segmentation_engine_state", "segmentation_exclusions", "portal_integrity_control_urls",
-                    "tap_backfills", "tap_backfill_replays")
+                    "tap_backfills", "tap_backfill_replays", "assets_recognition_state", "assets_recognition_marks",
+                    "assets_recognition_exclusions")
     );
 
     private final String key;

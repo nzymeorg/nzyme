@@ -2,6 +2,9 @@ package app.nzyme.core.tables.ethernet;
 
 import app.nzyme.core.rest.resources.taps.reports.tables.ssh.SshSessionReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.ssh.SshSessionsReport;
+import app.nzyme.core.assets.profile.AssetAttributeDimension;
+import app.nzyme.core.assets.profile.AssetProfileBatch;
+import app.nzyme.core.taps.Tap;
 import app.nzyme.core.tables.DataTable;
 import app.nzyme.core.tables.TablesService;
 import app.nzyme.core.util.MetricNames;
@@ -100,6 +103,31 @@ public class SSHTable implements DataTable {
 
         insertBatch.execute();
         updateBatch.execute();
+
+        writeAssetProfiles(handle, tapUuid, sessions);
+    }
+
+    private void writeAssetProfiles(Handle handle, UUID tapUuid, List<SshSessionReport> sessions) {
+        Optional<Tap> tap = tablesService.getNzyme().getTapManager().findTap(tapUuid);
+        if (tap.isEmpty()) {
+            return;
+        }
+
+        AssetProfileBatch profile = new AssetProfileBatch(
+                tap.get(), tablesService.getNzyme().getEthernet().internalAddresses().ofTap(tap.get())
+        );
+
+        for (SshSessionReport session : sessions) {
+            DateTime timestamp = session.mostRecentSegmentTime() != null
+                    ? session.mostRecentSegmentTime() : session.establishedAt();
+
+            profile.claimedAttribute(session.sourceMac(), session.sourceAddress(),
+                    AssetAttributeDimension.SSH_CLIENT_SOFTWARE, session.clientVersion().software(), timestamp);
+            profile.claimedAttribute(session.destinationMac(), session.destinationAddress(),
+                    AssetAttributeDimension.SSH_SERVER_SOFTWARE, session.serverVersion().software(), timestamp);
+        }
+
+        profile.flush(handle);
     }
 
     @Override

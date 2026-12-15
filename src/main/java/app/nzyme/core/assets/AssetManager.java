@@ -5,6 +5,7 @@ import app.nzyme.core.assets.identity.AssetIdentity;
 import app.nzyme.core.assets.profile.AssetProfiles;
 import app.nzyme.core.assets.tags.AssetTags;
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.assets.recognition.DeviceRecognition;
 import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.assets.db.AssetHostnameEntry;
 import app.nzyme.core.assets.db.AssetIpAddressEntry;
@@ -27,6 +28,7 @@ import org.joda.time.DateTime;
 
 import java.net.InetAddress;
 import javax.annotation.Nullable;
+import app.nzyme.core.util.Tools;
 import java.util.*;
 
 public class AssetManager {
@@ -94,18 +96,30 @@ public class AssetManager {
     private final NzymeNode nzyme;
 
     private final AssetProfiles profiles;
+    private final AssetMdnsServices mdnsServices;
     private final AssetIdentity identity;
     private final AssetTags tags;
+    private final DeviceRecognition recognition;
 
     public AssetManager(NzymeNode nzyme) {
         this.nzyme = nzyme;
         this.profiles = new AssetProfiles(nzyme);
+        this.mdnsServices = new AssetMdnsServices(nzyme);
         this.identity = new AssetIdentity(nzyme);
         this.tags = new AssetTags(nzyme);
+        this.recognition = new DeviceRecognition(nzyme);
+    }
+
+    public DeviceRecognition recognition() {
+        return recognition;
     }
 
     public AssetProfiles profiles() {
         return profiles;
+    }
+
+    public AssetMdnsServices mdnsServices() {
+        return mdnsServices;
     }
 
     public AssetIdentity identity() {
@@ -408,11 +422,15 @@ public class AssetManager {
      * bucket is taken from the rows of the MAC address: MAX(bucket) in a subquery is answered from the index on
      * the bucket alone, which reads every bucket of all MAC addresses when this one has no recent activity.
      */
+    // Tap by tap: the hour comes last in the index of the activity, behind the tap.
     public List<UUID> findTapsOfMac(Handle handle, String mac, UUID organizationId, UUID tenantId, DateTime since) {
-        return handle.createQuery("SELECT DISTINCT tap_uuid FROM (SELECT tap_uuid, bucket, " +
-                        "MAX(bucket) OVER () AS latest FROM assets_activity " +
-                        "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND mac = :mac) AS a " +
-                        "WHERE bucket = latest OR bucket >= date_trunc('hour', :since::timestamptz)")
+        return handle.createQuery("SELECT tap_uuid FROM (SELECT tap_uuid, latest, MAX(latest) OVER () AS newest " +
+                        "FROM (SELECT t.uuid AS tap_uuid, (SELECT MAX(act.bucket) FROM assets_activity AS act " +
+                        "WHERE act.organization_id = :organization_id AND act.tenant_id = :tenant_id " +
+                        "AND act.mac = :mac AND act.tap_uuid = t.uuid) AS latest FROM taps AS t " +
+                        "WHERE t.organization_id = :organization_id AND t.tenant_id = :tenant_id) AS per_tap " +
+                        "WHERE latest IS NOT NULL) AS a " +
+                        "WHERE latest = newest OR latest >= date_trunc('hour', :since::timestamptz)")
                 .bind("organization_id", organizationId)
                 .bind("tenant_id", tenantId)
                 .bind("mac", mac)
@@ -567,17 +585,24 @@ public class AssetManager {
             return;
         }
 
-        handle.createUpdate("INSERT INTO assets_hostnames(asset_id, uuid, hostname, source, first_seen, " +
+        // xmax is zero for a row that was inserted and not updated.
+        boolean isNew = handle.createQuery("INSERT INTO assets_hostnames(asset_id, uuid, hostname, source, first_seen, " +
                         "last_seen) VALUES(:asset_id, :uuid, :hostname, :source, :first_seen, :last_seen) " +
                         "ON CONFLICT (asset_id, hostname, source) DO UPDATE " +
-                        "SET last_seen = GREATEST(assets_hostnames.last_seen, EXCLUDED.last_seen)")
+                        "SET last_seen = GREATEST(assets_hostnames.last_seen, EXCLUDED.last_seen) " +
+                        "RETURNING (xmax = 0) AS is_new")
                 .bind("asset_id", assetId.get())
                 .bind("uuid", UUID.randomUUID())
                 .bind("hostname", hostname)
                 .bind("source", source)
                 .bind("first_seen", lastSeen)
                 .bind("last_seen", lastSeen)
-                .execute();
+                .mapTo(Boolean.class)
+                .one();
+
+        if (isNew && DeviceRecognition.isMarking() && Tools.isValidMacAddress(macAddress)) {
+            DeviceRecognition.markDirty(handle, organizationId, tenantId, List.of(macAddress));
+        }
     }
 
     public void attachTransparentContextIpAddress(Handle handle,

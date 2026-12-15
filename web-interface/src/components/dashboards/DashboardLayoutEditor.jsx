@@ -41,6 +41,10 @@ export default function DashboardLayoutEditor({widgets, setWidgets, windowMinute
       return topologyAllowed;
     }
 
+    if (type === "DEVICES") {
+      return subsystems.includes("ETHERNET");
+    }
+
     return type !== "METRIC" || selectableMetrics.length > 0;
   }
 

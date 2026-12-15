@@ -14,9 +14,12 @@ import app.nzyme.core.assets.profile.AssetRiskAssessor;
 import app.nzyme.core.assets.profile.AssetProfiles;
 import app.nzyme.core.assets.profile.AssetAttributeDimension;
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.assets.AssetExport;
 import app.nzyme.core.assets.AssetManager;
+import app.nzyme.core.assets.AssetMdnsServices;
 import app.nzyme.core.ethernet.dhcp.DHCPFingerprintExclusionMatcher;
 import app.nzyme.core.assets.AssetRegistryKeys;
+import java.io.Closeable;
 import java.util.regex.Pattern;
 import com.google.common.net.InetAddresses;
 import app.nzyme.core.rest.responses.ethernet.L4AddressResponse;
@@ -25,6 +28,8 @@ import app.nzyme.core.ethernet.l4.db.L4AddressData;
 import app.nzyme.core.ethernet.L4Type;
 import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.core.assets.db.AssetEntry;
+import app.nzyme.core.assets.recognition.DeviceRecognition;
+import app.nzyme.core.rest.responses.ethernet.assets.recognition.AssetRecognitionReferenceResponse;
 import app.nzyme.core.assets.tags.AssetTags;
 import app.nzyme.core.assets.db.AssetHostnameEntry;
 import app.nzyme.core.assets.db.AssetIpAddressEntry;
@@ -72,8 +77,15 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Request;
 import jakarta.ws.rs.core.SecurityContext;
+import jakarta.ws.rs.core.StreamingOutput;
+import org.glassfish.jersey.server.CloseableService;
 import org.joda.time.DateTime;
+import app.nzyme.core.events.types.SystemEvent;
+import app.nzyme.core.events.types.SystemEventType;
+import app.nzyme.core.rest.authentication.AuthenticatedUser;
+import org.joda.time.DateTimeZone;
 
 import java.net.InetAddress;
 import java.util.*;
@@ -136,6 +148,9 @@ public class AssetsResource extends TapDataHandlingResource {
         Map<Long, List<AssetTags.TagReference>> tags = nzyme.getAssetsManager().tags()
                 .findTagsOfAssets(page.stream().map(AssetEntry::id).toList());
 
+        Map<String, List<DeviceRecognition.ListedRecognition>> recognitions = nzyme.getAssetsManager().recognition()
+                .findActiveOfMacs(organizationId, tenantId, page.stream().map(AssetEntry::mac).toList());
+
         List<AssetSummaryResponse> assets = Lists.newArrayList();
         for (AssetEntry asset : page) {
 
@@ -160,6 +175,10 @@ public class AssetsResource extends TapDataHandlingResource {
                             .map(tag -> MacAddressTagResponse.create(tag.uuid(), tag.name(), tag.description()))
                             .toList(),
                     asset.ipAddresses(),
+                    recognitions.getOrDefault(asset.mac(), Collections.emptyList()).stream()
+                            .map(r -> AssetRecognitionReferenceResponse.create(r.definitionId(), r.definitionName(),
+                                    r.categoryId(), r.categoryName(), r.vampire(), r.conflicting()))
+                            .toList(),
                     asset.dhcpFingerprintInitial(),
                     asset.dhcpFingerprintRenew(),
                     asset.dhcpFingerprintReboot(),
@@ -898,6 +917,154 @@ public class AssetsResource extends TapDataHandlingResource {
         }
 
         return Response.ok(AssetAttributesResponse.create(attributes)).build();
+    }
+
+    @GET
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "ethernet_assets_manage" })
+    @Path("/show/{asset_id}/export")
+    @Produces({ MediaType.APPLICATION_JSON, "application/pgp-encrypted", MediaType.APPLICATION_OCTET_STREAM })
+    @Operation(operationId = "exportAssetData", summary = "Export the data of an asset",
+            description = "Returns everything Nzyme recorded of the asset in the time range that can tell what "
+                    + "kind of device it is: MAC and IP addresses, hostnames, name and notes, all recorded attributes, "
+                    + "mDNS services, what it is and was recognized as, the peers it exchanged traffic with, its "
+                    + "activity per hour and its beacons, and from the taps the calling user may read its DHCP "
+                    + "transactions, the names it looked up and answered for, TLS, SSH, NTP and VPN sessions, TCP "
+                    + "handshake details, its ARP, NDP and ICMP behavior and the router advertisements and DHCP "
+                    + "answers it sent. It holds no contents of connections and names no tap, location, "
+                    + "organization or user. The response is written while the data is read and can have a size "
+                    + "of gigabytes. Every part holds up to 1,000,000 rows and every attribute up to 100,000 values. "
+                    + "Where several taps recorded the same traffic, a count is that of the tap that counted the "
+                    + "most. Sessions and logs are read from the taps the calling user may read, and not from "
+                    + "deleted taps. The export names what was cut or not read (limited). There is no time limit. "
+                    + "A response that does not end with the closing brace of the "
+                    + "JSON document, the end of the OpenPGP armor or the last frame was cut off. The format "
+                    + "plain returns the export as a JSON document. The format encrypted returns the same document "
+                    + "as an OpenPGP message in ASCII armor: compressed, encrypted with AES-256 and an integrity "
+                    + "check, with a session key that is encrypted to the public key of the Nzyme team that the "
+                    + "release includes. The format bundle returns both from one reading of the data, as a "
+                    + "sequence of frames of one type byte, a length of four bytes in network byte order and that "
+                    + "many bytes: one M frame with a JSON object (file_name, key_fingerprint, key_user), P frames "
+                    + "with the plain document, E frames with the encrypted message, and one D frame "
+                    + "with a JSON object that names what the export does not hold (limited) at the end. A node "
+                    + "creates two exports at a time and one per user. Nothing is sent anywhere. Requires the "
+                    + "ethernet_assets_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "The export.", content = {
+            @Content(mediaType = MediaType.APPLICATION_JSON, schema = @Schema(type = "object")),
+            @Content(mediaType = "application/pgp-encrypted", schema = @Schema(type = "string")),
+            @Content(mediaType = MediaType.APPLICATION_OCTET_STREAM, schema = @Schema(type = "string", format = "binary"))
+    })
+    @ApiResponse(responseCode = "400", description = "Unknown format, or description of more than 500 characters.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Asset not found, or organization or tenant not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "429", description = "The node is creating two exports already, or one for the calling user.", content = @Content)
+    public Response export(@Parameter(hidden = true) @Context SecurityContext sc,
+                           @Parameter(hidden = true) @Context Request request,
+                           @Parameter(hidden = true) @Context CloseableService closedWithRequest,
+                           @Parameter(description = "Asset UUID.") @PathParam("asset_id") UUID assetId,
+                           @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
+                           @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
+                           @Parameter(description = "JSON encoded time range. Only what was recorded of the asset in it is exported.") @QueryParam("time_range") String timeRangeParameter,
+                           @Parameter(description = "What the device is, in the words of the user. Up to 500 characters.") @QueryParam("description") @Nullable String description,
+                           @Parameter(description = "What is returned.", schema = @Schema(allowableValues = {"plain", "encrypted", "bundle"}, defaultValue = "plain")) @QueryParam("format") @Nullable String formatParameter) {
+        Optional<AssetEntry> asset = resolveAsset(sc, assetId, organizationId, tenantId);
+        if (asset.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (description != null && description.length() > AssetExport.MAX_DESCRIPTION_LENGTH) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        AssetExport.Format format;
+        try {
+            format = formatParameter == null || formatParameter.isBlank() ? AssetExport.Format.PLAIN
+                    : AssetExport.Format.valueOf(formatParameter.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+
+        List<UUID> taps = nzyme.getTapManager().allTapUUIDsAccessibleByUser(
+                getAuthenticatedUser(sc), organizationId, tenantId);
+
+        String fileName = AssetExport.fileName(asset.get());
+        String mediaType = switch (format) {
+            case PLAIN -> MediaType.APPLICATION_JSON;
+            case ENCRYPTED -> "application/pgp-encrypted";
+            case BUNDLE -> MediaType.APPLICATION_OCTET_STREAM;
+        };
+        String extension = switch (format) {
+            case PLAIN -> ".json";
+            case ENCRYPTED -> ".json.asc";
+            case BUNDLE -> ".bundle";
+        };
+
+        // A HEAD request would run the whole export to throw it away.
+        if (!"GET".equals(request.getMethod())) {
+            return Response.ok().type(mediaType).build();
+        }
+
+        Closeable place = AssetExport.tryStart(getAuthenticatedUser(sc).getUserId());
+        if (place == null) {
+            return Response.status(Response.Status.TOO_MANY_REQUESTS).build();
+        }
+        // The export is not written when a filter refuses the request after this method. The place is still given back.
+        closedWithRequest.add(place);
+
+        AuthenticatedUser user = getAuthenticatedUser(sc);
+        nzyme.getEventEngine().processEvent(SystemEvent.create(
+                SystemEventType.ASSET_DATA_EXPORTED,
+                DateTime.now(),
+                "User [" + user.getEmail() + "] exported the data of asset [" + asset.get().mac() + "] from ["
+                        + timeRange.from().withZone(DateTimeZone.UTC) + "] to [" + timeRange.to().withZone(DateTimeZone.UTC)
+                        + "] as [" + format.name().toLowerCase(Locale.ROOT) + "]."
+        ), organizationId, tenantId);
+
+        StreamingOutput export = out -> {
+            try {
+                new AssetExport(nzyme).write(asset.get(), timeRange, taps, description, format, fileName, out);
+            } finally {
+                place.close();
+            }
+        };
+
+        return Response.ok(export, mediaType)
+                .header("Content-Disposition", "attachment; filename=\"" + fileName + extension + "\"")
+                .build();
+    }
+
+    @GET
+    @Path("/show/{asset_id}/profile/mdns-services")
+    @Operation(operationId = "findAssetProfileMdnsServices", summary = "Get the mDNS services of an asset",
+            description = "Returns the services the asset announced by mDNS (DNS-SD): the service type, and for "
+                    + "every instance its name, the host and port it points to and the strings of its TXT record. "
+                    + "An entry without an instance says that the asset offers the service type and nothing more "
+                    + "is known. Only announcements the asset sent from an address it claimed by ARP or neighbor "
+                    + "discovery are recorded. At most max_instances_per_service instances are kept per service "
+                    + "type and max_services entries per asset. The least recently announced ones are dropped. "
+                    + "The count adds up what every tap recorded, so an announcement that several taps recorded "
+                    + "counts once per tap.")
+    @ApiResponse(responseCode = "200", description = "mDNS services found.",
+            content = @Content(schema = @Schema(implementation = AssetMdnsServicesResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Asset not found, or organization or tenant not accessible by the calling user.", content = @Content)
+    public Response profileMdnsServices(@Parameter(hidden = true) @Context SecurityContext sc,
+                                        @Parameter(description = "Asset UUID.") @PathParam("asset_id") UUID assetId,
+                                        @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
+                                        @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId) {
+        Optional<AssetEntry> asset = resolveAsset(sc, assetId, organizationId, tenantId);
+        if (asset.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        List<AssetMdnsServiceResponse> services = new ArrayList<>();
+        for (AssetMdnsServices.Entry s : nzyme.getAssetsManager().mdnsServices()
+                .findAllOfAsset(organizationId, tenantId, asset.get().mac())) {
+            services.add(AssetMdnsServiceResponse.create(s.serviceType(), s.instance(), s.host(), s.port(), s.txt(),
+                    s.count(), s.firstSeen(), s.lastSeen()));
+        }
+
+        return Response.ok(AssetMdnsServicesResponse.create(services, AssetMdnsServices.MAX_SERVICES_PER_ASSET,
+                AssetMdnsServices.MAX_INSTANCES_PER_SERVICE)).build();
     }
 
     @GET

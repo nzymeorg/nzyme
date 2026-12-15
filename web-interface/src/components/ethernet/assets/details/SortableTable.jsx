@@ -1,7 +1,7 @@
 import React, {useState} from "react";
 import ColumnSorting from "../../../shared/ColumnSorting";
 
-export default function SortableTable({columns, rows, rowKey, defaultColumn, defaultDirection = "DESC"}) {
+export default function SortableTable({columns, rows, rowKey, defaultColumn, defaultDirection = "DESC", expandedRow}) {
 
   const [orderColumn, setOrderColumn] = useState(defaultColumn);
   const [orderDirection, setOrderDirection] = useState(defaultDirection);
@@ -32,11 +32,20 @@ export default function SortableTable({columns, rows, rowKey, defaultColumn, def
       </tr>
       </thead>
       <tbody>
-      {sorted.map((row) => (
-        <tr key={rowKey(row)}>
-          {columns.map((c) => <td key={c.key}>{c.render(row)}</td>)}
-        </tr>
-      ))}
+      {sorted.map((row) => {
+        const expanded = expandedRow ? expandedRow(row) : null;
+
+        return (
+          <React.Fragment key={rowKey(row)}>
+            <tr>
+              {columns.map((c) => <td key={c.key}>{c.render(row)}</td>)}
+            </tr>
+            {expanded
+              ? <tr className="table-detail-row"><td colSpan={columns.length} style={{paddingLeft: 20, paddingRight: 20}}>{expanded}</td></tr>
+              : null}
+          </React.Fragment>
+        )
+      })}
       </tbody>
     </table>
   );

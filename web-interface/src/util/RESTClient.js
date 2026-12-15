@@ -52,6 +52,12 @@ const RESTClient = {
     return stableRoot + stableUri
   },
 
+  // Unlike the other methods, this resolves with the response of fetch().
+  stream (uri, params, signal = undefined) {
+    return fetch(axiosInstance.getUri({ url: this.buildUri(uri), params: params }),
+        { headers: this.getAuthHeaders(), signal: signal })
+  },
+
   get (uri, params, successCallback, errorCallback = undefined, signal = undefined) {
     axiosInstance.get(this.buildUri(uri), { params: params, headers: this.getAuthHeaders(), signal: signal })
       .then(function (response) {

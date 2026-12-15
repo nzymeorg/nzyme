@@ -810,6 +810,15 @@ public class DatabaseImpl implements Database {
                         "DELETE FROM assets_attributes WHERE <scope> AND last_seen < :since",
                         true
                 ));
+                tables.add(new DataTableInformation(
+                        "assets_mdns_services",
+                        "SELECT COUNT(*) FROM assets_mdns_services WHERE <scope>",
+                        // In the order tap reports write the rows, so that a purge waits for a report and not both.
+                        "DELETE FROM assets_mdns_services WHERE id IN (SELECT id FROM assets_mdns_services " +
+                                "WHERE <scope> AND last_seen < :since " +
+                                "ORDER BY organization_id, tenant_id, mac, service_type, instance FOR UPDATE)",
+                        true
+                ));
             }
             case ASSET_COMMUNICATION -> {
                 tables.add(new DataTableInformation(
@@ -859,6 +868,43 @@ public class DatabaseImpl implements Database {
                         "assets_identity_successor_checks",
                         "SELECT COUNT(*) FROM assets_identity_successor_checks WHERE <scope>",
                         "DELETE FROM assets_identity_successor_checks WHERE <scope> AND created_at < :since",
+                        true
+                ));
+            }
+            case ASSET_RECOGNITION -> {
+                tables.add(new DataTableInformation(
+                        "assets_recognitions",
+                        "SELECT COUNT(*) FROM assets_recognitions WHERE <scope>",
+                        "DELETE FROM assets_recognitions WHERE <scope> AND ended_at < :since",
+                        true
+                ));
+                tables.add(new DataTableInformation(
+                        "assets_recognition_state",
+                        "SELECT COUNT(*) FROM assets_recognition_state WHERE <scope>",
+                        "DELETE FROM assets_recognition_state AS s WHERE <scope> AND s.created_at < :since " +
+                                "AND NOT EXISTS (SELECT 1 FROM assets AS a WHERE a.organization_id = s.organization_id " +
+                                "AND a.tenant_id = s.tenant_id AND a.mac = s.mac)",
+                        true
+                ));
+                tables.add(new DataTableInformation(
+                        "assets_recognition_marks",
+                        "SELECT COUNT(*) FROM assets_recognition_marks WHERE <scope>",
+                        "DELETE FROM assets_recognition_marks WHERE <scope> AND created_at < :since",
+                        true
+                ));
+            }
+            case ASSET_VAMPIRE_FINDINGS -> {
+                // The hours go first: what is left of them belongs to findings that are still there.
+                tables.add(new DataTableInformation(
+                        "assets_vampire_finding_hours",
+                        "SELECT COUNT(*) FROM assets_vampire_finding_hours WHERE <scope>",
+                        "DELETE FROM assets_vampire_finding_hours WHERE <scope> AND bucket < :since",
+                        true
+                ));
+                tables.add(new DataTableInformation(
+                        "assets_vampire_findings",
+                        "SELECT COUNT(*) FROM assets_vampire_findings WHERE <scope>",
+                        "DELETE FROM assets_vampire_findings WHERE <scope> AND ended_at < :since",
                         true
                 ));
             }

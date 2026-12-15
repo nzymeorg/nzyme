@@ -292,7 +292,9 @@ public class DashboardsResource extends UserAuthenticatedResource {
                     + "total. The taps widget returns the state of every tap as one character per tap and "
                     + "location (X offline, A alert, D degraded, O fine; A only on a dashboard with widgets that show alerts), the names of all taps if there are at "
                     + "most 250, and the details of up to 50 taps that are not fine. The locations widget returns up to 100 "
-                    + "locations with the total, those with alerts or offline taps first. Requires the dashboards_view or the "
+                    + "locations with the total, those with alerts or offline taps first. The devices widget returns "
+                    + "up to 30 recognized devices with the total, those with vampires first, then those with the "
+                    + "most assets. Requires the dashboards_view or the "
                     + "dashboards_manage feature permission.")
     @ApiResponse(responseCode = "200", description = "Content built.",
             content = @Content(schema = @Schema(implementation = DashboardContentResponse.class)))

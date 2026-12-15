@@ -135,6 +135,23 @@ export default function sampleData(widgets, metrics, windowMinutes) {
           ]
         };
         break;
+      case "DEVICES":
+        data[widget.id] = {
+          active_assets: 412, recognized_assets: 318, vampire_assets: 1, vampires_limited: false, total_devices: 9,
+          devices: [
+            {name: "JetKVM", category: "KVM over IP", assets: 1, vampire_assets: 1,
+              vampire_asset_names: ["AA:BB:CC:00:11:22"]},
+            {name: "Microsoft Windows", category: "Operating System", assets: 184, vampire_assets: 0},
+            {name: "Apple iOS", category: "Operating System", assets: 47, vampire_assets: 0},
+            {name: "Apple macOS", category: "Operating System", assets: 38, vampire_assets: 0},
+            {name: "Android", category: "Operating System", assets: 21, vampire_assets: 0},
+            {name: "Ubuntu", category: "Operating System", assets: 12, vampire_assets: 0},
+            {name: "Network Printer", category: "Printer", assets: 9, vampire_assets: 0},
+            {name: "Ubiquiti Device", category: "Network Equipment", assets: 6, vampire_assets: 0},
+            {name: "Sonos Speaker", category: "Media Device", assets: 3, vampire_assets: 0}
+          ]
+        };
+        break;
       case "LOCATIONS":
         data[widget.id] = {
           total: 4,

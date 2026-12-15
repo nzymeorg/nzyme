@@ -20,6 +20,7 @@ use crate::state::tables::icmp_table::IcmpTable;
 use crate::state::tables::ndp_table::NdpTable;
 use crate::state::tables::dhcp_table::DhcpTable;
 use crate::state::tables::name_resolution_table::NameResolutionTable;
+use crate::state::tables::mdns_services_table::MdnsServicesTable;
 use crate::state::tables::ntp_table::NtpTable;
 use crate::state::tables::rtsp_table::RtspTable;
 use crate::state::tables::stun_table::StunTable;
@@ -40,6 +41,7 @@ pub struct Tables {
     pub udp: Arc<Mutex<UdpTable>>,
     pub dns: Arc<Mutex<DnsTable>>,
     pub nameres: Arc<Mutex<NameResolutionTable>>,
+    pub mdns_services: Arc<Mutex<MdnsServicesTable>>,
     pub ssh: Arc<Mutex<SshTable>>,
     pub tls: Arc<Mutex<TlsTable>>,
     pub socks: Arc<Mutex<SocksTable>>,
@@ -83,6 +85,7 @@ impl Tables {
             dhcp: Arc::new(Mutex::new(DhcpTable::new(reports.clone(), metrics.clone()))),
             dns: Arc::new(Mutex::new(DnsTable::new(reports.clone(), metrics.clone()))),
             nameres: Arc::new(Mutex::new(NameResolutionTable::new(reports.clone(), metrics.clone()))),
+            mdns_services: Arc::new(Mutex::new(MdnsServicesTable::new(reports.clone(), metrics.clone()))),
             tcp: Arc::new(Mutex::new(TcpTable::new(
                 reports.clone(),
                 ethernet_bus.clone(),
@@ -197,6 +200,14 @@ impl Tables {
                         nameres.process_report();
                     },
                     Err(e) => error!("Could not acquire name resolution table lock for report processing: {}", e)
+                });
+
+                timed(&mut cycle, "mdns", || match self.mdns_services.lock() {
+                    Ok(mdns_services) => {
+                        mdns_services.calculate_metrics();
+                        mdns_services.process_report();
+                    },
+                    Err(e) => error!("Could not acquire mDNS services table lock for report processing: {}", e)
                 });
 
                 timed(&mut cycle, "ssh", || match self.ssh.lock() {

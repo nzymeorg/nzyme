@@ -285,6 +285,61 @@ pub enum AssetsSubcommand {
         #[arg(long, value_enum, value_name = "SECTION", value_delimiter = ',')]
         section: Vec<AssetSection>,
     },
+
+    /// Export everything Nzyme recorded of one asset, to have a device definition written for it. The export
+    /// holds MAC and IP addresses, hostnames, names, notes, the devices and servers the asset communicated with
+    /// and the names it looked up. It is written as plain text and as OpenPGP message that only the Nzyme team
+    /// can read. Nothing is sent anywhere. Needs the "Manage Ethernet Assets" permission
+    Export {
+        /// MAC address of the asset. Colons, dashes, dots and bare hex are accepted
+        #[arg(long, value_name = "MAC")]
+        mac: String,
+
+        /// Only this organization. Without it, all organizations are searched, which needs super administrator
+        /// permissions
+        #[arg(long, value_name = "UUID")]
+        organization_id: Option<String>,
+
+        /// Only this tenant. Without it, all tenants of the organization are searched, which needs organization
+        /// administrator permissions
+        #[arg(long, value_name = "UUID", requires = "organization_id")]
+        tenant_id: Option<String>,
+
+        /// What was recorded in the last DURATION, like 24h, 7d or 30d
+        #[arg(long, value_name = "DURATION", value_parser = parse_duration_minutes, default_value = "24h", group = "window")]
+        last: u32,
+
+        /// Fixed window instead: from this ISO 8601 timestamp, together with --to
+        #[arg(long, value_name = "TIMESTAMP", group = "window", requires = "to")]
+        from: Option<String>,
+
+        /// End of the fixed window, together with --from
+        #[arg(long, value_name = "TIMESTAMP", requires = "from")]
+        to: Option<String>,
+
+        /// What the device is: vendor, model, kind of device, firmware or operating system version, and what it
+        /// was used for in the time range. Part of the export, up to 500 characters
+        #[arg(long, value_name = "TEXT")]
+        description: Option<String>,
+
+        /// Which files to write. Both hold exactly the same export
+        #[arg(long, value_enum, default_value_t = ExportFiles::Both, value_name = "FILES")]
+        files: ExportFiles,
+
+        /// Directory the files are written to. Existing files are not overwritten
+        #[arg(long, value_name = "DIRECTORY", default_value = ".")]
+        output_dir: std::path::PathBuf,
+    },
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportFiles {
+    /// The plain text (.json) and the encrypted message (.json.asc)
+    Both,
+    /// Only the encrypted message
+    Encrypted,
+    /// Only the plain text
+    Plain,
 }
 
 #[derive(Args, Debug)]

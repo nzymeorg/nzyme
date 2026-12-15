@@ -46,6 +46,13 @@ const openAssetLinksPath = () => {
     + "&tr_identity=" + encodeURIComponent(JSON.stringify(serializeTimeRange(Presets.ALL_TIME)));
 }
 
+// Recognized devices are a state of the assets, not events of the window.
+const vampireAssetsPath = () => {
+  const filters = {is_recognized: [{field: "is_recognized", operator: "boolean", value: "true"}]};
+  return ApiRoutes.ETHERNET.VAMPIRES.INDEX + "?filters=" + encodeURIComponent(JSON.stringify(filters))
+    + "&tr_timerange=" + encodeURIComponent(JSON.stringify(serializeTimeRange(Presets.ALL_TIME)));
+}
+
 export function resolveBriefingLink(link, window) {
   if (!link || !link.target) {
     return null;
@@ -115,6 +122,7 @@ export function resolveBriefingLink(link, window) {
     case "DNS": return withRange(ApiRoutes.ETHERNET.DNS.INDEX, window);
     case "DHCP": return withRange(ApiRoutes.ETHERNET.ASSETS.DHCP.INDEX, window);
     case "ASSET_IDENTITY_LINKS": return openAssetLinksPath();
+    case "ETHERNET_VAMPIRES": return vampireAssetsPath();
     case "CONTEXT_NETWORKS": return ApiRoutes.CONTEXT.NETWORKS.INDEX;
     case "BLUETOOTH_DEVICES": return withRange(ApiRoutes.BLUETOOTH.DEVICES.INDEX, window);
     case "BLUETOOTH_DEVICE": return ApiRoutes.BLUETOOTH.DEVICES.DETAILS(p.mac);
@@ -145,7 +153,7 @@ const LINK_LABELS = {
   DNS_TUNNELS_SETTINGS: "DNS tunnel settings", ICMP_SETTINGS: "ICMP settings", ETHERNET_MONITORS: "Monitors",
   SSH: "SSH sessions", SOCKS: "SOCKS tunnels", VPN: "VPN tunnels", RTSP: "RTSP streams", WEBRTC: "WebRTC",
   L4: "Connections", DNS: "DNS", DHCP: "DHCP", CONTEXT_NETWORKS: "Internal networks",
-  ASSET_IDENTITY_LINKS: "MAC address changes",
+  ASSET_IDENTITY_LINKS: "MAC address changes", ETHERNET_VAMPIRES: "Vampires",
   BLUETOOTH_DEVICES: "Bluetooth devices", BLUETOOTH_DEVICE: "Bluetooth device", UAVS: "UAVs", UAV: "UAV"
 }
 

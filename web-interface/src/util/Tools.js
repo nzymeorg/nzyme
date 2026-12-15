@@ -411,6 +411,10 @@ export function humanReadableDatabaseCategoryName(category) {
       return "Assets: Statistics"
     case "ASSET_IDENTITY":
       return "Assets: Identity"
+    case "ASSET_RECOGNITION":
+      return "Assets: Device Recognition"
+    case "ASSET_VAMPIRE_FINDINGS":
+      return "Assets: Vampire Findings"
     case "SEGMENTATION_FLOWS":
       return "Segmentation: Flows"
     case "SEGMENTATION_FINDINGS":

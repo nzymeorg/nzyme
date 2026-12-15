@@ -110,7 +110,7 @@ public record DashboardSettings(String name,
             // What segmentation policies report is as sensitive as alerts.
             case STATUS, ALERTS, LOCATIONS, SEGMENTATION -> true;
             case METRIC -> DashboardMetric.valueOf(widget.option("metric")).showsAlerts();
-            case TAPS, CLOCK, TEXT, TOPOLOGY -> false;
+            case TAPS, CLOCK, TEXT, TOPOLOGY, DEVICES -> false;
         };
     }
 

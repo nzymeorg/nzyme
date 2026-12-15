@@ -8,7 +8,8 @@ import CardTitleWithControls from "../../shared/CardTitleWithControls";
 
 const alertsService = new DetectionAlertsService();
 
-const BUTTON = "btn btn-sm btn-outline-secondary";
+// All controls of the card are as wide as the widest one, so the descriptions start in one line.
+const BUTTON = "btn btn-sm btn-outline-secondary w-100";
 
 export default function AlertActions({alert, onActionCompleted = undefined}) {
 
@@ -119,6 +120,7 @@ export default function AlertActions({alert, onActionCompleted = undefined}) {
 
     if (definition.kind === "choice") {
       return <VizMenu label={title(action, definition)}
+                      block={true}
                       disabled={running !== null}
                       items={definition.choices.map((choice) => ({
                         label: choice.title,
@@ -153,16 +155,18 @@ export default function AlertActions({alert, onActionCompleted = undefined}) {
           <div className="card-body">
             <CardTitleWithControls title="Quick Actions" helpLink="https://go.nzyme.org/detection-alerts-quick-actions" />
 
-            <table className="table table-sm table-hover table-striped mb-0">
+            <table className="table table-sm table-borderless alert-actions mb-0">
               <tbody>
               {rows.map((row) => (
                 <tr key={row.action.type}>
-                  <td className="align-middle">
+                  <td className="align-middle text-nowrap ps-0" style={{width: "1%"}}>
+                    {control(row.action, row.definition)}
+                  </td>
+                  <td className="align-middle ps-3">
                     {row.action.done && row.definition.doneDescription
                       ? row.definition.doneDescription(row.action.target)
                       : row.definition.description(row.action.target)}
                   </td>
-                  <td className="align-middle text-end text-nowrap">{control(row.action, row.definition)}</td>
                 </tr>
               ))}
               </tbody>

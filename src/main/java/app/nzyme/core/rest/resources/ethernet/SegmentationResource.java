@@ -561,6 +561,10 @@ public class SegmentationResource extends TapDataHandlingResource {
             return badRequest("In use by " + names(referencing) + ". Remove it from there first.");
         }
 
+        if (nzyme.getAssetsManager().recognition().settings().segmentsOfAlerting(organizationId, tenantId).contains(uuid)) {
+            return badRequest("In use by the vampire alerting of device recognition. Remove it from there first.");
+        }
+
         segmentation().segments().delete(segment.get());
 
         return Response.ok().build();

@@ -129,6 +129,14 @@ public enum SystemEventType {
                     "dashboards of the display without a user session."
     ),
 
+    ASSET_DATA_EXPORTED(
+            SystemEventCategory.AUTHENTICATION,
+            SystemEventScope.ORGANIZATION,
+            "The data of an asset was exported",
+            "A user created an export of everything that was recorded of an Ethernet asset. The export is a " +
+                    "file that the user downloads."
+    ),
+
     HEALTH_INDICATOR_CRYPTO_SYNC_TOGGLED(
             SystemEventCategory.HEALTH_INDICATOR,
             SystemEventScope.SYSTEM,
@@ -274,6 +282,13 @@ public enum SystemEventType {
             SystemEventScope.SYSTEM,
             "\"Asset Identity Backlog\" Health Indicator was toggled",
             "The state of the \"Asset Identity Backlog\" system health indicator has changed from a previously different state."
+    ),
+
+    HEALTH_INDICATOR_DEVICE_RECOGNITION_BACKLOG_TOGGLED(
+            SystemEventCategory.HEALTH_INDICATOR,
+            SystemEventScope.SYSTEM,
+            "\"Device Recognition Backlog\" Health Indicator was toggled",
+            "The state of the \"Device Recognition Backlog\" system health indicator has changed from a previously different state."
     ),
 
     HEALTH_INDICATOR_SEGMENTATION_LAG_TOGGLED(

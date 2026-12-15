@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -82,6 +83,29 @@ impl ApiClient {
             200..=299 => serde_json::from_str(&body).map_err(|e| ApiError::Decode(e.to_string())),
             _ => Err(status_error(status, path, &body)),
         }
+    }
+
+    pub fn get_stream(&self, path: &str, query: &[(&str, &str)]) -> Result<Box<dyn Read>, ApiError> {
+        let url = format!("{}{}", self.base_url, path);
+
+        let response = self.agent.get(&url)
+            .config()
+            // No time limit: the node writes such a response while it reads the data.
+            .timeout_global(None)
+            .build()
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .header("Accept", "application/octet-stream")
+            .query_pairs(query.iter().copied())
+            .call()
+            .map_err(|e| ApiError::Transport(e.to_string()))?;
+
+        let status = response.status().as_u16();
+        if !(200..=299).contains(&status) {
+            let body = response.into_body().read_to_string().unwrap_or_default();
+            return Err(status_error(status, path, &body));
+        }
+
+        Ok(Box::new(response.into_body().into_reader()))
     }
 
     pub fn put_empty(&self, path: &str) -> Result<(), ApiError> {

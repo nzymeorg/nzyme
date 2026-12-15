@@ -86,6 +86,8 @@ export function resolveSearchLink(link, timeRange = null) {
     case "ORGANIZATION_EVENT_ACTION": return management.ORGANIZATIONS.EVENTS.ACTIONS.DETAILS(p.organization, p.uuid);
     case "NODE": return ApiRoutes.SYSTEM.CLUSTER.NODES.DETAILS(p.uuid);
     case "ASSET_DUPLICATE_MAC": return ApiRoutes.ETHERNET.ASSETS.IDENTITY.DUPLICATE_DETAILS(p.uuid);
+    case "ETHERNET_VAMPIRES_OF_ASSET":
+      return filteredPath(ApiRoutes.ETHERNET.VAMPIRES.INDEX, {mac: p.mac}, Presets.ALL_TIME);
     case "ASSET_IDENTITY_CHANGE": return ApiRoutes.ETHERNET.ASSETS.IDENTITY.CHANGE_DETAILS(p.uuid);
     case "ASSET_LINK": return ApiRoutes.ETHERNET.ASSETS.IDENTITY.LINK_DETAILS(p.uuid);
     case "ETHERNET_ASSETS_OF_TAG":
@@ -100,6 +102,7 @@ export function resolveSearchLink(link, timeRange = null) {
     case "DNS_TUNNEL_EXCLUSION": return ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.DETAILS(p.uuid);
     case "DHCP_FINGERPRINT_EXCLUSION": return ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.DETAILS(p.uuid);
     case "ASSET_IDENTITY_EXCLUSION": return ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.DETAILS(p.uuid);
+    case "DEVICE_RECOGNITION_EXCLUSION": return ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.DETAILS(p.uuid);
     case "L4_SESSION":
       if (!p.key || !p.start) {
         return null;

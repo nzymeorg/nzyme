@@ -1,5 +1,6 @@
 package app.nzyme.core.search.sources;
 
+import app.nzyme.core.assets.AssetMdnsFilterSql;
 import app.nzyme.core.ethernet.spoofing.DhcpSpoofingDetector;
 import app.nzyme.core.ethernet.recon.ReconScanType;
 import app.nzyme.core.rest.responses.search.SearchHitResponse;
@@ -28,7 +29,7 @@ public class EthernetSearch {
     }
 
     public static List<SearchSource> sources() {
-        return List.of(new Assets(), new AssetIdentity(), new Beacons(), new Spoofing(), new ReconScans(),
+        return List.of(new Assets(), new AssetIdentity(), new Vampires(), new Beacons(), new Spoofing(), new ReconScans(),
                 new DnsTunnels(), new Icmp(), new Segmentation(), new AssetTags(), new Exclusions());
     }
 
@@ -51,6 +52,38 @@ public class EthernetSearch {
     }
 
     private static class Assets extends EthernetSource {
+
+        private static final String MDNS_OF_ASSET = "assets_mdns_services mdns "
+                + "WHERE mdns.organization_id = a.organization_id AND mdns.tenant_id = a.tenant_id AND mdns.mac = a.mac";
+
+        private static final String MDNS_TXT_STRINGS = "jsonb_array_elements_text(CASE WHEN "
+                + "jsonb_typeof(mdns.txt) = 'array' THEN mdns.txt ELSE '[]'::jsonb END) AS t(value)";
+
+        private static final String MDNS_MATCH = "a.mac IN (SELECT mdns.mac FROM assets_mdns_services mdns "
+                + "WHERE " + tenant("mdns") + " "
+                + "AND (mdns.service_type ILIKE :s_contains OR mdns.instance ILIKE :s_contains "
+                + "OR mdns.host ILIKE :s_contains OR (" + AssetMdnsFilterSql.inRecordText("s_lower") + " "
+                + "AND EXISTS (SELECT 1 FROM " + MDNS_TXT_STRINGS + " WHERE t.value ILIKE :s_contains))))";
+
+        private static final String RECOGNIZED_MATCH = "a.mac IN (SELECT r.mac FROM assets_recognitions r "
+                + "WHERE " + tenant("r") + " AND r.ended_at IS NULL AND (r.definition_name ILIKE :s_contains "
+                + "OR r.vendor ILIKE :s_contains OR r.category_name ILIKE :s_contains))";
+
+        private static final String RECOGNIZED_AS = "(SELECT string_agg(x.name, ', ') FROM ("
+                + "SELECT r.definition_name AS name FROM assets_recognitions r "
+                + "WHERE r.organization_id = a.organization_id AND r.tenant_id = a.tenant_id AND r.mac = a.mac "
+                + "AND r.ended_at IS NULL AND (r.definition_name ILIKE :s_contains OR r.vendor ILIKE :s_contains "
+                + "OR r.category_name ILIKE :s_contains) ORDER BY r.vampire DESC, r.definition_name ASC LIMIT 3) x)";
+
+        private static final String MDNS_MATCHED = "(SELECT string_agg(x.value, ', ') FROM (SELECT v.value FROM "
+                + "(SELECT NULLIF(mdns.instance, '') AS value, 1 AS rank, mdns.last_seen FROM " + MDNS_OF_ASSET + " "
+                + "UNION ALL SELECT mdns.service_type, 2, mdns.last_seen FROM " + MDNS_OF_ASSET + " "
+                + "UNION ALL SELECT mdns.host, 3, mdns.last_seen FROM " + MDNS_OF_ASSET + " "
+                + "UNION ALL SELECT t.value, 4, mdns.last_seen FROM assets_mdns_services mdns CROSS JOIN LATERAL "
+                + MDNS_TXT_STRINGS + " WHERE mdns.organization_id = a.organization_id "
+                + "AND mdns.tenant_id = a.tenant_id AND mdns.mac = a.mac) v "
+                + "WHERE v.value ILIKE :s_contains GROUP BY v.value "
+                + "ORDER BY min(v.rank) ASC, max(v.last_seen) DESC, v.value ASC LIMIT 3) x)";
 
         @Override
         public String id() {
@@ -85,8 +118,13 @@ public class EthernetSearch {
                                 + "AND c.organization_id = a.organization_id AND c.tenant_id = a.tenant_id "
                                 + "AND c.name ILIKE :s_contains)")
                         .custom("EXISTS (SELECT 1 FROM assets_tag_assignments ta JOIN assets_tags t "
-                                + "ON t.id = ta.tag_id WHERE ta.asset_id = a.id AND lower(t.name) = :s_lower)");
+                                + "ON t.id = ta.tag_id WHERE ta.asset_id = a.id AND lower(t.name) = :s_lower)")
+                        .custom(MDNS_MATCH)
+                        .custom(RECOGNIZED_MATCH);
             }
+
+            String mdns = term.isIdentifier() ? "NULL::text" : MDNS_MATCHED;
+            String recognized = term.isIdentifier() ? "NULL::text" : RECOGNIZED_AS;
 
             String sql = "SELECT a.uuid, a.mac, a.last_seen, "
                     + "(SELECT c.name FROM context_mac_addresses c WHERE c.mac_address = a.mac "
@@ -97,7 +135,8 @@ public class EthernetSearch {
                     + "AS hostnames, "
                     + "(SELECT string_agg(x.address, ', ') FROM (SELECT host(i.address) AS address "
                     + "FROM assets_ip_addresses i WHERE i.asset_id = a.id GROUP BY i.address "
-                    + "ORDER BY (host(i.address) = :s_raw) DESC, max(i.last_seen) DESC LIMIT 3) x) AS addresses "
+                    + "ORDER BY (host(i.address) = :s_raw) DESC, max(i.last_seen) DESC LIMIT 3) x) AS addresses, "
+                    + mdns + " AS mdns, " + recognized + " AS recognized "
                     + "FROM assets a WHERE " + tenant("a") + " "
                     + "AND " + conditions.sql() + " "
                     + "ORDER BY a.last_seen DESC, a.mac ASC LIMIT :limit OFFSET :offset";
@@ -115,6 +154,8 @@ public class EthernetSearch {
                                 .add("MAC Address", name == null ? null : mac)
                                 .add("Hostname", row.get("hostnames"))
                                 .add("IP Address", row.get("addresses"))
+                                .add("mDNS", row.get("mdns"))
+                                .add("Recognized As", row.get("recognized"))
                                 .build(),
                         time(row, "last_seen"),
                         term.isAnyOf(SearchTerm.Kind.IP, SearchTerm.Kind.HASH)
@@ -197,6 +238,58 @@ public class EthernetSearch {
             }
 
             return merged(hits, request);
+        }
+
+    }
+
+    private static class Vampires extends EthernetSource {
+
+        @Override
+        public String id() {
+            return "vampires";
+        }
+
+        @Override
+        public String title() {
+            return "Vampires";
+        }
+
+        @Override
+        protected boolean accepts(SearchTerm term) {
+            return term.isAnyOf(SearchTerm.Kind.MAC, SearchTerm.Kind.MAC_PREFIX) || !term.isIdentifier();
+        }
+
+        @Override
+        public Result search(Handle handle, Request request) {
+            SearchTerm term = request.term();
+
+            SearchConditions conditions = new SearchConditions(term).mac("f.mac");
+            if (!term.isIdentifier()) {
+                conditions.contains("f.definition_name", "f.hostname", "f.vendor");
+            }
+
+            List<SearchHitResponse> hits = Lists.newArrayList();
+            for (Map<String, Object> row : rows(handle, "SELECT f.mac, f.definition_name, f.category_name, "
+                    + "f.hostname, f.last_seen_at, f.ended_at FROM assets_vampire_findings f "
+                    + "WHERE " + tenant("f") + " AND " + conditions.sql() + " "
+                    + "ORDER BY (f.ended_at IS NULL) DESC, f.last_seen_at DESC, f.id ASC "
+                    + "LIMIT :limit OFFSET :offset", conditions, request)) {
+                hits.add(hit(
+                        "VAMPIRE_FINDING",
+                        text(row, "mac"),
+                        "Recognized as " + text(row, "definition_name"),
+                        facts(term)
+                                .add("Category", row.get("category_name"))
+                                .add("Hostname", row.get("hostname"))
+                                .add("Status", row.get("ended_at") == null ? "Recognized" : "Ended")
+                                .build(),
+                        time(row, "last_seen_at"),
+                        score(term, text(row, "mac"), text(row, "definition_name"), text(row, "hostname")),
+                        link("ETHERNET_VAMPIRES_OF_ASSET", "mac", text(row, "mac"))
+                ));
+            }
+
+            return Result.of(hits, request);
         }
 
     }
@@ -791,7 +884,9 @@ public class EthernetSearch {
             new ExclusionTable("dhcp_fingerprint_exclusions", "DHCP fingerprint exclusion",
                     "DHCP_FINGERPRINT_EXCLUSION", List.of("mac"), List.of(), List.of()),
             new ExclusionTable("assets_identity_exclusions", "Asset identity exclusion",
-                    "ASSET_IDENTITY_EXCLUSION", List.of("mac"), List.of(), List.of())
+                    "ASSET_IDENTITY_EXCLUSION", List.of("mac"), List.of(), List.of()),
+            new ExclusionTable("assets_recognition_exclusions", "Device recognition exclusion",
+                    "DEVICE_RECOGNITION_EXCLUSION", List.of("mac"), List.of("address_cidr"), List.of())
     );
 
     private static class Exclusions extends EthernetSource {

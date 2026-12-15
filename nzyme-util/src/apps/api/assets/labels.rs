@@ -22,6 +22,12 @@ pub fn dimension_title(dimension: &str) -> &str {
         "NTP_SERVER" => "NTP Server",
         "ROLE" => "Role",
         "NAME_RESOLUTION_PROTOCOL" => "Name Resolution Protocol",
+        "WATCHED_DOMAIN" => "Contacted Domain",
+        "SSH_CLIENT_SOFTWARE" => "SSH Client Software",
+        "SSH_SERVER_SOFTWARE" => "SSH Server Software",
+        "RTSP_SERVER" => "RTSP Server",
+        "TLS_CERTIFICATE_SUBJECT" => "Served TLS Certificate",
+        "MDNS_SERVICE" => "mDNS Service",
         "TAP" => "Tap",
         other => other,
     }
@@ -117,6 +123,7 @@ pub fn timeline_kind_title(event_type: &str, detail: Option<&str>) -> String {
         "HOSTNAME" => "Hostname".to_string(),
         "IP_ADDRESS" => "IP Address".to_string(),
         "ALERT" => "Alert".to_string(),
+        "RECOGNIZED" | "RECOGNITION_ENDED" => "Device Recognition".to_string(),
         "ATTRIBUTE" => dimension_title(detail.unwrap_or("")).to_string(),
         other => other.to_string(),
     }
@@ -149,6 +156,22 @@ pub fn describe_change(event_type: &str, value: Option<&str>, detail: Option<&st
             action: "Alert".to_string(), value: value.map(|v| v.replace('_', " ")),
             explanation: Some("A detection alert involved this asset.".to_string()),
         },
+        "RECOGNIZED" => Change {
+            action: "Recognized as".to_string(), value: value_string,
+            explanation: Some(format!("The asset was recognized as this device of the category {}.", detail.unwrap_or("unknown"))),
+        },
+        "RECOGNITION_ENDED" => Change {
+            action: "No longer recognized as".to_string(), value: value_string,
+            explanation: Some(match detail.unwrap_or("") {
+                "EVIDENCE" => "The evidence no longer supports this device.",
+                "DISABLED" => "The definition or its category was switched off.",
+                "EXCLUDED" => "An exclusion covers the asset.",
+                "MORE_SPECIFIC" => "The asset was recognized as a more specific device.",
+                "DEFINITION_REMOVED" => "The definition was removed.",
+                "DEFINITIONS_UNAVAILABLE" => "Device definitions are no longer available.",
+                _ => "The recognition ended.",
+            }.to_string()),
+        },
         "ATTRIBUTE" => {
             let dimension = detail.unwrap_or("");
             let shown = if dimension == "ROLE" { value.map(|v| role_title(v).to_string()) } else { value_string };
@@ -174,6 +197,12 @@ pub fn describe_change(event_type: &str, value: Option<&str>, detail: Option<&st
                 "NTP_SERVER" => ("New NTP server", "The asset started synchronizing its clock with this server.".to_string()),
                 "ROLE" => ("New role", "The asset was observed on the server side of the protocol behind this role for the first time.".to_string()),
                 "NAME_RESOLUTION_PROTOCOL" => ("New name resolution protocol", format!("The asset answered {} queries for the first time.", v)),
+                "WATCHED_DOMAIN" => ("New contacted domain", "The asset asked for a name under this domain, or named it in a TLS handshake, for the first time. Only domains that device definitions look for are recorded.".to_string()),
+                "SSH_CLIENT_SOFTWARE" => ("New SSH client software", "The asset opened an SSH session with client software not seen from it before.".to_string()),
+                "SSH_SERVER_SOFTWARE" => ("New SSH server software", "The asset answered an SSH session with server software not seen from it before.".to_string()),
+                "RTSP_SERVER" => ("New RTSP server", "The asset answered an RTSP session with a server string not seen from it before.".to_string()),
+                "TLS_CERTIFICATE_SUBJECT" => ("New served TLS certificate", "The asset presented a TLS certificate with a subject not seen from it before.".to_string()),
+                "MDNS_SERVICE" => ("New mDNS service", "The asset announced this service by mDNS for the first time.".to_string()),
                 "TAP" => ("New tap", "This tap observed the asset for the first time.".to_string()),
                 _ => {
                     return Change {

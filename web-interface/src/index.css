@@ -384,6 +384,16 @@ button.btn-outline-secondary:hover {
     background-color: #262626;
 }
 
+.alert-actions a.btn-outline-secondary {
+    background-color: #f9f9f9;
+    border-color: #111;
+}
+
+.alert-actions a.btn-outline-secondary:hover {
+    background-color: #262626;
+    border-color: var(--bs-btn-hover-border-color);
+}
+
 div.widget-loading-spinner {
     font-size: 28px;
     display: flex;
@@ -493,6 +503,13 @@ div.node-process-arguments .btn-link {
 /* Bootstrap would paint tables white, which makes a table on a card look like a separate box. */
 .table {
     --bs-table-bg: transparent;
+}
+
+.table > tbody > tr.table-detail-row > td,
+.table-hover > tbody > tr.table-detail-row:hover > td {
+    --bs-table-bg-type: transparent;
+    --bs-table-bg-state: transparent;
+    --bs-table-color-state: var(--bs-table-color);
 }
 
 table tr.table-span-heading td {
@@ -3480,7 +3497,8 @@ a.briefing-tile-link:hover .briefing-tile-value {
 .dashboard-banner, .dashboard-header-name, .dashboard-facts, .dashboard-widget-title, .dashboard-ladder,
 .dashboard-readouts, .dashboard-metric-value, .dashboard-alerts-age, .dashboard-alerts-title, .dashboard-alerts-head,
 .dashboard-taps-cell, .dashboard-taps-location-name, .dashboard-taps-problem-name, .dashboard-clock-time,
-.dashboard-screen-title, .dashboard-locations-head, .dashboard-locations-name {
+.dashboard-screen-title, .dashboard-locations-head, .dashboard-locations-name, .dashboard-devices-head,
+.dashboard-devices-name {
     font-family: "Barlow Condensed", sans-serif;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
@@ -3824,7 +3842,7 @@ a.briefing-tile-link:hover .briefing-tile-value {
     }
 }
 
-.dashboard-segmentation {
+.dashboard-segmentation, .dashboard-devices {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -3832,7 +3850,7 @@ a.briefing-tile-link:hover .briefing-tile-value {
     margin-top: 0.5em;
 }
 
-.dashboard-segmentation-readouts {
+.dashboard-segmentation-readouts, .dashboard-devices-readouts {
     display: grid;
     grid-template-columns: auto auto;
     gap: 0.5em 1.6em;
@@ -3844,14 +3862,14 @@ a.briefing-tile-link:hover .briefing-tile-value {
     text-transform: uppercase;
 }
 
-.dashboard-segmentation-readouts .v {
+.dashboard-segmentation-readouts .v, .dashboard-devices-readouts .v {
     display: block;
     font-size: 2.6em;
     line-height: 0.95;
     letter-spacing: 0.03em;
 }
 
-.dashboard-segmentation-readouts .l {
+.dashboard-segmentation-readouts .l, .dashboard-devices-readouts .l {
     display: block;
     font-size: 0.9em;
     letter-spacing: 0.14em;
@@ -3886,6 +3904,100 @@ a.briefing-tile-link:hover .briefing-tile-value {
     }
 
     .dashboard-segmentation-policies {
+        display: none;
+    }
+}
+
+/* Recognized Devices */
+.dashboard-devices-readouts {
+    grid-template-columns: auto;
+}
+
+.dashboard-devices-list {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.dashboard-devices-head, .dashboard-devices-row {
+    flex: none;
+    display: grid;
+    grid-template-columns: 4.6em minmax(0, 1.3fr) minmax(0, 1fr);
+    column-gap: 0.9em;
+    align-items: baseline;
+    white-space: nowrap;
+}
+
+.dashboard-devices-head {
+    padding-bottom: 0.2em;
+    border-bottom: 1px solid var(--db-rule);
+    font-size: 0.96em;
+    letter-spacing: 0.14em;
+    color: var(--db-faint);
+}
+
+.dashboard-devices-rows {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.dashboard-devices-row {
+    height: 1.9em;
+    border-bottom: 1px solid var(--db-rule-soft);
+}
+
+.dashboard-devices-row > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.9em;
+}
+
+.dashboard-devices-head > :first-child, .dashboard-devices-row > :first-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.dashboard-devices-name {
+    font-size: 1.25em;
+    line-height: 1.52em;
+    letter-spacing: 0.06em;
+}
+
+.dashboard-devices-detail {
+    text-transform: uppercase;
+    color: var(--db-dim);
+}
+
+.dashboard-devices-row.dashboard-text-alert .dashboard-devices-detail {
+    color: inherit;
+}
+
+@container widget (max-width: 40em) {
+    .dashboard-devices-column-detail {
+        display: none;
+    }
+
+    .dashboard-devices-head, .dashboard-devices-row {
+        grid-template-columns: 4.6em minmax(0, 1fr);
+    }
+}
+
+@container widget (max-width: 24em) {
+    .dashboard-devices-list {
+        display: none;
+    }
+}
+
+@container widget (max-height: 16em) {
+    .dashboard-devices-readouts {
+        grid-template-columns: repeat(3, auto);
+    }
+}
+
+@container widget (max-height: 16em) and (max-width: 56em) {
+    .dashboard-devices-list {
         display: none;
     }
 }

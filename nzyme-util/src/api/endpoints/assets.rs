@@ -1,3 +1,5 @@
+use std::io::Read;
+
 use serde_json::json;
 
 use crate::api::client::{ApiClient, Typed};
@@ -6,8 +8,8 @@ use crate::api::error::ApiError;
 use crate::api::types::{
     AssetActivityResponse, AssetAlertsResponse, AssetAttributesResponse, AssetCommunicationResponse,
     AssetDetailsResponse, AssetExclusionsResponse, AssetFindingsResponse, AssetHostnamesListResponse,
-    AssetIpAddressesListResponse, AssetProfileSummaryResponse, AssetRisksResponse, AssetTimelineResponse,
-    AssetsListResponse,
+    AssetIpAddressesListResponse, AssetMdnsServicesResponse, AssetProfileSummaryResponse, AssetRecognitionsResponse,
+    AssetRisksResponse, AssetTimelineResponse, AssetsListResponse,
 };
 
 pub const FIND_ASSETS: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets" };
@@ -22,7 +24,11 @@ pub const FIND_ASSET_PROFILE_TIMELINE: Endpoint = Endpoint { method: "GET", path
 pub const FIND_ASSET_PROFILE_ALERTS: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets/show/{asset_id}/profile/alerts" };
 pub const FIND_ASSET_PROFILE_FINDINGS: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets/show/{asset_id}/profile/findings" };
 pub const FIND_ASSET_PROFILE_EXCLUSIONS: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets/show/{asset_id}/profile/exclusions" };
+pub const FIND_ASSET_PROFILE_MDNS_SERVICES: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets/show/{asset_id}/profile/mdns-services" };
+pub const FIND_ASSET_RECOGNITIONS: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets/recognition/assets/show/{asset_id}" };
 pub const FIND_ASSET_PROFILE_RISKS: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets/show/{asset_id}/profile/risks" };
+
+pub const EXPORT_ASSET_DATA: Endpoint = Endpoint { method: "GET", path: "/api/ethernet/assets/show/{asset_id}/export" };
 
 pub const ALL_TIME: &str = r#"{"type":"named","name":"all_time"}"#;
 
@@ -49,6 +55,21 @@ pub fn find_by_mac(client: &ApiClient, organization_id: &str, tenant_id: &str, m
         ("limit", "5"),
         ("offset", "0"),
     ])
+}
+
+pub fn export_bundle(client: &ApiClient, asset: &AssetRef, time_range: &str, description: Option<&str>)
+    -> Result<Box<dyn Read>, ApiError> {
+    let mut query = vec![
+        ("organization_id", asset.organization_id),
+        ("tenant_id", asset.tenant_id),
+        ("time_range", time_range),
+        ("format", "bundle"),
+    ];
+    if let Some(description) = description {
+        query.push(("description", description));
+    }
+
+    client.get_stream(&EXPORT_ASSET_DATA.with_param("asset_id", asset.asset_id), &query)
 }
 
 pub fn find_one(client: &ApiClient, asset: &AssetRef) -> Result<Typed<AssetDetailsResponse>, ApiError> {
@@ -139,6 +160,14 @@ pub fn find_profile_findings(client: &ApiClient, asset: &AssetRef) -> Result<Typ
 
 pub fn find_profile_exclusions(client: &ApiClient, asset: &AssetRef) -> Result<Typed<AssetExclusionsResponse>, ApiError> {
     client.get_typed(&FIND_ASSET_PROFILE_EXCLUSIONS.with_param("asset_id", asset.asset_id), &asset.scope())
+}
+
+pub fn find_profile_mdns_services(client: &ApiClient, asset: &AssetRef) -> Result<Typed<AssetMdnsServicesResponse>, ApiError> {
+    client.get_typed(&FIND_ASSET_PROFILE_MDNS_SERVICES.with_param("asset_id", asset.asset_id), &asset.scope())
+}
+
+pub fn find_recognitions(client: &ApiClient, asset: &AssetRef) -> Result<Typed<AssetRecognitionsResponse>, ApiError> {
+    client.get_typed(&FIND_ASSET_RECOGNITIONS.with_param("asset_id", asset.asset_id), &asset.scope())
 }
 
 pub fn find_profile_risks(client: &ApiClient, asset: &AssetRef, time_range: &str)

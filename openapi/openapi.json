@@ -139,6 +139,12 @@
     },
     "name" : "DNS"
   }, {
+    "description" : "Exclusions keep assets from being recognized as a device, or from raising an alert when they are recognized as a known-bad device. An exclusion matches assets by MAC address or vendor prefix, by network, by segment, or by a combination of them, and is optionally limited to certain device definitions or categories. Use them for devices that are known and approved, such as the KVM devices of a lab network, or for assets that are recognized wrongly.",
+    "name" : "Device Recognition Exclusions"
+  }, {
+    "description" : "Device recognition tells what an asset likely is, like its operating system or that it is a KVM over IP device. It compares what Nzyme recorded of an asset with device definitions that Nzyme Connect provides. Definitions are organized in categories and can be switched off. Definitions of devices that are commonly unwanted are called vampires and can raise alerts.",
+    "name" : "Device Recognition"
+  }, {
     "description" : "Exclusions keep known setups out of DNS tunnel detection. An exclusion is a domain, a client address or network, or both. The domain matches a finding's registered domain exactly or as a parent domain. Every criterion that is set must match. Use them for antivirus and endpoint products that look up file hashes over DNS, DNS blocklists, update checks and telemetry that encode data in names. An exclusion can also be applied to the existing findings, which deletes them.",
     "name" : "DNS Tunnel Exclusions"
   }, {
@@ -3955,7 +3961,7 @@
     },
     "/api/dashboards/show/{dashboard_uuid}/content" : {
       "get" : {
-        "description" : "Returns the widgets of the dashboard and the current data of each widget, keyed by widget ID. The data covers the scope and the time window of the dashboard, independent of the taps the calling user can access. A result is reused for up to 10 seconds. A widget whose subsystem is disabled has no data, and neither has a clock, a text or a topology, which has a feed of its own. The throughput metric has no data for a time window of more than a day, because tap metrics are kept for a day. A metric has no previous value if nothing is kept of the time before the window. The alerts widget returns up to 25 alerts with the total. The taps widget returns the state of every tap as one character per tap and location (X offline, A alert, D degraded, O fine; A only on a dashboard with widgets that show alerts), the names of all taps if there are at most 250, and the details of up to 50 taps that are not fine. The locations widget returns up to 100 locations with the total, those with alerts or offline taps first. Requires the dashboards_view or the dashboards_manage feature permission.",
+        "description" : "Returns the widgets of the dashboard and the current data of each widget, keyed by widget ID. The data covers the scope and the time window of the dashboard, independent of the taps the calling user can access. A result is reused for up to 10 seconds. A widget whose subsystem is disabled has no data, and neither has a clock, a text or a topology, which has a feed of its own. The throughput metric has no data for a time window of more than a day, because tap metrics are kept for a day. A metric has no previous value if nothing is kept of the time before the window. The alerts widget returns up to 25 alerts with the total. The taps widget returns the state of every tap as one character per tap and location (X offline, A alert, D degraded, O fine; A only on a dashboard with widgets that show alerts), the names of all taps if there are at most 250, and the details of up to 50 taps that are not fine. The locations widget returns up to 100 locations with the total, those with alerts or offline taps first. The devices widget returns up to 30 recognized devices with the total, those with vampires first, then those with the most assets. Requires the dashboards_view or the dashboards_manage feature permission.",
         "operationId" : "findDashboardContent",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -14321,6 +14327,1338 @@
         "tags" : [ "Assets" ]
       }
     },
+    "/api/ethernet/assets/recognition/assets/show/{asset_id}" : {
+      "get" : {
+        "description" : "Returns the devices the asset is currently recognized as, each with the evidence it rests on, and the 25 most recent recognitions that ended.",
+        "operationId" : "findRecognitionsOfAsset",
+        "parameters" : [ {
+          "description" : "Asset UUID.",
+          "in" : "path",
+          "name" : "asset_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssetRecognitionsResponse"
+                }
+              }
+            },
+            "description" : "Recognitions found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Asset not found, or organization or tenant not accessible by the calling user."
+          }
+        },
+        "summary" : "Get what an asset is recognized as",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/categories" : {
+      "get" : {
+        "description" : "Returns all categories of the device definitions with the settings of the tenant and the number of assets currently recognized in each. The list is empty when no definitions are available.",
+        "operationId" : "findDeviceCategories",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceCategoriesListResponse"
+                }
+              }
+            },
+            "description" : "Categories found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List device categories",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/definitions" : {
+      "get" : {
+        "description" : "Returns the device definitions that Nzyme Connect provides, with the settings of the tenant and the number of assets currently recognized as each. Sorted by category and name unless a sorting column is passed. The list is empty when no definitions are available. Results are paginated.",
+        "operationId" : "findDeviceDefinitions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Only definitions of this category ID.",
+          "in" : "query",
+          "name" : "category",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only vampire definitions.",
+          "in" : "query",
+          "name" : "vampires_only",
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "description" : "Only definitions whose name, vendor or ID contains this text.",
+          "in" : "query",
+          "name" : "query",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, category, vendor, is_vampire, recognition_enabled, recognized_assets.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Column to sort by: name, category, vendor, vampire, recognized_assets or recognition.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size, at most 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceDefinitionsListResponse"
+                }
+              }
+            },
+            "description" : "Definitions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Page size above 250, negative offset, a search text of more than 128 characters, invalid filters, or unknown sorting column or direction."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List device definitions",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/definitions/show/{definition_id}" : {
+      "get" : {
+        "description" : "Returns one definition with its indicators: what Nzyme looks for to recognize the device. The indicators are left out, and indicators_readable is false, for users without the ethernet_assets_manage feature permission.",
+        "operationId" : "findDeviceDefinition",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Definition ID.",
+          "in" : "path",
+          "name" : "definition_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceDefinitionDetailsResponse"
+                }
+              }
+            },
+            "description" : "Definition found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Definition, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get a device definition",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/exclusions" : {
+      "get" : {
+        "description" : "Returns the exclusions of the tenant, sorted by name by default. Each exclusion includes which known assets it currently covers. Results are paginated.",
+        "operationId" : "findDeviceRecognitionExclusions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, description, enabled, effect, mac, address_cidr, match_count.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, ENABLED, EFFECT, MAC, ADDRESS_CIDR, LAST_MATCHED_AT, MATCH_COUNT, CREATED_AT or UPDATED_AT. Defaults to NAME.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceRecognitionExclusionsListResponse"
+                }
+              }
+            },
+            "description" : "Exclusions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, page size above 250 or negative offset."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List device recognition exclusions of a tenant",
+        "tags" : [ "Device Recognition Exclusions" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/exclusions/organization/{organization_id}/tenant/{tenant_id}" : {
+      "post" : {
+        "description" : "Creates an exclusion. The assets of the tenant are evaluated again with the next recognition run. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "createDeviceRecognitionExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeviceRecognitionExclusionRequest"
+              }
+            }
+          },
+          "description" : "The exclusion.",
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceRecognitionExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name or criteria. The response body contains the reason."
+          }
+        },
+        "summary" : "Create a device recognition exclusion",
+        "tags" : [ "Device Recognition Exclusions" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/exclusions/organization/{organization_id}/tenant/{tenant_id}/preview" : {
+      "post" : {
+        "description" : "Validates the criteria and returns the known assets they match, without saving anything. Criteria with a segment are checked against a limited number of the most recently seen assets. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "previewDeviceRecognitionExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeviceRecognitionExclusionRequest"
+              }
+            }
+          },
+          "description" : "The criteria. Name and description are ignored.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceRecognitionExclusionImpactResponse"
+                }
+              }
+            },
+            "description" : "Impact calculated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid criteria. The response body contains the reason."
+          }
+        },
+        "summary" : "Preview which known assets an exclusion would cover",
+        "tags" : [ "Device Recognition Exclusions" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}" : {
+      "delete" : {
+        "description" : "Deletes an exclusion. The assets it covered are recognized and can raise alerts again. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "deleteDeviceRecognitionExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete a device recognition exclusion",
+        "tags" : [ "Device Recognition Exclusions" ]
+      },
+      "put" : {
+        "description" : "Replaces name, description, enabled state and all criteria of an exclusion. The assets of the tenant are evaluated again with the next recognition run. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "updateDeviceRecognitionExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeviceRecognitionExclusionRequest"
+              }
+            }
+          },
+          "description" : "The new exclusion data.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceRecognitionExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name or criteria. The response body contains the reason."
+          }
+        },
+        "summary" : "Update a device recognition exclusion",
+        "tags" : [ "Device Recognition Exclusions" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/enabled/{enabled}" : {
+      "put" : {
+        "description" : "A disabled exclusion is kept but no longer applied. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "setDeviceRecognitionExclusionEnabled",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "true or false.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion updated."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Enable or disable a device recognition exclusion",
+        "tags" : [ "Device Recognition Exclusions" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/exclusions/show/{exclusion_uuid}" : {
+      "get" : {
+        "description" : "Returns one exclusion, including which known assets it currently covers.",
+        "operationId" : "findDeviceRecognitionExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceRecognitionExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get a device recognition exclusion",
+        "tags" : [ "Device Recognition Exclusions" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/organization/{organization_id}/tenant/{tenant_id}/categories/show/{category_id}/alerting" : {
+      "put" : {
+        "description" : "Decides whether assets recognized as any vampire of this category raise an alert, including vampires that are added to the category later. Definitions with a setting of their own keep it. Requires the ethernet_assets_manage and the ethernet_monitoring_manage feature permission.",
+        "operationId" : "setDeviceCategoryAlerting",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Category ID.",
+          "in" : "path",
+          "name" : "category_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeviceAlertingRequest"
+              }
+            }
+          },
+          "description" : "The alerting.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Alerting updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Category, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The scope or segments are invalid. The response body contains the reason."
+          }
+        },
+        "summary" : "Set the alerting of a category of vampires",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/organization/{organization_id}/tenant/{tenant_id}/categories/show/{category_id}/enabled/{enabled}" : {
+      "put" : {
+        "description" : "Assets are no longer recognized as any definition of a category that is switched off. All assets of the tenant are evaluated again. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "setDeviceCategoryEnabled",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Category ID.",
+          "in" : "path",
+          "name" : "category_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true or false.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Category updated."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Category, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Switch a device category on or off",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/organization/{organization_id}/tenant/{tenant_id}/definitions/show/{definition_id}/alerting" : {
+      "put" : {
+        "description" : "Decides whether assets recognized as this vampire raise an alert, everywhere or only in selected segments. Without a setting of its own, a definition follows its category. Requires the ethernet_assets_manage and the ethernet_monitoring_manage feature permission.",
+        "operationId" : "setDeviceDefinitionAlerting",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Definition ID.",
+          "in" : "path",
+          "name" : "definition_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeviceAlertingRequest"
+              }
+            }
+          },
+          "description" : "The alerting.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Alerting updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Definition, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The definition is no vampire, or the scope or segments are invalid. The response body contains the reason."
+          }
+        },
+        "summary" : "Set the alerting of a vampire definition",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/organization/{organization_id}/tenant/{tenant_id}/definitions/show/{definition_id}/enabled/{enabled}" : {
+      "put" : {
+        "description" : "Assets are no longer recognized as a definition that is switched off. All assets of the tenant are evaluated again. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "setDeviceDefinitionEnabled",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Definition ID.",
+          "in" : "path",
+          "name" : "definition_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true or false.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Definition updated."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Definition, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Switch a device definition on or off",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/status" : {
+      "get" : {
+        "description" : "Returns whether device definitions are available on this node, their version and size, how many assets of the tenant wait to be evaluated and when one was evaluated last.",
+        "operationId" : "getDeviceRecognitionStatus",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeviceRecognitionStatusResponse"
+                }
+              }
+            },
+            "description" : "Status found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get the state of device recognition",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/vampires" : {
+      "get" : {
+        "description" : "Returns the findings of assets that were recognized as a vampire and were on the network in the time range. There is one finding per asset and vampire. A finding stays when its recognition ends, with the reason, and is continued when the asset is recognized as the same vampire again. Every active finding says what the alerting of the tenant makes of it. Results are paginated.",
+        "operationId" : "findVampireFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: mac, hostname, vampire, category, vendor, is_recognized.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: first_seen (default), last_seen, mac, vampire or category.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size, at most 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RecognizedVampiresListResponse"
+                }
+              }
+            },
+            "description" : "Findings found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Page size above 250, negative offset, or unknown sorting column or direction."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List vampire findings",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/vampires/active/histogram" : {
+      "get" : {
+        "description" : "Returns the number of assets that were recorded while they were recognized as a vampire, per time bucket. The response is an object that maps each bucket timestamp to a count. Buckets are hours, or days for time ranges of more than 60 days. Buckets before the first one with a vampire are left out.",
+        "operationId" : "findActiveVampiresHistogram",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get the active vampire count histogram",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/vampires/disappeared/histogram" : {
+      "get" : {
+        "description" : "Returns the vampire findings of the time range that are no longer there, because the finding ended or the asset is not active, ordered by the time the asset was last seen, most recent first, as a table of MAC address, vampire and last seen time. Results are paginated.",
+        "operationId" : "findDisappearedVampireFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition, with the fields of the list of vampire findings.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size, at most 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Findings found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Page size above 250 or negative offset."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List vampires that recently disappeared",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
+    "/api/ethernet/assets/recognition/vampires/newest/histogram" : {
+      "get" : {
+        "description" : "Returns the vampire findings that were made for the first time in the time range, most recent first, as a table of MAC address, vampire and the time of the finding. Results are paginated.",
+        "operationId" : "findNewestVampireFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition, with the fields of the list of vampire findings.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size, at most 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Findings found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Page size above 250 or negative offset."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List the newest vampire findings",
+        "tags" : [ "Device Recognition" ]
+      }
+    },
     "/api/ethernet/assets/show/{asset_id}" : {
       "get" : {
         "description" : "Returns one asset with its MAC address, OUI, context name, DHCP fingerprints, which protocols it was seen with and when it was first and last seen.",
@@ -14445,6 +15783,110 @@
           }
         },
         "summary" : "Accept a DHCP fingerprint of an asset",
+        "tags" : [ "Assets" ]
+      }
+    },
+    "/api/ethernet/assets/show/{asset_id}/export" : {
+      "get" : {
+        "description" : "Returns everything Nzyme recorded of the asset in the time range that can tell what kind of device it is: MAC and IP addresses, hostnames, name and notes, all recorded attributes, mDNS services, what it is and was recognized as, the peers it exchanged traffic with, its activity per hour and its beacons, and from the taps the calling user may read its DHCP transactions, the names it looked up and answered for, TLS, SSH, NTP and VPN sessions, TCP handshake details, its ARP, NDP and ICMP behavior and the router advertisements and DHCP answers it sent. It holds no contents of connections and names no tap, location, organization or user. The response is written while the data is read and can have a size of gigabytes. Every part holds up to 1,000,000 rows and every attribute up to 100,000 values. Where several taps recorded the same traffic, a count is that of the tap that counted the most. Sessions and logs are read from the taps the calling user may read, and not from deleted taps. The export names what was cut or not read (limited). There is no time limit. A response that does not end with the closing brace of the JSON document, the end of the OpenPGP armor or the last frame was cut off. The format plain returns the export as a JSON document. The format encrypted returns the same document as an OpenPGP message in ASCII armor: compressed, encrypted with AES-256 and an integrity check, with a session key that is encrypted to the public key of the Nzyme team that the release includes. The format bundle returns both from one reading of the data, as a sequence of frames of one type byte, a length of four bytes in network byte order and that many bytes: one M frame with a JSON object (file_name, key_fingerprint, key_user), P frames with the plain document, E frames with the encrypted message, and one D frame with a JSON object that names what the export does not hold (limited) at the end. A node creates two exports at a time and one per user. Nothing is sent anywhere. Requires the ethernet_assets_manage feature permission.",
+        "operationId" : "exportAssetData",
+        "parameters" : [ {
+          "description" : "Asset UUID.",
+          "in" : "path",
+          "name" : "asset_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded time range. Only what was recorded of the asset in it is exported.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "What the device is, in the words of the user. Up to 500 characters.",
+          "in" : "query",
+          "name" : "description",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "What is returned.",
+          "in" : "query",
+          "name" : "format",
+          "schema" : {
+            "type" : "string",
+            "default" : "plain",
+            "enum" : [ "plain", "encrypted", "bundle" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              },
+              "application/octet-stream" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "binary"
+                }
+              },
+              "application/pgp-encrypted" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The export."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { },
+              "application/octet-stream" : { },
+              "application/pgp-encrypted" : { }
+            },
+            "description" : "Unknown format, or description of more than 500 characters."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { },
+              "application/octet-stream" : { },
+              "application/pgp-encrypted" : { }
+            },
+            "description" : "Asset not found, or organization or tenant not accessible by the calling user."
+          },
+          "429" : {
+            "content" : {
+              "application/json" : { },
+              "application/octet-stream" : { },
+              "application/pgp-encrypted" : { }
+            },
+            "description" : "The node is creating two exports already, or one for the calling user."
+          }
+        },
+        "summary" : "Export the data of an asset",
         "tags" : [ "Assets" ]
       }
     },
@@ -15212,6 +16654,58 @@
           }
         },
         "summary" : "Get the inbound ports of an asset",
+        "tags" : [ "Assets" ]
+      }
+    },
+    "/api/ethernet/assets/show/{asset_id}/profile/mdns-services" : {
+      "get" : {
+        "description" : "Returns the services the asset announced by mDNS (DNS-SD): the service type, and for every instance its name, the host and port it points to and the strings of its TXT record. An entry without an instance says that the asset offers the service type and nothing more is known. Only announcements the asset sent from an address it claimed by ARP or neighbor discovery are recorded. At most max_instances_per_service instances are kept per service type and max_services entries per asset. The least recently announced ones are dropped. The count adds up what every tap recorded, so an announcement that several taps recorded counts once per tap.",
+        "operationId" : "findAssetProfileMdnsServices",
+        "parameters" : [ {
+          "description" : "Asset UUID.",
+          "in" : "path",
+          "name" : "asset_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AssetMdnsServicesResponse"
+                }
+              }
+            },
+            "description" : "mDNS services found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Asset not found, or organization or tenant not accessible by the calling user."
+          }
+        },
+        "summary" : "Get the mDNS services of an asset",
         "tags" : [ "Assets" ]
       }
     },
@@ -42140,7 +43634,7 @@
     },
     "/api/system/connect/status" : {
       "get" : {
-        "description" : "The connection summary is disabled when Connect is turned off, never_connected when no report has ever been accepted, fail when the last accepted report is older than two minutes, and ok otherwise. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, and geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
+        "description" : "The connection summary is disabled when Connect is turned off, never_connected when no report has ever been accepted, fail when the last accepted report is older than two minutes, and ok otherwise. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives, and devices_free, devices_protect or devices_mission depending on the device definitions it receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
         "operationId" : "findConnectStatus",
         "responses" : {
           "200" : {
@@ -47361,6 +48855,61 @@
           }
         }
       },
+      "AssetMdnsServiceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "host" : {
+            "type" : "string"
+          },
+          "instance" : {
+            "type" : "string"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "port" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "service_type" : {
+            "type" : "string"
+          },
+          "txt" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "AssetMdnsServicesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "max_instances_per_service" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "max_services" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "services" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AssetMdnsServiceResponse"
+            }
+          }
+        }
+      },
       "AssetPeerAssetResponse" : {
         "type" : "object",
         "properties" : {
@@ -47428,6 +48977,150 @@
           "total_alerts" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "AssetRecognitionEvidenceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "indicator" : {
+            "type" : "string"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "observable" : {
+            "type" : "string"
+          },
+          "observable_title" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          },
+          "weight" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "AssetRecognitionReferenceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "category_id" : {
+            "type" : "string"
+          },
+          "category_name" : {
+            "type" : "string"
+          },
+          "conflicting" : {
+            "type" : "boolean"
+          },
+          "definition_id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "vampire" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "AssetRecognitionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ancestors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceReferenceResponse"
+            }
+          },
+          "category" : {
+            "$ref" : "#/components/schemas/DeviceReferenceResponse"
+          },
+          "conflicting" : {
+            "type" : "boolean"
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/DeviceReferenceResponse"
+          },
+          "end_reason" : {
+            "type" : "string"
+          },
+          "ended_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "evidence" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AssetRecognitionEvidenceResponse"
+            }
+          },
+          "first_recognized_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "last_confirmed_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "score" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "threshold" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "vampire" : {
+            "type" : "boolean"
+          },
+          "vendor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AssetRecognitionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "available" : {
+            "type" : "boolean"
+          },
+          "ended" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AssetRecognitionResponse"
+            }
+          },
+          "evaluated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "evaluation_pending" : {
+            "type" : "boolean"
+          },
+          "forwards_traffic" : {
+            "type" : "boolean"
+          },
+          "max_ended" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "recognitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AssetRecognitionResponse"
+            }
           }
         }
       },
@@ -47560,6 +49253,12 @@
           },
           "oui" : {
             "type" : "string"
+          },
+          "recognitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AssetRecognitionReferenceResponse"
+            }
           },
           "tags" : {
             "type" : "array",
@@ -51782,7 +53481,7 @@
           },
           "widgets" : {
             "type" : "array",
-            "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT or TOPOLOGY), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
+            "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT, TOPOLOGY, SEGMENTATION or DEVICES), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
             "items" : {
               "$ref" : "#/components/schemas/DashboardWidget"
             },
@@ -51912,7 +53611,7 @@
       },
       "DashboardWidget" : {
         "type" : "object",
-        "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT or TOPOLOGY), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
+        "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT, TOPOLOGY, SEGMENTATION or DEVICES), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
         "properties" : {
           "h" : {
             "type" : "integer",
@@ -52671,6 +54370,485 @@
           },
           "title" : {
             "type" : "string"
+          }
+        }
+      },
+      "DeviceAlertingRequest" : {
+        "type" : "object",
+        "description" : "Body for setting whether a vampire definition or a category of them raises alerts.",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "true to alert, false to never alert. Null removes the setting: a definition then follows its category again.",
+            "writeOnly" : true
+          },
+          "scope" : {
+            "type" : "string",
+            "description" : "ALL to alert wherever the device shows up, SEGMENTS to alert only for assets with an address in one of the given segments. Defaults to ALL.",
+            "writeOnly" : true
+          },
+          "segments" : {
+            "type" : "array",
+            "description" : "UUIDs of the segments, for the scope SEGMENTS.",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid",
+              "description" : "UUIDs of the segments, for the scope SEGMENTS."
+            },
+            "writeOnly" : true
+          }
+        }
+      },
+      "DeviceAlertingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "inherited" : {
+            "type" : "boolean"
+          },
+          "own_setting" : {
+            "type" : "boolean"
+          },
+          "scope" : {
+            "type" : "string"
+          },
+          "segments" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceSegmentReferenceResponse"
+            }
+          }
+        }
+      },
+      "DeviceCategoriesListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "categories" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceCategoryResponse"
+            }
+          }
+        }
+      },
+      "DeviceCategoryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alerting" : {
+            "$ref" : "#/components/schemas/DeviceAlertingResponse"
+          },
+          "definitions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "exclusive" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "recognition_enabled" : {
+            "type" : "boolean"
+          },
+          "recognized_assets" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "vampires" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DeviceDefinitionDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ancestors" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceReferenceResponse"
+            }
+          },
+          "children" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceReferenceResponse"
+            }
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/DeviceDefinitionResponse"
+          },
+          "evidence_window_days" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "indicators" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceIndicatorResponse"
+            }
+          },
+          "indicators_readable" : {
+            "type" : "boolean"
+          },
+          "threshold" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DeviceDefinitionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alerting" : {
+            "$ref" : "#/components/schemas/DeviceAlertingResponse"
+          },
+          "category" : {
+            "$ref" : "#/components/schemas/DeviceReferenceResponse"
+          },
+          "category_enabled" : {
+            "type" : "boolean"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "parent" : {
+            "$ref" : "#/components/schemas/DeviceReferenceResponse"
+          },
+          "recognized_assets" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "vampire" : {
+            "type" : "boolean"
+          },
+          "vampire_reason" : {
+            "type" : "string"
+          },
+          "vendor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeviceDefinitionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "definitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceDefinitionResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DeviceIndicatorResponse" : {
+        "type" : "object",
+        "properties" : {
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "match" : {
+            "type" : "string"
+          },
+          "observable" : {
+            "type" : "string"
+          },
+          "observable_title" : {
+            "type" : "string"
+          },
+          "required" : {
+            "type" : "boolean"
+          },
+          "values" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "weight" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DeviceRecognitionExclusionImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "assets" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceRecognitionExclusionMatchedAssetResponse"
+            }
+          },
+          "checked_limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "limited" : {
+            "type" : "boolean"
+          },
+          "matching_assets" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DeviceRecognitionExclusionMatchedAssetResponse" : {
+        "type" : "object",
+        "properties" : {
+          "mac" : {
+            "$ref" : "#/components/schemas/EthernetMacAddressResponse"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "DeviceRecognitionExclusionRequest" : {
+        "type" : "object",
+        "description" : "Body for creating, updating or previewing a device recognition exclusion. At least one of MAC address or vendor prefix, network and segment is required, and an asset has to match all that are set. The definitions and categories are optional and limit the exclusion to those devices.",
+        "properties" : {
+          "address_cidr" : {
+            "type" : "string",
+            "description" : "IP address or CIDR network like 10.0.0.0/8 or 2001:db8::/32. Covers assets that recently used an address in it.",
+            "writeOnly" : true
+          },
+          "category_ids" : {
+            "type" : "array",
+            "description" : "IDs of the device categories the exclusion is limited to. If this and definition_ids are empty or omitted, the exclusion covers all definitions.",
+            "items" : {
+              "type" : "string",
+              "description" : "IDs of the device categories the exclusion is limited to. If this and definition_ids are empty or omitted, the exclusion covers all definitions."
+            },
+            "writeOnly" : true
+          },
+          "definition_ids" : {
+            "type" : "array",
+            "description" : "IDs of the device definitions the exclusion is limited to. A definition covers the definitions below it. If this and category_ids are empty or omitted, the exclusion covers all definitions.",
+            "items" : {
+              "type" : "string",
+              "description" : "IDs of the device definitions the exclusion is limited to. A definition covers the definitions below it. If this and category_ids are empty or omitted, the exclusion covers all definitions."
+            },
+            "writeOnly" : true
+          },
+          "description" : {
+            "type" : "string",
+            "description" : "Optional description of why the exclusion exists.",
+            "writeOnly" : true
+          },
+          "effect" : {
+            "type" : "string",
+            "description" : "What the exclusion prevents: RECOGNITION (matching assets are not recognized as the device) or ALERT (matching assets are recognized, but raise no alert for a known-bad device).",
+            "writeOnly" : true
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "Whether the exclusion is active. Defaults to true.",
+            "writeOnly" : true
+          },
+          "mac" : {
+            "type" : "string",
+            "description" : "Full MAC address like AA:BB:CC:DD:EE:FF, or a vendor prefix like AA:BB:CC that covers every device of that vendor.",
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the exclusion. Required when creating or updating, ignored for previews.",
+            "writeOnly" : true
+          },
+          "segment_uuid" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of a segment of the tenant. Covers assets that recently used an address in it.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "effect" ]
+      },
+      "DeviceRecognitionExclusionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "address_cidr" : {
+            "type" : "string"
+          },
+          "categories" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceReferenceResponse"
+            }
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "created_by_email" : {
+            "type" : "string"
+          },
+          "created_by_name" : {
+            "type" : "string"
+          },
+          "definitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceReferenceResponse"
+            }
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "effect" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "impact" : {
+            "$ref" : "#/components/schemas/DeviceRecognitionExclusionImpactResponse"
+          },
+          "last_matched_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "mac" : {
+            "type" : "string"
+          },
+          "mac_is_prefix" : {
+            "type" : "boolean"
+          },
+          "match_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "segment" : {
+            "$ref" : "#/components/schemas/DeviceSegmentReferenceResponse"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "DeviceRecognitionExclusionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "exclusions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeviceRecognitionExclusionResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DeviceRecognitionStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "available" : {
+            "type" : "boolean"
+          },
+          "categories" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "definitions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "due_assets" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "last_evaluated_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When an asset of the tenant was evaluated most recently. Missing if none was evaluated yet."
+          },
+          "last_run_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When this node last looked for assets to evaluate. Missing if it has not done so since it started."
+          },
+          "level" : {
+            "type" : "string",
+            "description" : "Which of the device definitions this cluster receives: free, protect or mission."
+          },
+          "loaded_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "oldest_due_since" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "unusable_definitions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "vampires" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "string",
+            "description" : "Identifies the release of the device definitions. It changes with every release and says nothing about their order."
+          }
+        }
+      },
+      "DeviceReferenceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeviceSegmentReferenceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -60365,6 +62543,89 @@
           }
         }
       },
+      "RecognizedVampireResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alerting" : {
+            "type" : "string",
+            "description" : "What the alerting of the tenant makes of an active finding: ALERTING, OFF (alerting is off for the vampire and its category), OUT_OF_SCOPE (alerting is limited to segments the asset is not part of) or EXCLUDED (an exclusion covers the asset). Missing for a finding that ended.",
+            "enum" : [ "ALERTING", "OFF", "OUT_OF_SCOPE", "EXCLUDED" ]
+          },
+          "asset_uuid" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "Missing if the asset is no longer known."
+          },
+          "category" : {
+            "$ref" : "#/components/schemas/DeviceReferenceResponse"
+          },
+          "definition" : {
+            "$ref" : "#/components/schemas/DeviceReferenceResponse"
+          },
+          "end_reason" : {
+            "type" : "string",
+            "description" : "Why the recognition ended.",
+            "enum" : [ "EVIDENCE", "DISABLED", "EXCLUDED", "MORE_SPECIFIC", "DEFINITION_REMOVED", "DEFINITIONS_UNAVAILABLE" ]
+          },
+          "ended_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the recognition behind the finding ended. Missing while the finding is active."
+          },
+          "first_recognized_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the asset was recognized as this vampire for the first time."
+          },
+          "hostname" : {
+            "type" : "string",
+            "description" : "Most recently seen hostname of the asset, or the one it had when the finding was last confirmed."
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the asset was last seen while it was recognized as this vampire."
+          },
+          "mac" : {
+            "$ref" : "#/components/schemas/EthernetMacAddressResponse"
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the asset from its context, if it has one."
+          },
+          "score" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the finding."
+          },
+          "vendor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RecognizedVampiresListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "available" : {
+            "type" : "boolean",
+            "description" : "False while no device definitions are available. No new findings are made then, and the existing ones are listed as ended."
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "vampires" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecognizedVampireResponse"
+            }
+          }
+        }
+      },
       "ReconConfigurationResponse" : {
         "type" : "object",
         "properties" : {
@@ -66950,7 +69211,7 @@
     "tags" : [ "Topology", "Segmentation", "L4", "IP Addresses", "ICMP" ]
   }, {
     "name" : "Ethernet: Assets",
-    "tags" : [ "Assets", "Asset Tags", "Asset Identity", "Asset Identity Exclusions", "ARP", "NDP", "DHCP", "DHCP Fingerprint Exclusions" ]
+    "tags" : [ "Assets", "Asset Tags", "Asset Identity", "Asset Identity Exclusions", "Device Recognition", "Device Recognition Exclusions", "ARP", "NDP", "DHCP", "DHCP Fingerprint Exclusions" ]
   }, {
     "name" : "Ethernet: Protocols",
     "tags" : [ "DNS", "TLS", "SSH", "SOCKS", "VPN", "IPv6 Transition Tunnels", "NAT", "RTSP", "WebRTC", "Time" ]

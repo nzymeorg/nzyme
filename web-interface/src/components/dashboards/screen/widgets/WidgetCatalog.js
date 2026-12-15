@@ -1,3 +1,4 @@
+import numeral from "numeral";
 import {subsystemName} from "../../../briefing/briefingFormat";
 
 export const GRID_COLUMNS = 12;
@@ -13,8 +14,11 @@ export const WIDGET_TYPES = {
   LOCATIONS: {title: "Locations", w: 6, h: 3, minimumW: 4, minimumH: 1},
   TEXT: {title: "Text", w: 4, h: 2, minimumW: 2, minimumH: 1},
   TOPOLOGY: {title: "Live Topology", w: 6, h: 4, minimumW: 4, minimumH: 2},
-  SEGMENTATION: {title: "Segmentation", w: 4, h: 3, minimumW: 3, minimumH: 1}
+  SEGMENTATION: {title: "Segmentation", w: 4, h: 3, minimumW: 3, minimumH: 1},
+  DEVICES: {title: "Recognized Devices", w: 5, h: 3, minimumW: 3, minimumH: 1}
 };
+
+export const padCount = (value) => numeral(value).format(value < 100 ? "00" : "0,0");
 
 export const WINDOWS = [
   {minutes: 60, title: "Last Hour", short: "1H"},
@@ -119,7 +123,8 @@ export const TEMPLATES = [
     widgets: [
       widget("assets", "METRIC", 0, 0, 2, 2, {metric: "ETHERNET_ACTIVE_ASSETS"}),
       widget("alerts-new", "METRIC", 2, 0, 3, 2, {metric: "ALERTS_NEW", subsystem: "ETHERNET"}),
-      widget("alerts", "ALERTS", 0, 2, 5, 4, {subsystem: "ETHERNET"}),
+      widget("alerts", "ALERTS", 0, 2, 5, 2, {subsystem: "ETHERNET"}),
+      widget("devices", "DEVICES", 0, 4, 5, 2),
       widget("topology", "TOPOLOGY", 5, 0, 7, 6, {internal_level: "HOST", external_level: "HOST", connections: 100})
     ]
   },

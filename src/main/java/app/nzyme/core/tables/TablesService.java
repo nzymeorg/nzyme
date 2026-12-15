@@ -64,6 +64,7 @@ public class TablesService {
                 .put("udp", new UDPTable(this))
                 .put("dns", new DNSTable(this))
                 .put("nameres", new NameResolutionTable(this))
+                .put("mdns", new MdnsServicesTable(this))
                 .put("ssh", new SSHTable(this))
                 .put("tls", new TLSTable(this))
                 .put("socks", new SOCKSTable(this))
@@ -153,6 +154,10 @@ public class TablesService {
 
     public NameResolutionTable nameres() {
         return (NameResolutionTable) tables.get("nameres");
+    }
+
+    public MdnsServicesTable mdns() {
+        return (MdnsServicesTable) tables.get("mdns");
     }
 
     public TCPTable tcp() {

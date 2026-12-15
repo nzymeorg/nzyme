@@ -16,3 +16,4 @@ pub mod stun_tagger;
 pub mod rtp_tagger;
 pub mod dtls_tagger;
 pub mod nbtns_parser;
+pub mod mdns_service_parser;

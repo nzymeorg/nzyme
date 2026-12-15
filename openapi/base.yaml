@@ -152,7 +152,9 @@ x-tagGroups:
   - name: "Ethernet: Network"
     tags: [Topology, Segmentation, L4, IP Addresses, ICMP]
   - name: "Ethernet: Assets"
-    tags: [Assets, Asset Tags, Asset Identity, Asset Identity Exclusions, ARP, NDP, DHCP, DHCP Fingerprint Exclusions]
+    tags: [Assets, Asset Tags, Asset Identity, Asset Identity Exclusions, Device Recognition,
+           Device Recognition Exclusions,
+           ARP, NDP, DHCP, DHCP Fingerprint Exclusions]
   - name: "Ethernet: Protocols"
     tags: [DNS, TLS, SSH, SOCKS, VPN, IPv6 Transition Tunnels, NAT, RTSP, WebRTC, Time]
   - name: "Ethernet: Detections"

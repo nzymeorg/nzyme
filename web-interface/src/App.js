@@ -190,6 +190,7 @@ import DHCPTransactionsPage from "./components/ethernet/assets/dhcp/DHCPTransact
 import DHCPTransactionDetailsPage from "./components/ethernet/assets/dhcp/DHCPTransactionDetailsPage";
 import GlobalTenantSelectorForm from "./components/system/tenantselector/GlobalTenantSelectorForm";
 import AssetDetailsPage from "./components/ethernet/assets/AssetDetailsPage";
+import AssetExportPage from "./components/ethernet/assets/export/AssetExportPage";
 import ARPPacketsPage from "./components/ethernet/assets/arp/ARPPacketsPage";
 import NDPMessagesPage from "./components/ethernet/assets/ndp/NDPMessagesPage";
 import NDPRouterAdvertisementsPage from "./components/ethernet/assets/ndp/NDPRouterAdvertisementsPage";
@@ -245,6 +246,14 @@ import AssetIdentityExclusionsPage from "./components/ethernet/assets/identity/e
 import CreateAssetIdentityExclusionPage from "./components/ethernet/assets/identity/exclusions/CreateAssetIdentityExclusionPage";
 import AssetIdentityExclusionDetailsPage from "./components/ethernet/assets/identity/exclusions/AssetIdentityExclusionDetailsPage";
 import EditAssetIdentityExclusionPage from "./components/ethernet/assets/identity/exclusions/EditAssetIdentityExclusionPage";
+import DeviceDefinitionsPage from "./components/ethernet/assets/recognition/DeviceDefinitionsPage";
+import DeviceDefinitionDetailsPage from "./components/ethernet/assets/recognition/DeviceDefinitionDetailsPage";
+import VampiresPage from "./components/ethernet/assets/recognition/VampiresPage";
+import VampiresOnNetworkPage from "./components/ethernet/vampires/VampiresOnNetworkPage";
+import DeviceRecognitionExclusionsPage from "./components/ethernet/assets/recognition/exclusions/DeviceRecognitionExclusionsPage";
+import CreateDeviceRecognitionExclusionPage from "./components/ethernet/assets/recognition/exclusions/CreateDeviceRecognitionExclusionPage";
+import DeviceRecognitionExclusionDetailsPage from "./components/ethernet/assets/recognition/exclusions/DeviceRecognitionExclusionDetailsPage";
+import EditDeviceRecognitionExclusionPage from "./components/ethernet/assets/recognition/exclusions/EditDeviceRecognitionExclusionPage";
 import {NTPOverviewPage} from "./components/ethernet/time/ntp/NTPOverviewPage";
 import NTPTransactionDetailsPage from "./components/ethernet/time/ntp/NTPTransactionDetailsPage";
 import Dot11MonitorsPage from "./components/dot11/monitoring/Dot11MonitorsPage";
@@ -761,6 +770,7 @@ function App() {
                                 { /* Ethernet/Assets. */}
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.INDEX} element={<EthernetAssetsPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.DETAILS(`:uuid`)} element={<AssetDetailsPage />} />
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.EXPORT(`:uuid`)} element={<AssetExportPage />} />
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.DHCP.INDEX} element={<DHCPTransactionsPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.DHCP.TRANSACTION_DETAILS(':transactionId')} element={<DHCPTransactionDetailsPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.INDEX} element={<DHCPFingerprintExclusionsPage />}/>
@@ -780,6 +790,14 @@ function App() {
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.CREATE} element={<CreateAssetIdentityExclusionPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.DETAILS(':uuid')} element={<AssetIdentityExclusionDetailsPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.EDIT(':uuid')} element={<EditAssetIdentityExclusionPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.DEFINITIONS} element={<DeviceDefinitionsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.DEFINITION_DETAILS(':id')} element={<DeviceDefinitionDetailsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.VAMPIRES} element={<VampiresPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.VAMPIRES.INDEX} element={<VampiresOnNetworkPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.INDEX} element={<DeviceRecognitionExclusionsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.CREATE} element={<CreateDeviceRecognitionExclusionPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.DETAILS(':uuid')} element={<DeviceRecognitionExclusionDetailsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.EDIT(':uuid')} element={<EditDeviceRecognitionExclusionPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.TAGS.INDEX} element={<AssetTagsPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.TAGS.CREATE} element={<CreateAssetTagPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.ASSETS.TAGS.EDIT(':uuid')} element={<EditAssetTagPage />}/>

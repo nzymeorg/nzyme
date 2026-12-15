@@ -314,6 +314,16 @@ button.btn-outline-secondary:hover, a.btn-outline-secondary:hover {
     color: #e8e8ed;
 }
 
+.alert-actions a.btn-outline-secondary {
+    background-color: transparent;
+    border-color: #6b7280;
+}
+
+.alert-actions a.btn-outline-secondary:hover {
+    background-color: #25252d;
+    border-color: #9a9ab0;
+}
+
 button.btn-link {
     color: #7b93db;
 }
@@ -403,6 +413,12 @@ button.btn-text:focus {
 .table-hover > tbody > tr:hover > * {
     color: #e8e8ed !important;
     background-color: #2e2e38;
+}
+
+.table > tbody > tr.table-detail-row > td,
+.table-hover > tbody > tr.table-detail-row:hover > td {
+    color: #c4c4d4 !important;
+    background-color: #1c1c22;
 }
 
 .table > tbody > tr.table-active > * {
