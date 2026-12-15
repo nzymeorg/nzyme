@@ -110,6 +110,9 @@ public class Crypto {
 
     private PGPKeys nodeLocalPGPKeys = null;
 
+    private String localPGPKeySignature;
+    private DateTime localPGPKeyCreatedAt;
+
     public Crypto(NzymeNode nzyme) {
         this.nzyme = nzyme;
 
@@ -200,12 +203,10 @@ public class Crypto {
         verifyFilePermissions();
 
         // Load Keys. Build fingerprint.
-        String keySignature;
-        DateTime keyDate;
         try {
             PGPPublicKey pk = readPublicKey(publicKeyLocation);
-            keySignature = String.format("%016X", pk.getKeyID());
-            keyDate = new DateTime(pk.getCreationTime());
+            localPGPKeySignature = String.format("%016X", pk.getKeyID());
+            localPGPKeyCreatedAt = new DateTime(pk.getCreationTime());
         } catch (IOException e) {
             throw new CryptoInitializationException("Could not read key file.", e);
         } catch (PGPException e) {
@@ -213,47 +214,7 @@ public class Crypto {
                     "to read existing key.", e);
         }
 
-        // Does this node have keys in the database?
-        List<String> signatures = database.withHandle(handle ->
-                handle.createQuery("SELECT key_signature FROM crypto_keys " +
-                        "WHERE node_id = :node_id AND key_type = :key_type")
-                        .bind("node_id", nodeId)
-                        .bind("key_type", KeyType.PGP)
-                        .mapTo(String.class)
-                        .list()
-        );
-
-        if (signatures.size() == 1) {
-            /*
-             * This node already has a key in the database. Check if it's another key than the one on disk.
-             * If so, someone re-generated it, and we have to update it. If it's the same key, we can leave it
-             * alone because nothing changed.
-             */
-            if (!signatures.contains(keySignature)) {
-                database.useHandle(handle ->
-                        handle.createUpdate("UPDATE crypto_keys SET key_signature = :key_signature, " +
-                                        "created_at = :created_at WHERE key_type = :key_type AND node_id = :node_id")
-                                .bind("node_id", nodeId)
-                                .bind("key_type", KeyType.PGP)
-                                .bind("key_signature", keySignature)
-                                .bind("created_at", keyDate)
-                                .execute()
-                );
-            }
-        } else if(signatures.size() == 0) {
-            database.useHandle(handle ->
-                    handle.createUpdate("INSERT INTO crypto_keys(node_id, node_name, key_type, key_signature, created_at) " +
-                                    "VALUES(:node_id, :node_name, :key_type, :key_signature, :created_at)")
-                            .bind("node_id", nodeId)
-                            .bind("node_name", nodeName)
-                            .bind("key_type", KeyType.PGP)
-                            .bind("key_signature", keySignature)
-                            .bind("created_at", keyDate)
-                            .execute()
-            );
-        } else {
-            throw new CryptoInitializationException("Unexpected number of PGP keys for this node in database. Cannot continue.");
-        }
+        registerLocalPGPKey();
 
         // Register taks handler to send PGP keys to other nodes.
         nzyme.getTasksQueue().onMessageReceived(TaskType.PROVIDE_PGP_KEYS,
@@ -1070,7 +1031,67 @@ public class Crypto {
         );
     }
 
+    private boolean registerLocalPGPKey() throws CryptoInitializationException {
+        List<String> signatures = database.withHandle(handle ->
+                handle.createQuery("SELECT key_signature FROM crypto_keys " +
+                                "WHERE node_id = :node_id AND key_type = :key_type")
+                        .bind("node_id", nodeId)
+                        .bind("key_type", KeyType.PGP)
+                        .mapTo(String.class)
+                        .list()
+        );
+
+        if (signatures.size() == 1) {
+            /*
+             * This node already has a key in the database. Check if it's another key than the one on disk.
+             * If so, someone re-generated it, and we have to update it. If it's the same key, we can leave it
+             * alone because nothing changed.
+             */
+            if (!signatures.contains(localPGPKeySignature)) {
+                database.useHandle(handle ->
+                        handle.createUpdate("UPDATE crypto_keys SET key_signature = :key_signature, " +
+                                        "created_at = :created_at WHERE key_type = :key_type AND node_id = :node_id")
+                                .bind("node_id", nodeId)
+                                .bind("key_type", KeyType.PGP)
+                                .bind("key_signature", localPGPKeySignature)
+                                .bind("created_at", localPGPKeyCreatedAt)
+                                .execute()
+                );
+            }
+
+            return false;
+        } else if (signatures.isEmpty()) {
+            database.useHandle(handle ->
+                    handle.createUpdate("INSERT INTO crypto_keys(node_id, node_name, key_type, key_signature, created_at) " +
+                                    "VALUES(:node_id, :node_name, :key_type, :key_signature, :created_at)")
+                            .bind("node_id", nodeId)
+                            .bind("node_name", nodeName)
+                            .bind("key_type", KeyType.PGP)
+                            .bind("key_signature", localPGPKeySignature)
+                            .bind("created_at", localPGPKeyCreatedAt)
+                            .execute()
+            );
+
+            return true;
+        } else {
+            throw new CryptoInitializationException("Unexpected number of PGP keys for this node in database. Cannot continue.");
+        }
+    }
+
     private void retentionCleanKeys() {
+        try {
+            // Another node removes the key of this node if this node was not seen for a while.
+            if (registerLocalPGPKey()) {
+                LOG.info("PGP key of this node was missing in the database. Registered it again.");
+            }
+
+            cleanKeysOfInactiveNodes();
+        } catch (Exception | CryptoInitializationException e) {
+            LOG.error("Could not retention clean keys.", e);
+        }
+    }
+
+    private void cleanKeysOfInactiveNodes() {
         List<UUID> activeNodeIds = Lists.newArrayList();
 
         for (Node node : nzyme.getNodeManager().getNodes()) {
@@ -1080,6 +1101,11 @@ public class Crypto {
         }
 
         for (PGPKeyFingerprint fingerprint : getPGPKeysByNode()) {
+            // Never the key of this node: its own heartbeat can be late.
+            if (fingerprint.nodeId().equals(nodeId)) {
+                continue;
+            }
+
             if (!activeNodeIds.contains(fingerprint.nodeId())) {
                 LOG.info("Retention cleaning keys of inactive node [{}/{}].",
                         fingerprint.nodeName(), fingerprint.nodeId());

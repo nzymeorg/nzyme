@@ -312,6 +312,14 @@ public class NzymeNodeImpl implements NzymeNode {
     public void initialize() {
         LOG.info("Initializing Nzyme version: {}.", version.getVersionString());
 
+        // Before anything that can block, and on its own thread: a node without a recent heartbeat counts as offline.
+        Executors.newSingleThreadScheduledExecutor(
+                new ThreadFactoryBuilder()
+                        .setDaemon(true)
+                        .setNameFormat("node-updater-%d")
+                        .build()
+        ).scheduleAtFixedRate(new NodeUpdater(this), 0, 5, TimeUnit.SECONDS);
+
         LOG.info("Initializing cluster manager...");
         this.clusterManager.initialize();
         LOG.info("Done.");
@@ -387,7 +395,6 @@ public class NzymeNodeImpl implements NzymeNode {
 
         // Periodicals. (TODO: Replace with scheduler service)
         PeriodicalManager periodicalManager = new PeriodicalManager();
-        periodicalManager.scheduleAtFixedRate(new NodeUpdater(this), 0, 5, TimeUnit.SECONDS);
         periodicalManager.scheduleAtFixedRate(new TLSCertificateFileWatcher(this), 1, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new ConnectStatusReporter(this), 0, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new L4ConnectionCleaner(this), 0, 1, TimeUnit.MINUTES);
