@@ -34,7 +34,7 @@ public class SMTPConfigurationRegistryKeys {
     public static RegistryKey PORT = RegistryKey.create(
             "smtp_port",
             Optional.of(new ArrayList<>(){{
-                add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, 65536));
+                add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, 65535));
             }}),
             Optional.empty(),
             false
@@ -65,7 +65,7 @@ public class SMTPConfigurationRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createHttpUrlConstraint());
             }}),
-            Optional.of("https://nzyme.example.org/"),
+            Optional.empty(),
             false
     );
 

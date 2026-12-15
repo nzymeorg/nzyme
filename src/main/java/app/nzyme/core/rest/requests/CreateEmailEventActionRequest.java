@@ -37,7 +37,7 @@ public abstract class CreateEmailEventActionRequest {
                                                        @JsonProperty("description") String description,
                                                        @Schema(description = "Prefix added to the subject of every email this action sends.", requiredMode = Schema.RequiredMode.REQUIRED)
                                                        @JsonProperty("subject_prefix") String subjectPrefix,
-                                                       @Schema(description = "Email addresses that receive the email.", requiredMode = Schema.RequiredMode.REQUIRED)
+                                                       @Schema(description = "Email addresses that receive the email. Up to 100, each at most 254 characters.", requiredMode = Schema.RequiredMode.REQUIRED)
                                                        @JsonProperty("receivers") List<String> receivers,
                                                        @Schema(description = "Organization UUID. Omit for an action that is available to all organizations.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                                                        @JsonProperty("organization_id") UUID organizationId) {

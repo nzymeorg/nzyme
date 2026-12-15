@@ -44857,7 +44857,7 @@
     },
     "/api/system/events/actions/email" : {
       "post" : {
-        "description" : "Creates an action that sends a formatted notification email to a list of receivers. The email goes out over the cluster wide SMTP server a super administrator configures on the integrations page, and the subject prefix is prepended to the generated subject. Organization administrators can only create actions in their own organization. Requires organization administrator permissions.",
+        "description" : "Creates an action that sends a formatted notification email to a list of receivers. The email goes out over the cluster wide SMTP server a super administrator configures on the integrations page, and the subject prefix is prepended to the generated subject. Organization administrators can only create actions in their own organization. An action can have up to 100 receivers, and every receiver must be an email address of at most 254 characters. Requires organization administrator permissions.",
         "operationId" : "createEmailEventAction",
         "requestBody" : {
           "content" : {
@@ -44883,6 +44883,12 @@
             },
             "description" : "The requested organization is not administered by the calling user."
           },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "More than 100 receivers, or a receiver that is not a valid email address."
+          },
           "500" : {
             "content" : {
               "application/json" : { }
@@ -44896,7 +44902,7 @@
     },
     "/api/system/events/actions/email/{actionId}" : {
       "put" : {
-        "description" : "Replaces the name, description and configuration of the action. The owning organization cannot be changed. Requires organization administrator permissions.",
+        "description" : "Replaces the name, description and configuration of the action. The owning organization cannot be changed. An action can have up to 100 receivers, and every receiver must be an email address of at most 254 characters. Requires organization administrator permissions.",
         "operationId" : "updateEmailEventAction",
         "parameters" : [ {
           "description" : "Event action UUID.",
@@ -44937,6 +44943,12 @@
               "application/json" : { }
             },
             "description" : "Event action not found."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "More than 100 receivers, or a receiver that is not a valid email address."
           },
           "500" : {
             "content" : {
@@ -45685,6 +45697,49 @@
           }
         },
         "summary" : "Update SMTP configuration",
+        "tags" : [ "Integrations" ]
+      }
+    },
+    "/api/system/integrations/smtp/test" : {
+      "post" : {
+        "description" : "Sends a test email to the recipient over the stored SMTP configuration, the same way emails for system events and alerts are sent. The email is sent by the node that answers the request, and that node runs one test at a time. A test is ended when the SMTP server stays silent for 15 seconds or when the test takes longer than 60 seconds. A failed test is not an error of the request: the response tells if the email was sent and why not. Requires super administrator permissions.",
+        "operationId" : "sendSmtpTestEmail",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SmtpIntegrationTestRequest"
+              }
+            }
+          },
+          "description" : "Recipient of the test email.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SmtpTestResponse"
+                }
+              }
+            },
+            "description" : "The test was run."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The recipient is missing, longer than 254 characters or not a valid email address."
+          },
+          "429" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Another test is running on this node."
+          }
+        },
+        "summary" : "Send a test email",
         "tags" : [ "Integrations" ]
       }
     },
@@ -52322,10 +52377,10 @@
           },
           "receivers" : {
             "type" : "array",
-            "description" : "Email addresses that receive the email.",
+            "description" : "Email addresses that receive the email. Up to 100, each at most 254 characters.",
             "items" : {
               "type" : "string",
-              "description" : "Email addresses that receive the email."
+              "description" : "Email addresses that receive the email. Up to 100, each at most 254 characters."
             },
             "writeOnly" : true
           },
@@ -64633,6 +64688,32 @@
         },
         "required" : [ "change" ]
       },
+      "SmtpIntegrationTestRequest" : {
+        "type" : "object",
+        "description" : "Body for sending a test email over the configured SMTP server.",
+        "properties" : {
+          "recipient" : {
+            "type" : "string",
+            "description" : "Email address that receives the test email. At most 254 characters.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "recipient" ]
+      },
+      "SmtpTestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "error" : {
+            "type" : "string",
+            "description" : "Why the test email was not sent, including the answer of the SMTP server if there was one. At most 1,000 characters. Null if the email was sent.",
+            "nullable" : true
+          },
+          "sent" : {
+            "type" : "boolean",
+            "description" : "True if the SMTP server accepted the test email. This does not confirm delivery to the mailbox of the recipient."
+          }
+        }
+      },
       "SocksTunnelDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -68253,10 +68334,10 @@
           },
           "receivers" : {
             "type" : "array",
-            "description" : "Email addresses that receive the email.",
+            "description" : "Email addresses that receive the email. Up to 100, each at most 254 characters.",
             "items" : {
               "type" : "string",
-              "description" : "Email addresses that receive the email."
+              "description" : "Email addresses that receive the email. Up to 100, each at most 254 characters."
             },
             "writeOnly" : true
           },

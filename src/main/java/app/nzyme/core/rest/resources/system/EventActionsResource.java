@@ -5,6 +5,7 @@ import app.nzyme.core.crypto.Crypto;
 import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.events.EventEngineImpl;
 import app.nzyme.core.events.actions.EventActionUtilities;
+import app.nzyme.core.events.actions.email.EmailAction;
 import app.nzyme.core.events.actions.email.EmailActionConfiguration;
 import app.nzyme.core.events.actions.syslog.SyslogActionConfiguration;
 import app.nzyme.core.events.actions.webhook.WebhookActionConfiguration;
@@ -175,10 +176,12 @@ public class EventActionsResource extends UserAuthenticatedResource {
             description = "Creates an action that sends a formatted notification email to a list of receivers. The "
                     + "email goes out over the cluster wide SMTP server a super administrator configures on the "
                     + "integrations page, and the subject prefix is prepended to the generated subject. Organization "
-                    + "administrators can only create actions in their own organization. Requires organization "
-                    + "administrator permissions.")
+                    + "administrators can only create actions in their own organization. An action can have up to "
+                    + "100 receivers, and every receiver must be an email address of at most 254 characters. "
+                    + "Requires organization administrator permissions.")
     @ApiResponse(responseCode = "200", description = "Event action created.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The requested organization is not administered by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "More than 100 receivers, or a receiver that is not a valid email address.", content = @Content)
     @ApiResponse(responseCode = "500", description = "The action configuration could not be serialized.", content = @Content)
     public Response createEmailAction(@Parameter(hidden = true) @Context SecurityContext sc,
                                       @RequestBody(description = "Name, description, subject prefix, receivers and owning organization of the action.", required = true, content = @Content(mediaType = "application/json"))
@@ -190,6 +193,10 @@ public class EventActionsResource extends UserAuthenticatedResource {
             if (req.organizationId() == null || !req.organizationId().equals(authenticatedUser.getOrganizationId())) {
                 return Response.status(Response.Status.FORBIDDEN).build();
             }
+        }
+
+        if (!validEmailReceivers(req.receivers())) {
+            return Response.status(422).build();
         }
 
         String config;
@@ -216,10 +223,12 @@ public class EventActionsResource extends UserAuthenticatedResource {
     @Path("/email/{actionId}")
     @Operation(operationId = "updateEmailEventAction", summary = "Update an email event action",
             description = "Replaces the name, description and configuration of the action. The owning organization "
-                    + "cannot be changed. Requires organization administrator permissions.")
+                    + "cannot be changed. An action can have up to 100 receivers, and every receiver must be an "
+                    + "email address of at most 254 characters. Requires organization administrator permissions.")
     @ApiResponse(responseCode = "200", description = "Event action updated.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The event action belongs to another organization.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Event action not found.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "More than 100 receivers, or a receiver that is not a valid email address.", content = @Content)
     @ApiResponse(responseCode = "500", description = "The action configuration could not be serialized.", content = @Content)
     public Response updateEmailAction(@Parameter(hidden = true) @Context SecurityContext sc,
                                       @RequestBody(description = "New name, description, subject prefix and receivers of the action.", required = true, content = @Content(mediaType = "application/json"))
@@ -239,6 +248,10 @@ public class EventActionsResource extends UserAuthenticatedResource {
             if (!action.get().organizationId().equals(authenticatedUser.getOrganizationId())) {
                 return Response.status(Response.Status.FORBIDDEN).build();
             }
+        }
+
+        if (!validEmailReceivers(req.receivers())) {
+            return Response.status(422).build();
         }
 
         String config;
@@ -481,5 +494,10 @@ public class EventActionsResource extends UserAuthenticatedResource {
 
 
 
+
+    private static boolean validEmailReceivers(List<String> receivers) {
+        return receivers != null && receivers.size() <= EmailAction.MAX_RECEIVERS
+                && receivers.stream().allMatch(EmailAction::isValidReceiver);
+    }
 
 }

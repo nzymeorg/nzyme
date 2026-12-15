@@ -8,6 +8,10 @@ function EmailActionForm(props) {
   const onSubmit = props.onSubmit;
 
   const EMAILREGEX = /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
+  const MAX_RECEIVERS = 100;
+  const MAX_RECEIVER_LENGTH = 254;
+
+  const isValidReceiver = (receiver) => receiver.length <= MAX_RECEIVER_LENGTH && EMAILREGEX.test(receiver);
 
   const [name, setName] = useState(action && action.name ? action.name : "");
   const [description, setDescription] = useState(action && action.description ? action.description : "");
@@ -32,6 +36,8 @@ function EmailActionForm(props) {
         && name && name !== ""
         && description && description !== ""
         && subjectPrefix && subjectPrefix !== ""
+        && receivers.length <= MAX_RECEIVERS
+        && receivers.every(isValidReceiver)
   }
 
   const addReceiverReady = function() {
@@ -39,7 +45,7 @@ function EmailActionForm(props) {
       return false;
     }
 
-    return !(newReceiverInput && !EMAILREGEX.test(newReceiverInput));
+    return receivers.length < MAX_RECEIVERS && isValidReceiver(newReceiverInput);
   }
 
   const addReceiver = function() {
@@ -96,7 +102,9 @@ function EmailActionForm(props) {
 
         <div className="mb-3">
           <h4>Receiver Email Addresses</h4>
-          <EmailReceiverList receivers={receivers} onDelete={removeReceiver} />
+          <EmailReceiverList receivers={receivers} onDelete={removeReceiver} isValid={isValidReceiver} />
+          {receivers.every(isValidReceiver) ? null :
+            <div className="text-danger mt-2">Delete the invalid addresses to save this action.</div>}
         </div>
 
         <div className="mb-3">
@@ -111,6 +119,7 @@ function EmailActionForm(props) {
               Add
             </button>
           </div>
+          <div className="form-text">An action can have up to {MAX_RECEIVERS} receivers.</div>
         </div>
 
         <button type="button"

@@ -8,17 +8,21 @@ import app.nzyme.core.events.types.DetectionEvent;
 import app.nzyme.core.events.types.SystemEvent;
 import app.nzyme.core.events.types.SystemEventType;
 import app.nzyme.core.integrations.smtp.SMTPConfigurationRegistryKeys;
+import app.nzyme.core.util.Tools;
 import app.nzyme.plugin.RegistryCryptoException;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import freemarker.template.Template;
+import freemarker.template.TemplateException;
 import freemarker.template.TemplateExceptionHandler;
 import jakarta.annotation.Nullable;
 import jakarta.mail.Message;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.simplejavamail.api.email.Email;
+import org.joda.time.DateTime;
+import org.joda.time.DateTimeZone;
+import org.simplejavamail.api.email.EmailPopulatingBuilder;
 import org.simplejavamail.api.email.Recipient;
 import org.simplejavamail.api.mailer.Mailer;
 import org.simplejavamail.api.mailer.config.TransportStrategy;
@@ -37,14 +41,26 @@ public class EmailAction implements Action {
 
     private static final Logger LOG = LogManager.getLogger(EmailAction.class);
 
+    public static final int MAX_RECEIVERS = 100;
+    public static final int MAX_RECEIVER_ADDRESS_LENGTH = 254;
+
+    private static final String TEST_EMAIL_TITLE = "Test Email";
+    private static final String TEST_EMAIL_DETAILS = "This email was sent to test the SMTP configuration of Nzyme. "
+            + "Emails for system events and alerts are sent with the same configuration.";
+
     private final EmailActionConfiguration configuration;
     private final String fromAddress;
+    @Nullable
     private final URI webInterfaceUrl;
 
     private final Mailer mailer;
     private final freemarker.template.Configuration templateConfig;
 
     public EmailAction(NzymeNode nzyme, EmailActionConfiguration configuration) {
+        this(nzyme, configuration, null);
+    }
+
+    public EmailAction(NzymeNode nzyme, EmailActionConfiguration configuration, @Nullable Integer sessionTimeoutMillis) {
         this.configuration = configuration;
 
         String transportStrategy = nzyme.getDatabaseCoreRegistry()
@@ -60,10 +76,6 @@ public class EmailAction implements Action {
 
         String username = nzyme.getDatabaseCoreRegistry()
                 .getValueOrNull(SMTPConfigurationRegistryKeys.USERNAME.key());
-
-        String webInterfaceUrl = nzyme.getDatabaseCoreRegistry()
-                .getValue(SMTPConfigurationRegistryKeys.WEB_INTERFACE_URL.key())
-                .orElse(SMTPConfigurationRegistryKeys.WEB_INTERFACE_URL.defaultValue().orElse(null));
 
         String password;
         try {
@@ -81,17 +93,12 @@ public class EmailAction implements Action {
                 port == null ||
                 Strings.isNullOrEmpty(username) ||
                 Strings.isNullOrEmpty(password) ||
-                Strings.isNullOrEmpty(this.fromAddress) ||
-                Strings.isNullOrEmpty(webInterfaceUrl)) {
-            throw new RuntimeException("Incomplete SMTP configuration. Cannot create Email action.");
+                Strings.isNullOrEmpty(this.fromAddress)) {
+            throw new IncompleteConfigurationException();
         }
 
-        // Make sure URL is valid.
-        try {
-            this.webInterfaceUrl = new URI(webInterfaceUrl);
-        } catch (URISyntaxException e) {
-            throw new RuntimeException("Invalid Nzyme web interface URL: " + webInterfaceUrl);
-        }
+        this.webInterfaceUrl = parseWebInterfaceUrl(nzyme.getDatabaseCoreRegistry()
+                .getValueOrNull(SMTPConfigurationRegistryKeys.WEB_INTERFACE_URL.key()));
 
         TransportStrategy parsedTransportStrategy;
         switch (transportStrategy) {
@@ -108,11 +115,16 @@ public class EmailAction implements Action {
                 throw new RuntimeException("Unknown/Invalid transport strategy.");
         }
 
-        this.mailer = MailerBuilder
+        var mailerBuilder = MailerBuilder
                 .withSMTPServer(hostname, port, username, password)
                 .withTransportStrategy(parsedTransportStrategy)
-                .clearEmailValidator()
-                .buildMailer();
+                .clearEmailValidator();
+
+        if (sessionTimeoutMillis != null) {
+            mailerBuilder.withSessionTimeout(sessionTimeoutMillis);
+        }
+
+        this.mailer = mailerBuilder.buildMailer();
 
         // Set up template engine.
         this.templateConfig = new freemarker.template.Configuration(freemarker.template.Configuration.VERSION_2_3_30);
@@ -129,24 +141,11 @@ public class EmailAction implements Action {
         LOG.info("Executing [{}] for event type [{}].", this.getClass().getCanonicalName(), event.type());
 
         try {
-            List<Recipient> recipients = Lists.newArrayList();
-            for (String receiverAddress : configuration.receivers()) {
-                recipients.add(new Recipient(receiverAddress, receiverAddress, Message.RecipientType.TO, null));
-            }
-
-            SystemEventType eventType = event.type();
-
-            Email email = EmailBuilder.startingBlank()
-                    .withRecipients(recipients)
-                    .from(this.fromAddress)
-                    .withSubject(configuration.subjectPrefix() + " " + buildSubject(eventType))
-                    .withPlainText(buildPlainTextBody(event))
-                    .withHTMLText(buildHTMLTextBody(event))
-                    .withEmbeddedImage("header_top", loadResourceFile("email/header_top.png"), "image/png")
-                    .withEmbeddedImage("header_bottom", loadResourceFile("email/header_bottom_system_event.png"), "image/png")
-                    .buildEmail();
-
-            mailer.sendMail(email);
+            send(
+                    configuration.subjectPrefix() + " " + buildSubject(event.type()),
+                    buildPlainTextBody(event),
+                    buildHTMLTextBody(event)
+            );
         } catch(Exception e) {
             LOG.error("Could not send Email.", e);
             return ActionExecutionResult.FAILURE;
@@ -160,32 +159,67 @@ public class EmailAction implements Action {
         LOG.info("Executing [{}] for event type [{}].", this.getClass().getCanonicalName(), event.detectionType());
 
         try {
-            List<Recipient> recipients = Lists.newArrayList();
-            for (String receiverAddress : configuration.receivers()) {
-                recipients.add(new Recipient(receiverAddress, receiverAddress, Message.RecipientType.TO, null));
-            }
-
-            if (recipients.isEmpty()) {
+            if (configuration.receivers().isEmpty()) {
                 return ActionExecutionResult.SUCCESS;
             }
 
-            Email email = EmailBuilder.startingBlank()
-                    .withRecipients(recipients)
-                    .from(this.fromAddress)
-                    .withSubject(configuration.subjectPrefix() + " " + buildSubject(event.detectionType()))
-                    .withPlainText(buildPlainTextBody(event))
-                    .withHTMLText(buildHTMLTextBody(event))
-                    .withEmbeddedImage("header_top", loadResourceFile("email/header_top.png"), "image/png")
-                    .withEmbeddedImage("header_bottom", loadResourceFile("email/header_bottom_detection_event.png"), "image/png")
-                    .buildEmail();
-
-            mailer.sendMail(email);
+            send(
+                    configuration.subjectPrefix() + " " + buildSubject(event.detectionType()),
+                    buildPlainTextBody(event),
+                    buildHTMLTextBody(event)
+            );
         } catch(Exception e) {
             LOG.error("Could not send Email.", e);
             return ActionExecutionResult.FAILURE;
         }
 
         return ActionExecutionResult.SUCCESS;
+    }
+
+    public void sendTestEmail() throws Exception {
+        Link link = webInterfaceLink();
+
+        send(
+                configuration.subjectPrefix() + " " + TEST_EMAIL_TITLE,
+                TEST_EMAIL_TITLE + "\n\n" + TEST_EMAIL_DETAILS + (link == null ? "" : "\n\n" + link.plainText()),
+                renderHTML("Test", TEST_EMAIL_TITLE, TEST_EMAIL_DETAILS, Map.of(), link)
+        );
+    }
+
+    public static boolean isValidReceiver(@Nullable String address) {
+        return address != null && address.length() <= MAX_RECEIVER_ADDRESS_LENGTH && Tools.isValidEmailAddress(address);
+    }
+
+    private void send(String subject, String plainText, @Nullable String htmlText) throws IOException {
+        List<Recipient> recipients = Lists.newArrayList();
+        for (String receiverAddress : configuration.receivers()) {
+            // Actions stored before receivers were validated can hold anything.
+            if (isValidReceiver(receiverAddress)) {
+                recipients.add(new Recipient(receiverAddress, receiverAddress, Message.RecipientType.TO, null));
+            }
+        }
+
+        if (recipients.size() < configuration.receivers().size()) {
+            LOG.warn("Skipping [{}] invalid receiver addresses of email action.",
+                    configuration.receivers().size() - recipients.size());
+        }
+
+        if (recipients.isEmpty()) {
+            throw new IllegalStateException("Email action has no valid receiver address.");
+        }
+
+        EmailPopulatingBuilder email = EmailBuilder.startingBlank()
+                .withRecipients(recipients)
+                .from(this.fromAddress)
+                .withSubject(subject)
+                .withPlainText(plainText);
+
+        if (htmlText != null) {
+            email.withHTMLText(htmlText)
+                    .withEmbeddedImage("logo", loadResourceFile("email/logo.png"), "image/png");
+        }
+
+        mailer.sendMail(email.buildEmail());
     }
 
     private String buildSubject(DetectionType detectionType) {
@@ -198,21 +232,25 @@ public class EmailAction implements Action {
 
     private String buildPlainTextBody(SystemEvent event) {
         SystemEventType eventType = event.type();
+        Link link = webInterfaceLink();
 
         String b = "System Event: " + eventType.getHumanReadableName() + " [" + eventType.name() + "]\n\n"
-                + event.details() + "\n\n"
-                + "Event Timestamp: " + event.timestamp();
+                + untrusted(event.details()) + "\n\n"
+                + "Event Timestamp: " + formatTimestamp(event.timestamp())
+                + (link == null ? "" : "\n" + link.plainText());
 
         return b;
     }
 
     private String buildPlainTextBody(DetectionEvent event) {
         DetectionType detectionType = event.detectionType();
+        Link link = alertLink(event);
 
         String b = "Detection Event: " + detectionType.getTitle() + " [" + detectionType.name() + "]\n\n"
-                + event.details() + "\n\n"
-                + "Location: " + event.locationName() + "\n"
-                + "Event Timestamp: " + event.timestamp();
+                + untrusted(event.details()) + "\n\n"
+                + (Strings.isNullOrEmpty(event.locationName()) ? "" : "Location: " + untrusted(event.locationName()) + "\n")
+                + "Event Timestamp: " + formatTimestamp(event.timestamp())
+                + (link == null ? "" : "\n" + link.plainText());
 
         return b;
     }
@@ -220,19 +258,11 @@ public class EmailAction implements Action {
     @Nullable
     private String buildHTMLTextBody(SystemEvent event) {
         try {
-            SystemEventType eventType = event.type();
+            Map<String, String> facts = Maps.newLinkedHashMap();
+            facts.put("Time", formatTimestamp(event.timestamp()));
 
-            Map<String, Object> parameters = Maps.newHashMap();
-            parameters.put("event_type_name", eventType.name());
-            parameters.put("event_type_name_human_readable", eventType.getHumanReadableName());
-            parameters.put("event_details", event.details());
-            parameters.put("event_timestamp", event.timestamp());
-            parameters.put("nzyme_url", this.webInterfaceUrl.toString());
-
-            StringWriter out = new StringWriter();
-            Template template = this.templateConfig.getTemplate("email/system_event.ftl");
-            template.process(parameters, out);
-            return out.toString();
+            return renderHTML("System Event", event.type().getHumanReadableName(), untrusted(event.details()),
+                    facts, webInterfaceLink());
         } catch(Exception e) {
             LOG.error("Could not build HTML text body.", e);
             return null;
@@ -242,23 +272,97 @@ public class EmailAction implements Action {
     @Nullable
     private String buildHTMLTextBody(DetectionEvent event) {
         try {
-            DetectionType detectionType = event.detectionType();
+            Map<String, String> facts = Maps.newLinkedHashMap();
+            if (!Strings.isNullOrEmpty(event.locationName())) {
+                facts.put("Location", untrusted(event.locationName()));
+            }
+            facts.put("Time", formatTimestamp(event.timestamp()));
 
-            Map<String, Object> parameters = Maps.newHashMap();
-            parameters.put("event_type_name", detectionType.name());
-            parameters.put("event_type_name_human_readable", detectionType.getTitle());
-            parameters.put("event_details", event.details());
-            parameters.put("event_location_name", event.locationName());
-            parameters.put("event_timestamp", event.timestamp());
-            parameters.put("nzyme_url", this.webInterfaceUrl.toString());
-
-            StringWriter out = new StringWriter();
-            Template template = this.templateConfig.getTemplate("email/detection_event.ftl");
-            template.process(parameters, out);
-            return out.toString();
+            return renderHTML("Detection Event", event.detectionType().getTitle(), untrusted(event.details()),
+                    facts, alertLink(event));
         } catch(Exception e) {
             LOG.error("Could not build HTML text body.", e);
             return null;
+        }
+    }
+
+    private String renderHTML(String label, String title, String details, Map<String, String> facts, @Nullable Link link)
+            throws IOException, TemplateException {
+        Map<String, Object> parameters = Maps.newHashMap();
+        parameters.put("label", label);
+        parameters.put("title", title);
+        parameters.put("details", details);
+        parameters.put("facts", facts);
+        parameters.put("button_label", link == null ? null : link.buttonLabel());
+        parameters.put("button_url", link == null ? null : link.url());
+
+        StringWriter out = new StringWriter();
+        Template template = this.templateConfig.getTemplate("email/notification.ftlh");
+        template.process(parameters, out);
+        return out.toString();
+    }
+
+    private static String untrusted(@Nullable String text) {
+        return Tools.defangLinks(Strings.nullToEmpty(text));
+    }
+
+    private record Link(String name, String buttonLabel, String url) {
+        String plainText() {
+            return name + ": " + url;
+        }
+    }
+
+    @Nullable
+    private Link webInterfaceLink() {
+        return this.webInterfaceUrl == null
+                ? null : new Link("Web Interface", "Open Web Interface", this.webInterfaceUrl.toString());
+    }
+
+    @Nullable
+    private Link alertLink(DetectionEvent event) {
+        if (this.webInterfaceUrl == null) {
+            return null;
+        }
+
+        try {
+            String path = Strings.nullToEmpty(this.webInterfaceUrl.getPath());
+            while (path.endsWith("/")) {
+                path = path.substring(0, path.length() - 1);
+            }
+
+            // Follows ApiRoutes.ALERTS.DETAILS of the web interface.
+            return new Link("Alert", "Open Alert", new URI(this.webInterfaceUrl.getScheme(),
+                    this.webInterfaceUrl.getAuthority(), path + "/alerts/show/" + event.alertId(), null, null).toString());
+        } catch (URISyntaxException e) {
+            return webInterfaceLink();
+        }
+    }
+
+    @Nullable
+    private static URI parseWebInterfaceUrl(@Nullable String url) {
+        if (Strings.isNullOrEmpty(url)) {
+            return null;
+        }
+
+        try {
+            URI uri = new URI(url.trim());
+            if (uri.getHost() != null
+                    && ("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) {
+                return uri;
+            }
+        } catch (URISyntaxException ignored) { }
+
+        LOG.warn("Web interface URL of the SMTP configuration is not an HTTP or HTTPS URL. Emails are sent without a link.");
+        return null;
+    }
+
+    private static String formatTimestamp(DateTime timestamp) {
+        return timestamp.withZone(DateTimeZone.UTC).toString("yyyy-MM-dd HH:mm:ss 'UTC'");
+    }
+
+    public static final class IncompleteConfigurationException extends RuntimeException {
+        public IncompleteConfigurationException() {
+            super("Incomplete SMTP configuration. Cannot create Email action.");
         }
     }
 

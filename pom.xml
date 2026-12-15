@@ -404,6 +404,7 @@
                 <excludes>
                     <exclude>**/*.p12</exclude>
                     <exclude>**/*.woff2</exclude>
+                    <exclude>**/*.ftlh</exclude>
                 </excludes>
             </resource>
             <resource>
@@ -411,6 +412,7 @@
                 <filtering>false</filtering>
                 <includes>
                     <include>**/*.p12</include>
+                    <include>**/*.ftlh</include>
                 </includes>
             </resource>
             <resource>

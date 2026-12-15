@@ -12,6 +12,10 @@ class IntegrationsService {
     RESTClient.put('/system/integrations/smtp/configuration', { change: newConfig }, successCallback, errorCallback)
   }
 
+  sendSmtpTestEmail(recipient, successCallback, errorCallback) {
+    RESTClient.post('/system/integrations/smtp/test', { recipient: recipient }, successCallback, errorCallback)
+  }
+
 }
 
 export default IntegrationsService

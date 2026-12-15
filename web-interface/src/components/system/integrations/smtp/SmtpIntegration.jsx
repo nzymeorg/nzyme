@@ -4,6 +4,7 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import ConfigurationValue from "../../../configuration/ConfigurationValue";
 import ConfigurationModal from "../../../configuration/modal/ConfigurationModal";
 import EncryptedConfigurationValue from "../../../configuration/EncryptedConfigurationValue";
+import SmtpTestEmail from "./SmtpTestEmail";
 
 const integrationsService = new IntegrationsService();
 
@@ -18,8 +19,14 @@ function SmtpIntegration() {
     integrationsService.getSmtpConfiguration(setConfiguration);
   }, [localRevision])
 
+  // The test form is the second child here and below, so that it keeps a running test across a reload.
   if (!configuration) {
-    return <LoadingSpinner />
+    return (
+      <React.Fragment>
+        <LoadingSpinner />
+        <SmtpTestEmail configurationRevision={localRevision} />
+      </React.Fragment>
+    )
   }
 
   return (
@@ -120,10 +127,9 @@ function SmtpIntegration() {
         <tr>
           <td>URL of Nzyme Web Interface</td>
           <td>
-            <ConfigurationValue value={configuration.web_interface_url.value
-                ? configuration.web_interface_url.value : configuration.web_interface_url.default_value}
+            <ConfigurationValue value={configuration.web_interface_url.value}
                                 configKey={configuration.web_interface_url.key}
-                                required={true} />
+                                required={false} />
           </td>
           <td>
             <ConfigurationModal config={configuration.web_interface_url}
@@ -134,6 +140,8 @@ function SmtpIntegration() {
         </tr>
         </tbody>
       </table>
+
+      <SmtpTestEmail configurationRevision={localRevision} />
     </React.Fragment>
   )
 

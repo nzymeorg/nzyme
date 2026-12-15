@@ -115,7 +115,7 @@ const SECTIONS = [
     {name: "Cluster Messaging", href: ApiRoutes.SYSTEM.CLUSTER.MESSAGING.INDEX, keywords: "message bus tasks"},
     {name: "Nzyme Connect", href: ApiRoutes.SYSTEM.CONNECT},
     {name: "Events & Actions", href: ApiRoutes.SYSTEM.EVENTS.INDEX, keywords: "notifications email webhook"},
-    {name: "Integrations", href: ApiRoutes.SYSTEM.INTEGRATIONS.INDEX, keywords: "geoip smtp"},
+    {name: "Integrations", href: ApiRoutes.SYSTEM.INTEGRATIONS.INDEX, keywords: "geoip smtp email test"},
     {name: "Health Console", href: ApiRoutes.SYSTEM.HEALTH.INDEX, keywords: "indicators"},
     {name: "Monitoring & Metrics", href: ApiRoutes.SYSTEM.MONITORING.INDEX},
     {name: "Prometheus", href: ApiRoutes.SYSTEM.MONITORING.PROMETHEUS.INDEX, keywords: "metrics exporter"},

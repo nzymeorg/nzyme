@@ -47,6 +47,7 @@ public class Tools {
 
     private static final Pattern SAFE_ID = Pattern.compile("^[a-zA-Z0-9-_]+$");
     private static final Pattern VALID_MAC = Pattern.compile("^[a-fA-F0-9]{2}:[a-fA-F0-9]{2}:[a-fA-F0-9]{2}:[a-fA-F0-9]{2}:[a-fA-F0-9]{2}:[a-fA-F0-9]{2}$");
+    private static final Pattern VALID_EMAIL_ADDRESS = Pattern.compile("^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$");
 
     public static boolean isSafeNodeName(String x) {
         if (x == null) {
@@ -58,6 +59,83 @@ public class Tools {
         }
 
         return x.length() < 255 && SAFE_ID.matcher(x).matches();
+    }
+
+    public static boolean isValidEmailAddress(@Nullable String address) {
+        return address != null && VALID_EMAIL_ADDRESS.matcher(address.toLowerCase()).matches();
+    }
+
+    // Scans by hand: a pattern for dotted names recurses once per label and overflows the stack on network data.
+    public static String defangLinks(String text) {
+        String s = text.replace("://", "[://]");
+        StringBuilder defanged = new StringBuilder(s.length() + 16);
+
+        int i = 0;
+        while (i < s.length()) {
+            if (!isDomainNameCharacter(s.charAt(i))) {
+                defanged.append(s.charAt(i++));
+                continue;
+            }
+
+            int end = i;
+            while (end < s.length() && isDomainNameCharacter(s.charAt(end))) {
+                end++;
+            }
+
+            int lastDomainDot = -1;
+            int labelStart = i;
+            for (int pos = i; pos <= end; pos++) {
+                if (pos < end && !isDomainDot(s.charAt(pos))) {
+                    continue;
+                }
+
+                int previousDot = labelStart - 1;
+                if (previousDot > i && !isDomainDot(s.charAt(previousDot - 1))
+                        && isTopLevelDomainShaped(s, labelStart, pos)) {
+                    lastDomainDot = previousDot;
+                }
+
+                labelStart = pos + 1;
+            }
+
+            for (int pos = i; pos < end; pos++) {
+                if (pos <= lastDomainDot && isDomainDot(s.charAt(pos))) {
+                    defanged.append("[.]");
+                } else {
+                    defanged.append(s.charAt(pos));
+                }
+            }
+
+            i = end;
+        }
+
+        return defanged.toString();
+    }
+
+    private static boolean isDomainDot(char c) {
+        return c == '.' || c == '\u3002' || c == '\uFF0E' || c == '\uFF61';
+    }
+
+    private static boolean isDomainNameCharacter(char c) {
+        return Character.isLetterOrDigit(c) || c == '-' || c == '_' || isDomainDot(c);
+    }
+
+    private static boolean isTopLevelDomainShaped(String s, int start, int end) {
+        if (end - start > 4 && s.regionMatches(true, start, "xn--", 0, 4)) {
+            return true;
+        }
+
+        if (end - start < 2) {
+            return false;
+        }
+
+        for (int pos = start; pos < end; pos++) {
+            if (!Character.isLetter(s.charAt(pos))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static boolean isValidMacAddress(String addr) {

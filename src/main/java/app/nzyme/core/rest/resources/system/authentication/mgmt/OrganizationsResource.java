@@ -2936,7 +2936,7 @@ public class OrganizationsResource extends UserAuthenticatedResource {
         }
 
         if (req.email() == null || req.email().length() > 128
-                || !req.email().toLowerCase().matches("^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$")) {
+                || !Tools.isValidEmailAddress(req.email())) {
             return false;
         }
 
@@ -2957,7 +2957,7 @@ public class OrganizationsResource extends UserAuthenticatedResource {
         }
 
         if (req.email() == null || req.email().length() > 128
-                || !req.email().toLowerCase().matches("^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$")) {
+                || !Tools.isValidEmailAddress(req.email())) {
             return false;
         }
 
