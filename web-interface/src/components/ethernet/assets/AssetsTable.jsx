@@ -55,11 +55,11 @@ export default function AssetsTable(props) {
             <th style={{width: 185}}>MAC Address {columnSorting("mac")}</th>
             <th>OUI</th>
             <th>Active</th>
-            <th>Name</th>
-            <th>Recognized As</th>
-            <th>Hostname</th>
-            <th>IP Address</th>
-            <th>Tags</th>
+            <th>Name {columnSorting("name")}</th>
+            <th>Recognized As {columnSorting("device")}</th>
+            <th>Hostname {columnSorting("hostname")}</th>
+            <th>IP Address {columnSorting("ip_address")}</th>
+            <th>Tags {columnSorting("tag")}</th>
             <th>First Seen {columnSorting("first_seen")}</th>
             <th>Last Seen {columnSorting("last_seen")}</th>
           </tr>

@@ -38,6 +38,16 @@ export default function EthernetAssetsPage() {
 
   const [revision, setRevision] = useState(new Date());
 
+  const applyOrderColumn = (column) => {
+    setPage(1);
+    setOrderColumn(column);
+  }
+
+  const applyOrderDirection = (direction) => {
+    setPage(1);
+    setOrderDirection(direction);
+  }
+
   const [filters, setFilters] = useUrlFilters(ASSET_FILTER_FIELDS);
   const [monitorsReady, setMonitorsReady] = useState(false);
 
@@ -143,9 +153,9 @@ export default function EthernetAssetsPage() {
                                setPage={setPage}
                                perPage={perPage}
                                orderColumn={orderColumn}
-                               setOrderColumn={setOrderColumn}
+                               setOrderColumn={applyOrderColumn}
                                orderDirection={orderDirection}
-                               setOrderDirection={setOrderDirection} />
+                               setOrderDirection={applyOrderDirection} />
                 </div>
               </div>
             </div>

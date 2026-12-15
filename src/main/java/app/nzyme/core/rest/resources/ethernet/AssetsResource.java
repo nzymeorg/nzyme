@@ -118,7 +118,7 @@ public class AssetsResource extends TapDataHandlingResource {
                               @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
                               @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
                               @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
-                              @Parameter(description = "Sorting column. Defaults to the time the asset was last seen.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                              @Parameter(description = "Sorting column: mac, name, device, hostname, ip_address, tag, first_seen or last_seen. Columns with several values per asset sort by the first value listed. Assets without a value come last. Defaults to last_seen.") @QueryParam("order_column") @Nullable String orderColumnParam,
                               @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
                               @Parameter(description = "Page size.") @QueryParam("limit") int limit,
                               @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {

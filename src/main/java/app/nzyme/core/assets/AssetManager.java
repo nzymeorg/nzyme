@@ -37,20 +37,28 @@ public class AssetManager {
 
     static final int ACTIVE_ASSET_TIMEOUT_MINUTES = 30;
 
+    // Every key is the value the assets table shows first in the column.
     public enum OrderColumn {
 
-        FIRST_SEEN("first_seen"),
-        LAST_SEEN("last_seen"),
-        MAC("mac");
+        FIRST_SEEN("a.first_seen"),
+        LAST_SEEN("a.last_seen"),
+        MAC("a.mac"),
+        NAME("(SELECT NULLIF(lower(c.name), '') FROM context_mac_addresses AS c " +
+                "WHERE c.organization_id = a.organization_id AND c.tenant_id = a.tenant_id " +
+                "AND c.mac_address = a.mac)"),
+        DEVICE("(SELECT CASE WHEN rec.conflicting THEN 'multiple devices' ELSE lower(rec.definition_name) END " +
+                "FROM assets_recognitions AS rec WHERE rec.organization_id = a.organization_id " +
+                "AND rec.tenant_id = a.tenant_id AND rec.mac = a.mac AND rec.ended_at IS NULL " +
+                "ORDER BY " + DeviceRecognition.LISTED_ORDER + " LIMIT 1)"),
+        HOSTNAME("MIN(h.hostname)"),
+        IP_ADDRESS("(SELECT o.address " + LISTED_IP_ADDRESSES + "LIMIT 1)"),
+        TAG("(SELECT MIN(lower(t.name)) FROM assets_tag_assignments AS asg " +
+                "JOIN assets_tags AS t ON t.id = asg.tag_id WHERE asg.asset_id = a.id)");
 
-        private final String columnName;
+        private final String sql;
 
-        OrderColumn(String columnName) {
-            this.columnName = columnName;
-        }
-
-        public String getColumnName() {
-            return columnName;
+        OrderColumn(String sql) {
+            this.sql = sql;
         }
 
     }
@@ -191,26 +199,7 @@ public class AssetManager {
                                           int offset,
                                           OrderColumn orderColumn,
                                           OrderDirection orderDirection) {
-        FilterSqlFragment filterFragment = FilterSql.generate(filters, new AssetFilters());
-
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT " + ASSET_COLUMNS + ASSET_JOINS + LIST_WHERE +
-                                filterFragment.whereSql() + " " +
-                                "GROUP BY a.id HAVING TRUE " + filterFragment.havingSql() + " " +
-                                "ORDER BY <order_column> <order_direction> " +
-                                "LIMIT :limit OFFSET :offset")
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
-                        .bind("tr_from", timeRange.from())
-                        .bind("tr_to", timeRange.to())
-                        .bind("limit", limit)
-                        .bind("offset", offset)
-                        .define("order_column", orderColumn.getColumnName())
-                        .define("order_direction", orderDirection)
-                        .bindMap(filterFragment.bindings())
-                        .mapTo(AssetEntry.class)
-                        .list()
-        );
+        return findAssets(organizationId, tenantId, timeRange, filters, "", limit, offset, orderColumn, orderDirection);
     }
 
     public long countAllInactiveAssets(TimeRange timeRange,
@@ -241,13 +230,26 @@ public class AssetManager {
                                                   int offset,
                                                   OrderColumn orderColumn,
                                                   OrderDirection orderDirection) {
+        return findAssets(organizationId, tenantId, timeRange, filters, " AND " + INACTIVE_CONDITION, limit, offset,
+                orderColumn, orderDirection);
+    }
+
+    private List<AssetEntry> findAssets(UUID organizationId,
+                                        UUID tenantId,
+                                        TimeRange timeRange,
+                                        Filters filters,
+                                        String condition,
+                                        int limit,
+                                        int offset,
+                                        OrderColumn orderColumn,
+                                        OrderDirection orderDirection) {
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new AssetFilters());
 
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT " + ASSET_COLUMNS + ASSET_JOINS + LIST_WHERE +
-                                filterFragment.whereSql() + " AND " + INACTIVE_CONDITION + " " +
+                                filterFragment.whereSql() + condition + " " +
                                 "GROUP BY a.id HAVING TRUE " + filterFragment.havingSql() + " " +
-                                "ORDER BY <order_column> <order_direction> " +
+                                "ORDER BY <order_column> <order_direction> NULLS LAST, a.last_seen DESC, a.id ASC " +
                                 "LIMIT :limit OFFSET :offset")
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
@@ -255,7 +257,7 @@ public class AssetManager {
                         .bind("tr_to", timeRange.to())
                         .bind("limit", limit)
                         .bind("offset", offset)
-                        .define("order_column", orderColumn.getColumnName())
+                        .define("order_column", orderColumn.sql)
                         .define("order_direction", orderDirection)
                         .bindMap(filterFragment.bindings())
                         .mapTo(AssetEntry.class)
@@ -740,14 +742,16 @@ public class AssetManager {
 
     public static final int MAX_LISTED_IP_ADDRESSES = 100;
 
-    private static final String LINK_LOCAL_LAST = "(address <<= 'fe80::/10'::inet OR address <<= '169.254.0.0/16'::inet)";
+    private static final String LISTED_IP_ADDRESSES =
+            "FROM assets_ip_addresses AS o WHERE o.asset_id = a.id GROUP BY o.address " +
+                    "ORDER BY (o.address <<= 'fe80::/10'::inet OR o.address <<= '169.254.0.0/16'::inet), " +
+                    "MAX(o.last_seen) DESC, o.address ";
 
     private static final String ASSET_COLUMNS =
             "a.*, " + ACTIVE_CONDITION + " AS is_active, " +
                     "COALESCE(array_agg(DISTINCT h.hostname) FILTER (WHERE h.hostname IS NOT NULL), '{}') AS hostnames, " +
-                    "ARRAY(SELECT host(o.address) FROM assets_ip_addresses AS o WHERE o.asset_id = a.id " +
-                    "GROUP BY o.address ORDER BY " + LINK_LOCAL_LAST.replace("address", "o.address") +
-                    ", MAX(o.last_seen) DESC, o.address LIMIT " + MAX_LISTED_IP_ADDRESSES + ") AS ip_addresses ";
+                    "ARRAY(SELECT host(o.address) " + LISTED_IP_ADDRESSES +
+                    "LIMIT " + MAX_LISTED_IP_ADDRESSES + ") AS ip_addresses ";
 
     private static final String ASSET_JOINS =
             "FROM assets AS a " +

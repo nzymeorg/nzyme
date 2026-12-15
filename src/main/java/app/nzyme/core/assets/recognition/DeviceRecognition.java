@@ -43,6 +43,7 @@ public class DeviceRecognition {
     public static final int ADDRESS_MAX_AGE_DAYS = 7;
     public static final int MAX_ADDRESSES_PER_ASSET = 256;
     public static final int MAX_LISTED_RECOGNITIONS = 100;
+    public static final String LISTED_ORDER = "vampire DESC, category_name, definition_name";
     public static final int MAX_LISTED_VAMPIRES = 500;
 
     private static final Set<String> TRIGGER_DIMENSIONS = Set.of(
@@ -425,7 +426,7 @@ public class DeviceRecognition {
                 handle.createQuery("SELECT mac, definition_id, definition_name, category_id, category_name, vampire, " +
                                 "conflicting FROM assets_recognitions WHERE organization_id = :organization_id " +
                                 "AND tenant_id = :tenant_id AND mac IN (<macs>) AND ended_at IS NULL " +
-                                "ORDER BY mac, vampire DESC, category_name, definition_name")
+                                "ORDER BY mac, " + LISTED_ORDER)
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bindList("macs", new ArrayList<>(macs))
