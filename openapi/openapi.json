@@ -50079,6 +50079,9 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "fully_excluded" : {
+            "type" : "boolean"
+          },
           "interval_jitter" : {
             "type" : "number",
             "format" : "double"

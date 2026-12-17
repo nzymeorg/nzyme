@@ -170,7 +170,8 @@ export default function BeaconDetailsPage() {
         <div className="row mt-3">
           <div className="col-12">
             <div className="alert alert-warning mb-0">
-              <strong>Excluded.</strong> This beacon matches the{' '}
+              <strong>{beacon.fully_excluded ? "Excluded." : "Partially excluded."}</strong>{' '}
+              {beacon.fully_excluded ? "This beacon matches the" : "Some devices of this beacon match the"}{' '}
               {beacon.matching_exclusions.length === 1 ? "exclusion" : "exclusions"}{' '}
               {beacon.matching_exclusions.map((ex, i) => {
                 return (
@@ -179,7 +180,9 @@ export default function BeaconDetailsPage() {
                     <Link to={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.DETAILS(ex.uuid)} className="alert-link">&quot;{ex.name}&quot;</Link>
                   </React.Fragment>
                 )
-              })}. It no longer receives check-ins and does not raise alerts. Delete it or keep it for reference.
+              })}. {beacon.fully_excluded
+                ? "It no longer receives check-ins and does not raise alerts. Delete it or keep it for reference."
+                : "Those devices no longer record check-ins or raise alerts. All other devices still do."}
             </div>
           </div>
         </div> : null}

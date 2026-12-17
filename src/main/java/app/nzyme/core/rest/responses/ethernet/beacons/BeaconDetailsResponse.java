@@ -98,7 +98,10 @@ public abstract class BeaconDetailsResponse {
     @JsonProperty("matching_exclusions")
     public abstract List<BeaconExclusionReferenceResponse> matchingExclusions();
 
-    public static BeaconDetailsResponse create(UUID uuid, UUID organizationId, UUID tenantId, String type, String typeHumanReadable, String destinationKey, String destinationHost, String destinationAddress, Integer destinationPort, String destination, L4AddressResponse destinationAddressData, boolean destinationIsSiteLocal, String name, String description, String classification, DateTime classificationChangedAt, int sourceCount, long checkinCount, double intervalSeconds, double intervalJitter, Map<String, Object> enrichment, DateTime firstSeen, DateTime lastSeen, DateTime createdAt, DateTime updatedAt, List<BeaconExclusionReferenceResponse> matchingExclusions) {
+    @JsonProperty("fully_excluded")
+    public abstract boolean fullyExcluded();
+
+    public static BeaconDetailsResponse create(UUID uuid, UUID organizationId, UUID tenantId, String type, String typeHumanReadable, String destinationKey, String destinationHost, String destinationAddress, Integer destinationPort, String destination, L4AddressResponse destinationAddressData, boolean destinationIsSiteLocal, String name, String description, String classification, DateTime classificationChangedAt, int sourceCount, long checkinCount, double intervalSeconds, double intervalJitter, Map<String, Object> enrichment, DateTime firstSeen, DateTime lastSeen, DateTime createdAt, DateTime updatedAt, List<BeaconExclusionReferenceResponse> matchingExclusions, boolean fullyExcluded) {
         return builder()
                 .uuid(uuid)
                 .organizationId(organizationId)
@@ -126,6 +129,7 @@ public abstract class BeaconDetailsResponse {
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
                 .matchingExclusions(matchingExclusions)
+                .fullyExcluded(fullyExcluded)
                 .build();
     }
 
@@ -186,6 +190,8 @@ public abstract class BeaconDetailsResponse {
         public abstract Builder updatedAt(DateTime updatedAt);
 
         public abstract Builder matchingExclusions(List<BeaconExclusionReferenceResponse> matchingExclusions);
+
+        public abstract Builder fullyExcluded(boolean fullyExcluded);
 
         public abstract BeaconDetailsResponse build();
     }

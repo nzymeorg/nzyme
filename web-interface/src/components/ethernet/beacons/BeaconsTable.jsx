@@ -53,6 +53,7 @@ export default function BeaconsTable({beacons, page, setPage, perPage, orderColu
           <th>Check-Ins {columnSorting("checkin_count")}</th>
           <th>First Seen {columnSorting("first_seen")}</th>
           <th>Last Seen {columnSorting("last_seen")}</th>
+          {canEdit ? <th>&nbsp;</th> : null}
         </tr>
         </thead>
         <tbody>
@@ -75,8 +76,9 @@ export default function BeaconsTable({beacons, page, setPage, perPage, orderColu
                 {b.matching_exclusions && b.matching_exclusions.length > 0 ?
                   <span className="text-muted ms-1"
                         title={"Matches exclusion " + b.matching_exclusions.map((ex) => "\"" + ex.name + "\"").join(", ")
-                          + ". No longer receives check-ins."}>
-                    (excluded)
+                          + (b.fully_excluded ? ". No longer receives check-ins."
+                            : " for some of its devices. Other devices still record check-ins.")}>
+                    {b.fully_excluded ? "(excluded)" : "(partially excluded)"}
                   </span> : null}
               </td>
               <td><BeaconType type={b.type} /> {filterIcon("type", b.type)}</td>
@@ -94,6 +96,13 @@ export default function BeaconsTable({beacons, page, setPage, perPage, orderColu
               <td>{numeral(b.checkin_count).format("0,0")}</td>
               <td title={moment(b.first_seen).format()}>{moment(b.first_seen).fromNow()}</td>
               <td title={moment(b.last_seen).format()}>{moment(b.last_seen).fromNow()}</td>
+              {canEdit ?
+                <td className="text-end">
+                  <Link to={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.CREATE + "?beacon=" + b.uuid}
+                        title="Create an exclusion so this destination never shows up as a beacon again">
+                    Exclude
+                  </Link>
+                </td> : null}
             </tr>
           )
         })}

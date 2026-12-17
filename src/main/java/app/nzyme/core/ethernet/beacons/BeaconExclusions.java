@@ -383,17 +383,66 @@ public class BeaconExclusions {
         return new Impact(matched.size(), completeBeacons, matchingSources, Lists.newArrayList(sample));
     }
 
-    public List<BeaconExclusionEntry> findMatchingExclusions(BeaconEntry beacon,
-                                                             Map<BeaconExclusionEntry, BeaconExclusionMatcher> compiled) {
-        List<BeaconExclusionEntry> result = Lists.newArrayList();
-        for (Map.Entry<BeaconExclusionEntry, BeaconExclusionMatcher> e : compiled.entrySet()) {
-            if (e.getValue().matchesDestination(beacon.type(), beacon.destinationHost(), beacon.destinationAddress(),
-                    beacon.destinationPort())) {
-                result.add(e.getKey());
+    public record BeaconMatch(List<BeaconExclusionEntry> exclusions, boolean complete) {}
+
+    public Map<Long, BeaconMatch> findMatchingExclusions(List<BeaconEntry> beaconEntries,
+                                                         Map<BeaconExclusionEntry, BeaconExclusionMatcher> compiled) {
+        Map<Long, List<BeaconSourceEntry>> sourcesByBeacon = new HashMap<>();
+        if (compiled.values().stream().anyMatch(BeaconExclusionMatcher::hasSourceCriteria)) {
+            List<Long> beaconIds = beaconEntries.stream().map(BeaconEntry::id).toList();
+            for (BeaconSourceEntry source : nzyme.getDatabase().withHandle(handle ->
+                    beacons.findAllSourcesOfBeacons(handle, beaconIds))) {
+                sourcesByBeacon.computeIfAbsent(source.beaconId(), k -> Lists.newArrayList()).add(source);
             }
         }
 
+        Map<Long, BeaconMatch> result = new HashMap<>();
+        for (BeaconEntry beacon : beaconEntries) {
+            result.put(beacon.id(), matchBeacon(beacon,
+                    sourcesByBeacon.getOrDefault(beacon.id(), Collections.emptyList()), compiled));
+        }
+
         return result;
+    }
+
+    static BeaconMatch matchBeacon(BeaconEntry beacon,
+                                   List<BeaconSourceEntry> sources,
+                                   Map<BeaconExclusionEntry, BeaconExclusionMatcher> compiled) {
+        List<BeaconExclusionEntry> exclusions = Lists.newArrayList();
+        Set<Long> matchedSources = new HashSet<>();
+        boolean complete = false;
+
+        for (Map.Entry<BeaconExclusionEntry, BeaconExclusionMatcher> e : compiled.entrySet()) {
+            BeaconExclusionMatcher matcher = e.getValue();
+            if (!matcher.matchesDestination(beacon.type(), beacon.destinationHost(), beacon.destinationAddress(),
+                    beacon.destinationPort())) {
+                continue;
+            }
+
+            if (!matcher.hasSourceCriteria()) {
+                exclusions.add(e.getKey());
+                complete = true;
+                continue;
+            }
+
+            boolean anySource = false;
+            for (BeaconSourceEntry source : sources) {
+                if (matcher.matchesSource(source.sourceAddress(), source.sourceMac())) {
+                    matchedSources.add(source.id());
+                    anySource = true;
+                }
+            }
+
+            if (anySource) {
+                exclusions.add(e.getKey());
+            }
+        }
+
+        if (!matchedSources.isEmpty() && matchedSources.size() >= sources.size()) {
+            complete = true;
+        }
+
+        return new BeaconMatch(exclusions, complete);
     }
 
     public Map<BeaconExclusionEntry, BeaconExclusionMatcher> compileEnabled(UUID organizationId, UUID tenantId) {

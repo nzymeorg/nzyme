@@ -127,10 +127,13 @@ public class BeaconsResource extends TapDataHandlingResource {
         long total = beacons.countBeacons(filters, timeRange, organizationId, tenantId);
         Map<BeaconExclusionEntry, BeaconExclusionMatcher> exclusions = beacons.exclusions()
                 .compileEnabled(organizationId, tenantId);
+        List<BeaconEntry> entries = beacons.findAllBeacons(
+                filters, timeRange, orderColumn, orderDirection, limit, offset, organizationId, tenantId);
+        Map<Long, BeaconExclusions.BeaconMatch> exclusionMatches = beacons.exclusions()
+                .findMatchingExclusions(entries, exclusions);
         List<BeaconDetailsResponse> result = Lists.newArrayList();
-        for (BeaconEntry beacon : beacons.findAllBeacons(
-                filters, timeRange, orderColumn, orderDirection, limit, offset, organizationId, tenantId)) {
-            result.add(toResponse(beacon, organizationId, tenantId, exclusions));
+        for (BeaconEntry beacon : entries) {
+            result.add(toResponse(beacon, organizationId, tenantId, exclusionMatches.get(beacon.id())));
         }
 
         return Response.ok(BeaconsListResponse.create(
@@ -190,10 +193,11 @@ public class BeaconsResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        Map<BeaconExclusionEntry, BeaconExclusionMatcher> exclusions = nzyme.getEthernet().beacons().exclusions()
-                .compileEnabled(organizationId, tenantId);
+        BeaconExclusions exclusions = nzyme.getEthernet().beacons().exclusions();
+        BeaconExclusions.BeaconMatch exclusionMatch = exclusions.findMatchingExclusions(
+                List.of(beacon.get()), exclusions.compileEnabled(organizationId, tenantId)).get(beacon.get().id());
 
-        return Response.ok(toResponse(beacon.get(), organizationId, tenantId, exclusions)).build();
+        return Response.ok(toResponse(beacon.get(), organizationId, tenantId, exclusionMatch)).build();
     }
 
     @GET
@@ -975,10 +979,9 @@ public class BeaconsResource extends TapDataHandlingResource {
     private BeaconDetailsResponse toResponse(BeaconEntry beacon,
                                              UUID organizationId,
                                              UUID tenantId,
-                                             Map<BeaconExclusionEntry, BeaconExclusionMatcher> exclusions) {
+                                             BeaconExclusions.BeaconMatch exclusionMatch) {
         List<BeaconExclusionReferenceResponse> matchingExclusions = Lists.newArrayList();
-        for (BeaconExclusionEntry exclusion : nzyme.getEthernet().beacons().exclusions()
-                .findMatchingExclusions(beacon, exclusions)) {
+        for (BeaconExclusionEntry exclusion : exclusionMatch.exclusions()) {
             matchingExclusions.add(BeaconExclusionReferenceResponse.create(exclusion.uuid(), exclusion.name()));
         }
 
@@ -1025,7 +1028,8 @@ public class BeaconsResource extends TapDataHandlingResource {
                 beacon.lastSeen(),
                 beacon.createdAt(),
                 beacon.updatedAt(),
-                matchingExclusions
+                matchingExclusions,
+                exclusionMatch.complete()
         );
     }
 
