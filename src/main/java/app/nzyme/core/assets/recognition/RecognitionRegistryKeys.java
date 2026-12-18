@@ -13,8 +13,7 @@ public class RecognitionRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, 3650));
             }}),
-            Optional.of("365"),
-            false
+            Optional.of("365")
     );
 
     public static final RegistryKey VAMPIRE_FINDINGS_RETENTION_TIME_DAYS = RegistryKey.create(
@@ -22,8 +21,7 @@ public class RecognitionRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, 3650));
             }}),
-            Optional.of("365"),
-            false
+            Optional.of("365")
     );
 
 }

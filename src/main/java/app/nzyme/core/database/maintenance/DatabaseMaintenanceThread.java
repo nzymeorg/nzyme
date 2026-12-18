@@ -1,6 +1,7 @@
 package app.nzyme.core.database.maintenance;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.database.DatabaseImpl;
 import app.nzyme.core.periodicals.Periodical;
 import org.joda.time.DateTime;
 
@@ -17,6 +18,7 @@ public class DatabaseMaintenanceThread extends Periodical {
 
     @Override
     protected void execute() {
+        ((DatabaseImpl) nzyme.getDatabase()).reloadSessionSettings();
         nzyme.getDatabaseMaintenance().run();
 
         // Runs once a minute. Clean the log once an hour.

@@ -21,8 +21,7 @@ public class ChannelSwitchAlertRegistryKeys {
                         ChannelSwitchRules.BURST_THRESHOLD_MINIMUM, ChannelSwitchRules.BURST_THRESHOLD_MAXIMUM
                 ));
             }}),
-            Optional.of(String.valueOf(ChannelSwitchRules.BURST_THRESHOLD_DEFAULT)),
-            false
+            Optional.of(String.valueOf(ChannelSwitchRules.BURST_THRESHOLD_DEFAULT))
     );
 
     public static final int SIGNAL_MISMATCH_MINIMUM_DIFFERENCE_DEFAULT = 20;
@@ -32,8 +31,7 @@ public class ChannelSwitchAlertRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(5, 80));
             }}),
-            Optional.of(String.valueOf(SIGNAL_MISMATCH_MINIMUM_DIFFERENCE_DEFAULT)),
-            false
+            Optional.of(String.valueOf(SIGNAL_MISMATCH_MINIMUM_DIFFERENCE_DEFAULT))
     );
 
     public static final Map<ChannelSwitchMonitorRule, RegistryKey> OTHER_NETWORKS_RULES =
@@ -62,8 +60,7 @@ public class ChannelSwitchAlertRegistryKeys {
                 Optional.of(new ArrayList<>() {{
                     add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
                 }}),
-                Optional.of(String.valueOf(defaultValue)),
-                false
+                Optional.of(String.valueOf(defaultValue))
         );
     }
 

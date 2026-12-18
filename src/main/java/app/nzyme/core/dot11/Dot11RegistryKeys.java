@@ -13,8 +13,7 @@ public class Dot11RegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("7"),
-            false
+            Optional.of("7")
     );
 
     public static final RegistryKey ALERT_ON_BUILT_IN_BANDITS = RegistryKey.create(
@@ -22,8 +21,7 @@ public class Dot11RegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
 }

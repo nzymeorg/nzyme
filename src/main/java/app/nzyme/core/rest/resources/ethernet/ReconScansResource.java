@@ -617,7 +617,6 @@ public class ReconScansResource extends TapDataHandlingResource {
                 nzyme.getEthernet().recon().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-recon-config"
         );
@@ -630,7 +629,6 @@ public class ReconScansResource extends TapDataHandlingResource {
                 nzyme.getEthernet().recon().intValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-recon-config"
         );

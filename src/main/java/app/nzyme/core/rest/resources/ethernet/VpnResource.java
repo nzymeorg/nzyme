@@ -159,7 +159,6 @@ public class VpnResource extends TapDataHandlingResource {
                 nzyme.getEthernet().vpn().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-vpn-config"
         );

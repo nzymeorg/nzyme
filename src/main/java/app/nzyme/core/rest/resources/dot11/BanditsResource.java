@@ -358,7 +358,6 @@ public class BanditsResource extends UserAuthenticatedResource {
                         nzyme.getDot11().builtInBanditAlertsEnabled(organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.defaultValue().orElse(null),
-                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.requiresRestart(),
                         Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.constraints().orElse(Collections.emptyList()),
                         "wifi-bandits"
                 )

@@ -663,7 +663,6 @@ public class AssetsResource extends TapDataHandlingResource {
                         retentionTimeDays,
                         ConfigurationEntryValueType.NUMBER,
                         AssetRegistryKeys.ASSETS_STATISTICS_RETENTION_TIME_DAYS.defaultValue().orElse(null),
-                        AssetRegistryKeys.ASSETS_STATISTICS_RETENTION_TIME_DAYS.requiresRestart(),
                         AssetRegistryKeys.ASSETS_STATISTICS_RETENTION_TIME_DAYS.constraints().orElse(Collections.emptyList()),
                         "assets-config"
                 ),
@@ -681,7 +680,6 @@ public class AssetsResource extends TapDataHandlingResource {
                         nzyme.getEthernet().dhcp().fingerprintMonitoringEnabled(organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         AssetRegistryKeys.DHCP_FINGERPRINT_MONITORING_ENABLED.defaultValue().orElse(null),
-                        AssetRegistryKeys.DHCP_FINGERPRINT_MONITORING_ENABLED.requiresRestart(),
                         AssetRegistryKeys.DHCP_FINGERPRINT_MONITORING_ENABLED.constraints().orElse(Collections.emptyList()),
                         "assets-config"
                 ),
@@ -691,7 +689,6 @@ public class AssetsResource extends TapDataHandlingResource {
                         nzyme.getAssetsManager().newAssetAlertEnabled(organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         AssetRegistryKeys.ALERT_ON_NEW_ASSET.defaultValue().orElse(null),
-                        AssetRegistryKeys.ALERT_ON_NEW_ASSET.requiresRestart(),
                         AssetRegistryKeys.ALERT_ON_NEW_ASSET.constraints().orElse(Collections.emptyList()),
                         "assets-config"
                 )
@@ -763,7 +760,6 @@ public class AssetsResource extends TapDataHandlingResource {
                 value,
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "assets-config"
         );

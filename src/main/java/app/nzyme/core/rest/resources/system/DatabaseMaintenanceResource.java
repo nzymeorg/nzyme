@@ -223,8 +223,7 @@ public class DatabaseMaintenanceResource extends UserAuthenticatedResource {
     @Path("/configuration")
     @Operation(operationId = "findDatabaseMaintenanceConfiguration", summary = "Get database maintenance settings",
             description = "General settings of the automatic database maintenance and the storage parameters of "
-                    + "each table class. Settings marked as requiring a restart only take effect after all nodes "
-                    + "were restarted.")
+                    + "each table class.")
     @ApiResponse(responseCode = "200", description = "Configuration found.",
             content = @Content(schema = @Schema(implementation = DatabaseMaintenanceConfigurationResponse.class)))
     public Response configuration() {
@@ -363,7 +362,7 @@ public class DatabaseMaintenanceResource extends UserAuthenticatedResource {
     private ConfigurationEntryResponse bool(RegistryKey key, String title, boolean value) {
         return ConfigurationEntryResponse.create(
                 key.key(), title, value, ConfigurationEntryValueType.BOOLEAN,
-                key.defaultValue().orElse(null), key.requiresRestart(),
+                key.defaultValue().orElse(null),
                 key.constraints().orElse(Collections.emptyList()), "database-maintenance"
         );
     }
@@ -371,7 +370,7 @@ public class DatabaseMaintenanceResource extends UserAuthenticatedResource {
     private ConfigurationEntryResponse number(RegistryKey key, String title, int value) {
         return ConfigurationEntryResponse.create(
                 key.key(), title, value, ConfigurationEntryValueType.NUMBER,
-                key.defaultValue().orElse(null), key.requiresRestart(),
+                key.defaultValue().orElse(null),
                 key.constraints().orElse(Collections.emptyList()), "database-maintenance"
         );
     }

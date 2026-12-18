@@ -373,7 +373,6 @@ public class DnsTunnelsResource extends TapDataHandlingResource {
                 nzyme.getEthernet().dnsTunnels().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-dns-tunnels-config"
         );
@@ -386,7 +385,6 @@ public class DnsTunnelsResource extends TapDataHandlingResource {
                 nzyme.getEthernet().dnsTunnels().intValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-dns-tunnels-config"
         );

@@ -11,22 +11,19 @@ public class TimelinesRegistryKeys {
     public static final RegistryKey TIMELINES_DOT11_BSSIDS_LAST_EXECUTION = RegistryKey.create(
             "timelines_dot11_bssids_last_execution",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static final RegistryKey TIMELINES_DOT11_SSIDS_LAST_EXECUTION = RegistryKey.create(
             "timelines_dot11_ssids_last_execution",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static final RegistryKey DOT11_BSSID_TAPS_RECORDED_SINCE = RegistryKey.create(
             "timelines_dot11_bssid_taps_recorded_since",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static final RegistryKey DOT11_EVENTS_RETENTION_TIME_DAYS = RegistryKey.create(
@@ -34,8 +31,7 @@ public class TimelinesRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("365"),
-            false
+            Optional.of("365")
     );
 
 }

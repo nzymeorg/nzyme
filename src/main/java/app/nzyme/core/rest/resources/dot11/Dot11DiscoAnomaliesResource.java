@@ -504,7 +504,6 @@ public class Dot11DiscoAnomaliesResource extends Dot11BssidScopedResource {
                 nzyme.getDot11().discoAnomalies().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 null
         );
@@ -517,7 +516,6 @@ public class Dot11DiscoAnomaliesResource extends Dot11BssidScopedResource {
                 nzyme.getDot11().discoAnomalies().intValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 null
         );

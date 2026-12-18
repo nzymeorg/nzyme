@@ -20,15 +20,13 @@ public class SMTPConfigurationRegistryKeys {
                         }}
                 ));
             }}),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static RegistryKey HOST = RegistryKey.create(
             "smtp_host",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static RegistryKey PORT = RegistryKey.create(
@@ -36,28 +34,24 @@ public class SMTPConfigurationRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, 65535));
             }}),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static RegistryKey USERNAME = RegistryKey.create(
             "smtp_username",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static EncryptedRegistryKey PASSWORD = EncryptedRegistryKey.create(
             "smtp_password",
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static RegistryKey FROM_ADDRESS = RegistryKey.create(
             "smtp_from_address",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static RegistryKey WEB_INTERFACE_URL = RegistryKey.create(
@@ -65,8 +59,7 @@ public class SMTPConfigurationRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createHttpUrlConstraint());
             }}),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
 }

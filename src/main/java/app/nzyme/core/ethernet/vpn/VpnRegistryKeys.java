@@ -17,8 +17,7 @@ public class VpnRegistryKeys {
                 Optional.of(new ArrayList<>() {{
                     add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
                 }}),
-                Optional.of(String.valueOf(defaultValue)),
-                false
+                Optional.of(String.valueOf(defaultValue))
         );
     }
 

@@ -119,7 +119,6 @@ public class L4Resource extends TapDataHandlingResource  {
                         rules.cgnatIsInternal(),
                         ConfigurationEntryValueType.BOOLEAN,
                         key.defaultValue().orElse(null),
-                        key.requiresRestart(),
                         key.constraints().orElse(Collections.emptyList()),
                         "ethernet-l4-config"
                 ),
@@ -131,7 +130,6 @@ public class L4Resource extends TapDataHandlingResource  {
                         nzyme.getEthernet().internalAddresses().learnsNetworks(organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         learn.defaultValue().orElse(null),
-                        learn.requiresRestart(),
                         learn.constraints().orElse(Collections.emptyList()),
                         "ethernet-l4-config"
                 ),

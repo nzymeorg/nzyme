@@ -11,8 +11,7 @@ public class DashboardsRegistryKeys {
     public static final RegistryKey DASHBOARDS_ENABLED = RegistryKey.create(
             "dashboards_enabled",
             Optional.of(new ImmutableList.Builder().add(ConfigurationEntryConstraint.createSimpleBooleanConstraint()).build()),
-            Optional.of("true"),
-            false
+            Optional.of("true")
     );
 
 }

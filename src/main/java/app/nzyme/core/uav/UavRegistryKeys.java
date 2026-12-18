@@ -13,8 +13,7 @@ public class UavRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("30"),
-            false
+            Optional.of("30")
     );
 
     public static final RegistryKey MONITORING_ALERT_ON_UNKNOWN = RegistryKey.create(
@@ -22,8 +21,7 @@ public class UavRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static final RegistryKey MONITORING_ALERT_ON_FRIENDLY = RegistryKey.create(
@@ -31,8 +29,7 @@ public class UavRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static final RegistryKey MONITORING_ALERT_ON_NEUTRAL = RegistryKey.create(
@@ -40,8 +37,7 @@ public class UavRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static final RegistryKey MONITORING_ALERT_ON_HOSTILE = RegistryKey.create(
@@ -49,8 +45,7 @@ public class UavRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
 }

@@ -13,8 +13,7 @@ public class NodeRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 ConfigurationEntryConstraint.createStringLengthConstraint(1, 255);
             }}),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static final RegistryKey VERSIONCHECK_STATUS = RegistryKey.create(
@@ -22,8 +21,7 @@ public class NodeRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 ConfigurationEntryConstraint.createSimpleBooleanConstraint();
             }}),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
 }

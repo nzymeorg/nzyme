@@ -304,7 +304,6 @@ public class SegmentationResource extends TapDataHandlingResource {
                 value,
                 type,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-segmentation-config"
         );

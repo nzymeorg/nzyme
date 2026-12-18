@@ -18,21 +18,18 @@ public class RegistryChangeValidatorTest {
     private static final RegistryKey BOOL = RegistryKey.create(
             "test_bool",
             Optional.of(new ArrayList<>() {{ add(ConfigurationEntryConstraint.createSimpleBooleanConstraint()); }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     private static final RegistryKey NUMBER = RegistryKey.create(
             "test_number",
             Optional.of(new ArrayList<>() {{ add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, 10)); }}),
-            Optional.of("5"),
-            false
+            Optional.of("5")
     );
 
     private static final EncryptedRegistryKey SECRET = EncryptedRegistryKey.create(
             "test_secret",
-            Optional.of(new ArrayList<>() {{ add(ConfigurationEntryConstraint.createStringLengthConstraint(1, 64)); }}),
-            false
+            Optional.of(new ArrayList<>() {{ add(ConfigurationEntryConstraint.createStringLengthConstraint(1, 64)); }})
     );
 
     private static Map<String, Object> change(Object... kv) {

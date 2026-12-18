@@ -13,8 +13,7 @@ public class CryptoRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("true"),
-            false
+            Optional.of("true")
     );
 
 

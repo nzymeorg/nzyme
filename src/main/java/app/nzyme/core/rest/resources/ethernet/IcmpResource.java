@@ -961,7 +961,6 @@ public class IcmpResource extends TapDataHandlingResource {
                 nzyme.getEthernet().icmp().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-icmp-config"
         );
@@ -974,7 +973,6 @@ public class IcmpResource extends TapDataHandlingResource {
                 nzyme.getEthernet().icmp().intValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-icmp-config"
         );

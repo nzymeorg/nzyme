@@ -204,7 +204,6 @@ public class NodesResource {
                 ephemeralNodesRegexValue,
                 ConfigurationEntryValueType.STRING,
                 null,
-                NodeRegistryKeys.EPHEMERAL_NODES_REGEX.requiresRestart(),
                 NodeRegistryKeys.EPHEMERAL_NODES_REGEX.constraints().get(),
                 "ephemeral-nodes"
         );

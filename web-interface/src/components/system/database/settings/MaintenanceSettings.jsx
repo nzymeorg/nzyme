@@ -18,9 +18,9 @@ const GENERAL = [
   {key: "reindex_minimum_index_mb", title: "Only rebuild indexes of at least this size (MB)",
     help: "Small indexes are not worth a rebuild."},
   {key: "session_tuning_enabled", title: "Apply session settings to Nzyme connections", boolean: true,
-    help: "Sets work_mem and disables JIT on every connection. Takes effect after a node restart."},
+    help: "Sets work_mem and disables JIT on every connection."},
   {key: "session_work_mem_mb", title: "work_mem of Nzyme connections (MB)",
-    help: "Takes effect after a node restart."}
+    help: "Memory for a single sort or hash operation before it spills to disk."}
 ];
 
 export default function MaintenanceSettings() {

@@ -14,8 +14,7 @@ public class PrometheusRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static final RegistryKey REST_REPORT_USERNAME = RegistryKey.create(
@@ -23,16 +22,14 @@ public class PrometheusRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createStringLengthConstraint(1, 255));
             }}),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static final EncryptedRegistryKey REST_REPORT_PASSWORD = EncryptedRegistryKey.create(
             "prometheus_rest_report_password",
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createStringLengthConstraint(1, 255));
-            }}),
-            false
+            }})
     );
 
 }

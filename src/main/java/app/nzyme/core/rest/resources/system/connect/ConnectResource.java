@@ -142,7 +142,6 @@ public class ConnectResource {
                         connectEnabled,
                         ConfigurationEntryValueType.BOOLEAN,
                         ConnectRegistryKeys.CONNECT_ENABLED.defaultValue().orElse(null),
-                        ConnectRegistryKeys.CONNECT_ENABLED.requiresRestart(),
                         ConnectRegistryKeys.CONNECT_ENABLED.constraints().orElse(Collections.emptyList()),
                         "nzyme-connect"
                 ),
@@ -151,7 +150,6 @@ public class ConnectResource {
                         "API Key",
                         apiKeyIsSet,
                         ConfigurationEntryValueType.STRING_ENCRYPTED,
-                        ConnectRegistryKeys.CONNECT_API_KEY.requiresRestart(),
                         ConnectRegistryKeys.CONNECT_API_KEY.constraints().orElse(Collections.emptyList()),
                         "nzyme-connect"
                 )

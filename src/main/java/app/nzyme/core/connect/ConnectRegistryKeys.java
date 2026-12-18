@@ -14,30 +14,26 @@ public class ConnectRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static EncryptedRegistryKey CONNECT_API_KEY = EncryptedRegistryKey.create(
             "connect_api_key",
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createStringLengthConstraint(64, 64));
-            }}),
-            false
+            }})
     );
 
     public static final RegistryKey LAST_SUCCESSFUL_REPORT_SUBMISSION = RegistryKey.create(
             "connect_last_successful_report",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
     public static final RegistryKey PROVIDED_SERVICES = RegistryKey.create(
             "connect_provided_services",
             Optional.empty(),
-            Optional.empty(),
-            false
+            Optional.empty()
     );
 
 }

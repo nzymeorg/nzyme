@@ -1048,7 +1048,6 @@ public class BeaconsResource extends TapDataHandlingResource {
                 nzyme.getEthernet().beacons().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-beacons-config"
         );
@@ -1061,7 +1060,6 @@ public class BeaconsResource extends TapDataHandlingResource {
                 nzyme.getEthernet().beacons().intValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-beacons-config"
         );

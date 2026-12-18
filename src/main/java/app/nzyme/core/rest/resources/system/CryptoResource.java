@@ -265,7 +265,6 @@ public class CryptoResource {
                 nzyme.getCrypto().isPGPKeySyncEnabled(),
                 ConfigurationEntryValueType.BOOLEAN,
                 CryptoRegistryKeys.PGP_KEY_SYNC_ENABLED.defaultValue().get(),
-                CryptoRegistryKeys.PGP_KEY_SYNC_ENABLED.requiresRestart(),
                 CryptoRegistryKeys.PGP_KEY_SYNC_ENABLED.constraints().get(),
                 "pgp-key-sync"
         ));

@@ -372,7 +372,8 @@ public class DatabaseMaintenance {
 
     private Map<String, ServerSettingRecommendations.Setting> readSettings(Handle handle) {
         Map<String, ServerSettingRecommendations.Setting> settings = Maps.newHashMap();
-        handle.createQuery("SELECT name, setting, unit, source, pending_restart FROM pg_settings " +
+        // reset_val is the value of the server. Nzyme overwrites some settings on its own connections.
+        handle.createQuery("SELECT name, reset_val AS setting, unit, source, pending_restart FROM pg_settings " +
                         "WHERE name IN (<names>)")
                 .bindList("names", ServerSettingRecommendations.SETTING_NAMES)
                 .map((rs, ctx) -> {

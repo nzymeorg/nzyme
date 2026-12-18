@@ -83,7 +83,6 @@ public class PrometheusResource {
                         reportEnabled,
                         ConfigurationEntryValueType.BOOLEAN,
                         PrometheusRegistryKeys.REST_REPORT_ENABLED.defaultValue().orElse(null),
-                        PrometheusRegistryKeys.REST_REPORT_ENABLED.requiresRestart(),
                         PrometheusRegistryKeys.REST_REPORT_ENABLED.constraints().orElse(Collections.emptyList()),
                         "prometheus-exporter-config"
                 ),
@@ -93,7 +92,6 @@ public class PrometheusResource {
                         username,
                         ConfigurationEntryValueType.STRING,
                         PrometheusRegistryKeys.REST_REPORT_USERNAME.defaultValue().orElse(null),
-                        PrometheusRegistryKeys.REST_REPORT_USERNAME.requiresRestart(),
                         PrometheusRegistryKeys.REST_REPORT_USERNAME.constraints().orElse(Collections.emptyList()),
                         "prometheus-exporter-config"
                 ),
@@ -102,7 +100,6 @@ public class PrometheusResource {
                         "Basic authentication password",
                         passwordIsSet,
                         ConfigurationEntryValueType.STRING_ENCRYPTED,
-                        PrometheusRegistryKeys.REST_REPORT_PASSWORD.requiresRestart(),
                         PrometheusRegistryKeys.REST_REPORT_PASSWORD.constraints().orElse(Collections.emptyList()),
                         "prometheus-exporter-config"
                 )

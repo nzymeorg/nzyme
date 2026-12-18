@@ -115,7 +115,6 @@ public class SmtpIntegrationResource {
                         transportStrategy,
                         ConfigurationEntryValueType.ENUM_STRINGS,
                         SMTPConfigurationRegistryKeys.TRANSPORT_STRATEGY.defaultValue().orElse(null),
-                        SMTPConfigurationRegistryKeys.TRANSPORT_STRATEGY.requiresRestart(),
                         SMTPConfigurationRegistryKeys.TRANSPORT_STRATEGY.constraints().orElse(Collections.emptyList()),
                         "smtp-config"
                 ),
@@ -125,7 +124,6 @@ public class SmtpIntegrationResource {
                         hostname,
                         ConfigurationEntryValueType.STRING,
                         SMTPConfigurationRegistryKeys.HOST.defaultValue().orElse(null),
-                        SMTPConfigurationRegistryKeys.HOST.requiresRestart(),
                         SMTPConfigurationRegistryKeys.HOST.constraints().orElse(Collections.emptyList()),
                         "smtp-config"
                 ),
@@ -135,7 +133,6 @@ public class SmtpIntegrationResource {
                         port,
                         ConfigurationEntryValueType.NUMBER,
                         SMTPConfigurationRegistryKeys.PORT.defaultValue().orElse(null),
-                        SMTPConfigurationRegistryKeys.PORT.requiresRestart(),
                         SMTPConfigurationRegistryKeys.PORT.constraints().orElse(Collections.emptyList()),
                         "smtp-config"
                 ),
@@ -145,7 +142,6 @@ public class SmtpIntegrationResource {
                         username,
                         ConfigurationEntryValueType.STRING,
                         SMTPConfigurationRegistryKeys.USERNAME.defaultValue().orElse(null),
-                        SMTPConfigurationRegistryKeys.USERNAME.requiresRestart(),
                         SMTPConfigurationRegistryKeys.USERNAME.constraints().orElse(Collections.emptyList()),
                         "smtp-config"
                 ),
@@ -154,7 +150,6 @@ public class SmtpIntegrationResource {
                         "Password",
                         passwordIsSet,
                         ConfigurationEntryValueType.STRING_ENCRYPTED,
-                        SMTPConfigurationRegistryKeys.PASSWORD.requiresRestart(),
                         SMTPConfigurationRegistryKeys.PASSWORD.constraints().orElse(Collections.emptyList()),
                         "smtp-config"
                 ),
@@ -164,7 +159,6 @@ public class SmtpIntegrationResource {
                         fromAddress,
                         ConfigurationEntryValueType.STRING,
                         SMTPConfigurationRegistryKeys.FROM_ADDRESS.defaultValue().orElse(null),
-                        SMTPConfigurationRegistryKeys.FROM_ADDRESS.requiresRestart(),
                         SMTPConfigurationRegistryKeys.FROM_ADDRESS.constraints().orElse(Collections.emptyList()),
                         "smtp-config"
                 ),
@@ -174,7 +168,6 @@ public class SmtpIntegrationResource {
                         webInterfaceUrl,
                         ConfigurationEntryValueType.STRING,
                         SMTPConfigurationRegistryKeys.WEB_INTERFACE_URL.defaultValue().orElse(null),
-                        SMTPConfigurationRegistryKeys.WEB_INTERFACE_URL.requiresRestart(),
                         SMTPConfigurationRegistryKeys.WEB_INTERFACE_URL.constraints().orElse(Collections.emptyList()),
                         "smtp-config"
                 )

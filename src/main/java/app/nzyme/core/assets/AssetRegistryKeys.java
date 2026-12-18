@@ -13,8 +13,7 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(0, Integer.MAX_VALUE));
             }}),
-            Optional.of("365"),
-            false
+            Optional.of("365")
     );
 
     public static final RegistryKey ASSETS_ACTIVITY_RETENTION_TIME_DAYS = RegistryKey.create(
@@ -22,8 +21,7 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(0, Integer.MAX_VALUE));
             }}),
-            Optional.of("365"),
-            false
+            Optional.of("365")
     );
 
     public static final RegistryKey ASSETS_ATTRIBUTES_RETENTION_TIME_DAYS = RegistryKey.create(
@@ -31,8 +29,7 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(0, Integer.MAX_VALUE));
             }}),
-            Optional.of("730"),
-            false
+            Optional.of("730")
     );
 
     public static final RegistryKey ASSETS_COMMUNICATION_RETENTION_TIME_DAYS = RegistryKey.create(
@@ -40,8 +37,7 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(0, Integer.MAX_VALUE));
             }}),
-            Optional.of("90"),
-            false
+            Optional.of("90")
     );
 
     public static final RegistryKey ASSETS_IP_ADDRESSES_RETENTION_TIME_DAYS = RegistryKey.create(
@@ -49,8 +45,7 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("365"),
-            false
+            Optional.of("365")
     );
 
     public static final RegistryKey DHCP_FINGERPRINT_MONITORING_ENABLED = RegistryKey.create(
@@ -58,8 +53,7 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static final RegistryKey ALERT_ON_NEW_ASSET = RegistryKey.create(
@@ -67,8 +61,7 @@ public class AssetRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
 }

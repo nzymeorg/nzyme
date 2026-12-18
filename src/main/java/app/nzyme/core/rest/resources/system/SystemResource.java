@@ -277,7 +277,6 @@ public class SystemResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, null, null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.ETHERNET_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.ETHERNET_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.ETHERNET_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -287,7 +286,6 @@ public class SystemResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.DOT11, null, null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.DOT11_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.DOT11_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.DOT11_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -297,7 +295,6 @@ public class SystemResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.BLUETOOTH, null, null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.BLUETOOTH_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.BLUETOOTH_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.BLUETOOTH_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -307,7 +304,6 @@ public class SystemResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.UAV, null, null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.UAV_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.UAV_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.UAV_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 )

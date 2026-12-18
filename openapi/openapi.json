@@ -45406,7 +45406,7 @@
     },
     "/api/system/database/maintenance/configuration" : {
       "get" : {
-        "description" : "General settings of the automatic database maintenance and the storage parameters of each table class. Settings marked as requiring a restart only take effect after all nodes were restarted.",
+        "description" : "General settings of the automatic database maintenance and the storage parameters of each table class.",
         "operationId" : "findDatabaseMaintenanceConfiguration",
         "responses" : {
           "200" : {
@@ -53024,9 +53024,6 @@
           "key_human_readable" : {
             "type" : "string"
           },
-          "requires_restart" : {
-            "type" : "boolean"
-          },
           "value" : {
             "type" : "object"
           },
@@ -57598,9 +57595,6 @@
           },
           "key_human_readable" : {
             "type" : "string"
-          },
-          "requires_restart" : {
-            "type" : "boolean"
           },
           "value_is_set" : {
             "type" : "boolean"

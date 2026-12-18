@@ -31,8 +31,7 @@ public class SegmentationRegistryKeys {
                 Optional.of(new ArrayList<>() {{
                     add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
                 }}),
-                Optional.of(String.valueOf(defaultValue)),
-                false
+                Optional.of(String.valueOf(defaultValue))
         );
     }
 
@@ -42,8 +41,7 @@ public class SegmentationRegistryKeys {
                 Optional.of(new ArrayList<>() {{
                     add(ConfigurationEntryConstraint.createNumberRangeConstraint(min, max));
                 }}),
-                Optional.of(String.valueOf(defaultValue)),
-                false
+                Optional.of(String.valueOf(defaultValue))
         );
     }
 

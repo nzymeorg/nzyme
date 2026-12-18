@@ -34,8 +34,7 @@ function AuthenticationSettings() {
             <td>Session Timeout (minutes)</td>
             <td>
               <ConfigurationValue value={configuration.session_timeout_minutes.value}
-                                  configKey={configuration.session_timeout_minutes.key}
-                                  required={configuration.session_timeout_minutes.requires_restart} />
+                                  configKey={configuration.session_timeout_minutes.key} />
             </td>
             <td>
               <ConfigurationModal config={configuration.session_timeout_minutes}
@@ -48,8 +47,7 @@ function AuthenticationSettings() {
             <td>Session Inactivity Timeout (minutes)</td>
             <td>
               <ConfigurationValue value={configuration.session_inactivity_timeout_minutes.value}
-                                  configKey={configuration.session_inactivity_timeout_minutes.key}
-                                  required={configuration.session_inactivity_timeout_minutes.requires_restart} />
+                                  configKey={configuration.session_inactivity_timeout_minutes.key} />
             </td>
             <td>
               <ConfigurationModal config={configuration.session_inactivity_timeout_minutes}
@@ -62,8 +60,7 @@ function AuthenticationSettings() {
             <td>MFA Timeout (minutes)</td>
             <td>
               <ConfigurationValue value={configuration.mfa_timeout_minutes.value}
-                                  configKey={configuration.mfa_timeout_minutes.key}
-                                  required={configuration.mfa_timeout_minutes.requires_restart} />
+                                  configKey={configuration.mfa_timeout_minutes.key} />
             </td>
             <td>
               <ConfigurationModal config={configuration.mfa_timeout_minutes}

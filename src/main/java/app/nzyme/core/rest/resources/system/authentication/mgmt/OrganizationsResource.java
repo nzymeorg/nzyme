@@ -246,7 +246,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, org.get().uuid(), null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.ETHERNET_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.ETHERNET_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.ETHERNET_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -256,7 +255,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.DOT11,  org.get().uuid(), null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.DOT11_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.DOT11_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.DOT11_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -266,7 +264,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.BLUETOOTH,  org.get().uuid(), null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.BLUETOOTH_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.BLUETOOTH_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.BLUETOOTH_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -276,7 +273,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.UAV,  org.get().uuid(), null),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.UAV_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.UAV_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.UAV_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 )
@@ -1169,7 +1165,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.ETHERNET, organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.ETHERNET_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.ETHERNET_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.ETHERNET_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -1179,7 +1174,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.DOT11,  organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.DOT11_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.DOT11_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.DOT11_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -1189,7 +1183,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.BLUETOOTH,  organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.BLUETOOTH_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.BLUETOOTH_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.BLUETOOTH_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 ),
@@ -1199,7 +1192,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getSubsystems().isEnabled(Subsystem.UAV,  organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         SubsystemRegistryKeys.UAV_ENABLED.defaultValue().orElse(null),
-                        SubsystemRegistryKeys.UAV_ENABLED.requiresRestart(),
                         SubsystemRegistryKeys.UAV_ENABLED.constraints().orElse(Collections.emptyList()),
                         "subsystems"
                 )
@@ -1290,7 +1282,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         nzyme.getDashboards().isEnabled(organizationId, tenantId),
                         ConfigurationEntryValueType.BOOLEAN,
                         DashboardsRegistryKeys.DASHBOARDS_ENABLED.defaultValue().orElse(null),
-                        DashboardsRegistryKeys.DASHBOARDS_ENABLED.requiresRestart(),
                         DashboardsRegistryKeys.DASHBOARDS_ENABLED.constraints().orElse(Collections.emptyList()),
                         null
                 )
@@ -2417,7 +2408,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         sessionTimeoutMinutes,
                         ConfigurationEntryValueType.NUMBER,
                         AuthenticationRegistryKeys.SESSION_TIMEOUT_MINUTES.defaultValue().orElse(null),
-                        AuthenticationRegistryKeys.SESSION_TIMEOUT_MINUTES.requiresRestart(),
                         AuthenticationRegistryKeys.SESSION_TIMEOUT_MINUTES.constraints().orElse(Collections.emptyList()),
                         "authentication-settings"
                 ),
@@ -2427,7 +2417,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         sessionInactivityTimeoutMinutes,
                         ConfigurationEntryValueType.NUMBER,
                         AuthenticationRegistryKeys.SESSION_INACTIVITY_TIMEOUT_MINUTES.defaultValue().orElse(null),
-                        AuthenticationRegistryKeys.SESSION_INACTIVITY_TIMEOUT_MINUTES.requiresRestart(),
                         AuthenticationRegistryKeys.SESSION_INACTIVITY_TIMEOUT_MINUTES.constraints().orElse(Collections.emptyList()),
                         "authentication-settings"
                 ),
@@ -2437,7 +2426,6 @@ public class OrganizationsResource extends UserAuthenticatedResource {
                         mfaTimeoutMinutes,
                         ConfigurationEntryValueType.NUMBER,
                         AuthenticationRegistryKeys.MFA_TIMEOUT_MINUTES.defaultValue().orElse(null),
-                        AuthenticationRegistryKeys.MFA_TIMEOUT_MINUTES.requiresRestart(),
                         AuthenticationRegistryKeys.MFA_TIMEOUT_MINUTES.constraints().orElse(Collections.emptyList()),
                         "authentication-settings"
                 )

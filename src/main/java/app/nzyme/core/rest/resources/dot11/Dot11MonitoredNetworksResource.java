@@ -1629,7 +1629,6 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                         ssid.get().enabledClientMonitoring() ? "true" : false,
                         ConfigurationEntryValueType.BOOLEAN,
                         "false",
-                        false,
                         new ArrayList<>() {{
                             add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
                         }},
@@ -1641,7 +1640,6 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                         ssid.get().enabledClientEventing() ? "true" : false,
                         ConfigurationEntryValueType.BOOLEAN,
                         "false",
-                        false,
                         new ArrayList<>() {{
                             add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
                         }},

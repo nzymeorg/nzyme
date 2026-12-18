@@ -944,7 +944,6 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
                 value,
                 type,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 null
         );

@@ -429,7 +429,6 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
                         isEnabled.isPresent() && isEnabled.get().equals("true"),
                         ConfigurationEntryValueType.BOOLEAN,
                         KnownSSIDsRegistryKeys.IS_ENABLED.defaultValue().orElse(null),
-                        KnownSSIDsRegistryKeys.IS_ENABLED.requiresRestart(),
                         KnownSSIDsRegistryKeys.IS_ENABLED.constraints().orElse(Collections.emptyList()),
                         "wifi-ssid-monitoring"
                 ),
@@ -439,7 +438,6 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
                         eventingIsEnabled.isPresent() && eventingIsEnabled.get().equals("true"),
                         ConfigurationEntryValueType.BOOLEAN,
                         KnownSSIDsRegistryKeys.EVENTING_IS_ENABLED.defaultValue().orElse(null),
-                        KnownSSIDsRegistryKeys.EVENTING_IS_ENABLED.requiresRestart(),
                         KnownSSIDsRegistryKeys.EVENTING_IS_ENABLED.constraints().orElse(Collections.emptyList()),
                         "wifi-ssid-monitoring"
                 ),
@@ -449,7 +447,6 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
                         dwellTimeMinutes,
                         ConfigurationEntryValueType.NUMBER,
                         KnownSSIDsRegistryKeys.DWELL_TIME_MINUTES.defaultValue().orElse(null),
-                        KnownSSIDsRegistryKeys.DWELL_TIME_MINUTES.requiresRestart(),
                         KnownSSIDsRegistryKeys.DWELL_TIME_MINUTES.constraints().orElse(Collections.emptyList()),
                         "wifi-ssid-monitoring"
                 ),
@@ -459,7 +456,6 @@ public class Dot11MonitoredSSIDsResource extends UserAuthenticatedResource {
                         hiddenAccessPointsEnabled.isPresent() && hiddenAccessPointsEnabled.get().equals("true"),
                         ConfigurationEntryValueType.BOOLEAN,
                         KnownSSIDsRegistryKeys.HIDDEN_ACCESS_POINTS_ENABLED.defaultValue().orElse(null),
-                        KnownSSIDsRegistryKeys.HIDDEN_ACCESS_POINTS_ENABLED.requiresRestart(),
                         KnownSSIDsRegistryKeys.HIDDEN_ACCESS_POINTS_ENABLED.constraints().orElse(Collections.emptyList()),
                         "wifi-ssid-monitoring"
                 )

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import DefaultValue from './DefaultValue'
-import RestartRequired from './RestartRequired'
 import ConfigurationInputField from './ConfigurationInputField'
 import ConfigurationSubmitButton from './ConfigurationSubmitButton'
 import ConfigurationCloseButton from './ConfigurationCloseButton'
@@ -168,7 +167,6 @@ function ConfigurationModal (props) {
                                 <DefaultValue value={props.config.default_value} />
                             </div>
 
-                            <RestartRequired required={props.config.requires_restart} />
                             <ConfigurationUpdateFailedWarning failed={formSubmittedWithError} />
                             <ThreatLevelMidnight
                                 enabled={props.changeWarning}

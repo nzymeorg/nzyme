@@ -955,7 +955,6 @@ public class AssetIdentityResource extends TapDataHandlingResource {
                 nzyme.getAssetsManager().identity().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "assets-identity-config"
         );
@@ -968,7 +967,6 @@ public class AssetIdentityResource extends TapDataHandlingResource {
                 nzyme.getAssetsManager().identity().intValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "assets-identity-config"
         );

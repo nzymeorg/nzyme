@@ -14,8 +14,7 @@ public class KnownSSIDsRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static final RegistryKey EVENTING_IS_ENABLED = RegistryKey.create(
@@ -23,8 +22,7 @@ public class KnownSSIDsRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     public static final RegistryKey HIDDEN_ACCESS_POINTS_ENABLED = RegistryKey.create(
@@ -32,8 +30,7 @@ public class KnownSSIDsRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
             }}),
-            Optional.of("false"),
-            false
+            Optional.of("false")
     );
 
     private static final int DEFAULT_DWELL_TIME_MINUTES = 5;
@@ -56,8 +53,7 @@ public class KnownSSIDsRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(0, Integer.MAX_VALUE));
             }}),
-            Optional.of("5"),
-            false
+            Optional.of("5")
     );
 
 }

@@ -56,7 +56,7 @@
         <freemarker.version>2.3.35</freemarker.version>
         <opencsv.version>5.12.0</opencsv.version>
         <cronutils.version>9.2.1</cronutils.version>
-        <nzymeplugin.version>2.0.36</nzymeplugin.version>
+        <nzymeplugin.version>2.0.37-SNAPSHOT</nzymeplugin.version>
         <bouncycastle.version>1.87</bouncycastle.version>
         <oshi.version>6.11.0</oshi.version>
         <commonsnet.version>3.9.0</commonsnet.version>

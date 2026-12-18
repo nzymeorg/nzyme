@@ -195,7 +195,6 @@ public class SpoofingResource extends TapDataHandlingResource {
                 nzyme.getEthernet().spoofing().booleanValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.BOOLEAN,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-spoofing-config"
         );
@@ -208,7 +207,6 @@ public class SpoofingResource extends TapDataHandlingResource {
                 nzyme.getEthernet().spoofing().intValue(key, organizationId, tenantId),
                 ConfigurationEntryValueType.NUMBER,
                 key.defaultValue().orElse(null),
-                key.requiresRestart(),
                 key.constraints().orElse(Collections.emptyList()),
                 "ethernet-spoofing-config"
         );

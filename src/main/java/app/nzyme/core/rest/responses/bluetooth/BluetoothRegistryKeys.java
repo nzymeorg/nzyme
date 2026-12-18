@@ -13,8 +13,7 @@ public class BluetoothRegistryKeys {
             Optional.of(new ArrayList<>() {{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("7"),
-            false
+            Optional.of("7")
     );
 
 }

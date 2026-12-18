@@ -13,8 +13,7 @@ public class AuthenticationRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("720"),
-            false
+            Optional.of("720")
     );
 
     public static final RegistryKey SESSION_INACTIVITY_TIMEOUT_MINUTES = RegistryKey.create(
@@ -22,8 +21,7 @@ public class AuthenticationRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("15"),
-            false
+            Optional.of("15")
     );
 
     public static final RegistryKey MFA_TIMEOUT_MINUTES = RegistryKey.create(
@@ -31,8 +29,7 @@ public class AuthenticationRegistryKeys {
             Optional.of(new ArrayList<>(){{
                 add(ConfigurationEntryConstraint.createNumberRangeConstraint(1, Integer.MAX_VALUE));
             }}),
-            Optional.of("5"),
-            false
+            Optional.of("5")
     );
 
 

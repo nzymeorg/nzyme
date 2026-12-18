@@ -52,6 +52,7 @@ import app.nzyme.core.integrations.ScheduledIntegrationsManager;
 import app.nzyme.core.integrations.geoip.GeoIpService;
 import app.nzyme.core.monitoring.health.HealthMonitor;
 import app.nzyme.core.database.maintenance.DatabaseMaintenance;
+import app.nzyme.core.database.maintenance.DatabaseMaintenanceRegistryKeys;
 import app.nzyme.core.database.maintenance.DatabaseMaintenanceThread;
 import app.nzyme.core.database.maintenance.DatabaseMaintenanceTaskHandler;
 import app.nzyme.core.monitors.MonitorExecutionTaskHandler;
@@ -388,6 +389,12 @@ public class NzymeNodeImpl implements NzymeNode {
         // Database metrics.
         metrics.register(MetricNames.DATABASE_SIZE, (Gauge<Long>) database::getTotalSize);
         database.registerMetrics(metrics);
+
+        // Fast path. DatabaseMaintenanceThread catches up on a change that was missed here.
+        registryChangeMonitor.onChange("core", DatabaseMaintenanceRegistryKeys.SESSION_TUNING_ENABLED.key(),
+                database::reloadSessionSettings);
+        registryChangeMonitor.onChange("core", DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.key(),
+                database::reloadSessionSettings);
 
         // Files holding secrets with insecure permissions. See NodeFilePermissions.
         NodeFilePermissions filePermissions = new NodeFilePermissions(configuration);

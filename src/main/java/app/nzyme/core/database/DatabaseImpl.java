@@ -125,6 +125,7 @@ import app.nzyme.core.database.maintenance.DatabaseMaintenanceRegistryKeys;
 import app.nzyme.core.database.maintenance.ServerSettingRecommendations;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.util.DriverDataSource;
 import liquibase.*;
 import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
@@ -148,6 +149,7 @@ import java.sql.Timestamp;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 public class DatabaseImpl implements Database {
 
@@ -159,6 +161,7 @@ public class DatabaseImpl implements Database {
     private final NodeConfiguration configuration;
 
     private HikariDataSource dataSource;
+    private SessionSettingsDataSource connections;
     private Jdbi jdbi;
 
     public DatabaseImpl(NodeConfiguration configuration) {
@@ -183,8 +186,11 @@ public class DatabaseImpl implements Database {
 
         assertSupportedServerVersion(probe);
 
+        this.connections = new SessionSettingsDataSource(new DriverDataSource(
+                "jdbc:" + configuration.databasePath(), null, new Properties(), null, null));
+
         HikariConfig poolConfig = new HikariConfig();
-        poolConfig.setJdbcUrl("jdbc:" + configuration.databasePath());
+        poolConfig.setDataSource(connections);
         poolConfig.setPoolName(POOL_NAME);
         poolConfig.setMaximumPoolSize(configuration.performance().databasePoolSize());
         poolConfig.setConnectionTimeout(5_000);
@@ -192,7 +198,7 @@ public class DatabaseImpl implements Database {
 
         buildConnectionInitSql(probe).ifPresent(sql -> {
             LOG.info("Applying session settings to all pooled database connections: [{}]", sql);
-            poolConfig.setConnectionInitSql(sql);
+            connections.setInitSql(sql);
         });
 
         LOG.info("Initializing database connection pool with <{}> maximum connections.",
@@ -495,34 +501,57 @@ public class DatabaseImpl implements Database {
     // Read with a plain connection: the registry service does not exist yet when the pool is built.
     static Optional<String> buildConnectionInitSql(Jdbi probe) {
         try {
-            Map<String, String> values = Maps.newHashMap();
-            probe.useHandle(handle -> handle.createQuery("SELECT key, value FROM registry WHERE key IN (<keys>) " +
-                            "AND organization_id IS NULL AND tenant_id IS NULL")
-                    .bindList("keys", List.of(
-                            "core." + DatabaseMaintenanceRegistryKeys.SESSION_TUNING_ENABLED.key(),
-                            "core." + DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.key()))
-                    .map((rs, ctx) -> values.put(rs.getString("key"), rs.getString("value")))
-                    .list());
-
-            boolean enabled = Boolean.parseBoolean(values.getOrDefault(
-                    "core." + DatabaseMaintenanceRegistryKeys.SESSION_TUNING_ENABLED.key(),
-                    DatabaseMaintenanceRegistryKeys.SESSION_TUNING_ENABLED.defaultValue().orElse("true")));
-
-            if (!enabled) {
-                return Optional.empty();
-            }
-
-            int workMemMb = Integer.parseInt(values.getOrDefault(
-                    "core." + DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.key(),
-                    DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.defaultValue().orElse("64")));
-
-            return Optional.of(buildConnectionInitSql(workMemMb));
+            return readConnectionInitSql(probe);
         } catch (Exception e) {
             // The registry table does not exist before the first migration.
             LOG.debug("Could not read session settings from registry. Using defaults.", e);
             return Optional.of(buildConnectionInitSql(
                     Integer.parseInt(DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.defaultValue().orElse("64"))));
         }
+    }
+
+    private static Optional<String> readConnectionInitSql(Jdbi jdbi) {
+        Map<String, String> values = Maps.newHashMap();
+        jdbi.useHandle(handle -> handle.createQuery("SELECT key, value FROM registry WHERE key IN (<keys>) " +
+                        "AND organization_id IS NULL AND tenant_id IS NULL")
+                .bindList("keys", List.of(
+                        "core." + DatabaseMaintenanceRegistryKeys.SESSION_TUNING_ENABLED.key(),
+                        "core." + DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.key()))
+                .map((rs, ctx) -> values.put(rs.getString("key"), rs.getString("value")))
+                .list());
+
+        boolean enabled = Boolean.parseBoolean(values.getOrDefault(
+                "core." + DatabaseMaintenanceRegistryKeys.SESSION_TUNING_ENABLED.key(),
+                DatabaseMaintenanceRegistryKeys.SESSION_TUNING_ENABLED.defaultValue().orElse("true")));
+
+        if (!enabled) {
+            return Optional.empty();
+        }
+
+        int workMemMb = Integer.parseInt(values.getOrDefault(
+                "core." + DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.key(),
+                DatabaseMaintenanceRegistryKeys.SESSION_WORK_MEM_MB.defaultValue().orElse("64")));
+
+        return Optional.of(buildConnectionInitSql(workMemMb));
+    }
+
+    // Idle connections are replaced at once, connections in use when they are returned to the pool.
+    public synchronized void reloadSessionSettings() {
+        Optional<String> sql;
+        try {
+            sql = readConnectionInitSql(jdbi);
+        } catch (Exception e) {
+            LOG.error("Could not read session settings from registry. Keeping the current session settings.", e);
+            return;
+        }
+
+        if (!connections.setInitSql(sql.orElse(null))) {
+            return;
+        }
+
+        LOG.info("Session settings changed. Replacing all pooled database connections: [{}]",
+                sql.orElse("no session settings"));
+        dataSource.getHikariPoolMXBean().softEvictConnections();
     }
 
     static String buildConnectionInitSql(int workMemMb) {
