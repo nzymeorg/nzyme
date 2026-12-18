@@ -234,16 +234,16 @@ public class AlertActions {
                 actions.add(AlertAction.available(DOT11_OPEN_MONITORED_NETWORK, "network_uuid", networkUuid));
             }
             case DOT11_MONITOR_SIGNAL_TRACK -> {
-                // The track detector settings are open to administrators only.
-                if (scope.administrator() && scope.attribute("bssid") != null
-                        && scope.longAttribute("channel") != null) {
+                UUID tap = scope.uuidAttribute("tap_id");
+                if (scope.attribute("bssid") != null && scope.longAttribute("channel") != null && tap != null
+                        && nzyme.getTapManager().allTapUUIDsAccessibleByUser(scope.user()).contains(tap)) {
                     actions.add(AlertAction.available(DOT11_OPEN_TRACK_DETECTOR,
                             "bssid", scope.attribute("bssid"),
                             "ssid", network.ssid(),
                             "frequency", scope.attribute("channel"),
                             "tap_name", scope.attribute("tap_name")));
                 }
-                actions.add(AlertAction.available(DOT11_OPEN_MONITORED_NETWORK, "network_uuid", networkUuid));
+                actions.add(AlertAction.available(DOT11_OPEN_SIGNAL_TRACK_CONFIGURATION, "network_uuid", networkUuid));
             }
             // The alert of a recorded anomaly carries its type, the alert of the frame count threshold does not.
             case DOT11_MONITOR_DISCO_ANOMALIES -> actions.add(scope.attribute("anomaly_type") == null

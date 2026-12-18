@@ -1,12 +1,11 @@
 import React, {useContext, useEffect, useState} from "react";
+import moment from "moment";
 import {TapContext} from "../../../../App";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import Dot11Service from "../../../../services/Dot11Service";
-import HeatmapWaterfallChart from "../../../widgets/charts/HeatmapWaterfallChart";
-import SignalLegendHelper from "../../../widgets/charts/SignalLegendHelper";
 import {singleTapSelected} from "../../../../util/Tools";
-import TrackDetectorConfigModal from "./TrackDetectorConfigModal";
-import WithMinimumRole from "../../../misc/WithMinimumRole";
+import numeral from "numeral";
+import SignalTrackWaterfallChart from "./SignalTrackWaterfallChart";
 
 const dot11Service = new Dot11Service();
 
@@ -18,122 +17,29 @@ function SSIDSignalWaterfallChart(props) {
   const ssid = props.ssid;
   const frequency = props.frequency;
   const timeRange = props.timeRange;
+  const setConfiguredNetwork = props.setConfiguredNetwork;
 
   const tapContext = useContext(TapContext);
   const selectedTaps = tapContext.taps;
 
   const [waterfall, setWaterfall] = useState(null);
-  const [revision, setRevision] = useState(0);
+  const [monitoredNetwork, setMonitoredNetwork] = useState(null);
 
-  const formatData = function(data) {
-    const yDates = [];
-
-    Object.keys(data.y).forEach(function(point) {
-      yDates.push(new Date(data.y[point]));
-    });
-
-    return {
-      "z": data.z,
-      "x": data.x,
-      "y": yDates
-    };
-  }
-
-  const formatTracks = function(data, tracks) {
-    const shapes = [];
-
-    const firstDate = new Date(data.y[0]);
-    const lastDate = new Date(data.y[data.y.length-1]);
-
-    // Tracks.
-    if(tracks) {
-      Object.keys(tracks).forEach(function(t) {
-        const track = tracks[t];
-
-        // Left.
-        shapes.push(
-            {
-              type: "line",
-              visible: true,
-              x0: track.min_signal,
-              x1: track.min_signal,
-              y0: new Date(track.start),
-              y1: new Date(track.end),
-              line: {
-                color: "#ff0000",
-                dash: "dashdot",
-                width: 2,
-              }
-            }
-        );
-
-        // Right.
-        shapes.push(
-            {
-              type: "line",
-              visible: true,
-              x0: track.max_signal,
-              x1: track.max_signal,
-              y0: new Date(track.start),
-              y1: new Date(track.end),
-              line: {
-                color: "#ff0000",
-                dash: "dashdot",
-                width: 2,
-              }
-            }
-        );
-
-        // Top.
-        if (new Date(track.end).getTime() !== lastDate.getTime()) {
-          shapes.push(
-              {
-                type: "line",
-                visible: true,
-                x0: track.min_signal,
-                x1: track.max_signal,
-                y0: new Date(track.end),
-                y1: new Date(track.end),
-                line: {
-                  color: "#ff0000",
-                  dash: "dashdot",
-                  width: 2,
-                }
-              }
-          );
-        }
-
-        // Bottom.
-        if (new Date(track.start).getTime() !== firstDate.getTime()) {
-          shapes.push(
-              {
-                type: "line",
-                visible: true,
-                x0: track.min_signal,
-                x1: track.max_signal,
-                y0: new Date(track.start),
-                y1: new Date(track.start),
-                line: {
-                  color: "#ff0000",
-                  dash: "dashdot",
-                  width: 2,
-                }
-              }
-          );
-        }
-      });
-    }
-
-
-    return {shapes: shapes};
-  }
+  useEffect(() => {
+    setMonitoredNetwork(null);
+  }, [bssid, ssid, frequency]);
 
   useEffect(() => {
     if (singleTapSelected(selectedTaps)) {
       setWaterfall(null);
-      dot11Service.getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, selectedTaps, setWaterfall);
+      dot11Service.getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, selectedTaps, (response) => {
+        setWaterfall(response);
+        setConfiguredNetwork(
+            response.detector_configuration ? response.detector_configuration.monitored_network_uuid : null
+        );
+      }, monitoredNetwork);
     }
-  }, [bssid, ssid, frequency, timeRange, selectedTaps, revision])
+  }, [bssid, ssid, frequency, timeRange, selectedTaps, monitoredNetwork])
 
   if (!singleTapSelected(selectedTaps)) {
     return (
@@ -148,32 +54,36 @@ function SSIDSignalWaterfallChart(props) {
     return <div style={{height: HEIGHT}}><LoadingSpinner /></div>
   }
 
+  const configuration = waterfall.detector_configuration;
+  const networks = configuration && configuration.monitored_networks ? configuration.monitored_networks : [];
+
   return (
       <React.Fragment>
-        <HeatmapWaterfallChart
-          height={HEIGHT}
-          xaxistitle="Signal Strength (dBm)"
-          yaxistitle="Time"
-          hovertemplate="Signal Strength: %{x} dBm, %{z} frames at %{y}<extra></extra>"
-          annotations={SignalLegendHelper.DEFAULT}
-          data={formatData(waterfall)}
-          layers={formatTracks(waterfall, waterfall.tracks)} />
+        <SignalTrackWaterfallChart waterfall={waterfall} height={HEIGHT} />
 
-        <WithMinimumRole role="ORGADMIN">
-          <TrackDetectorConfigModal
-              bssid={bssid}
-              ssid={ssid}
-              frequency={frequency}
-              tapUUID={selectedTaps[0]}
-              config={waterfall.detector_configuration}
-              setRevision={setRevision} />
+        {waterfall.tracks_limited ?
+            <p className="text-muted mt-2 mb-0">
+              Limited to {numeral(waterfall.track_limit).format("0,0")} signal tracks.
+            </p> : null}
 
-          <button className="btn btn-sm btn-outline-secondary"
-                  data-bs-toggle="modal"
-                  data-bs-target="#track-detector-config">
-            Configure Track Detector
-          </button>
-        </WithMinimumRole>
+        {networks.length > 1 ?
+            <div className="mt-2">
+              <label htmlFor="signal-track-monitored-network" className="form-label">
+                Signal Track Monitor of Monitored Network
+              </label>
+              <select id="signal-track-monitored-network"
+                      className="form-select form-select-sm w-auto"
+                      value={configuration.monitored_network_uuid}
+                      onChange={(e) => setMonitoredNetwork(e.target.value)}>
+                {networks.map((network) => {
+                  return (
+                      <option key={network.uuid} value={network.uuid}>
+                        {network.ssid}, created {moment(network.created_at).format("YYYY-MM-DD HH:mm")}
+                      </option>
+                  )
+                })}
+              </select>
+            </div> : null}
       </React.Fragment>
   )
 

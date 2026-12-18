@@ -22,13 +22,17 @@ public abstract class Track {
     @JsonProperty("max_signal")
     public abstract int maxSignal();
 
-    public static Track create(DateTime start, DateTime end, int centerline, int minSignal, int maxSignal) {
+    @JsonProperty("simultaneous")
+    public abstract boolean simultaneous();
+
+    public static Track create(DateTime start, DateTime end, int centerline, int minSignal, int maxSignal, boolean simultaneous) {
         return builder()
                 .start(start)
                 .end(end)
                 .centerline(centerline)
                 .minSignal(minSignal)
                 .maxSignal(maxSignal)
+                .simultaneous(simultaneous)
                 .build();
     }
 
@@ -47,6 +51,8 @@ public abstract class Track {
         public abstract Builder minSignal(int minSignal);
 
         public abstract Builder maxSignal(int maxSignal);
+
+        public abstract Builder simultaneous(boolean simultaneous);
 
         public abstract Track build();
     }

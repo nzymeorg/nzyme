@@ -426,6 +426,7 @@ const ApiRoutes = {
       CONFIGURATION_IMPORT: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/import`,
       SIMILAR_SSID_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/similarssids`,
       CHANNEL_SWITCH_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/channelswitches`,
+      SIGNAL_TRACK_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/signaltracks`,
       RESTRICTED_SUBSTRINGS_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/restrictedsubstrings`,
       CLIENTS_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/clients`,
       BANDITS: {

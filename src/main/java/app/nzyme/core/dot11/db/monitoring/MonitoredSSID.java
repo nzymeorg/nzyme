@@ -1,5 +1,6 @@
 package app.nzyme.core.dot11.db.monitoring;
 
+import app.nzyme.core.dot11.tracks.db.TrackDetectorConfig;
 import app.nzyme.core.security.authentication.TenantScopedEntity;
 import com.google.auto.value.AutoValue;
 import org.joda.time.DateTime;
@@ -34,10 +35,11 @@ public abstract class MonitoredSSID implements TenantScopedEntity {
     public abstract Integer detectionConfigSimilarLookingSSIDThreshold();
     public abstract int detectionConfigChannelSwitchBurstThreshold();
     public abstract List<String> detectionConfigChannelSwitchDisabledRules();
+    public abstract TrackDetectorConfig signalTrackDetectorConfig();
     public abstract DateTime createdAt();
     public abstract DateTime updatedAt();
 
-    public static MonitoredSSID create(long id, UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledSimilarLookingSSID, boolean enabledSSIDSubstring, boolean enabledClientMonitoring, boolean enabledClientEventing, String discoMonitorType, String discoMonitorConfiguration, Integer detectionConfigSimilarLookingSSIDThreshold, int detectionConfigChannelSwitchBurstThreshold, List<String> detectionConfigChannelSwitchDisabledRules, DateTime createdAt, DateTime updatedAt) {
+    public static MonitoredSSID create(long id, UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledSimilarLookingSSID, boolean enabledSSIDSubstring, boolean enabledClientMonitoring, boolean enabledClientEventing, String discoMonitorType, String discoMonitorConfiguration, Integer detectionConfigSimilarLookingSSIDThreshold, int detectionConfigChannelSwitchBurstThreshold, List<String> detectionConfigChannelSwitchDisabledRules, TrackDetectorConfig signalTrackDetectorConfig, DateTime createdAt, DateTime updatedAt) {
         return builder()
                 .id(id)
                 .uuid(uuid)
@@ -62,6 +64,7 @@ public abstract class MonitoredSSID implements TenantScopedEntity {
                 .detectionConfigSimilarLookingSSIDThreshold(detectionConfigSimilarLookingSSIDThreshold)
                 .detectionConfigChannelSwitchBurstThreshold(detectionConfigChannelSwitchBurstThreshold)
                 .detectionConfigChannelSwitchDisabledRules(detectionConfigChannelSwitchDisabledRules)
+                .signalTrackDetectorConfig(signalTrackDetectorConfig)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
                 .build();
@@ -118,6 +121,8 @@ public abstract class MonitoredSSID implements TenantScopedEntity {
         public abstract Builder detectionConfigChannelSwitchBurstThreshold(int detectionConfigChannelSwitchBurstThreshold);
 
         public abstract Builder detectionConfigChannelSwitchDisabledRules(List<String> detectionConfigChannelSwitchDisabledRules);
+
+        public abstract Builder signalTrackDetectorConfig(TrackDetectorConfig signalTrackDetectorConfig);
 
         public abstract Builder createdAt(DateTime createdAt);
 

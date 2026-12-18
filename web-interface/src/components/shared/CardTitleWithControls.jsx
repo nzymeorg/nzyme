@@ -2,6 +2,7 @@ import {Link} from "react-router-dom";
 import React, {useState} from "react";
 import TimeRangeSelector from "./timerange/TimeRangeSelector";
 import AppliedTimeRange from "./timerange/AppliedTimeRange";
+import CardTitleSettingsMenu from "./CardTitleSettingsMenu";
 
 function CardTitleWithControls(props) {
 
@@ -17,6 +18,7 @@ function CardTitleWithControls(props) {
   const helpLink = props.helpLink;
   const internalLink = props.internalLink;
   const refreshAction = props.refreshAction;
+  const settings = props.settings;
 
   const smallTextParam = props.smallText;
   const hideTimeRange = props.hideTimeRange;
@@ -154,6 +156,7 @@ function CardTitleWithControls(props) {
         </div>
 
         <div className="col-2 text-end">
+          <CardTitleSettingsMenu items={settings} disabled={disabled} />
           {timeRangeButton()}
           {internalLinkButton()}
           {helpLinkButton()}

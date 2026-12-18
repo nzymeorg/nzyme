@@ -991,72 +991,40 @@ public class Dot11 {
         );
     }
 
-    public Optional<TrackDetectorConfig> findCustomTrackDetectorConfiguration(UUID organizationId,
-                                                                              UUID tapId,
-                                                                              String bssid,
-                                                                              String ssid,
-                                                                              int channel) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT frame_threshold, gap_threshold, signal_centerline_jitter " +
-                                "FROM dot11_track_detector_configuration " +
-                                "WHERE organization_id = :organization_id AND bssid = :bssid AND ssid = :ssid " +
-                                "AND channel = :channel AND tap_id = :tap_id")
-                        .bind("organization_id", organizationId)
-                        .bind("tap_id", tapId)
-                        .bind("bssid", bssid)
-                        .bind("ssid", ssid)
-                        .bind("channel", channel)
-                        .mapTo(TrackDetectorConfig.class)
-                        .findOne()
-        );
-    }
+    public record SignalTrackSource(UUID tapUuid, String bssid, int frequency, long frames) { }
 
-    public void updateCustomTrackDetectorConfiguration(UUID organizationId,
-                                                       UUID tapId,
-                                                       String bssid,
-                                                       String ssid,
-                                                       int channel,
-                                                       int frameThreshold,
-                                                       int gapThreshold,
-                                                       int signalCenterlineJitter) {
-        if (findCustomTrackDetectorConfiguration(organizationId, tapId, bssid, ssid, channel).isPresent()) {
-            // Update existing configuration.
-            nzyme.getDatabase().useHandle(handle ->
-                    handle.createUpdate("UPDATE dot11_track_detector_configuration " +
-                                    "SET frame_threshold = :frame_threshold, gap_threshold = :gap_threshold, " +
-                                    "signal_centerline_jitter = :signal_centerline_jitter, updated_at = NOW() " +
-                                    "WHERE organization_id = :organization_id AND bssid = :bssid AND ssid = :ssid " +
-                                    "AND channel = :channel AND tap_id = :tap_id")
-                            .bind("organization_id", organizationId)
-                            .bind("tap_id", tapId)
-                            .bind("bssid", bssid)
-                            .bind("ssid", ssid)
-                            .bind("channel", channel)
-                            .bind("frame_threshold", frameThreshold)
-                            .bind("gap_threshold", gapThreshold)
-                            .bind("signal_centerline_jitter", signalCenterlineJitter)
-                            .execute()
-            );
-        } else {
-            // Write new configuration.
-            nzyme.getDatabase().useHandle(handle ->
-                    handle.createUpdate("INSERT INTO dot11_track_detector_configuration(uuid, organization_id, " +
-                                    "tap_id, bssid, ssid, channel, frame_threshold, gap_threshold, " +
-                                    "signal_centerline_jitter, updated_at, created_at) VALUES(:uuid, :organization_id, " +
-                                    ":tap_id, :bssid, :ssid, :channel, :frame_threshold, :gap_threshold, " +
-                                    ":signal_centerline_jitter, NOW(), NOW())")
-                            .bind("uuid", UUID.randomUUID())
-                            .bind("organization_id", organizationId)
-                            .bind("tap_id", tapId)
-                            .bind("bssid", bssid)
-                            .bind("ssid", ssid)
-                            .bind("channel", channel)
-                            .bind("frame_threshold", frameThreshold)
-                            .bind("gap_threshold", gapThreshold)
-                            .bind("signal_centerline_jitter", signalCenterlineJitter)
-                            .execute()
-            );
+    public List<SignalTrackSource> findSignalTrackSources(String ssid,
+                                                         Collection<String> bssids,
+                                                         Collection<Integer> frequencies,
+                                                         TimeRange timeRange,
+                                                         List<UUID> taps) {
+        if (bssids.isEmpty() || frequencies.isEmpty() || taps.isEmpty()) {
+            return Collections.emptyList();
         }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT s.tap_uuid, s.bssid, h.frequency, SUM(h.frame_count) AS frames " +
+                                "FROM dot11_ssids AS s " +
+                                "JOIN dot11_channel_histograms h ON s.id = h.ssid_id " +
+                                "WHERE s.created_at >= :tr_from AND s.created_at <= :tr_to " +
+                                "AND s.tap_uuid IN (<taps>) AND s.bssid = ANY(:bssids) AND s.ssid = :ssid " +
+                                "AND h.frequency IN (<frequencies>) " +
+                                "GROUP BY s.tap_uuid, s.bssid, h.frequency " +
+                                "ORDER BY s.bssid, h.frequency, s.tap_uuid")
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bindList("taps", taps)
+                        .bind("bssids", bssids.toArray(new String[0]))
+                        .bindList("frequencies", frequencies)
+                        .bind("ssid", ssid)
+                        .map((rs, ctx) -> new SignalTrackSource(
+                                UUID.fromString(rs.getString("tap_uuid")),
+                                rs.getString("bssid"),
+                                rs.getInt("frequency"),
+                                rs.getLong("frames")
+                        ))
+                        .list()
+        );
     }
 
     public long countBSSIDClients(TimeRange timeRange, Filters filters, List<UUID> taps) {
@@ -1838,6 +1806,24 @@ public class Dot11 {
         );
     }
 
+    public List<MonitoredSSID> findMonitoredSSIDsOfBSSID(UUID organizationId,
+                                                         UUID tenantId,
+                                                         String ssid,
+                                                         String bssid) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT s.* FROM dot11_monitored_networks AS s " +
+                                "JOIN dot11_monitored_networks_bssids b ON s.id = b.monitored_network_id " +
+                                "WHERE s.organization_id = :organization_id AND s.tenant_id = :tenant_id " +
+                                "AND s.ssid = :ssid AND b.bssid = :bssid ORDER BY s.id ASC")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("ssid", ssid)
+                        .bind("bssid", bssid)
+                        .mapTo(MonitoredSSID.class)
+                        .list()
+        );
+    }
+
     public record MonitoredNetworkOfBSSID(String bssid, UUID networkUuid, String ssid) { }
 
     public List<MonitoredNetworkOfBSSID> findMonitoredNetworksOfBSSIDs(UUID organizationId,
@@ -2112,6 +2098,21 @@ public class Dot11 {
                                 "WHERE id = :id")
                         .bind("id", monitoredNetworkId)
                         .bind("burst_threshold", burstThreshold)
+                        .execute()
+        );
+    }
+
+    public void setSignalTrackMonitorConfiguration(long monitoredNetworkId, TrackDetectorConfig config) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("UPDATE dot11_monitored_networks " +
+                                "SET dconf_signal_track_frame_threshold = :frame_threshold, " +
+                                "dconf_signal_track_gap_threshold = :gap_threshold, " +
+                                "dconf_signal_track_minimum_duration = :minimum_duration " +
+                                "WHERE id = :id")
+                        .bind("id", monitoredNetworkId)
+                        .bind("frame_threshold", config.frameThreshold())
+                        .bind("gap_threshold", config.gapThreshold())
+                        .bind("minimum_duration", config.minimumDuration())
                         .execute()
         );
     }

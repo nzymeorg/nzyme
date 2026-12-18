@@ -88,7 +88,7 @@ function MonitoredNetworkAlertStatusTable(props) {
                   <React.Fragment>
                       <td><AlertEnabledTrigger ssid={ssid} parameter="unexpected_signal_tracks"
                                                bumpRevision={bumpRevision}/></td>
-                      <td><span className="text-muted">n/a</span></td>
+                      <td><Link to={ApiRoutes.DOT11.MONITORING.SIGNAL_TRACK_CONFIGURATION(ssid.uuid)}>Configure</Link></td>
                   </React.Fragment> : null}
           </tr>
           <tr>

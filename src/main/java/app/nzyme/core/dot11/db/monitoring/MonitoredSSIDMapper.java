@@ -1,5 +1,6 @@
 package app.nzyme.core.dot11.db.monitoring;
 
+import app.nzyme.core.dot11.tracks.db.TrackDetectorConfig;
 import org.jdbi.v3.core.mapper.RowMapper;
 import org.jdbi.v3.core.statement.StatementContext;
 import org.joda.time.DateTime;
@@ -39,6 +40,11 @@ public class MonitoredSSIDMapper implements RowMapper<MonitoredSSID> {
                 rs.getInt("dconf_similar_looking_ssid_threshold"),
                 rs.getInt("dconf_channel_switch_burst_threshold"),
                 Arrays.asList((String[]) rs.getArray("dconf_channel_switch_disabled_rules").getArray()),
+                TrackDetectorConfig.create(
+                        rs.getInt("dconf_signal_track_frame_threshold"),
+                        rs.getInt("dconf_signal_track_gap_threshold"),
+                        rs.getInt("dconf_signal_track_minimum_duration")
+                ),
                 new DateTime(rs.getTimestamp("created_at")),
                 new DateTime(rs.getTimestamp("updated_at"))
         );

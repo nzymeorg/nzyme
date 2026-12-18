@@ -10520,6 +10520,224 @@
         "tags" : [ "Monitoring" ]
       }
     },
+    "/api/dot11/monitoring/ssids/show/{uuid}/configuration/signaltracks" : {
+      "put" : {
+        "description" : "Sets the track detector configuration of the monitored network. It applies to all of its expected BSSIDs on all expected channels and all taps. Requires the dot11_monitoring_manage feature permission.",
+        "externalDocs" : {
+          "description" : "Signal tracks in the Nzyme documentation",
+          "url" : "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"
+        },
+        "operationId" : "updateMonitoredNetworkSignalTrackConfiguration",
+        "parameters" : [ {
+          "description" : "Monitored network UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateSignalTrackNetworkMonitorConfiguration"
+              }
+            }
+          },
+          "description" : "Frame threshold, gap threshold and minimum duration.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Configuration updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "A configuration value is out of range."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Monitored network not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "Update signal track monitor configuration",
+        "tags" : [ "Monitoring" ]
+      }
+    },
+    "/api/dot11/monitoring/ssids/show/{uuid}/configuration/signaltracks/simulate" : {
+      "get" : {
+        "description" : "Runs the track detector with the given configuration over the signal that taps of the tenant that the calling user can access recorded of the expected BSSIDs on the expected channels of the monitored network in the last 8 hours, which is what the signal track monitor looks at. Returns the number of tracks, how many of them were recorded at the same time and if that raises an alert, for each combination of BSSID, frequency and tap, next to the result of the configuration that is set on the monitored network. At most 250 combinations are simulated, and the track detector follows at most 50 tracks per combination. Requires the dot11_monitoring_manage feature permission.",
+        "externalDocs" : {
+          "description" : "Signal tracks in the Nzyme documentation",
+          "url" : "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"
+        },
+        "operationId" : "simulateMonitoredNetworkSignalTracks",
+        "parameters" : [ {
+          "description" : "Monitored network UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Frame threshold in percent, 1 to 100.",
+          "in" : "query",
+          "name" : "frame_threshold",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Gap threshold in dBm, 0 to 50.",
+          "in" : "query",
+          "name" : "gap_threshold",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Minimum duration in minutes, 1 to 240.",
+          "in" : "query",
+          "name" : "minimum_duration",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignalTrackSimulationResponse"
+                }
+              }
+            },
+            "description" : "Simulation completed."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "A configuration value is out of range."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Monitored network not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "Simulate the signal track monitor",
+        "tags" : [ "Monitoring" ]
+      }
+    },
+    "/api/dot11/monitoring/ssids/show/{uuid}/configuration/signaltracks/simulate/waterfall" : {
+      "get" : {
+        "description" : "Returns the signal strength heatmap of one expected BSSID of the monitored network on one of its expected channels, as one tap recorded it in the last 8 hours, together with the signal tracks the track detector finds in it with the given configuration. This is the data behind one row of the simulation. Requires the dot11_monitoring_manage feature permission.",
+        "externalDocs" : {
+          "description" : "Signal tracks in the Nzyme documentation",
+          "url" : "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"
+        },
+        "operationId" : "simulateMonitoredNetworkSignalTrackWaterfall",
+        "parameters" : [ {
+          "description" : "Monitored network UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Expected BSSID of the monitored network.",
+          "in" : "query",
+          "name" : "bssid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Frequency of an expected channel of the monitored network in MHz.",
+          "in" : "query",
+          "name" : "frequency",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Tap UUID.",
+          "in" : "query",
+          "name" : "tap",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Frame threshold in percent, 1 to 100.",
+          "in" : "query",
+          "name" : "frame_threshold",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Gap threshold in dBm, 0 to 50.",
+          "in" : "query",
+          "name" : "gap_threshold",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Minimum duration in minutes, 1 to 240.",
+          "in" : "query",
+          "name" : "minimum_duration",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SignalWaterfallResponse"
+                }
+              }
+            },
+            "description" : "Waterfall data found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "A configuration value is out of range."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Monitored network or tap not found or not accessible by the calling user, or the BSSID or the frequency is not an expected one of the monitored network."
+          }
+        },
+        "summary" : "Get signal waterfall of a simulated signal track monitor configuration",
+        "tags" : [ "Monitoring" ]
+      }
+    },
     "/api/dot11/monitoring/ssids/show/{uuid}/configuration/similarssids" : {
       "put" : {
         "description" : "Sets the similarity threshold in percent above which an SSID is considered similar looking. Nzyme alerts when another SSID in range is more similar to the SSID of this monitored network than the threshold allows. Requires the dot11_monitoring_manage feature permission.",
@@ -11622,72 +11840,9 @@
         "tags" : [ "Networks" ]
       }
     },
-    "/api/dot11/networks/bssids/show/{bssid}/ssids/show/{ssid}/frequencies/show/{frequency}/signal/trackdetector/configuration" : {
-      "put" : {
-        "description" : "Stores a custom track detector configuration for this BSSID, SSID and frequency on the tap referenced in the request body. The configuration replaces the built in defaults for signal waterfall track detection. Requires organization administrator permissions.",
-        "externalDocs" : {
-          "description" : "Signal tracks in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"
-        },
-        "operationId" : "updateDot11TrackDetectorConfiguration",
-        "parameters" : [ {
-          "description" : "BSSID MAC address.",
-          "in" : "path",
-          "name" : "bssid",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "description" : "SSID name.",
-          "in" : "path",
-          "name" : "ssid",
-          "required" : true,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
-          "description" : "Frequency in MHz.",
-          "in" : "path",
-          "name" : "frequency",
-          "required" : true,
-          "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        } ],
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/UpdateTrackDetectorConfigurationRequest"
-              }
-            }
-          },
-          "description" : "Tap UUID and the frame threshold, gap threshold and signal centerline jitter to use.",
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Configuration updated."
-          },
-          "401" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The referenced tap is not accessible by the calling user."
-          }
-        },
-        "summary" : "Update track detector configuration",
-        "tags" : [ "Networks" ]
-      }
-    },
     "/api/dot11/networks/bssids/show/{bssid}/ssids/show/{ssid}/frequencies/show/{frequency}/signal/waterfall" : {
       "get" : {
-        "description" : "Returns a signal strength heatmap of this SSID on one frequency, together with the signal tracks the track detector found and the track detector configuration that was used. Exactly one tap must be selected because signal strength is only comparable within a single tap.",
+        "description" : "Returns a signal strength heatmap of this SSID on one frequency, together with the signal tracks the track detector found, whether tracks were recorded at the same time, and the track detector configuration that was used. That is the configuration of the monitored network the BSSID is an expected BSSID of, or the default configuration. Exactly one tap must be selected because signal strength is only comparable within a single tap.",
         "externalDocs" : {
           "description" : "Signal tracks in the Nzyme documentation",
           "url" : "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"
@@ -11731,6 +11886,14 @@
           "name" : "taps",
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "UUID of the monitored network to take the track detector configuration from, if the BSSID is an expected BSSID of several. Without it, or if it is not one of them, the oldest is used. Ignored for users who cannot manage WiFi monitoring.",
+          "in" : "query",
+          "name" : "monitored_network",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         } ],
         "responses" : {
@@ -61537,6 +61700,9 @@
               "$ref" : "#/components/schemas/MonitoredSecuritySuiteResponse"
             }
           },
+          "signal_track_configuration" : {
+            "$ref" : "#/components/schemas/SignalTrackConfigurationResponse"
+          },
           "similar_looking_ssid_threshold" : {
             "type" : "integer",
             "format" : "int32"
@@ -65595,32 +65761,176 @@
           }
         }
       },
+      "SignalTrackConfigurationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "frame_threshold" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Share of the frames of the most frequent signal strength that a signal strength needs to be part of a track, in percent."
+          },
+          "frame_threshold_default" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "gap_threshold" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of dBm without signal that may lie inside of a track. Signals that are further apart form separate tracks."
+          },
+          "gap_threshold_default" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "minimum_duration" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Minutes a track must be recorded for to count, and minutes two tracks must be recorded at the same time for to raise an alert."
+          },
+          "minimum_duration_default" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "SignalTrackSimulationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "hours" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of hours of recorded signal the simulation is based on."
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Maximum number of combinations that are simulated."
+          },
+          "sources" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SignalTrackSimulationSourceResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of combinations of BSSID, frequency and tap that recorded frames of the network."
+          },
+          "track_limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Maximum number of tracks the track detector follows per combination."
+          }
+        }
+      },
+      "SignalTrackSimulationSourceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bssid" : {
+            "type" : "string"
+          },
+          "current_alert" : {
+            "type" : "boolean",
+            "description" : "If the signal track monitor raises an alert with the configuration of the monitored network: tracks were recorded at the same time or the maximum number of tracks was reached."
+          },
+          "current_limited" : {
+            "type" : "boolean",
+            "description" : "If the track detector reached its maximum number of tracks with the configuration of the monitored network."
+          },
+          "current_simultaneous_tracks" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of those tracks that were recorded at the same time as another one. Any raises an alert."
+          },
+          "current_tracks" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of tracks with the configuration of the monitored network."
+          },
+          "frames" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of frames the tap recorded of the BSSID on the frequency."
+          },
+          "frequency" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Frequency in MHz."
+          },
+          "simulated_alert" : {
+            "type" : "boolean",
+            "description" : "If the signal track monitor would raise an alert with the simulated configuration."
+          },
+          "simulated_limited" : {
+            "type" : "boolean",
+            "description" : "If the track detector reached its maximum number of tracks with the simulated configuration."
+          },
+          "simulated_simultaneous_tracks" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of those tracks that were recorded at the same time as another one. Any would raise an alert."
+          },
+          "simulated_tracks" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of tracks with the simulated configuration."
+          },
+          "tap_name" : {
+            "type" : "string"
+          },
+          "tap_uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "SignalWaterfallConfigurationResponse" : {
         "type" : "object",
         "properties" : {
           "frame_threshold" : {
             "type" : "integer",
-            "format" : "int64"
-          },
-          "frame_threshold_default" : {
-            "type" : "integer",
-            "format" : "int64"
+            "format" : "int32",
+            "description" : "Share of the frames of the most frequent signal strength that a signal strength needs to be part of a track, in percent."
           },
           "gap_threshold" : {
             "type" : "integer",
-            "format" : "int64"
+            "format" : "int32",
+            "description" : "Number of dBm without signal that may lie inside of a track. Signals that are further apart form separate tracks."
           },
-          "gap_threshold_default" : {
+          "minimum_duration" : {
             "type" : "integer",
-            "format" : "int64"
+            "format" : "int32",
+            "description" : "Minutes a track must be recorded for to count, and minutes two tracks must be recorded at the same time for to raise an alert."
           },
-          "signal_centerline_jitter" : {
-            "type" : "integer",
-            "format" : "int64"
+          "monitored_network_uuid" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "UUID of the monitored network the BSSID is an expected BSSID of and that the configuration is taken from. Only returned to users who can manage WiFi monitoring."
           },
-          "signal_centerline_jitter_default" : {
-            "type" : "integer",
-            "format" : "int64"
+          "monitored_networks" : {
+            "type" : "array",
+            "description" : "All monitored networks the BSSID is an expected BSSID of, oldest first. The configuration is the one of the first unless another one is selected. Only returned to users who can manage WiFi monitoring.",
+            "items" : {
+              "$ref" : "#/components/schemas/SignalWaterfallMonitoredNetworkResponse"
+            }
+          }
+        }
+      },
+      "SignalWaterfallMonitoredNetworkResponse" : {
+        "type" : "object",
+        "description" : "All monitored networks the BSSID is an expected BSSID of, oldest first. The configuration is the one of the first unless another one is selected. Only returned to users who can manage WiFi monitoring.",
+        "properties" : {
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "ssid" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         }
       },
@@ -65630,11 +65940,29 @@
           "detector_configuration" : {
             "$ref" : "#/components/schemas/SignalWaterfallConfigurationResponse"
           },
+          "detector_window_minutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of minutes the track detector combined into one step to have enough frames."
+          },
+          "simultaneous_tracks" : {
+            "type" : "boolean",
+            "description" : "If at least two tracks were recorded at the same time. This is what the signal track alert of a monitored network is raised for."
+          },
+          "track_limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Maximum number of tracks the track detector follows."
+          },
           "tracks" : {
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/SignalWaterfallTrackResponse"
             }
+          },
+          "tracks_limited" : {
+            "type" : "boolean",
+            "description" : "If the track detector reached its maximum number of tracks and left signal out. The signal track alert of a monitored network is raised for this as well."
           },
           "x" : {
             "type" : "array",
@@ -65680,6 +66008,10 @@
           "min_signal" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "simultaneous" : {
+            "type" : "boolean",
+            "description" : "If this track was recorded at the same time as another track for at least the minimum duration of the track detector configuration."
           },
           "start" : {
             "type" : "string",
@@ -69617,6 +69949,31 @@
         },
         "required" : [ "title" ]
       },
+      "UpdateSignalTrackNetworkMonitorConfiguration" : {
+        "type" : "object",
+        "description" : "Body for updating the signal track monitor configuration of a monitored WiFi network.",
+        "properties" : {
+          "frame_threshold" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Share of the frames of the most frequent signal strength that a signal strength needs to be part of a track, in percent. Between 1 and 100.",
+            "writeOnly" : true
+          },
+          "gap_threshold" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of dBm without signal that may lie inside of a track. Signals that are further apart form separate tracks. Between 0 and 50.",
+            "writeOnly" : true
+          },
+          "minimum_duration" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Minutes a track must be recorded for to count, and minutes two tracks must be recorded at the same time for to raise an alert. Between 1 and 240.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "frame_threshold", "gap_threshold", "minimum_duration" ]
+      },
       "UpdateSimilarSSIDNetworkMonitorConfiguration" : {
         "type" : "object",
         "description" : "Body for updating the similar SSID monitor configuration of a monitored WiFi network.",
@@ -69785,37 +70142,6 @@
           }
         },
         "required" : [ "description", "mfa_timeout_minutes", "name", "session_inactivity_timeout_minutes", "session_timeout_minutes" ]
-      },
-      "UpdateTrackDetectorConfigurationRequest" : {
-        "type" : "object",
-        "description" : "Body for updating the signal track detector configuration of a WiFi network.",
-        "properties" : {
-          "frame_threshold" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Minimum number of minutes with recorded frames required to start a new track.",
-            "writeOnly" : true
-          },
-          "gap_threshold" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Maximum number of minutes without recorded frames allowed before a track ends.",
-            "writeOnly" : true
-          },
-          "signal_centerline_jitter" : {
-            "type" : "integer",
-            "format" : "int64",
-            "description" : "Maximum deviation from the track centerline in dBm that still counts as part of the track.",
-            "writeOnly" : true
-          },
-          "tap_id" : {
-            "type" : "string",
-            "format" : "uuid",
-            "description" : "UUID of the tap this configuration applies to.",
-            "writeOnly" : true
-          }
-        },
-        "required" : [ "frame_threshold", "gap_threshold", "signal_centerline_jitter", "tap_id" ]
       },
       "UpdateUavCustomTypeRequest" : {
         "type" : "object",

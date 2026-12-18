@@ -50,6 +50,9 @@ public abstract class MonitoredSSIDDetailsResponse {
     @JsonProperty("channel_switch_disabled_rules")
     public abstract List<String> channelSwitchDisabledRules();
 
+    @JsonProperty("signal_track_configuration")
+    public abstract SignalTrackConfigurationResponse signalTrackConfiguration();
+
     @JsonProperty("allowed_similar_ssids")
     public abstract List<String> allowedSimilarSSIDs();
 
@@ -131,7 +134,7 @@ public abstract class MonitoredSSIDDetailsResponse {
     @JsonProperty("enabled_unapproved_client")
     public abstract boolean enabledClientMonitor();
 
-    public static MonitoredSSIDDetailsResponse create(UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, List<MonitoredBSSIDDetailsResponse> bssids, List<MonitoredChannelResponse> channels, List<MonitoredSecuritySuiteResponse> securitySuites, Integer similarLookingSSIDThreshold, int channelSwitchBurstThreshold, List<String> channelSwitchDisabledRules, List<String> allowedSimilarSSIDs, List<RestrictedSSIDSubstringDetailsResponse> restrictedSSIDSubstrings, DateTime createdAt, DateTime updatedAt, boolean isAlerted, boolean statusUnexpectedBSSID, boolean statusUnexpectedChannel, boolean statusUnexpectedSecuritySuites, boolean statusUnexpectedFingerprint, boolean statusUnexpectedSignalTracks, boolean statusDiscoMonitor, boolean statusChannelSwitchMonitor, boolean statusMultipleChannels, boolean statusSimilarSSIDs, boolean statusRestrictedSSIDSubstrings, boolean statusUnapprovedClient, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledSimilarSSIDs, boolean enabledRestrictedSSIDSubstrings, boolean enabledClientMonitor) {
+    public static MonitoredSSIDDetailsResponse create(UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, List<MonitoredBSSIDDetailsResponse> bssids, List<MonitoredChannelResponse> channels, List<MonitoredSecuritySuiteResponse> securitySuites, Integer similarLookingSSIDThreshold, int channelSwitchBurstThreshold, List<String> channelSwitchDisabledRules, SignalTrackConfigurationResponse signalTrackConfiguration, List<String> allowedSimilarSSIDs, List<RestrictedSSIDSubstringDetailsResponse> restrictedSSIDSubstrings, DateTime createdAt, DateTime updatedAt, boolean isAlerted, boolean statusUnexpectedBSSID, boolean statusUnexpectedChannel, boolean statusUnexpectedSecuritySuites, boolean statusUnexpectedFingerprint, boolean statusUnexpectedSignalTracks, boolean statusDiscoMonitor, boolean statusChannelSwitchMonitor, boolean statusMultipleChannels, boolean statusSimilarSSIDs, boolean statusRestrictedSSIDSubstrings, boolean statusUnapprovedClient, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledSimilarSSIDs, boolean enabledRestrictedSSIDSubstrings, boolean enabledClientMonitor) {
         return builder()
                 .uuid(uuid)
                 .isEnabled(isEnabled)
@@ -144,6 +147,7 @@ public abstract class MonitoredSSIDDetailsResponse {
                 .similarLookingSSIDThreshold(similarLookingSSIDThreshold)
                 .channelSwitchBurstThreshold(channelSwitchBurstThreshold)
                 .channelSwitchDisabledRules(channelSwitchDisabledRules)
+                .signalTrackConfiguration(signalTrackConfiguration)
                 .allowedSimilarSSIDs(allowedSimilarSSIDs)
                 .restrictedSSIDSubstrings(restrictedSSIDSubstrings)
                 .createdAt(createdAt)
@@ -201,6 +205,8 @@ public abstract class MonitoredSSIDDetailsResponse {
         public abstract Builder channelSwitchBurstThreshold(int channelSwitchBurstThreshold);
 
         public abstract Builder channelSwitchDisabledRules(List<String> channelSwitchDisabledRules);
+
+        public abstract Builder signalTrackConfiguration(SignalTrackConfigurationResponse signalTrackConfiguration);
 
         public abstract Builder allowedSimilarSSIDs(List<String> allowedSimilarSSIDs);
 

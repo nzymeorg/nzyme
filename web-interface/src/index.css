@@ -1332,6 +1332,10 @@ button.card-title-option {
     padding-right: 7px;
 }
 
+button.card-title-option.show {
+    border-color: transparent;
+}
+
 
 button.card-title-option-disabled {
     cursor: not-allowed;

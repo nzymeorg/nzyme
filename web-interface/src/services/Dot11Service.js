@@ -136,11 +136,12 @@ class Dot11Service {
     })
   }
 
-  getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, taps, setWaterfall) {
+  getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, taps, setWaterfall, monitoredNetwork = undefined) {
     const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
 
     RESTClient.get("/dot11/networks/bssids/show/" + bssid + "/ssids/show/" + encodeURIComponent(ssid) + "/frequencies/show/" + frequency + "/signal/waterfall",
-        { time_range: timeRange, taps: tapsList }, function (response) {
+        { time_range: timeRange, taps: tapsList, monitored_network: monitoredNetwork ? monitoredNetwork : undefined },
+        function (response) {
           setWaterfall(response.data);
     })
   }
@@ -369,17 +370,6 @@ class Dot11Service {
   updateBanditsConfiguration(newConfig, organizationId, tenantId, successCallback, errorCallback) {
     RESTClient.put(`/dot11/bandits/organization/${organizationId}/tenant/${tenantId}/configuration`,
         { change: newConfig }, successCallback, errorCallback)
-  }
-
-  updateTrackDetectorConfig(bssid, ssid, frequency, tapUUID, frameThreshold, gapThreshold, signalCenterlineJitter, successCallback) {
-    RESTClient.put("/dot11/networks/bssids/show/" + bssid + "/ssids/show/" + encodeURIComponent(ssid) + "/frequencies/show/" + frequency + "/signal/trackdetector/configuration",
-        {
-          tap_id: tapUUID,
-          frame_threshold: frameThreshold,
-          gap_threshold: gapThreshold,
-          signal_centerline_jitter: signalCenterlineJitter
-        },
-        successCallback);
   }
 
   getDiscoHistogram(timeRange, filters, taps, bssids, monitoredNetworkId, setHistogram) {
@@ -695,6 +685,21 @@ class Dot11Service {
         }, function (response) {
       setAnomalies(response.data);
     })
+  }
+
+  setSignalTrackMonitorConfiguration(monitoredNetworkUUID, configuration, successCallback) {
+    RESTClient.put("/dot11/monitoring/ssids/show/" + monitoredNetworkUUID + "/configuration/signaltracks",
+        configuration, successCallback)
+  }
+
+  simulateSignalTracks(monitoredNetworkUUID, configuration, successCallback, errorCallback, signal = undefined) {
+    RESTClient.get("/dot11/monitoring/ssids/show/" + monitoredNetworkUUID + "/configuration/signaltracks/simulate",
+        configuration, successCallback, errorCallback, signal)
+  }
+
+  simulateSignalTrackWaterfall(monitoredNetworkUUID, bssid, frequency, tapUuid, configuration, successCallback, errorCallback, signal = undefined) {
+    RESTClient.get("/dot11/monitoring/ssids/show/" + monitoredNetworkUUID + "/configuration/signaltracks/simulate/waterfall",
+        {...configuration, bssid: bssid, frequency: frequency, tap: tapUuid}, successCallback, errorCallback, signal)
   }
 
   simulateSimilarSSIDs(monitoredNetworkUUID, threshold, successCallback) {

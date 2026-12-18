@@ -205,10 +205,14 @@ const AlertActionDefinitions = {
 
   DOT11_OPEN_TRACK_DETECTOR: link(
     "Open Signal Tracks of BSSID",
-    (t) => <span>The signal track detector is configured per tap. Select only tap {value(t.tap_name)} in the
-      header of the page.</span>,
+    (t) => <span>Select only tap {value(t.tap_name)} in the header of the page to see the signal tracks.</span>,
     (t) => ApiRoutes.DOT11.NETWORKS.SSIDS.DETAILS(
       encodeURIComponent(t.bssid), encodeURIComponent(t.ssid), encodeURIComponent(t.frequency))),
+
+  DOT11_OPEN_SIGNAL_TRACK_CONFIGURATION: link(
+    "Open Signal Track Monitor Configuration",
+    () => "Change the thresholds and the minimum duration of the signal track monitor of the monitored network.",
+    (t) => ApiRoutes.DOT11.MONITORING.SIGNAL_TRACK_CONFIGURATION(t.network_uuid)),
 
   DOT11_OPEN_DISCO_CONFIGURATION: link(
     "Open Disconnection Detection Configuration",

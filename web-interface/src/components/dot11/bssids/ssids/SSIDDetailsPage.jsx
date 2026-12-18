@@ -49,6 +49,7 @@ function SSIDDetailsPage() {
   const [advertisementHistogramTimeRange, setAdvertisementHistogramTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "ssid_advertisements");
   const [channelUsageHistogramTimeRange, setChannelUsageHistogramTimeRange] = useState(Presets.RELATIVE_MINUTES_15);
   const [signalWaterfallTimeRange, setSignalWaterfallTimeRange] = useState(Presets.RELATIVE_HOURS_24);
+  const [signalTrackNetwork, setSignalTrackNetwork] = useState(null);
 
   const [discoActivityTimeRange, setDiscoActivityTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "disco_activity");
 
@@ -58,6 +59,10 @@ function SSIDDetailsPage() {
     setSSID(null);
     dot11Service.findSSIDOfBSSID(bssidParam, ssidParam, ssidTimeRange, selectedTaps, (response) => setSSID(response.data));
   }, [bssidParam, ssidParam, selectedTaps])
+
+  useEffect(() => {
+    setSignalTrackNetwork(null);
+  }, [bssidParam, ssidParam]);
 
   // The route parameter changes without a remount when navigating between SSIDs.
   useEffect(() => {
@@ -284,7 +289,11 @@ function SSIDDetailsPage() {
                     <div className="card-body">
                       <CardTitleWithControls title={signalWaterfallTitle()}
                                              timeRange={signalWaterfallTimeRange}
-                                             setTimeRange={setSignalWaterfallTimeRange} />
+                                             setTimeRange={setSignalWaterfallTimeRange}
+                                             settings={signalTrackNetwork ? [{
+                                               label: "Configure Signal Track Monitor",
+                                               to: ApiRoutes.DOT11.MONITORING.SIGNAL_TRACK_CONFIGURATION(signalTrackNetwork)
+                                             }] : null} />
 
                       <ChannelSelector currentFrequency={selectedFrequency}
                                        setFrequency={setSelectedFrequency}
@@ -294,7 +303,8 @@ function SSIDDetailsPage() {
                       <SSIDSignalWaterfallChart bssid={ssid.bssid.address}
                                                 ssid={ssid.ssid}
                                                 frequency={selectedFrequency}
-                                                timeRange={signalWaterfallTimeRange} />
+                                                timeRange={signalWaterfallTimeRange}
+                                                setConfiguredNetwork={setSignalTrackNetwork} />
                     </div>
                   </div>
                 </div>

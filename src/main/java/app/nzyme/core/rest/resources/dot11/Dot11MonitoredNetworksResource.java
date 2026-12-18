@@ -13,6 +13,9 @@ import app.nzyme.core.dot11.channelswitches.ChannelSwitchMonitorRule;
 import app.nzyme.core.dot11.db.Dot11KnownClient;
 import app.nzyme.core.dot11.db.Dot11SecuritySuiteJson;
 import app.nzyme.core.dot11.db.monitoring.*;
+import app.nzyme.core.dot11.tracks.TrackDetection;
+import app.nzyme.core.dot11.tracks.TrackDetector;
+import app.nzyme.core.dot11.tracks.db.TrackDetectorConfig;
 import app.nzyme.core.rest.TapDataHandlingResource;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.*;
@@ -20,12 +23,16 @@ import app.nzyme.core.rest.responses.dot11.Dot11MacAddressContextResponse;
 import app.nzyme.core.rest.responses.dot11.Dot11MacAddressResponse;
 import app.nzyme.core.rest.responses.dot11.SSIDSimilarityResponse;
 import app.nzyme.core.floorplans.FloorPlans;
+import app.nzyme.core.rest.responses.dot11.SignalWaterfallConfigurationResponse;
+import app.nzyme.core.rest.responses.dot11.SignalWaterfallResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.*;
 import app.nzyme.core.rest.responses.locations.BssidAccessPointResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.clients.ClientMonitoringConfigurationResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.clients.KnownClientDetailsResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.clients.KnownClientsListResponse;
 import app.nzyme.core.rest.responses.dot11.monitoring.configimport.*;
+import app.nzyme.core.taps.Tap;
+import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.TimeRangeFactory;
 import app.nzyme.core.util.Tools;
 import app.nzyme.core.rest.responses.dot11.monitoring.ssids.KnownNetworksBulkActionResponse;
@@ -74,6 +81,9 @@ import java.util.stream.Collectors;
 public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
 
     private static final int MAX_IMPORT_ENTRIES = 10_000;
+
+    private static final int SIGNAL_TRACK_SIMULATION_LIMIT = 250;
+    private static final int SIGNAL_TRACK_SIMULATION_HOURS = 8;
 
     private static final Logger LOG = LogManager.getLogger(Dot11MonitoredNetworksResource.class);
 
@@ -415,6 +425,7 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                 ssid.detectionConfigChannelSwitchBurstThreshold(),
                 ChannelSwitchMonitorRule.parse(ssid.detectionConfigChannelSwitchDisabledRules())
                         .stream().map(Enum::name).toList(),
+                SignalTrackConfigurationResponse.create(ssid.signalTrackDetectorConfig(), TrackDetector.DEFAULT_CONFIG),
                 nzyme.getDot11().findAllowedSimilarSSIDs(ssid.id()),
                 restrictedSSIDSubstrings,
                 ssid.createdAt(),
@@ -1339,6 +1350,206 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         }
 
         nzyme.getDot11().setSimilarSSIDMonitorConfiguration(ssid.get().id(), (int) req.threshold());
+
+        return Response.ok().build();
+    }
+
+    @GET
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/ssids/show/{uuid}/configuration/signaltracks/simulate")
+    @Operation(operationId = "simulateMonitoredNetworkSignalTracks", summary = "Simulate the signal track monitor",
+            description = "Runs the track detector with the given configuration over the signal that taps of the "
+                    + "tenant that the calling user can access recorded of the expected BSSIDs on the expected "
+                    + "channels of the monitored network in the last 8 hours, which is what the signal track "
+                    + "monitor looks at. Returns the number of tracks, how many of them were recorded at the "
+                    + "same time and if that raises an alert, for "
+                    + "each combination of BSSID, frequency and tap, next to the result of the configuration that "
+                    + "is set on the monitored network. At most 250 combinations are simulated, "
+                    + "and the track detector follows at most 50 tracks per combination. "
+                    + "Requires the dot11_monitoring_manage feature permission.",
+            externalDocs = @ExternalDocumentation(description = "Signal tracks in the Nzyme documentation",
+                    url = "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"))
+    @ApiResponse(responseCode = "200", description = "Simulation completed.",
+            content = @Content(schema = @Schema(implementation = SignalTrackSimulationResponse.class)))
+    @ApiResponse(responseCode = "400", description = "A configuration value is out of range.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Monitored network not found or not accessible by the calling user.", content = @Content)
+    public Response simulateSignalTracks(@Parameter(hidden = true) @Context SecurityContext sc,
+                                         @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID uuid,
+                                         @Parameter(description = "Frame threshold in percent, 1 to 100.") @QueryParam("frame_threshold") int frameThreshold,
+                                         @Parameter(description = "Gap threshold in dBm, 0 to 50.") @QueryParam("gap_threshold") int gapThreshold,
+                                         @Parameter(description = "Minimum duration in minutes, 1 to 240.") @QueryParam("minimum_duration") int minimumDuration) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(uuid);
+
+        if (ssid.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!entityAccessible(authenticatedUser, ssid.get())){
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        TrackDetectorConfig simulated = TrackDetectorConfig.create(frameThreshold, gapThreshold, minimumDuration);
+        if (!simulated.withinLimits()) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Map<UUID, Tap> taps = nzyme.getTapManager()
+                .findAllTapsOfTenant(ssid.get().organizationId(), ssid.get().tenantId())
+                .stream()
+                .collect(Collectors.toMap(Tap::uuid, tap -> tap));
+        List<UUID> accessibleTaps = nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(authenticatedUser, ssid.get().organizationId(), ssid.get().tenantId())
+                .stream()
+                .filter(taps::containsKey)
+                .toList();
+
+        TimeRange timeRange = TimeRangeFactory.eightHours();
+        List<Dot11.SignalTrackSource> sources = nzyme.getDot11().findSignalTrackSources(
+                ssid.get().ssid(),
+                nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(ssid.get().id())
+                        .stream().map(MonitoredBSSID::bssid).toList(),
+                nzyme.getDot11().findMonitoredChannelsOfMonitoredNetwork(ssid.get().id())
+                        .stream().map(channel -> (int) channel.frequency()).toList(),
+                timeRange,
+                accessibleTaps
+        );
+
+        List<SignalTrackSimulationSourceResponse> results = Lists.newArrayList();
+        for (Dot11.SignalTrackSource source : sources) {
+            if (results.size() >= SIGNAL_TRACK_SIMULATION_LIMIT) {
+                break;
+            }
+
+            Tap tap = taps.get(source.tapUuid());
+
+            TrackDetector.TrackDetectorHeatmapData heatmap = TrackDetector.toChartAxisMaps(
+                    nzyme.getDot11().getSSIDSignalStrengthWaterfall(
+                            source.bssid(), ssid.get().ssid(), source.frequency(), timeRange, tap.uuid()
+                    )
+            );
+
+            TrackDetection current = TrackDetector.detect(heatmap, ssid.get().signalTrackDetectorConfig());
+            TrackDetection simulation = TrackDetector.detect(heatmap, simulated);
+
+            results.add(SignalTrackSimulationSourceResponse.create(
+                    source.bssid(), source.frequency(), tap.uuid(), tap.name(), source.frames(), current, simulation
+            ));
+        }
+
+        return Response.ok(SignalTrackSimulationResponse.create(
+                results, sources.size(), SIGNAL_TRACK_SIMULATION_LIMIT, SIGNAL_TRACK_SIMULATION_HOURS,
+                TrackDetector.MAXIMUM_TRACKS
+        )).build();
+    }
+
+    @GET
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/ssids/show/{uuid}/configuration/signaltracks/simulate/waterfall")
+    @Operation(operationId = "simulateMonitoredNetworkSignalTrackWaterfall", summary = "Get signal waterfall of a simulated signal track monitor configuration",
+            description = "Returns the signal strength heatmap of one expected BSSID of the monitored network on one "
+                    + "of its expected channels, as one tap recorded it in the last 8 hours, together with the "
+                    + "signal tracks the track detector finds in it with the given configuration. This is the data "
+                    + "behind one row of the simulation. "
+                    + "Requires the dot11_monitoring_manage feature permission.",
+            externalDocs = @ExternalDocumentation(description = "Signal tracks in the Nzyme documentation",
+                    url = "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"))
+    @ApiResponse(responseCode = "200", description = "Waterfall data found.",
+            content = @Content(schema = @Schema(implementation = SignalWaterfallResponse.class)))
+    @ApiResponse(responseCode = "400", description = "A configuration value is out of range.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Monitored network or tap not found or not accessible by the calling user, or the BSSID or the frequency is not an expected one of the monitored network.", content = @Content)
+    public Response simulateSignalTrackWaterfall(@Parameter(hidden = true) @Context SecurityContext sc,
+                                                 @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID uuid,
+                                                 @Parameter(description = "Expected BSSID of the monitored network.") @QueryParam("bssid") @NotNull String bssid,
+                                                 @Parameter(description = "Frequency of an expected channel of the monitored network in MHz.") @QueryParam("frequency") int frequency,
+                                                 @Parameter(description = "Tap UUID.") @QueryParam("tap") @NotNull UUID tapUuid,
+                                                 @Parameter(description = "Frame threshold in percent, 1 to 100.") @QueryParam("frame_threshold") int frameThreshold,
+                                                 @Parameter(description = "Gap threshold in dBm, 0 to 50.") @QueryParam("gap_threshold") int gapThreshold,
+                                                 @Parameter(description = "Minimum duration in minutes, 1 to 240.") @QueryParam("minimum_duration") int minimumDuration) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(uuid);
+
+        if (ssid.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!entityAccessible(authenticatedUser, ssid.get())){
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        TrackDetectorConfig simulated = TrackDetectorConfig.create(frameThreshold, gapThreshold, minimumDuration);
+        if (!simulated.withinLimits()) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        boolean tapAccessible = nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(authenticatedUser, ssid.get().organizationId(), ssid.get().tenantId())
+                .contains(tapUuid);
+        Optional<MonitoredBSSID> monitoredBSSID = nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(ssid.get().id())
+                .stream()
+                .filter(expected -> expected.bssid().equalsIgnoreCase(bssid))
+                .findFirst();
+        boolean monitoredChannel = nzyme.getDot11().findMonitoredChannelsOfMonitoredNetwork(ssid.get().id())
+                .stream()
+                .anyMatch(channel -> channel.frequency() == frequency);
+
+        if (!tapAccessible || monitoredBSSID.isEmpty() || !monitoredChannel) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        TrackDetector.TrackDetectorHeatmapData heatmap = TrackDetector.toChartAxisMaps(
+                nzyme.getDot11().getSSIDSignalStrengthWaterfall(
+                        monitoredBSSID.get().bssid(), ssid.get().ssid(), frequency, TimeRangeFactory.eightHours(), tapUuid
+                )
+        );
+
+        return Response.ok(SignalWaterfallResponse.create(
+                heatmap,
+                TrackDetector.detect(heatmap, simulated),
+                SignalWaterfallConfigurationResponse.create(simulated, ssid.get().uuid(), null)
+        )).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/ssids/show/{uuid}/configuration/signaltracks")
+    @Operation(operationId = "updateMonitoredNetworkSignalTrackConfiguration", summary = "Update signal track monitor configuration",
+            description = "Sets the track detector configuration of the monitored network. It applies to all of "
+                    + "its expected BSSIDs on all expected channels and all taps. "
+                    + "Requires the dot11_monitoring_manage feature permission.",
+            externalDocs = @ExternalDocumentation(description = "Signal tracks in the Nzyme documentation",
+                    url = "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"))
+    @ApiResponse(responseCode = "200", description = "Configuration updated.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "A configuration value is out of range.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Monitored network not found or not accessible by the calling user.", content = @Content)
+    public Response setSignalTrackConfiguration(@Parameter(hidden = true) @Context SecurityContext sc,
+                                                @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID uuid,
+                                                @RequestBody(description = "Frame threshold, gap threshold and minimum duration.", required = true, content = @Content(mediaType = "application/json"))
+                                                @Valid UpdateSignalTrackNetworkMonitorConfiguration req) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(uuid);
+
+        if (ssid.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!entityAccessible(authenticatedUser, ssid.get())){
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        TrackDetectorConfig config = TrackDetectorConfig.create(
+                req.frameThreshold(), req.gapThreshold(), req.minimumDuration()
+        );
+        if (!config.withinLimits()) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        nzyme.getDot11().setSignalTrackMonitorConfiguration(ssid.get().id(), config);
+
+        nzyme.getDot11().bumpMonitoredSSIDUpdatedAt(ssid.get().id());
 
         return Response.ok().build();
     }

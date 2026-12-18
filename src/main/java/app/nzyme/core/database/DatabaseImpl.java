@@ -26,7 +26,6 @@ import app.nzyme.core.distributed.tasksqueue.postgres.PostgresTasksQueueEntryMap
 import app.nzyme.core.dot11.db.*;
 import app.nzyme.core.dot11.db.monitoring.*;
 import app.nzyme.core.dot11.db.monitoring.probereq.MonitoredProbeRequestEntryMapper;
-import app.nzyme.core.dot11.tracks.db.TrackDetectorConfigMapper;
 import app.nzyme.core.ethernet.arp.db.ARPStatisticsBucketMapper;
 import app.nzyme.core.ethernet.arp.db.ArpPacketEntryMapper;
 import app.nzyme.core.ethernet.dhcp.db.DHCPFingerprintExclusionEntryMapper;
@@ -260,7 +259,6 @@ public class DatabaseImpl implements Database {
                 .registerRowMapper(new DetectionAlertSearchEntryMapper())
                 .registerRowMapper(new DetectionAlertAttributeEntryMapper())
                 .registerRowMapper(new DetectionAlertTimelineEntryMapper())
-                .registerRowMapper(new TrackDetectorConfigMapper())
                 .registerRowMapper(new CustomBanditDescriptionMapper())
                 .registerRowMapper(new DiscoHistogramEntryMapper())
                 .registerRowMapper(new DiscoFrameEntryMapper())

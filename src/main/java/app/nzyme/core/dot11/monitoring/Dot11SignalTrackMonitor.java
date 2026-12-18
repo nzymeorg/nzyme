@@ -15,9 +15,8 @@ import app.nzyme.core.dot11.db.SignalTrackHistogramEntry;
 import app.nzyme.core.dot11.db.monitoring.MonitoredBSSID;
 import app.nzyme.core.dot11.db.monitoring.MonitoredChannel;
 import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
-import app.nzyme.core.dot11.tracks.Track;
+import app.nzyme.core.dot11.tracks.TrackDetection;
 import app.nzyme.core.dot11.tracks.TrackDetector;
-import app.nzyme.core.dot11.tracks.db.TrackDetectorConfig;
 import app.nzyme.core.periodicals.Periodical;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.TimeRangeFactory;
@@ -93,22 +92,11 @@ public class Dot11SignalTrackMonitor extends Periodical {
                     List<SignalTrackHistogramEntry> signals = nzyme.getDot11().getSSIDSignalStrengthWaterfall(
                             monitoredBSSID.bssid(), monitoredSSID.ssid(), (int) frequency.frequency(), timeRange, tap.uuid());
 
-                    TrackDetectorConfig config = nzyme.getDot11()
-                            .findCustomTrackDetectorConfiguration(
-                                    tap.organizationId(),
-                                    tap.uuid(),
-                                    monitoredBSSID.bssid(),
-                                    monitoredSSID.ssid(),
-                                    (int)frequency.frequency()
-                            )
-                            .orElse(TrackDetector.DEFAULT_CONFIG);
+                    TrackDetection detection = TrackDetector.detect(
+                            TrackDetector.toChartAxisMaps(signals), monitoredSSID.signalTrackDetectorConfig()
+                    );
 
-                    TrackDetector.TrackDetectorHeatmapData heatmap = TrackDetector.toChartAxisMaps(signals);
-                    TrackDetector td = new TrackDetector();
-                    List<Track> tracks = td.detect(heatmap.z(), heatmap.y(), config);
-
-                    if (tracks.size() > 1) {
-                        // Multiple tracks detected.
+                    if (detection.raisesAlert()) {
                         Map<String, String> attributes = Maps.newHashMap();
                         attributes.put("bssid", monitoredBSSID.bssid());
                         attributes.put("channel", String.valueOf(frequency.frequency()));
@@ -122,8 +110,11 @@ public class Dot11SignalTrackMonitor extends Periodical {
                                 AlertOrigin.tap(tap.uuid()),
                                 DetectionType.DOT11_MONITOR_SIGNAL_TRACK,
                                 Subsystem.DOT11,
-                                "Monitored network \"" + monitoredSSID.ssid() + "\" advertised " +
-                                        "with multiple signal tracks on channel \"" + frequency.frequency() + "\". " +
+                                "Monitored network \"" + monitoredSSID.ssid() + "\" advertised with " +
+                                        (detection.simultaneousTracks()
+                                                ? "multiple signal tracks at the same time"
+                                                : "more than " + TrackDetector.MAXIMUM_TRACKS + " signal tracks") +
+                                        " on channel \"" + frequency.frequency() + "\". " +
                                         "(Tap: \"" + tap.name() + "\")",
                                 attributes,
                                 Set.of("bssid", "channel", "tap_id")

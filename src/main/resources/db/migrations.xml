@@ -15632,4 +15632,22 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="move_dot11_track_detector_configuration_to_monitored_networks" author="lennartkoopmann">
+        <dropTable tableName="dot11_track_detector_configuration" />
+
+        <addColumn tableName="dot11_monitored_networks">
+            <column name="dconf_signal_track_frame_threshold" type="integer" defaultValueNumeric="10">
+                <constraints nullable="false" />
+            </column>
+
+            <column name="dconf_signal_track_gap_threshold" type="integer" defaultValueNumeric="4">
+                <constraints nullable="false" />
+            </column>
+
+            <column name="dconf_signal_track_minimum_duration" type="integer" defaultValueNumeric="10">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

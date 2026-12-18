@@ -118,6 +118,7 @@ import ChannelSwitchAnomalyDetailsPage from "./components/dot11/channelswitches/
 import ChannelSwitchSettingsPage from "./components/dot11/channelswitches/ChannelSwitchSettingsPage";
 import ChannelSwitchSignalPage from "./components/dot11/channelswitches/ChannelSwitchSignalPage";
 import ChannelSwitchConfigurationPage from "./components/dot11/monitoring/ChannelSwitchConfigurationPage";
+import SignalTrackConfigurationPage from "./components/dot11/monitoring/SignalTrackConfigurationPage";
 import ConfigureDiscoDetectionMethodPage
   from "./components/dot11/monitoring/disco/configuration/ConfigureDiscoDetectionMethodPage";
 import AuthenticationSettingsPage from "./components/system/authentication/management/AuthenticationSettingsPage";
@@ -926,6 +927,7 @@ function App() {
                                   <Route path={ApiRoutes.DOT11.MONITORING.DISCO.CONFIGURATION(':uuid')} element={<ConfigureDiscoDetectionMethodPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.SIMILAR_SSID_CONFIGURATION(':uuid')} element={<SimilarSSIDConfigurationPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.CHANNEL_SWITCH_CONFIGURATION(':uuid')} element={<ChannelSwitchConfigurationPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.SIGNAL_TRACK_CONFIGURATION(':uuid')} element={<SignalTrackConfigurationPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.RESTRICTED_SUBSTRINGS_CONFIGURATION(':uuid')} element={<RestrictedSubstringsConfigurationPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.CLIENTS_CONFIGURATION(':uuid')} element={<MonitoredClientsConfigurationPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.INDEX} element={<ProbeRequestsPage />}/>

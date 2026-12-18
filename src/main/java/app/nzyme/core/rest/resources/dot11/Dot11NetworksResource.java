@@ -13,14 +13,15 @@ import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.generic.ThreeColumnWithKeyHistogramOrderColumn;
 import app.nzyme.core.dot11.AccessPointSiblings;
 import app.nzyme.core.dot11.Dot11;
+import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
 import app.nzyme.core.dot11.db.*;
 import app.nzyme.core.dot11.tracks.Track;
+import app.nzyme.core.dot11.tracks.TrackDetection;
 import app.nzyme.core.dot11.tracks.TrackDetector;
 import app.nzyme.core.dot11.tracks.db.TrackDetectorConfig;
 import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.core.rest.TapDataHandlingResource;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
-import app.nzyme.core.rest.requests.UpdateTrackDetectorConfigurationRequest;
 import app.nzyme.core.rest.responses.dot11.*;
 import app.nzyme.core.rest.responses.shared.HistogramValueStructureResponse;
 import app.nzyme.core.rest.responses.shared.HistogramValueType;
@@ -564,6 +565,10 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                         DEFAULT_X_VALUES,
                         heatmap.y(),
                         null,
+                        null,
+                        null,
+                        null,
+                        null,
                         null
                 )
         ).build();
@@ -966,8 +971,10 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
     @Path("/bssids/show/{bssid}/ssids/show/{ssid}/frequencies/show/{frequency}/signal/waterfall")
     @Operation(operationId = "findDot11SsidSignalWaterfall", summary = "Get signal waterfall of an SSID",
             description = "Returns a signal strength heatmap of this SSID on one frequency, together with the signal "
-                    + "tracks the track detector found and the track detector configuration that was used. Exactly "
-                    + "one tap must be selected because signal strength is only comparable within a single tap.",
+                    + "tracks the track detector found, whether tracks were recorded at the same time, and the track "
+                    + "detector configuration that was used. That is the configuration of the monitored network the "
+                    + "BSSID is an expected BSSID of, or the default configuration. Exactly one tap must be selected because signal "
+                    + "strength is only comparable within a single tap.",
             externalDocs = @ExternalDocumentation(description = "Signal tracks in the Nzyme documentation",
                     url = "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"))
     @ApiResponse(responseCode = "200", description = "Waterfall data found.",
@@ -978,7 +985,8 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                                                @Parameter(description = "SSID name.") @PathParam("ssid") String ssid,
                                                @Parameter(description = "Frequency in MHz.") @PathParam("frequency") int frequency,
                                                @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
-                                               @Parameter(description = "UUID of exactly one tap to include.") @QueryParam("taps") String taps) {
+                                               @Parameter(description = "UUID of exactly one tap to include.") @QueryParam("taps") String taps,
+                                               @Parameter(description = "UUID of the monitored network to take the track detector configuration from, if the BSSID is an expected BSSID of several. Without it, or if it is not one of them, the oldest is used. Ignored for users who cannot manage WiFi monitoring.") @QueryParam("monitored_network") @Nullable UUID monitoredNetwork) {
         AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
         List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
@@ -987,89 +995,36 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
             return Response.status(Response.Status.BAD_REQUEST).build();
         }
 
-        // Track detector config. Pull related org from tap (access was checked above and count is 1)
+        // Access was checked above and count is 1.
         @SuppressWarnings("OptionalGetWithoutIsPresent")
         Tap tap = nzyme.getTapManager().findTap(tapUuids.get(0)).get();
-        TrackDetectorConfig config = nzyme.getDot11()
-                .findCustomTrackDetectorConfiguration(tap.organizationId(), tap.uuid(), bssid, ssid, frequency)
+
+        // Several monitored networks can expect the BSSID with this SSID. The oldest is used unless one is selected.
+        List<MonitoredSSID> networks = nzyme.getDot11()
+                .findMonitoredSSIDsOfBSSID(tap.organizationId(), tap.tenantId(), ssid, bssid);
+        boolean networksVisible = userHasPermission(authenticatedUser, "dot11_monitoring_manage");
+        Optional<MonitoredSSID> network = networks.stream()
+                .filter(n -> networksVisible && n.uuid().equals(monitoredNetwork))
+                .findFirst()
+                .or(() -> networks.stream().findFirst());
+        TrackDetectorConfig config = network.map(MonitoredSSID::signalTrackDetectorConfig)
                 .orElse(TrackDetector.DEFAULT_CONFIG);
 
-        List<SignalTrackHistogramEntry> signals = nzyme.getDot11().getSSIDSignalStrengthWaterfall(
-                bssid, ssid, frequency, timeRange, tap.uuid());
-
-        TrackDetector.TrackDetectorHeatmapData heatmap = TrackDetector.toChartAxisMaps(signals);
-
-        TrackDetector td = new TrackDetector();
-        List<SignalWaterfallTrackResponse> tracks = Lists.newArrayList();
-        for (Track track : td.detect(heatmap.z(), heatmap.y(), config)) {
-            tracks.add(SignalWaterfallTrackResponse.create(
-                    track.start(),
-                    track.end(),
-                    track.centerline(),
-                    track.minSignal(),
-                    track.maxSignal()
-            ));
-        }
-
-        return Response.ok(
-                SignalWaterfallResponse.create(
-                        heatmap.z(),
-                        DEFAULT_X_VALUES,
-                        heatmap.y(),
-                        tracks,
-                        SignalWaterfallConfigurationResponse.create(
-                                config.frameThreshold(),
-                                TrackDetector.DEFAULT_CONFIG.frameThreshold(),
-                                config.gapThreshold(),
-                                TrackDetector.DEFAULT_CONFIG.gapThreshold(),
-                                config.signalCenterlineJitter(),
-                                TrackDetector.DEFAULT_CONFIG.signalCenterlineJitter()
-                        )
-                )
-        ).build();
-    }
-
-    @PUT
-    @RESTSecured(PermissionLevel.ORGADMINISTRATOR)
-    @Path("/bssids/show/{bssid}/ssids/show/{ssid}/frequencies/show/{frequency}/signal/trackdetector/configuration")
-    @Operation(operationId = "updateDot11TrackDetectorConfiguration", summary = "Update track detector configuration",
-            description = "Stores a custom track detector configuration for this BSSID, SSID and frequency on the tap "
-                    + "referenced in the request body. The configuration replaces the built in defaults for signal "
-                    + "waterfall track detection. Requires organization administrator permissions.",
-            externalDocs = @ExternalDocumentation(description = "Signal tracks in the Nzyme documentation",
-                    url = "https://go.nzyme.org/wifi-network-monitoring-signal-tracks"))
-    @ApiResponse(responseCode = "200", description = "Configuration updated.", content = @Content)
-    @ApiResponse(responseCode = "401", description = "The referenced tap is not accessible by the calling user.", content = @Content)
-    public Response updateTrackDetectorConfig(@Parameter(hidden = true) @Context SecurityContext sc,
-                                              @Parameter(description = "BSSID MAC address.") @PathParam("bssid") String bssid,
-                                              @Parameter(description = "SSID name.") @PathParam("ssid") String ssid,
-                                              @Parameter(description = "Frequency in MHz.") @PathParam("frequency") int frequency,
-                                              @RequestBody(description = "Tap UUID and the frame threshold, gap "
-                                                      + "threshold and signal centerline jitter to use.", required = true, content = @Content(mediaType = "application/json"))
-                                              UpdateTrackDetectorConfigurationRequest req) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
-
-        // Check if user has access to this tap.
-        if (!nzyme.getTapManager().allTapUUIDsAccessibleByUser(authenticatedUser).contains(req.tapId())) {
-            return Response.status(Response.Status.UNAUTHORIZED).build();
-        }
-
-        // Known to exist because of permission check.
-        @SuppressWarnings("OptionalGetWithoutIsPresent")
-        Tap tap = nzyme.getTapManager().findTap(req.tapId()).get();
-
-        nzyme.getDot11().updateCustomTrackDetectorConfiguration(
-                tap.organizationId(),
-                tap.uuid(),
-                bssid,
-                ssid,
-                frequency,
-                (int) req.frameThreshold(),
-                (int)  req.gapThreshold(),
-                (int) req.signalCenterlineJitter()
+        TrackDetector.TrackDetectorHeatmapData heatmap = TrackDetector.toChartAxisMaps(
+                nzyme.getDot11().getSSIDSignalStrengthWaterfall(bssid, ssid, frequency, timeRange, tap.uuid())
         );
 
-        return Response.ok().build();
+        return Response.ok(SignalWaterfallResponse.create(
+                heatmap,
+                TrackDetector.detect(heatmap, config),
+                SignalWaterfallConfigurationResponse.create(
+                        config,
+                        networksVisible ? network.map(MonitoredSSID::uuid).orElse(null) : null,
+                        networksVisible
+                                ? networks.stream().map(SignalWaterfallMonitoredNetworkResponse::create).toList()
+                                : null
+                )
+        )).build();
     }
 
     @GET

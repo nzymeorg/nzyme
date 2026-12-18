@@ -1,6 +1,10 @@
 import React from "react";
 import {dot11FrequencyToChannel} from "../../../../util/Tools";
-import numeral from "numeral";
+import ApiRoutes from "../../../../util/ApiRoutes";
+import Dot11MacAddress from "../../../shared/context/macs/Dot11MacAddress";
+import PivotLink from "../../../shared/PivotLink";
+import TapLink from "../../../shared/taps/TapLink";
+import Channel from "../../../dot11/util/Channel";
 
 function MonitorSignalTrackAlertDetails(props) {
 
@@ -15,20 +19,29 @@ function MonitorSignalTrackAlertDetails(props) {
                 <h3>Details</h3>
                 <dl>
                   <dt>Affected BSSID</dt>
-                  <dd>{alert.attributes.bssid}</dd>
+                  <dd>
+                    <Dot11MacAddress href={ApiRoutes.DOT11.NETWORKS.BSSIDS.DETAILS(alert.attributes.bssid)}
+                                     address={alert.attributes.bssid}
+                                     suffixElement={
+                                       <PivotLink to={ApiRoutes.DOT11.NETWORKS.BSSIDS.TIMELIME(alert.attributes.bssid)}
+                                                  title="Timeline of this BSSID"
+                                                  className="ms-1 small"
+                                                  icon={true} />
+                                     } />
+                  </dd>
                   <dt>Affected Channel</dt>
                   <dd>
-                    {dot11FrequencyToChannel(alert.attributes.channel)}{' '}
-                    ({numeral(alert.attributes.channel).format("0,0")} MHz)
+                    <Channel channel={dot11FrequencyToChannel(alert.attributes.channel)}
+                             frequency={alert.attributes.channel} />
                   </dd>
                   <dt>Recorded by Tap</dt>
-                  <dd>{alert.attributes.tap_name}</dd>
+                  <dd><TapLink uuid={alert.attributes.tap_id} name={alert.attributes.tap_name} /></dd>
 
                   <p className="mb-0 mt-2">
-                    One of the monitored access points is transmitting on multiple signal tracks. This might suggest
-                    that an attacker is spoofing the station, resulting in signals with characteristics different from
-                    the legitimate station. Typically, these differences arise from the distinct physical locations of
-                    the attacker and the authentic station.
+                    One of the monitored access points was recorded with multiple signal tracks at the same time, or
+                    with more signal tracks than Nzyme follows. This might suggest that an attacker is spoofing the station, resulting in signals with
+                    characteristics different from the legitimate station. Typically, these differences arise from
+                    the distinct physical locations of the attacker and the authentic station.
                   </p>
                 </dl>
               </div>
@@ -45,11 +58,11 @@ function MonitorSignalTrackAlertDetails(props) {
                 </p>
 
                 <ul className="mb-0">
-                  <li>A sudden shift in the radio frequency environment can lead to the emergence of new tracks. Observe
-                    the signal track behavior over time to discern regular fluctuations in track activity.</li>
-                  <li>A station with adaptive transmission power can lead to the detection of new tracks.</li>
-                  <li>Relocating or modifying the configuration of the station can alter the signal characteristics and
-                    result in the emergence of new tracks.</li>
+                  <li>A station that sends some of its frames with another transmission power can be recorded with a
+                    second track.</li>
+                  <li>Strong reflections of the signal can be recorded as a second, weaker track.</li>
+                  <li>A signal that keeps switching between two strengths can be recorded as two tracks at the same
+                    time.</li>
                 </ul>
               </div>
             </div>
