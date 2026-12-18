@@ -54,6 +54,7 @@ public enum MetricExternalName {
     IDENTITY_SUCCESSOR_DETECTION_RUN_TIMER("identity_successor_detection_run_timer"),
     DEVICE_RECOGNITION_EVALUATION_RUN_TIMER("device_recognition_evaluation_run_timer"),
     DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER("device_recognition_vampire_alert_run_timer"),
+    ROUTER_DETECTION_RUN_TIMER("router_detection_run_timer"),
 
     GEOIP_CACHE_SIZE("geoip_cache_size"),
     CONTEXT_MAC_CACHE_SIZE("context_mac_cache_size"),

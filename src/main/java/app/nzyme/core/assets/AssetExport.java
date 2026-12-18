@@ -464,16 +464,17 @@ public class AssetExport {
     }
 
     private ResultIterable<Map<String, Object>> ipAddresses(Handle handle, AssetEntry asset, TimeRange timeRange) {
-        return handle.createQuery("SELECT host(address) AS address, source, MIN(first_seen) AS first_seen, " +
-                        "MAX(last_seen) AS last_seen FROM assets_ip_addresses WHERE asset_id = :asset_id " +
-                        "AND last_seen >= :from AND first_seen <= :to GROUP BY address, source " +
-                        "ORDER BY MAX(last_seen) DESC, address ASC, source ASC LIMIT :limit")
+        return handle.createQuery("SELECT host(i.address) AS address, i.source, " + AssetManager.ipAddressClaimed("i") +
+                        "AS claimed, MIN(i.first_seen) AS first_seen, MAX(i.last_seen) AS last_seen " +
+                        "FROM assets_ip_addresses AS i WHERE i.asset_id = :asset_id " +
+                        "AND i.last_seen >= :from AND i.first_seen <= :to GROUP BY i.asset_id, i.address, i.source " +
+                        "ORDER BY MAX(i.last_seen) DESC, i.address ASC, i.source ASC LIMIT :limit")
                 .bind("asset_id", asset.id())
                 .bind("from", timeRange.from())
                 .bind("to", timeRange.to())
                 .bind("limit", MAX_ROWS + 1)
                 .setFetchSize(FETCH_SIZE)
-                .map((rs, ctx) -> row(rs, "address", "source", "first_seen", "last_seen"));
+                .map((rs, ctx) -> row(rs, "address", "source", "claimed", "first_seen", "last_seen"));
     }
 
     private ResultIterable<Map<String, Object>> hostnames(Handle handle, AssetEntry asset, TimeRange timeRange) {

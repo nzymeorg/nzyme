@@ -47,6 +47,31 @@ public class AssetTags {
 
     private static final int BULK_DELETE_CHUNK = 5000;
 
+    public static final String MANAGED_REASON = "Managed by Nzyme.";
+
+    // Tags that only Nzyme assigns. A tag of a tenant that has the name of one becomes that tag.
+    public enum Managed {
+
+        ROUTER("router", "Forwards traffic of other devices.");
+
+        private final String tagName;
+        private final String description;
+
+        Managed(String tagName, String description) {
+            this.tagName = tagName;
+            this.description = description;
+        }
+
+        public String tagName() {
+            return tagName;
+        }
+
+        public String description() {
+            return description;
+        }
+
+    }
+
     private static final Map<String, String> SUGGESTED_TAGS = Maps.newLinkedHashMap();
 
     static {
@@ -103,7 +128,7 @@ public class AssetTags {
 
     public record Suggestions(List<Suggestion> suggestions, int limit, boolean truncated) { }
 
-    private record Target(long id, UUID uuid, String name) { }
+    private record Target(long id, UUID uuid, String name, boolean managed) { }
 
     private record ServedPort(long assetId, UUID assetUuid, String mac, String port, long sessions) { }
 
@@ -256,31 +281,36 @@ public class AssetTags {
         return nzyme.getDatabase().inTransaction(handle -> {
             List<Target> targets;
             if (selection.isChecked()) {
-                targets = handle.createQuery("SELECT t.id, t.uuid, t.name FROM assets_tags AS t " +
+                targets = handle.createQuery("SELECT t.id, t.uuid, t.name, t.managed FROM assets_tags AS t " +
                                 "WHERE t.organization_id = :organization_id AND t.tenant_id = :tenant_id " +
                                 "AND t.uuid IN (<uuids>) ORDER BY lower(t.name) ASC")
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bindList("uuids", selection.uuids())
                         .map((rs, ctx) -> new Target(rs.getLong("id"), UUID.fromString(rs.getString("uuid")),
-                                rs.getString("name")))
+                                rs.getString("name"), rs.getBoolean("managed")))
                         .list();
             } else {
                 FilterSqlFragment filterFragment = FilterSql.generate(selection.filters(), new AssetTagFilters());
-                targets = handle.createQuery("SELECT t.id, t.uuid, t.name FROM assets_tags AS t " +
+                targets = handle.createQuery("SELECT t.id, t.uuid, t.name, t.managed FROM assets_tags AS t " +
                                 "WHERE t.organization_id = :organization_id AND t.tenant_id = :tenant_id " +
                                 filterFragment.whereSql() + "ORDER BY lower(t.name) ASC")
                         .bind("organization_id", organizationId)
                         .bind("tenant_id", tenantId)
                         .bindMap(filterFragment.bindings())
                         .map((rs, ctx) -> new Target(rs.getLong("id"), UUID.fromString(rs.getString("uuid")),
-                                rs.getString("name")))
+                                rs.getString("name"), rs.getBoolean("managed")))
                         .list();
             }
 
             List<Long> free = Lists.newArrayList();
             List<BulkResult.Skipped> skipped = Lists.newArrayList();
             for (Target target : targets) {
+                if (target.managed()) {
+                    skipped.add(new BulkResult.Skipped(target.uuid(), target.name(), MANAGED_REASON));
+                    continue;
+                }
+
                 List<String> referencing = referencingPolicies(target.uuid(), policies);
                 if (referencing.isEmpty()) {
                     free.add(target.id());
@@ -342,6 +372,72 @@ public class AssetTags {
                         .bind("tag_id", tag.id())
                         .execute()
         );
+    }
+
+    // Makes the assets the only ones that carry the tag. The tag is created with the first asset that gets it.
+    public boolean assignManaged(Handle handle,
+                                 UUID organizationId,
+                                 UUID tenantId,
+                                 Managed managed,
+                                 Collection<Long> assetIds) {
+        Optional<Target> existing = handle.createQuery("SELECT t.id, t.uuid, t.name, t.managed FROM assets_tags AS t " +
+                        "WHERE t.organization_id = :organization_id AND t.tenant_id = :tenant_id " +
+                        "AND lower(t.name) = lower(:name)")
+                .bind("organization_id", organizationId)
+                .bind("tenant_id", tenantId)
+                .bind("name", managed.tagName())
+                .map((rs, ctx) -> new Target(rs.getLong("id"), UUID.fromString(rs.getString("uuid")),
+                        rs.getString("name"), rs.getBoolean("managed")))
+                .findOne();
+
+        if (existing.isEmpty() && assetIds.isEmpty()) {
+            return false;
+        }
+
+        long tagId;
+        if (existing.isEmpty()) {
+            tagId = handle.createQuery("INSERT INTO assets_tags(uuid, organization_id, tenant_id, name, " +
+                            "description, managed, created_at, updated_at) VALUES(:uuid, :organization_id, " +
+                            ":tenant_id, :name, :description, true, NOW(), NOW()) RETURNING id")
+                    .bind("uuid", UUID.randomUUID())
+                    .bind("organization_id", organizationId)
+                    .bind("tenant_id", tenantId)
+                    .bind("name", managed.tagName())
+                    .bind("description", managed.description())
+                    .mapTo(Long.class)
+                    .one();
+        } else {
+            tagId = existing.get().id();
+
+            if (!existing.get().managed()) {
+                handle.createUpdate("UPDATE assets_tags SET name = :name, description = :description, " +
+                                "managed = true, updated_at = NOW() WHERE id = :id")
+                        .bind("id", tagId)
+                        .bind("name", managed.tagName())
+                        .bind("description", managed.description())
+                        .execute();
+            }
+        }
+
+        String ids = "{" + Joiner.on(",").join(assetIds) + "}";
+
+        int removed = handle.createUpdate("DELETE FROM assets_tag_assignments WHERE tag_id = :tag_id " +
+                        "AND NOT (asset_id = ANY(:ids::bigint[]))")
+                .bind("tag_id", tagId)
+                .bind("ids", ids)
+                .execute();
+
+        int added = handle.createUpdate("INSERT INTO assets_tag_assignments(tag_id, asset_id, created_at) " +
+                        "SELECT :tag_id, a.id, NOW() FROM assets AS a WHERE a.id = ANY(:ids::bigint[]) " +
+                        "AND a.organization_id = :organization_id AND a.tenant_id = :tenant_id " +
+                        "ON CONFLICT (tag_id, asset_id) DO NOTHING")
+                .bind("tag_id", tagId)
+                .bind("ids", ids)
+                .bind("organization_id", organizationId)
+                .bind("tenant_id", tenantId)
+                .execute();
+
+        return removed > 0 || added > 0;
     }
 
     public List<AssetTag> findTagsOfAsset(long assetId) {
@@ -557,6 +653,7 @@ public class AssetTags {
                 UUID.fromString(rs.getString("tenant_id")),
                 rs.getString("name"),
                 rs.getString("description"),
+                rs.getBoolean("managed"),
                 rs.getLong("asset_count"),
                 new DateTime(rs.getTimestamp("created_at")),
                 new DateTime(rs.getTimestamp("updated_at"))

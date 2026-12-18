@@ -933,7 +933,8 @@ public class SegmentationResource extends TapDataHandlingResource {
 
         List<AssetTagResponse> tags = Lists.newArrayList();
         for (AssetTag tag : nzyme.getAssetsManager().tags().findAll(organizationId, tenantId)) {
-            tags.add(AssetTagResponse.create(tag.uuid(), tag.name(), tag.description(), tag.assetCount(),
+            tags.add(AssetTagResponse.create(tag.uuid(), tag.name(), tag.description(), tag.managed(),
+                    tag.assetCount(),
                     Collections.emptyList(), tag.createdAt(), tag.updatedAt()));
         }
 

@@ -114,7 +114,7 @@
     "description" : "Who is really behind a MAC address. Three detections run over the identity attributes of assets: duplicate MAC findings, where several directly attached TCP stacks used one address at the same time; identity change findings, where an established asset started presenting a different stack, hostname or behaviour and the old one stopped; and links between assets that are probably one device that moved to a new MAC address. Every detection has its own thresholds and alert switch, and exclusions by MAC address or vendor prefix.",
     "name" : "Asset Identity"
   }, {
-    "description" : "Labels on assets, like db-servers. An asset can have any number of tags. Tags group assets independent of where they are on the network and can be used as source or destination in segmentation policies.",
+    "description" : "Labels on assets, like db-servers. An asset can have any number of tags. Tags group assets independent of where they are on the network and can be used as source or destination in segmentation policies. The tag router is managed by Nzyme: it is on every asset that forwards traffic of other devices and cannot be changed, deleted, assigned or removed.",
     "name" : "Asset Tags"
   }, {
     "description" : "An asset is a device Nzyme detected in the monitored Ethernet traffic, identified by its MAC address. Nzyme builds this inventory passively and uses it to enrich MAC addresses with the hostnames and IP addresses of the asset, its DHCP fingerprints and when it was first and last seen.",
@@ -12400,7 +12400,7 @@
     },
     "/api/ethernet/assets" : {
       "get" : {
-        "description" : "Returns all assets that were seen in the time range, most recently seen first by default. Each asset carries its MAC address with OUI and context information, all known hostnames and IP addresses and its DHCP fingerprints. Results are paginated.",
+        "description" : "Returns all assets that were seen in the time range, most recently seen first by default. Each asset carries its MAC address with OUI and context information, all known hostnames, its IP addresses and its DHCP fingerprints. Only the IP addresses that the asset claimed by ARP or NDP are listed and matched by filters, unless the others are asked for. At most 100 IP addresses are listed per asset. Results are paginated.",
         "operationId" : "findAssets",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -12431,6 +12431,13 @@
           "name" : "filters",
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "Also list and filter by the IP addresses that an asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.",
+          "in" : "query",
+          "name" : "include_unclaimed_ip_addresses",
+          "schema" : {
+            "type" : "boolean"
           }
         }, {
           "description" : "Sorting column: mac, name, device, hostname, ip_address, tag, first_seen or last_seen. Columns with several values per asset sort by the first value listed. Assets without a value come last. Defaults to last_seen.",
@@ -12574,6 +12581,13 @@
           "name" : "filters",
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "Also list and filter by the IP addresses that an asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.",
+          "in" : "query",
+          "name" : "include_unclaimed_ip_addresses",
+          "schema" : {
+            "type" : "boolean"
           }
         }, {
           "description" : "Page size.",
@@ -14396,6 +14410,13 @@
           "name" : "filters",
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "Also list and filter by the IP addresses that an asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.",
+          "in" : "query",
+          "name" : "include_unclaimed_ip_addresses",
+          "schema" : {
+            "type" : "boolean"
           }
         }, {
           "description" : "Page size.",
@@ -16270,7 +16291,7 @@
     },
     "/api/ethernet/assets/show/{asset_id}/ip_addresses" : {
       "get" : {
-        "description" : "Returns all IP addresses the asset was seen with in the time range, most recently seen first by default. Each entry names the protocol the address was learned from and the network context entries the address falls into. Results are paginated.",
+        "description" : "Returns the IP addresses the asset claimed by ARP or NDP and was seen with in the time range, most recently seen first by default. The addresses it did not claim are left out unless they are asked for. Each entry names the protocol the address was learned from and the network context entries the address falls into. Results are paginated.",
         "operationId" : "findAssetIpAddresses",
         "parameters" : [ {
           "description" : "Asset UUID.",
@@ -16303,6 +16324,13 @@
           "name" : "time_range",
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "Also return the IP addresses that the asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.",
+          "in" : "query",
+          "name" : "include_unclaimed",
+          "schema" : {
+            "type" : "boolean"
           }
         }, {
           "description" : "Sorting column. Defaults to the time the address was last seen.",
@@ -17458,7 +17486,7 @@
     },
     "/api/ethernet/assets/tags/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
       "put" : {
-        "description" : "Deletes every tag of the tenant that matches the filters, not only the ones of one page, and removes it from all assets. A tag that a segmentation policy refers to is left alone and returned as skipped. Requires the ethernet_assets_manage feature permission.",
+        "description" : "Deletes every tag of the tenant that matches the filters, not only the ones of one page, and removes it from all assets. A tag that a segmentation policy refers to or that is managed by Nzyme is left alone and returned as skipped. Requires the ethernet_assets_manage feature permission.",
         "operationId" : "deleteFilteredAssetTags",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -17516,7 +17544,7 @@
     },
     "/api/ethernet/assets/tags/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
       "put" : {
-        "description" : "Deletes every tag in the list that belongs to the tenant and removes it from all assets. A tag that a segmentation policy refers to is left alone and returned as skipped. Unknown UUIDs are ignored. At most 250 UUIDs per call. Requires the ethernet_assets_manage feature permission.",
+        "description" : "Deletes every tag in the list that belongs to the tenant and removes it from all assets. A tag that a segmentation policy refers to or that is managed by Nzyme is left alone and returned as skipped. Unknown UUIDs are ignored. At most 250 UUIDs per call. Requires the ethernet_assets_manage feature permission.",
         "operationId" : "deleteAssetTags",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -17578,7 +17606,7 @@
     },
     "/api/ethernet/assets/tags/organization/{organization_id}/tenant/{tenant_id}/show/{uuid}" : {
       "delete" : {
-        "description" : "Removes the tag from all assets. A tag that segmentation policies refer to cannot be deleted.",
+        "description" : "Removes the tag from all assets. A tag that segmentation policies refer to or that is managed by Nzyme cannot be deleted.",
         "operationId" : "deleteAssetTag",
         "parameters" : [ {
           "description" : "Tag UUID.",
@@ -17623,7 +17651,7 @@
                 }
               }
             },
-            "description" : "Policies refer to the tag. The response names them."
+            "description" : "Policies refer to the tag or it is managed by Nzyme. The response carries the reason."
           },
           "404" : {
             "content" : {
@@ -17636,6 +17664,7 @@
         "tags" : [ "Asset Tags" ]
       },
       "put" : {
+        "description" : "A tag that is managed by Nzyme cannot be changed.",
         "operationId" : "updateAssetTag",
         "parameters" : [ {
           "description" : "Tag UUID.",
@@ -17689,7 +17718,7 @@
                 }
               }
             },
-            "description" : "Invalid name or description. The response carries the reason."
+            "description" : "Invalid name or description, or the tag is managed by Nzyme. The response carries the reason."
           },
           "404" : {
             "content" : {
@@ -17744,6 +17773,16 @@
               }
             },
             "description" : "Action applied. Nothing is ever skipped."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The tag is managed by Nzyme."
           },
           "404" : {
             "content" : {
@@ -17812,9 +17851,13 @@
           },
           "400" : {
             "content" : {
-              "application/json" : { }
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
             },
-            "description" : "Missing request body or more than 250 UUIDs."
+            "description" : "Missing request body, more than 250 UUIDs, or the tag is managed by Nzyme."
           },
           "404" : {
             "content" : {
@@ -17874,6 +17917,16 @@
             },
             "description" : "Tag removed from the asset."
           },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The tag is managed by Nzyme."
+          },
           "404" : {
             "content" : {
               "application/json" : { }
@@ -17929,6 +17982,16 @@
               "application/json" : { }
             },
             "description" : "Tag assigned. Also returned if the asset carried the tag already."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The tag is managed by Nzyme."
           },
           "404" : {
             "content" : {
@@ -50020,6 +50083,10 @@
           "address" : {
             "type" : "string"
           },
+          "claimed" : {
+            "type" : "boolean",
+            "description" : "If the asset claimed the address by ARP or NDP. An address that it did not claim was only seen as the source of traffic from its MAC address, like the addresses a router forwards for."
+          },
           "context" : {
             "type" : "array",
             "items" : {
@@ -50623,6 +50690,10 @@
           },
           "description" : {
             "type" : "string"
+          },
+          "managed" : {
+            "type" : "boolean",
+            "description" : "If Nzyme assigns the tag. A managed tag cannot be changed, deleted, assigned or removed."
           },
           "name" : {
             "type" : "string"

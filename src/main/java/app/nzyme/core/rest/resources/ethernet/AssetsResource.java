@@ -108,7 +108,9 @@ public class AssetsResource extends TapDataHandlingResource {
     @Operation(operationId = "findAssets", summary = "List assets of a tenant",
             description = "Returns all assets that were seen in the time range, most recently seen first by "
                     + "default. Each asset carries its MAC address with OUI and context information, all known "
-                    + "hostnames and IP addresses and its DHCP fingerprints. Results are paginated.")
+                    + "hostnames, its IP addresses and its DHCP fingerprints. Only the IP addresses that the asset "
+                    + "claimed by ARP or NDP are listed and matched by filters, unless the others are asked for. At "
+                    + "most 100 IP addresses are listed per asset. Results are paginated.")
     @ApiResponse(responseCode = "200", description = "Assets found.",
             content = @Content(schema = @Schema(implementation = AssetSummariesListResponse.class)))
     @ApiResponse(responseCode = "400", description = "Unknown sorting column or direction.", content = @Content)
@@ -118,6 +120,7 @@ public class AssetsResource extends TapDataHandlingResource {
                               @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
                               @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
                               @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
+                              @Parameter(description = "Also list and filter by the IP addresses that an asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.") @QueryParam("include_unclaimed_ip_addresses") boolean includeUnclaimedIpAddresses,
                               @Parameter(description = "Sorting column: mac, name, device, hostname, ip_address, tag, first_seen or last_seen. Columns with several values per asset sort by the first value listed. Assets without a value come last. Defaults to last_seen.") @QueryParam("order_column") @Nullable String orderColumnParam,
                               @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
                               @Parameter(description = "Page size.") @QueryParam("limit") int limit,
@@ -140,10 +143,12 @@ public class AssetsResource extends TapDataHandlingResource {
             }
         }
 
-        long total = nzyme.getAssetsManager().countAssets(timeRange, filters, organizationId, tenantId);
+        AssetManager.AddressScope addresses = addressScope(includeUnclaimedIpAddresses);
 
-        List<AssetEntry> page = nzyme.getAssetsManager()
-                .findAllAssets(organizationId, tenantId, timeRange, filters, limit, offset, orderColumn, orderDirection);
+        long total = nzyme.getAssetsManager().countAssets(timeRange, filters, addresses, organizationId, tenantId);
+
+        List<AssetEntry> page = nzyme.getAssetsManager().findAllAssets(organizationId, tenantId, timeRange, filters,
+                addresses, limit, offset, orderColumn, orderDirection);
 
         Map<Long, List<AssetTags.TagReference>> tags = nzyme.getAssetsManager().tags()
                 .findTagsOfAssets(page.stream().map(AssetEntry::id).toList());
@@ -233,6 +238,7 @@ public class AssetsResource extends TapDataHandlingResource {
                                  @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
                                  @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
                                  @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
+                                 @Parameter(description = "Also list and filter by the IP addresses that an asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.") @QueryParam("include_unclaimed_ip_addresses") boolean includeUnclaimedIpAddresses,
                                  @Parameter(description = "Page size.") @QueryParam("limit") int limit,
                                  @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
@@ -242,11 +248,13 @@ public class AssetsResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        long total = nzyme.getAssetsManager().countAssets(timeRange, filters, organizationId, tenantId);
+        AssetManager.AddressScope addresses = addressScope(includeUnclaimedIpAddresses);
+
+        long total = nzyme.getAssetsManager().countAssets(timeRange, filters, addresses, organizationId, tenantId);
 
         List<ThreeColumnTableHistogramValueResponse> columns = Lists.newArrayList();
         for (AssetEntry asset : nzyme.getAssetsManager()
-                .findAllAssets(organizationId, tenantId, timeRange, filters, limit,
+                .findAllAssets(organizationId, tenantId, timeRange, filters, addresses, limit,
                         offset, AssetManager.OrderColumn.FIRST_SEEN, OrderDirection.DESC)) {
             Optional<MacAddressContextEntry> context = nzyme.getContextService().findMacAddressContext(
                     asset.mac(),
@@ -298,6 +306,7 @@ public class AssetsResource extends TapDataHandlingResource {
                                               @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
                                               @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
                                               @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
+                                              @Parameter(description = "Also list and filter by the IP addresses that an asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.") @QueryParam("include_unclaimed_ip_addresses") boolean includeUnclaimedIpAddresses,
                                               @Parameter(description = "Page size.") @QueryParam("limit") int limit,
                                               @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
@@ -307,11 +316,14 @@ public class AssetsResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        long total = nzyme.getAssetsManager().countAllInactiveAssets(timeRange, filters, organizationId, tenantId);
+        AssetManager.AddressScope addresses = addressScope(includeUnclaimedIpAddresses);
+
+        long total = nzyme.getAssetsManager()
+                .countAllInactiveAssets(timeRange, filters, addresses, organizationId, tenantId);
 
         List<ThreeColumnTableHistogramValueResponse> columns = Lists.newArrayList();
         for (AssetEntry asset : nzyme.getAssetsManager()
-                .findAllInactiveAssets(organizationId, tenantId, timeRange, filters, limit,
+                .findAllInactiveAssets(organizationId, tenantId, timeRange, filters, addresses, limit,
                         offset, AssetManager.OrderColumn.LAST_SEEN, OrderDirection.DESC)) {
             Optional<MacAddressContextEntry> context = nzyme.getContextService().findMacAddressContext(
                     asset.mac(),
@@ -463,9 +475,10 @@ public class AssetsResource extends TapDataHandlingResource {
     @GET
     @Path("/show/{asset_id}/ip_addresses")
     @Operation(operationId = "findAssetIpAddresses", summary = "List IP addresses of an asset",
-            description = "Returns all IP addresses the asset was seen with in the time range, most recently seen "
-                    + "first by default. Each entry names the protocol the address was learned from and the "
-                    + "network context entries the address falls into. Results are paginated.")
+            description = "Returns the IP addresses the asset claimed by ARP or NDP and was seen with in the time "
+                    + "range, most recently seen first by default. The addresses it did not claim are left out "
+                    + "unless they are asked for. Each entry names the protocol the address was learned from and "
+                    + "the network context entries the address falls into. Results are paginated.")
     @ApiResponse(responseCode = "200", description = "IP addresses found.",
             content = @Content(schema = @Schema(implementation = AssetIpAddressesListResponse.class)))
     @ApiResponse(responseCode = "400", description = "Unknown sorting column or direction.", content = @Content)
@@ -475,6 +488,7 @@ public class AssetsResource extends TapDataHandlingResource {
                                 @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                 @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
                                 @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
+                                @Parameter(description = "Also return the IP addresses that the asset did not claim by ARP or NDP. Those were only seen as the source of traffic from its MAC address, like the addresses a router forwards for. Defaults to false.") @QueryParam("include_unclaimed") boolean includeUnclaimed,
                                 @Parameter(description = "Sorting column. Defaults to the time the address was last seen.") @QueryParam("order_column") @Nullable String orderColumnParam,
                                 @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
                                 @Parameter(description = "Page size.") @QueryParam("limit") int limit,
@@ -502,11 +516,13 @@ public class AssetsResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        long total = nzyme.getAssetsManager().countIpAddressesOfAsset(asset.get().id(), timeRange);
+        AssetManager.AddressScope scope = addressScope(includeUnclaimed);
+
+        long total = nzyme.getAssetsManager().countIpAddressesOfAsset(asset.get().id(), timeRange, scope);
 
         List<AssetIpAddressDetailsResponse> addresses = Lists.newArrayList();
-        for (AssetIpAddressEntry i : nzyme.getAssetsManager()
-                .findIpAddressesOfAsset(asset.get().id(), timeRange, limit, offset, orderColumn, orderDirection)) {
+        for (AssetIpAddressEntry i : nzyme.getAssetsManager().findIpAddressesOfAsset(asset.get().id(), timeRange,
+                scope, limit, offset, orderColumn, orderDirection)) {
             List<NetworkContextDetailsResponse> context =  Lists.newArrayList();
             for (NetworkContextEntry c : nzyme.getContextService()
                     .findNetworkContext(InetAddress.ofLiteral(i.address()), organizationId, tenantId)) {
@@ -525,6 +541,7 @@ public class AssetsResource extends TapDataHandlingResource {
                     i.uuid(),
                     i.address(),
                     i.source(),
+                    i.claimed(),
                     context,
                     i.firstSeen(),
                     i.lastSeen()
@@ -1601,6 +1618,10 @@ public class AssetsResource extends TapDataHandlingResource {
         }
 
         return names;
+    }
+
+    private static AssetManager.AddressScope addressScope(boolean includeUnclaimed) {
+        return includeUnclaimed ? AssetManager.AddressScope.ALL : AssetManager.AddressScope.CLAIMED;
     }
 
     @Nullable

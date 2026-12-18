@@ -18,6 +18,7 @@ export default function AssetIpAddressesTable(props) {
   const setOrderDirection = props.setOrderDirection;
   const orderDirection = props.orderDirection;
   const onDeleteIpAddress = props.onDeleteIpAddress;
+  const showClaimed = props.showClaimed;
 
   const columnSorting = (columnName) => {
     return <ColumnSorting thisColumn={columnName}
@@ -68,6 +69,7 @@ export default function AssetIpAddressesTable(props) {
             <th>Address {columnSorting("address")}</th>
             <th>Network</th>
             <th>Source {columnSorting("source")}</th>
+            {showClaimed ? <th>Claimed</th> : null}
             <th>First Seen {columnSorting("first_seen")}</th>
             <th>Last Seen {columnSorting("last_seen")}</th>
             <th>&nbsp;</th>
@@ -80,6 +82,8 @@ export default function AssetIpAddressesTable(props) {
                   <td>{address.address}</td>
                   <td>{ipAddressNetworkName(address)}</td>
                   <td><TransparentContextSource source={address.source}/></td>
+                  {showClaimed ?
+                    <td>{address.claimed ? "Yes" : <span className="text-muted">No</span>}</td> : null}
                   <td title={moment(address.first_seen).format()}>
                     {moment(address.first_seen).fromNow()}
                   </td>

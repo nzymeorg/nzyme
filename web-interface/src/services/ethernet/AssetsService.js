@@ -3,9 +3,9 @@ import {requestFilters} from "../../components/shared/filtering/FilterTree";
 
 export default class AssetsService {
 
-  findAllAssets(organizationId, tenantId, timeRange, orderColumn, orderDirection, filters, limit, offset, setAssets) {
+  findAllAssets(organizationId, tenantId, timeRange, orderColumn, orderDirection, filters, includeUnclaimedIpAddresses, limit, offset, setAssets) {
     RESTClient.get("/ethernet/assets", {
-      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, order_column: orderColumn, order_direction: orderDirection, filters: filters, limit: limit, offset: offset },
+      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, order_column: orderColumn, order_direction: orderDirection, filters: filters, include_unclaimed_ip_addresses: includeUnclaimedIpAddresses, limit: limit, offset: offset },
         (response) => setAssets(response.data)
     )
   }
@@ -17,16 +17,16 @@ export default class AssetsService {
     )
   }
 
-  getLatestAssetsHistogram(organizationId, tenantId, timeRange, filters, limit, offset, setHistogram) {
+  getLatestAssetsHistogram(organizationId, tenantId, timeRange, filters, includeUnclaimedIpAddresses, limit, offset, setHistogram) {
     RESTClient.get("/ethernet/assets/latest/histogram", {
-      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, limit: limit, offset: offset },
+      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, include_unclaimed_ip_addresses: includeUnclaimedIpAddresses, limit: limit, offset: offset },
       (response) => setHistogram(response.data)
     )
   }
 
-  getRecentlyDisappearedAssetsHistogram(organizationId, tenantId, timeRange, filters, limit, offset, setHistogram) {
+  getRecentlyDisappearedAssetsHistogram(organizationId, tenantId, timeRange, filters, includeUnclaimedIpAddresses, limit, offset, setHistogram) {
     RESTClient.get("/ethernet/assets/disappeared/histogram", {
-      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, limit: limit, offset: offset },
+      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, include_unclaimed_ip_addresses: includeUnclaimedIpAddresses, limit: limit, offset: offset },
       (response) => setHistogram(response.data)
     )
   }
@@ -48,9 +48,9 @@ export default class AssetsService {
     RESTClient.delete(`/ethernet/assets/show/${assetId}/hostnames/${hostnameId}/organization/${organizationId}/tenant/${tenantId}`, onSuccess)
   }
 
-  findAssetIpAddresses(assetId, organizationId, tenantId, timeRange, orderColumn, orderDirection, limit, offset, setIpAddresses) {
+  findAssetIpAddresses(assetId, organizationId, tenantId, timeRange, includeUnclaimed, orderColumn, orderDirection, limit, offset, setIpAddresses) {
     RESTClient.get(`/ethernet/assets/show/${assetId}/ip_addresses`, {
-      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, order_column: orderColumn, order_direction: orderDirection, limit: limit, offset: offset },
+      organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, include_unclaimed: includeUnclaimed, order_column: orderColumn, order_direction: orderDirection, limit: limit, offset: offset },
         (response) => setIpAddresses(response.data)
     )
   }

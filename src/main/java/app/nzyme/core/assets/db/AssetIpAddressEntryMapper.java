@@ -18,6 +18,7 @@ public class AssetIpAddressEntryMapper implements RowMapper<AssetIpAddressEntry>
                 UUID.fromString(rs.getString("uuid")),
                 rs.getString("address"),
                 rs.getString("source"),
+                rs.getBoolean("claimed"),
                 new DateTime(rs.getTimestamp("first_seen")),
                 new DateTime(rs.getTimestamp("last_seen"))
         );

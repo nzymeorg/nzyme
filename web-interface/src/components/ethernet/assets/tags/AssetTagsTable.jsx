@@ -22,7 +22,7 @@ const bulkActions = (bulk) => {
     label: "Delete",
     title: "Delete Tags",
     description: "Deletes tags and takes them off their assets. This cannot be undone. Tags that a segmentation " +
-      "policy refers to are skipped and not deleted.",
+      "policy refers to or that are managed by Nzyme are skipped and not deleted.",
     confirm: (what) => "Delete " + what,
     running: "Deleting ...",
     destructive: true,
@@ -42,7 +42,7 @@ export default function AssetTagsTable({tags, organizationId, tenantId, canEdit,
 
   const [expanded, setExpanded] = useState(null);
 
-  const selection = useRowSelection(tags ? tags.tags : []);
+  const selection = useRowSelection(tags ? tags.tags.filter((tag) => !tag.managed) : []);
 
   if (!tags) {
     return <LoadingSpinner />
@@ -102,11 +102,16 @@ export default function AssetTagsTable({tags, organizationId, tenantId, canEdit,
               <tr>
                 {bulk ?
                   <td>
-                    <input className="form-check-input" type="checkbox" checked={selection.selected.includes(tag.uuid)}
-                           onChange={() => selection.toggle(tag.uuid)} />
+                    {tag.managed ? null :
+                      <input className="form-check-input" type="checkbox" checked={selection.selected.includes(tag.uuid)}
+                             onChange={() => selection.toggle(tag.uuid)} />}
                   </td> : null}
                 <td>
                   <i className="fa-solid fa-tag text-muted"></i> {tag.name}{' '}
+                  {tag.managed ?
+                    <React.Fragment>
+                      <i className="fa-solid fa-lock text-muted" title="Managed by Nzyme"></i>{' '}
+                    </React.Fragment> : null}
                   <FilterValueIcon setFilters={setFilters} fields={filterFields} field="name" value={tag.name} />
                 </td>
                 <td>{tag.description ? tag.description : <span className="text-muted">n/a</span>}</td>
@@ -125,8 +130,13 @@ export default function AssetTagsTable({tags, organizationId, tenantId, canEdit,
                 <td title={moment(tag.updated_at).format()}>{moment(tag.updated_at).fromNow()}</td>
                 {canEdit ?
                   <td className="text-end text-nowrap">
-                    <Link to={ApiRoutes.ETHERNET.ASSETS.TAGS.EDIT(tag.uuid)}>Edit</Link>{' '}
-                    <a href="#" className="ms-2" onClick={(e) => onDelete(e, tag)}>Delete</a>
+                    {tag.managed ?
+                      <span className="text-muted">Managed by Nzyme</span>
+                      :
+                      <React.Fragment>
+                        <Link to={ApiRoutes.ETHERNET.ASSETS.TAGS.EDIT(tag.uuid)}>Edit</Link>{' '}
+                        <a href="#" className="ms-2" onClick={(e) => onDelete(e, tag)}>Delete</a>
+                      </React.Fragment>}
                   </td> : null}
               </tr>
               {expanded === tag.uuid ?
@@ -135,7 +145,7 @@ export default function AssetTagsTable({tags, organizationId, tenantId, canEdit,
                     <AssetTagAssets tag={tag}
                                     organizationId={organizationId}
                                     tenantId={tenantId}
-                                    canEdit={canEdit}
+                                    canEdit={canEdit && !tag.managed}
                                     onChange={onChange} />
                   </td>
                 </tr> : null}

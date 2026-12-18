@@ -13,16 +13,18 @@ public abstract class AssetIpAddressEntry {
     public abstract UUID uuid();
     public abstract String address();
     public abstract String source();
+    public abstract boolean claimed();
     public abstract DateTime firstSeen();
     public abstract DateTime lastSeen();
 
-    public static AssetIpAddressEntry create(long id, long assetId, UUID uuid, String address, String source, DateTime firstSeen, DateTime lastSeen) {
+    public static AssetIpAddressEntry create(long id, long assetId, UUID uuid, String address, String source, boolean claimed, DateTime firstSeen, DateTime lastSeen) {
         return builder()
                 .id(id)
                 .assetId(assetId)
                 .uuid(uuid)
                 .address(address)
                 .source(source)
+                .claimed(claimed)
                 .firstSeen(firstSeen)
                 .lastSeen(lastSeen)
                 .build();
@@ -43,6 +45,8 @@ public abstract class AssetIpAddressEntry {
         public abstract Builder address(String address);
 
         public abstract Builder source(String source);
+
+        public abstract Builder claimed(boolean claimed);
 
         public abstract Builder firstSeen(DateTime firstSeen);
 

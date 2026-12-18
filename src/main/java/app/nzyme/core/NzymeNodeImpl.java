@@ -20,6 +20,7 @@ package app.nzyme.core;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.assets.recognition.DeviceRecognitionThread;
+import app.nzyme.core.assets.routers.RouterDetectionThread;
 import app.nzyme.core.assets.AssetMonitor;
 import app.nzyme.core.ethernet.InternalAddressRewriteThread;
 import app.nzyme.core.assets.identity.AssetIdentityThread;
@@ -418,6 +419,7 @@ public class NzymeNodeImpl implements NzymeNode {
         periodicalManager.scheduleAtFixedRate(new AssetMonitor(this), 1, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new AssetIdentityThread(this), 2, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new DeviceRecognitionThread(this), 2, 1, TimeUnit.MINUTES);
+        periodicalManager.scheduleAtFixedRate(new RouterDetectionThread(this), 2, 10, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new MonitorsThread(this), 1, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new BeaconsThread(this), 1, 1, TimeUnit.MINUTES);
         periodicalManager.scheduleAtFixedRate(new ReconThread(this), 1, 1, TimeUnit.MINUTES);

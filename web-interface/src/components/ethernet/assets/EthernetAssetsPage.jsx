@@ -49,6 +49,12 @@ export default function EthernetAssetsPage() {
   }
 
   const [filters, setFilters] = useUrlFilters(ASSET_FILTER_FIELDS);
+  const [includeUnclaimedIpAddresses, setIncludeUnclaimedIpAddresses] = useState(false);
+
+  const applyIncludeUnclaimedIpAddresses = (value) => {
+    setPage(1);
+    setIncludeUnclaimedIpAddresses(value);
+  }
   const [monitorsReady, setMonitorsReady] = useState(false);
 
   useEffect(() => {
@@ -58,9 +64,9 @@ export default function EthernetAssetsPage() {
 
     setAssets(null);
     if (organizationId && tenantId) {
-      assetsService.findAllAssets(organizationId, tenantId, timeRange, orderColumn, orderDirection, filters, perPage, (page-1)*perPage, setAssets);
+      assetsService.findAllAssets(organizationId, tenantId, timeRange, orderColumn, orderDirection, filters, includeUnclaimedIpAddresses, perPage, (page-1)*perPage, setAssets);
     }
-  }, [organizationId, tenantId, timeRange, orderColumn, orderDirection, filters, page, revision, monitorsReady]);
+  }, [organizationId, tenantId, timeRange, orderColumn, orderDirection, filters, includeUnclaimedIpAddresses, page, revision, monitorsReady]);
 
   return (
       <React.Fragment>
@@ -101,6 +107,15 @@ export default function EthernetAssetsPage() {
                          monitorType="ETHERNET_ASSET"
                          onMonitorsReady={() => setMonitorsReady(true)}
                          onSaveAsMonitor={onSaveFiltersAsMonitor("ETHERNET_ASSET", organizationId, tenantId)} />
+
+                <div className="form-check mt-2">
+                  <input className="form-check-input" type="checkbox" id="assets-include-unclaimed-ip-addresses"
+                         checked={includeUnclaimedIpAddresses}
+                         onChange={(e) => applyIncludeUnclaimedIpAddresses(e.target.checked)} />
+                  <label className="form-check-label" htmlFor="assets-include-unclaimed-ip-addresses">
+                    Include IP addresses that an asset did not claim by ARP or NDP
+                  </label>
+                </div>
               </div>
             </div>
           </div>
@@ -116,6 +131,7 @@ export default function EthernetAssetsPage() {
                                          refreshAction={() => setRevision(new Date())} />
 
                   <LatestAssetsHistogram filters={filters}
+                                         includeUnclaimedIpAddresses={includeUnclaimedIpAddresses}
                                          setFilters={setFilters}
                                          timeRange={timeRange}
                                          revision={revision} />
@@ -131,6 +147,7 @@ export default function EthernetAssetsPage() {
                                          refreshAction={() => setRevision(new Date())} />
 
                   <DisappearedAssetsHistogram filters={filters}
+                                              includeUnclaimedIpAddresses={includeUnclaimedIpAddresses}
                                               setFilters={setFilters}
                                               timeRange={timeRange}
                                               revision={revision} />

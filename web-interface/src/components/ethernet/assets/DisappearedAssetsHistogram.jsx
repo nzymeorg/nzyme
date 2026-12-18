@@ -8,7 +8,7 @@ import {ASSET_FILTER_FIELDS} from "./AssetFilterFields";
 
 const assetsService = new AssetsService();
 
-export default function DisappearedAssetsHistogram({timeRange, filters, setFilters, revision}) {
+export default function DisappearedAssetsHistogram({timeRange, filters, includeUnclaimedIpAddresses, setFilters, revision}) {
 
   const [organizationId, tenantId] = useSelectedTenant();
 
@@ -17,8 +17,8 @@ export default function DisappearedAssetsHistogram({timeRange, filters, setFilte
 
   useEffect(() => {
     setHistogram(null);
-    assetsService.getRecentlyDisappearedAssetsHistogram(organizationId, tenantId, timeRange, filters, limit, 0, setHistogram);
-  }, [timeRange, filters, organizationId, tenantId, revision, limit]);
+    assetsService.getRecentlyDisappearedAssetsHistogram(organizationId, tenantId, timeRange, filters, includeUnclaimedIpAddresses, limit, 0, setHistogram);
+  }, [timeRange, filters, includeUnclaimedIpAddresses, organizationId, tenantId, revision, limit]);
 
   if (histogram === null) {
     return <GenericWidgetLoadingSpinner height={300}/>

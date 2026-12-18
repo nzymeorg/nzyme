@@ -10,6 +10,7 @@ import app.nzyme.core.assets.recognition.definitions.DeviceCategory;
 import app.nzyme.core.assets.recognition.definitions.DeviceDefinition;
 import app.nzyme.core.assets.recognition.definitions.DeviceDefinitions;
 import app.nzyme.core.assets.recognition.definitions.Observable;
+import app.nzyme.core.assets.routers.RouterEvidence;
 import jakarta.annotation.Nullable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -30,7 +31,6 @@ public class RecognitionEvaluator {
     private static final int CLAIM_MINUTES = 5;
     private static final int RECHECK_HOURS = 24;
     private static final int RECHECK_SPREAD_HOURS = 4;
-    private static final int FORWARDING_WINDOW_DAYS = 30;
     private static final int MAX_VALUES_PER_OBSERVABLE = 2000;
     private static final int MAX_MARKS_PER_RUN = 50_000;
     private static final long OVERRUN_MILLIS = 10_000;
@@ -330,7 +330,7 @@ public class RecognitionEvaluator {
         dimensions.add(AssetAttributeDimension.TCP_FINGERPRINT_FORWARDED.name());
         dimensions.add(AssetAttributeDimension.ROLE.name());
 
-        int maxWindow = FORWARDING_WINDOW_DAYS;
+        int maxWindow = RouterEvidence.WINDOW_DAYS;
         for (DeviceDefinition definition : catalog.definitions()) {
             maxWindow = Math.max(maxWindow, definition.evidenceWindowDays());
         }
@@ -359,7 +359,7 @@ public class RecognitionEvaluator {
                     String dimension = (String) row[1];
                     DateTime lastSeen = (DateTime) row[3];
 
-                    if (asset.seenWithin(lastSeen, FORWARDING_WINDOW_DAYS)) {
+                    if (asset.seenWithin(lastSeen, RouterEvidence.WINDOW_DAYS)) {
                         if (dimension.equals(AssetAttributeDimension.TCP_FINGERPRINT.name())) {
                             asset.nativeSessions((long) row[4]);
                         } else if (dimension.equals(AssetAttributeDimension.TCP_FINGERPRINT_FORWARDED.name())) {
@@ -375,6 +375,17 @@ public class RecognitionEvaluator {
                         asset.add(observable, (String) row[2], lastSeen);
                     }
                 });
+
+        handle.createQuery("SELECT a.mac, COUNT(DISTINCT i.address) AS unclaimed FROM assets AS a " +
+                        "JOIN assets_ip_addresses AS i ON i.asset_id = a.id " +
+                        "WHERE a.organization_id = :organization_id AND a.tenant_id = :tenant_id " +
+                        "AND a.mac = ANY(string_to_array(:macs, ',')) " +
+                        "AND " + RouterEvidence.unclaimedAddress("i", "a") + "GROUP BY a.mac")
+                .bind("organization_id", organizationId)
+                .bind("tenant_id", tenantId)
+                .bind("macs", String.join(",", macs))
+                .map((rs, ctx) -> Map.entry(rs.getString("mac"), rs.getLong("unclaimed")))
+                .forEach(row -> evidence.get(row.getKey()).unclaimedAddresses(row.getValue()));
 
         handle.createQuery("SELECT mac, hostname, last_seen FROM (SELECT a.mac, h.hostname, " +
                         "MAX(h.last_seen) AS last_seen, ROW_NUMBER() OVER (PARTITION BY a.mac " +

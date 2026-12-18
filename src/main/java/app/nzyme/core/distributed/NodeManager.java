@@ -464,6 +464,8 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.DEVICE_RECOGNITION_EVALUATION_RUN_TIMER));
             writeTimer(MetricExternalName.DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER));
+            writeTimer(MetricExternalName.ROUTER_DETECTION_RUN_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.ROUTER_DETECTION_RUN_TIMER));
 
             writeTimer(MetricExternalName.DASHBOARD_CONTENT_BUILD_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.DASHBOARD_CONTENT_BUILD_TIMER));

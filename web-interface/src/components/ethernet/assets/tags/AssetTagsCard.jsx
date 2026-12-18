@@ -39,7 +39,7 @@ export default function AssetTagsCard({asset, organizationId, tenantId, revision
     return <React.Fragment>{title}<LoadingSpinner /></React.Fragment>
   }
 
-  const available = allTags.filter((t) => !tags.some((own) => own.uuid === t.uuid));
+  const available = allTags.filter((t) => !t.managed && !tags.some((own) => own.uuid === t.uuid));
 
   const onRemove = (e, tag) => {
     e.preventDefault();
@@ -54,6 +54,18 @@ export default function AssetTagsCard({asset, organizationId, tenantId, revision
     }, (error) => {
       toast.error(apiErrorMessage(error, "Could not remove the tag."));
     });
+  }
+
+  const tagTitle = (tag) => {
+    const parts = [];
+    if (tag.description) {
+      parts.push(tag.description);
+    }
+    if (tag.managed) {
+      parts.push("Managed by Nzyme.");
+    }
+
+    return parts.length > 0 ? parts.join(" ") : undefined;
   }
 
   const formIsReady = () => {
@@ -114,9 +126,10 @@ export default function AssetTagsCard({asset, organizationId, tenantId, revision
           : tags.map((tag) => {
             return (
               <span className="badge bg-secondary me-1" style={{fontSize: "0.9em"}} key={tag.uuid}
-                    title={tag.description ? tag.description : undefined}>
+                    title={tagTitle(tag)}>
                 <i className="fa-solid fa-tag"></i> {tag.name}
-                {canEdit ?
+                {tag.managed ? <i className="fa-solid fa-lock ms-2"></i> : null}
+                {canEdit && !tag.managed ?
                   <a href="#" className="text-white ms-2" title="Remove" onClick={(e) => onRemove(e, tag)}>
                     <i className="fa-solid fa-xmark"></i>
                   </a> : null}

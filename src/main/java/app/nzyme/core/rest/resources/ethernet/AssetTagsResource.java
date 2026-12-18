@@ -52,7 +52,8 @@ import java.util.UUID;
 @RESTSecured(PermissionLevel.ANY)
 @Tag(name = "Asset Tags", description = "Labels on assets, like db-servers. An asset can have any number of tags. "
         + "Tags group assets independent of where they are on the network and can be used as source or "
-        + "destination in segmentation policies.")
+        + "destination in segmentation policies. The tag router is managed by Nzyme: it is on every asset that "
+        + "forwards traffic of other devices and cannot be changed, deleted, assigned or removed.")
 public class AssetTagsResource extends TapDataHandlingResource {
 
     private static final String MANAGE_PERMISSION = "ethernet_assets_manage";
@@ -73,6 +74,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
 
     private static Response notFound() {
         return Response.status(Response.Status.NOT_FOUND).build();
+    }
+
+    private static Response managed() {
+        return badRequest("The tag is managed by Nzyme and cannot be changed.");
     }
 
     private static int pageSize(int limit) {
@@ -267,9 +272,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
     @Path("/organization/{organization_id}/tenant/{tenant_id}/show/{uuid}")
     @Consumes(MediaType.APPLICATION_JSON)
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
-    @Operation(operationId = "updateAssetTag", summary = "Rename or describe an asset tag")
+    @Operation(operationId = "updateAssetTag", summary = "Rename or describe an asset tag",
+            description = "A tag that is managed by Nzyme cannot be changed.")
     @ApiResponse(responseCode = "200", description = "Tag updated.", content = @Content)
-    @ApiResponse(responseCode = "400", description = "Invalid name or description. The response carries the reason.",
+    @ApiResponse(responseCode = "400", description = "Invalid name or description, or the tag is managed by Nzyme. The response carries the reason.",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "Tag, organization or tenant not found, or not accessible by the calling user.", content = @Content)
     public Response update(@Parameter(hidden = true) @Context SecurityContext sc,
@@ -290,6 +296,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
             return badRequest("No tag passed.");
         }
 
+        if (tag.get().managed()) {
+            return managed();
+        }
+
         try {
             tags().update(tag.get(), req.name(), req.description());
         } catch (IllegalArgumentException e) {
@@ -305,8 +315,8 @@ public class AssetTagsResource extends TapDataHandlingResource {
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
     @Operation(operationId = "deleteAssetTags", summary = "Delete multiple asset tags",
             description = "Deletes every tag in the list that belongs to the tenant and removes it from all "
-                    + "assets. A tag that a segmentation policy refers to is left alone and returned as skipped. "
-                    + "Unknown UUIDs are ignored. At most 250 UUIDs per call. Requires the ethernet_assets_manage "
+                    + "assets. A tag that a segmentation policy refers to or that is managed by Nzyme is left alone "
+                    + "and returned as skipped. Unknown UUIDs are ignored. At most 250 UUIDs per call. Requires the ethernet_assets_manage "
                     + "feature permission.")
     @ApiResponse(responseCode = "200", description = "Action applied.",
             content = @Content(schema = @Schema(implementation = BulkActionResponse.class)))
@@ -337,8 +347,8 @@ public class AssetTagsResource extends TapDataHandlingResource {
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
     @Operation(operationId = "deleteFilteredAssetTags", summary = "Delete all matching asset tags",
             description = "Deletes every tag of the tenant that matches the filters, not only the ones of one "
-                    + "page, and removes it from all assets. A tag that a segmentation policy refers to is left "
-                    + "alone and returned as skipped. Requires the ethernet_assets_manage feature permission.")
+                    + "page, and removes it from all assets. A tag that a segmentation policy refers to or that is "
+                    + "managed by Nzyme is left alone and returned as skipped. Requires the ethernet_assets_manage feature permission.")
     @ApiResponse(responseCode = "200", description = "Action applied.",
             content = @Content(schema = @Schema(implementation = BulkActionResponse.class)))
     @ApiResponse(responseCode = "400", description = "Invalid filters.", content = @Content)
@@ -364,9 +374,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
     @Path("/organization/{organization_id}/tenant/{tenant_id}/show/{uuid}")
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
     @Operation(operationId = "deleteAssetTag", summary = "Delete an asset tag",
-            description = "Removes the tag from all assets. A tag that segmentation policies refer to cannot be deleted.")
+            description = "Removes the tag from all assets. A tag that segmentation policies refer to or that is "
+                    + "managed by Nzyme cannot be deleted.")
     @ApiResponse(responseCode = "200", description = "Tag deleted.", content = @Content)
-    @ApiResponse(responseCode = "400", description = "Policies refer to the tag. The response names them.",
+    @ApiResponse(responseCode = "400", description = "Policies refer to the tag or it is managed by Nzyme. The response carries the reason.",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "Tag, organization or tenant not found, or not accessible by the calling user.", content = @Content)
     public Response delete(@Parameter(hidden = true) @Context SecurityContext sc,
@@ -380,6 +391,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
         Optional<AssetTag> tag = tags().find(uuid, organizationId, tenantId);
         if (tag.isEmpty()) {
             return notFound();
+        }
+
+        if (tag.get().managed()) {
+            return managed();
         }
 
         List<String> referencing = AssetTags.referencingPolicies(uuid,
@@ -437,8 +452,8 @@ public class AssetTagsResource extends TapDataHandlingResource {
                     + "ethernet_assets_manage feature permission.")
     @ApiResponse(responseCode = "200", description = "Action applied. Nothing is ever skipped.",
             content = @Content(schema = @Schema(implementation = BulkActionResponse.class)))
-    @ApiResponse(responseCode = "400", description = "Missing request body or more than 250 UUIDs.",
-            content = @Content)
+    @ApiResponse(responseCode = "400", description = "Missing request body, more than 250 UUIDs, or the tag is managed by Nzyme.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404",
             description = "Tag, organization or tenant not found, or not accessible by the calling user.",
             content = @Content)
@@ -463,6 +478,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
             return Response.status(Response.Status.BAD_REQUEST).build();
         }
 
+        if (tag.get().managed()) {
+            return managed();
+        }
+
         int removed = tags().unassign(tag.get(), req.uuids());
         nzyme.getEthernet().segmentation().invalidateResolver(organizationId, tenantId);
 
@@ -477,6 +496,8 @@ public class AssetTagsResource extends TapDataHandlingResource {
                     + "itself stays. Requires the ethernet_assets_manage feature permission.")
     @ApiResponse(responseCode = "200", description = "Action applied. Nothing is ever skipped.",
             content = @Content(schema = @Schema(implementation = BulkActionResponse.class)))
+    @ApiResponse(responseCode = "400", description = "The tag is managed by Nzyme.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404",
             description = "Tag, organization or tenant not found, or not accessible by the calling user.",
             content = @Content)
@@ -494,6 +515,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
             return notFound();
         }
 
+        if (tag.get().managed()) {
+            return managed();
+        }
+
         int removed = tags().unassignAll(tag.get());
         nzyme.getEthernet().segmentation().invalidateResolver(organizationId, tenantId);
 
@@ -505,6 +530,8 @@ public class AssetTagsResource extends TapDataHandlingResource {
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
     @Operation(operationId = "assignAssetTag", summary = "Put a tag on an asset")
     @ApiResponse(responseCode = "200", description = "Tag assigned. Also returned if the asset carried the tag already.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The tag is managed by Nzyme.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "Tag, asset, organization or tenant not found, or not accessible by the calling user.", content = @Content)
     public Response assign(@Parameter(hidden = true) @Context SecurityContext sc,
                            @Parameter(description = "Tag UUID.") @PathParam("uuid") UUID uuid,
@@ -521,6 +548,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
             return notFound();
         }
 
+        if (tag.get().managed()) {
+            return managed();
+        }
+
         tags().assign(tag.get(), asset.get().id());
         nzyme.getEthernet().segmentation().invalidateResolver(organizationId, tenantId);
 
@@ -532,6 +563,8 @@ public class AssetTagsResource extends TapDataHandlingResource {
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
     @Operation(operationId = "unassignAssetTag", summary = "Take a tag off an asset")
     @ApiResponse(responseCode = "200", description = "Tag removed from the asset.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The tag is managed by Nzyme.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "Tag, asset, organization or tenant not found, or not accessible by the calling user.", content = @Content)
     public Response unassign(@Parameter(hidden = true) @Context SecurityContext sc,
                              @Parameter(description = "Tag UUID.") @PathParam("uuid") UUID uuid,
@@ -546,6 +579,10 @@ public class AssetTagsResource extends TapDataHandlingResource {
         Optional<AssetEntry> asset = nzyme.getAssetsManager().findAsset(assetId, organizationId, tenantId);
         if (tag.isEmpty() || asset.isEmpty()) {
             return notFound();
+        }
+
+        if (tag.get().managed()) {
+            return managed();
         }
 
         tags().unassign(tag.get(), asset.get().id());
@@ -581,7 +618,7 @@ public class AssetTagsResource extends TapDataHandlingResource {
     }
 
     private static AssetTagResponse response(AssetTag tag, List<Policy> policies) {
-        return AssetTagResponse.create(tag.uuid(), tag.name(), tag.description(), tag.assetCount(),
+        return AssetTagResponse.create(tag.uuid(), tag.name(), tag.description(), tag.managed(), tag.assetCount(),
                 AssetTags.referencingPolicies(tag.uuid(), policies), tag.createdAt(), tag.updatedAt());
     }
 

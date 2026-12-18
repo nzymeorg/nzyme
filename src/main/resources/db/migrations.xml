@@ -15650,4 +15650,12 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="add_assets_tags_managed" author="lennartkoopmann">
+        <addColumn tableName="assets_tags">
+            <column name="managed" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

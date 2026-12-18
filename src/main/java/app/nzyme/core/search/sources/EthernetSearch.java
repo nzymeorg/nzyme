@@ -1,5 +1,6 @@
 package app.nzyme.core.search.sources;
 
+import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.assets.AssetMdnsFilterSql;
 import app.nzyme.core.ethernet.spoofing.DhcpSpoofingDetector;
 import app.nzyme.core.ethernet.recon.ReconScanType;
@@ -103,9 +104,11 @@ public class EthernetSearch {
                     .mac("a.mac")
                     .uuid("a.uuid")
                     .custom("EXISTS (SELECT 1 FROM assets_ip_addresses i WHERE i.asset_id = a.id "
-                            + "AND i.address = :s_ip::inet)", SearchTerm.Kind.IP)
+                            + "AND i.address = :s_ip::inet AND " + AssetManager.ipAddressClaimed("i") + ")",
+                            SearchTerm.Kind.IP)
                     .custom("EXISTS (SELECT 1 FROM assets_ip_addresses i WHERE i.asset_id = a.id "
-                            + "AND i.address <<= :s_cidr::inet)", SearchTerm.Kind.CIDR)
+                            + "AND i.address <<= :s_cidr::inet AND " + AssetManager.ipAddressClaimed("i") + ")",
+                            SearchTerm.Kind.CIDR)
                     .custom("a.dhcp_fingerprint_initial = :s_lower OR a.dhcp_fingerprint_renew = :s_lower "
                             + "OR a.dhcp_fingerprint_reboot = :s_lower OR a.dhcp_fingerprint_rebind = :s_lower",
                             SearchTerm.Kind.HASH);
@@ -135,6 +138,7 @@ public class EthernetSearch {
                     + "AS hostnames, "
                     + "(SELECT string_agg(x.address, ', ') FROM (SELECT host(i.address) AS address "
                     + "FROM assets_ip_addresses i WHERE i.asset_id = a.id GROUP BY i.address "
+                    + "HAVING bool_or(i.source IN " + AssetManager.IP_ADDRESS_CLAIM_SOURCES_SQL + ") "
                     + "ORDER BY (host(i.address) = :s_raw) DESC, max(i.last_seen) DESC LIMIT 3) x) AS addresses, "
                     + mdns + " AS mdns, " + recognized + " AS recognized "
                     + "FROM assets a WHERE " + tenant("a") + " "

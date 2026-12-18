@@ -11,6 +11,7 @@ public record AssetTag(long id,
                        UUID tenantId,
                        String name,
                        @Nullable String description,
+                       boolean managed,
                        long assetCount,
                        DateTime createdAt,
                        DateTime updatedAt) { }

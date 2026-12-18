@@ -1,6 +1,7 @@
 package app.nzyme.core.assets.recognition;
 
 import app.nzyme.core.assets.recognition.definitions.Observable;
+import app.nzyme.core.assets.routers.RouterEvidence;
 import jakarta.annotation.Nullable;
 import org.joda.time.DateTime;
 
@@ -17,11 +18,10 @@ public class AssetEvidence {
     private final List<InetAddress> addresses = new ArrayList<>();
     private final Set<UUID> segments = new HashSet<>();
 
-    public static final long FORWARDING_MIN_SESSIONS = 100;
-
     private long gatewaySessions = 0;
     private long nativeSessions = 0;
     private long forwardedSessions = 0;
+    private long unclaimedAddresses = 0;
 
     public AssetEvidence(String mac, DateTime assetLastSeen) {
         this.mac = mac;
@@ -73,11 +73,14 @@ public class AssetEvidence {
         this.forwardedSessions += count;
     }
 
-    // A device that forwards for others carries their connections under its own MAC address, in both directions:
-    // what those ask for and serve says nothing about the device itself.
+    public void unclaimedAddresses(long count) {
+        this.unclaimedAddresses = count;
+    }
+
+    // What the connections under the MAC address of a device that forwards ask for and serve says nothing about
+    // the device itself.
     public boolean forwards() {
-        return Math.max(gatewaySessions, forwardedSessions) >= FORWARDING_MIN_SESSIONS
-                && Math.max(gatewaySessions, forwardedSessions) > nativeSessions;
+        return new RouterEvidence(gatewaySessions, forwardedSessions, nativeSessions, unclaimedAddresses).forwards();
     }
 
 }

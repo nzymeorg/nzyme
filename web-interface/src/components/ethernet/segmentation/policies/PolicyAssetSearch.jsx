@@ -44,7 +44,7 @@ export default function PolicyAssetSearch({organizationId, tenantId, onSelect, i
 
     setSearching(true);
     assetsService.findAllAssets(organizationId, tenantId, Presets.ALL_TIME, "last_seen", "DESC", filtersOf(query),
-      MAX_RESULTS, 0, (found) => {
+      false, MAX_RESULTS, 0, (found) => {
         setSearching(false);
         setAssets(found);
       });

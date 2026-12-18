@@ -40,6 +40,7 @@ import app.nzyme.core.assets.identity.IdentityChangeDetector;
 import app.nzyme.core.assets.identity.AssetSuccessorDetector;
 import app.nzyme.core.assets.recognition.RecognitionEvaluator;
 import app.nzyme.core.assets.recognition.VampireAlerts;
+import app.nzyme.core.assets.routers.RouterDetector;
 import app.nzyme.core.ethernet.spoofing.NameResolutionSpoofingDetector;
 import app.nzyme.core.bluetooth.sig.BluetoothSigService;
 import app.nzyme.core.context.ContextService;
@@ -192,6 +193,7 @@ public class MetricNames {
     public static final String IDENTITY_SUCCESSOR_DETECTION_RUN_TIMER = name(AssetSuccessorDetector.class, "detection-run-timing");
     public static final String DEVICE_RECOGNITION_EVALUATION_RUN_TIMER = name(RecognitionEvaluator.class, "evaluation-run-timing");
     public static final String DEVICE_RECOGNITION_VAMPIRE_ALERT_RUN_TIMER = name(VampireAlerts.class, "alert-run-timing");
+    public static final String ROUTER_DETECTION_RUN_TIMER = name(RouterDetector.class, "detection-run-timing");
     public static final String UAV_CONNECT_TYPE_LOOKUP_TIMING = name(Uav.class, "connect-type-lookup-timing");
 
     public static final String MONITOR_EXECUTION_TIMER_BASE = name(MonitorExecutionTaskHandler.class, "execution-timer-");

@@ -4,6 +4,7 @@ import app.nzyme.core.util.filters.FilterOperator;
 import app.nzyme.core.util.filters.GeneratedSql;
 import app.nzyme.core.util.filters.SqlFilterProvider;
 
+import static app.nzyme.core.util.filters.FilterSql.booleanMatch;
 import static app.nzyme.core.util.filters.FilterSql.numericMatch;
 import static app.nzyme.core.util.filters.FilterSql.stringMatch;
 
@@ -20,6 +21,8 @@ public class AssetTagFilters implements SqlFilterProvider {
                 return GeneratedSql.create(stringMatch(bindId, "t.description", operator), "");
             case "asset_count":
                 return GeneratedSql.create(numericMatch(bindId, ASSET_COUNT, operator), "");
+            case "is_managed":
+                return GeneratedSql.create(booleanMatch(bindId, "t.managed", operator), "");
             default:
                 throw new RuntimeException("Unknown field name [" + fieldName + "].");
         }

@@ -80,10 +80,15 @@ export default function EditAssetTagPage() {
                   {tag.policies && tag.policies.length > 0 ?
                     <p className="text-muted">Used by segmentation policies: {tag.policies.join(", ")}.</p> : null}
 
-                  <AssetTagForm name={tag.name}
-                                description={tag.description ? tag.description : ""}
-                                submitText="Save Tag"
-                                onSubmit={save} />
+                  {tag.managed ?
+                    <div className="alert alert-info mb-0">
+                      This tag is managed by Nzyme and cannot be changed.
+                    </div>
+                    :
+                    <AssetTagForm name={tag.name}
+                                  description={tag.description ? tag.description : ""}
+                                  submitText="Save Tag"
+                                  onSubmit={save} />}
                 </React.Fragment>
                 : <LoadingSpinner />}
             </div>

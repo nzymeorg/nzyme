@@ -55,6 +55,8 @@ function NodeTimers(props) {
             <TimerRow title="Identity Change Detection: Run per Tenant" timer={timers.identity_change_detection_run} /> : null}
           {timers.identity_successor_detection_run ?
             <TimerRow title="MAC Address Change Detection: Run per Tenant" timer={timers.identity_successor_detection_run} /> : null}
+          {timers.router_detection_run ?
+            <TimerRow title="Router Detection: Run per Tenant" timer={timers.router_detection_run} /> : null}
         </tbody>
       </table>
   )

@@ -51,7 +51,7 @@ public class AssetManager {
                 "AND rec.tenant_id = a.tenant_id AND rec.mac = a.mac AND rec.ended_at IS NULL " +
                 "ORDER BY " + DeviceRecognition.LISTED_ORDER + " LIMIT 1)"),
         HOSTNAME("MIN(h.hostname)"),
-        IP_ADDRESS("(SELECT o.address " + LISTED_IP_ADDRESSES + "LIMIT 1)"),
+        IP_ADDRESS(null),
         TAG("(SELECT MIN(lower(t.name)) FROM assets_tag_assignments AS asg " +
                 "JOIN assets_tags AS t ON t.id = asg.tag_id WHERE asg.asset_id = a.id)");
 
@@ -60,6 +60,18 @@ public class AssetManager {
         OrderColumn(String sql) {
             this.sql = sql;
         }
+
+        private String sql(AddressScope addresses) {
+            return this == IP_ADDRESS ? "(SELECT o.address " + listedIpAddresses(addresses) + "LIMIT 1)" : sql;
+        }
+
+    }
+
+    // Which of the addresses an asset was recorded with count as its addresses.
+    public enum AddressScope {
+
+        CLAIMED,
+        ALL
 
     }
 
@@ -154,10 +166,18 @@ public class AssetManager {
     }
     
     public long countAssets(TimeRange timeRange, Filters filters, UUID organizationId, UUID tenantId) {
+        return countAssets(timeRange, filters, AddressScope.CLAIMED, organizationId, tenantId);
+    }
+
+    public long countAssets(TimeRange timeRange,
+                            Filters filters,
+                            AddressScope addresses,
+                            UUID organizationId,
+                            UUID tenantId) {
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new AssetFilters());
 
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) FROM (SELECT a.id " + ASSET_JOINS + LIST_WHERE +
+                handle.createQuery("SELECT COUNT(*) FROM (SELECT a.id " + assetJoins(addresses) + LIST_WHERE +
                                 filterFragment.whereSql() + " " +
                                 "GROUP BY a.id HAVING TRUE " + filterFragment.havingSql() + ") AS filtered")
                         .bind("organization_id", organizationId)
@@ -195,21 +215,24 @@ public class AssetManager {
                                           UUID tenantId,
                                           TimeRange timeRange,
                                           Filters filters,
+                                          AddressScope addresses,
                                           int limit,
                                           int offset,
                                           OrderColumn orderColumn,
                                           OrderDirection orderDirection) {
-        return findAssets(organizationId, tenantId, timeRange, filters, "", limit, offset, orderColumn, orderDirection);
+        return findAssets(organizationId, tenantId, timeRange, filters, addresses, "", limit, offset, orderColumn,
+                orderDirection);
     }
 
     public long countAllInactiveAssets(TimeRange timeRange,
                                        Filters filters,
+                                       AddressScope addresses,
                                        UUID organizationId,
                                        UUID tenantId) {
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new AssetFilters());
 
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) FROM (SELECT a.id " + ASSET_JOINS + LIST_WHERE +
+                handle.createQuery("SELECT COUNT(*) FROM (SELECT a.id " + assetJoins(addresses) + LIST_WHERE +
                                 filterFragment.whereSql() + " AND " + INACTIVE_CONDITION + " " +
                                 "GROUP BY a.id HAVING TRUE " + filterFragment.havingSql() + ") AS filtered")
                         .bind("organization_id", organizationId)
@@ -226,18 +249,20 @@ public class AssetManager {
                                                   UUID tenantId,
                                                   TimeRange timeRange,
                                                   Filters filters,
+                                                  AddressScope addresses,
                                                   int limit,
                                                   int offset,
                                                   OrderColumn orderColumn,
                                                   OrderDirection orderDirection) {
-        return findAssets(organizationId, tenantId, timeRange, filters, " AND " + INACTIVE_CONDITION, limit, offset,
-                orderColumn, orderDirection);
+        return findAssets(organizationId, tenantId, timeRange, filters, addresses, " AND " + INACTIVE_CONDITION, limit,
+                offset, orderColumn, orderDirection);
     }
 
     private List<AssetEntry> findAssets(UUID organizationId,
                                         UUID tenantId,
                                         TimeRange timeRange,
                                         Filters filters,
+                                        AddressScope addresses,
                                         String condition,
                                         int limit,
                                         int offset,
@@ -246,7 +271,7 @@ public class AssetManager {
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new AssetFilters());
 
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT " + ASSET_COLUMNS + ASSET_JOINS + LIST_WHERE +
+                handle.createQuery("SELECT " + assetColumns(addresses) + assetJoins(addresses) + LIST_WHERE +
                                 filterFragment.whereSql() + condition + " " +
                                 "GROUP BY a.id HAVING TRUE " + filterFragment.havingSql() + " " +
                                 "ORDER BY <order_column> <order_direction> NULLS LAST, a.last_seen DESC, a.id ASC " +
@@ -257,7 +282,7 @@ public class AssetManager {
                         .bind("tr_to", timeRange.to())
                         .bind("limit", limit)
                         .bind("offset", offset)
-                        .define("order_column", orderColumn.sql)
+                        .define("order_column", orderColumn.sql(addresses))
                         .define("order_direction", orderDirection)
                         .bindMap(filterFragment.bindings())
                         .mapTo(AssetEntry.class)
@@ -304,7 +329,7 @@ public class AssetManager {
 
     public Optional<AssetEntry> findAsset(UUID uuid, UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT " + ASSET_COLUMNS + ASSET_JOINS +
+                handle.createQuery("SELECT " + CLAIMED_ASSET_COLUMNS + CLAIMED_ASSET_JOINS +
                                 "WHERE a.uuid = :uuid AND a.organization_id = :organization_id " +
                                 "AND a.tenant_id = :tenant_id " +
                                 "GROUP BY a.id")
@@ -318,7 +343,7 @@ public class AssetManager {
 
     public Optional<AssetEntry> findAssetByMac(String mac, UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT " + ASSET_COLUMNS + ASSET_JOINS +
+                handle.createQuery("SELECT " + CLAIMED_ASSET_COLUMNS + CLAIMED_ASSET_JOINS +
                                 "WHERE a.mac = :mac AND a.organization_id = :organization_id " +
                                 "AND a.tenant_id = :tenant_id " +
                                 "GROUP BY a.id")
@@ -401,7 +426,7 @@ public class AssetManager {
                                                   int limit,
                                                   int offset) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT " + ASSET_COLUMNS + ASSET_JOINS +
+                handle.createQuery("SELECT " + CLAIMED_ASSET_COLUMNS + CLAIMED_ASSET_JOINS +
                                 "WHERE a.id IN (SELECT used.asset_id FROM assets_ip_addresses AS used " +
                                 "WHERE used.address = :ip AND used.last_seen > :ip_activity_cutoff " +
                                 "AND " + ipAddressClaimed("used") + ") " +
@@ -678,10 +703,11 @@ public class AssetManager {
         );
     }
 
-    public long countIpAddressesOfAsset(long assetId, TimeRange timeRange) {
+    public long countIpAddressesOfAsset(long assetId, TimeRange timeRange, AddressScope addresses) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) FROM assets_ip_addresses " +
-                                "WHERE asset_id = :asset_id AND last_seen >= :tr_from AND last_seen <= :tr_to")
+                handle.createQuery("SELECT COUNT(*) FROM assets_ip_addresses AS i " +
+                                "WHERE i.asset_id = :asset_id AND i.last_seen >= :tr_from AND i.last_seen <= :tr_to " +
+                                (addresses == AddressScope.ALL ? "" : "AND " + ipAddressClaimed("i")))
                         .bind("asset_id", assetId)
                         .bind("tr_from", timeRange.from())
                         .bind("tr_to", timeRange.to())
@@ -692,13 +718,16 @@ public class AssetManager {
 
     public List<AssetIpAddressEntry> findIpAddressesOfAsset(long assetId,
                                                             TimeRange timeRange,
+                                                            AddressScope addresses,
                                                             int limit,
                                                             int offset,
                                                             IpAddressOrderColumn orderColumn,
                                                             OrderDirection orderDirection) {
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT * FROM assets_ip_addresses WHERE asset_id = :asset_id " +
-                                "AND last_seen >= :tr_from AND last_seen <= :tr_to " +
+                handle.createQuery("SELECT i.*, " + ipAddressClaimed("i") + "AS claimed " +
+                                "FROM assets_ip_addresses AS i WHERE i.asset_id = :asset_id " +
+                                "AND i.last_seen >= :tr_from AND i.last_seen <= :tr_to " +
+                                (addresses == AddressScope.ALL ? "" : "AND " + ipAddressClaimed("i")) +
                                 "ORDER BY <order_column> <order_direction> " +
                                 "LIMIT :limit OFFSET :offset")
                         .bind("asset_id", assetId)
@@ -742,21 +771,30 @@ public class AssetManager {
 
     public static final int MAX_LISTED_IP_ADDRESSES = 100;
 
-    private static final String LISTED_IP_ADDRESSES =
-            "FROM assets_ip_addresses AS o WHERE o.asset_id = a.id GROUP BY o.address " +
-                    "ORDER BY (o.address <<= 'fe80::/10'::inet OR o.address <<= '169.254.0.0/16'::inet), " +
-                    "MAX(o.last_seen) DESC, o.address ";
+    private static String listedIpAddresses(AddressScope addresses) {
+        return "FROM assets_ip_addresses AS o WHERE o.asset_id = a.id GROUP BY o.address " +
+                (addresses == AddressScope.ALL ? "" : "HAVING bool_or(o.source IN " + IP_ADDRESS_CLAIM_SOURCES_SQL + ") ") +
+                "ORDER BY (o.address <<= 'fe80::/10'::inet OR o.address <<= '169.254.0.0/16'::inet), " +
+                "MAX(o.last_seen) DESC, o.address ";
+    }
 
-    private static final String ASSET_COLUMNS =
-            "a.*, " + ACTIVE_CONDITION + " AS is_active, " +
-                    "COALESCE(array_agg(DISTINCT h.hostname) FILTER (WHERE h.hostname IS NOT NULL), '{}') AS hostnames, " +
-                    "ARRAY(SELECT host(o.address) " + LISTED_IP_ADDRESSES +
-                    "LIMIT " + MAX_LISTED_IP_ADDRESSES + ") AS ip_addresses ";
+    private static String assetColumns(AddressScope addresses) {
+        return "a.*, " + ACTIVE_CONDITION + " AS is_active, " +
+                "COALESCE(array_agg(DISTINCT h.hostname) FILTER (WHERE h.hostname IS NOT NULL), '{}') AS hostnames, " +
+                "ARRAY(SELECT host(o.address) " + listedIpAddresses(addresses) +
+                "LIMIT " + MAX_LISTED_IP_ADDRESSES + ") AS ip_addresses ";
+    }
 
-    private static final String ASSET_JOINS =
-            "FROM assets AS a " +
-                    "LEFT JOIN assets_hostnames AS h ON h.asset_id = a.id " +
-                    "LEFT JOIN assets_ip_addresses AS i ON i.asset_id = a.id ";
+    // The filters match the addresses of the join, so they match what is listed.
+    private static String assetJoins(AddressScope addresses) {
+        return "FROM assets AS a " +
+                "LEFT JOIN assets_hostnames AS h ON h.asset_id = a.id " +
+                "LEFT JOIN assets_ip_addresses AS i ON i.asset_id = a.id " +
+                (addresses == AddressScope.ALL ? "" : "AND " + ipAddressClaimed("i"));
+    }
+
+    private static final String CLAIMED_ASSET_COLUMNS = assetColumns(AddressScope.CLAIMED);
+    private static final String CLAIMED_ASSET_JOINS = assetJoins(AddressScope.CLAIMED);
 
     private static final String LIST_WHERE =
             "WHERE a.organization_id = :organization_id AND a.tenant_id = :tenant_id " +

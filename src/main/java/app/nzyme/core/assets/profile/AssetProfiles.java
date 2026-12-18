@@ -2,6 +2,7 @@ package app.nzyme.core.assets.profile;
 
 import app.nzyme.core.assets.recognition.db.RecognitionExclusionEntry;
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.detection.alerts.DetectionAlertService;
 import app.nzyme.core.ethernet.CIDR;
@@ -317,7 +318,7 @@ public class AssetProfiles {
             "UNION ALL SELECT 'HOSTNAME', h.first_seen, h.hostname, h.source FROM assets_hostnames AS h " +
             "WHERE h.asset_id = :asset_id " +
             "UNION ALL SELECT 'IP_ADDRESS', i.first_seen, host(i.address), i.source FROM assets_ip_addresses AS i " +
-            "WHERE i.asset_id = :asset_id " +
+            "WHERE i.asset_id = :asset_id AND " + AssetManager.ipAddressClaimed("i") +
             "UNION ALL SELECT 'ATTRIBUTE', at.first_seen, at.value, at.dimension FROM assets_attributes AS at " +
             "WHERE at.organization_id = :organization_id AND at.tenant_id = :tenant_id AND at.mac = :mac " +
             "AND at.dimension <> 'INBOUND_PORT_PROTOCOL' " +

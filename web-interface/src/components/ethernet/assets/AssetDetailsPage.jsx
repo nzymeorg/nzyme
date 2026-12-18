@@ -58,6 +58,7 @@ export default function AssetDetailsPage() {
   const [ipAddressesOrderDirection, setIpAddressesOrderDirection] = useState("DESC");
   const ipAddressesPerPage = 10;
   const [ipAddressesPage, setIpAddressesPage] = useState(1);
+  const [includeUnclaimedIpAddresses, setIncludeUnclaimedIpAddresses] = useState(false);
 
   const [rolesTimeRange, setRolesTimeRange] = useState(Presets.ALL_TIME);
 
@@ -107,13 +108,14 @@ export default function AssetDetailsPage() {
         organizationId,
         tenantId,
         ipAddressesTimeRange,
+        includeUnclaimedIpAddresses,
         ipAddressesOrderColumn,
         ipAddressesOrderDirection,
         ipAddressesPerPage,
         (ipAddressesPage-1)*ipAddressesPerPage,
         setIpAddresses
     );
-  }, [uuid, organizationId, tenantId, ipAddressesTimeRange, ipAddressesOrderColumn, ipAddressesOrderDirection, ipAddressesPage, revision])
+  }, [uuid, organizationId, tenantId, ipAddressesTimeRange, includeUnclaimedIpAddresses, ipAddressesOrderColumn, ipAddressesOrderDirection, ipAddressesPage, revision])
 
   const refresh = () => setRevision(new Date());
 
@@ -329,7 +331,20 @@ export default function AssetDetailsPage() {
                                        setTimeRange={setIpAddressesTimeRange}
                                        refreshAction={refresh} />
 
+                <div className="form-check mb-3">
+                  <input className="form-check-input" type="checkbox" id="asset-include-unclaimed-ip-addresses"
+                         checked={includeUnclaimedIpAddresses}
+                         onChange={(e) => {
+                           setIpAddressesPage(1);
+                           setIncludeUnclaimedIpAddresses(e.target.checked);
+                         }} />
+                  <label className="form-check-label" htmlFor="asset-include-unclaimed-ip-addresses">
+                    Include IP addresses that this asset did not claim by ARP or NDP
+                  </label>
+                </div>
+
                 <AssetIpAddressesTable addresses={ipAddresses}
+                                       showClaimed={includeUnclaimedIpAddresses}
                                        page={ipAddressesPage}
                                        setPage={setIpAddressesPage}
                                        perPage={ipAddressesPerPage}
