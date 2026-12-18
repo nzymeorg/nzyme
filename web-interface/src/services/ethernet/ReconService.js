@@ -59,6 +59,17 @@ export default class ReconService {
       successCallback);
   }
 
+  deleteScans(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/ethernet/recon/scans/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+      {uuids: uuids}, (response) => onDeleted(response.data.deleted_count));
+  }
+
+  deleteFilteredScans(organizationId, tenantId, taps, category, filters, timeRange, onDeleted) {
+    RESTClient.put(`/ethernet/recon/scans/organization/${organizationId}/tenant/${tenantId}/filtered/delete`,
+      {}, (response) => onDeleted(response.data.deleted_count), undefined,
+      {taps: tapsParameter(taps), category: category, filters: filters, time_range: timeRange});
+  }
+
   deleteAllScans(organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/recon/scans/organization/${organizationId}/tenant/${tenantId}`, successCallback);
   }

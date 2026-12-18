@@ -13,6 +13,7 @@ import {DNS_TUNNEL_FILTER_FIELDS} from "./DnsTunnelFilterFields";
 import DnsTunnelsTable from "./DnsTunnelsTable";
 import ActiveSpoofingFindingsHistogram from "../../spoofing/ActiveSpoofingFindingsHistogram";
 import {Presets} from "../../../shared/timerange/TimeRange";
+import {isBehindLastPage} from "../../segmentation/SegmentationBulkActions";
 
 const dnsTunnelsService = new DnsTunnelsService();
 
@@ -59,7 +60,14 @@ export default function DnsTunnelsPage() {
   useEffect(() => {
     setFindings(null);
     dnsTunnelsService.findAllFindings(
-      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage, setFindings
+      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.findings, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setFindings(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, revision]);
 
@@ -120,13 +128,11 @@ export default function DnsTunnelsPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="DNS Tunnels"
+                                     helpLink="https://go.nzyme.org/ethernet-dns-tunnels-findings"
                                      refreshAction={() => setRevision(new Date())} />
 
               <p className="text-muted">
-                Clients that looked up many distinct names under one registered domain, where the names look like
-                encoded data: high entropy, unusual length or unusual record types. A DNS tunnel moves data in the
-                names it asks for and in the replies it gets, and passes through any firewall that allows DNS.
-                The list covers findings that were active at any point in the selected time range.
+                The list covers DNS tunnel findings that were active at any point in the selected time range.
               </p>
 
               {findings ? <p className="mb-3"><strong>Total:</strong> {numeral(findings.total).format("0,0")}</p> : null}
@@ -140,7 +146,11 @@ export default function DnsTunnelsPage() {
                                orderDirection={orderDirection}
                                setOrderDirection={applyOrderDirection}
                                filterFields={DNS_TUNNEL_FILTER_FIELDS}
-                               setFilters={applyFilters} />
+                               setFilters={applyFilters}
+                               bulk={{
+                                 organizationId: organizationId, tenantId: tenantId, filters: filters, timeRange: timeRange,
+                                 onChanged: () => setRevision(new Date())
+                               }} />
             </div>
           </div>
         </div>

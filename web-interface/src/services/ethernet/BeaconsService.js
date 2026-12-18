@@ -89,6 +89,21 @@ export default class BeaconsService {
       + "&time_range=" + encodeURIComponent(JSON.stringify(timeRange)), {}, successCallback, errorCallback);
   }
 
+  classifySelectedBeacons(uuids, organizationId, tenantId, classification, onClassified) {
+    RESTClient.put(`/ethernet/beacons/organization/${organizationId}/tenant/${tenantId}/many/classify/${classification}`,
+      {uuids: uuids}, (response) => onClassified(response.data.updated_count));
+  }
+
+  deleteBeacons(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/ethernet/beacons/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+      {uuids: uuids}, (response) => onDeleted(response.data.deleted_count));
+  }
+
+  deleteFilteredBeacons(organizationId, tenantId, filters, timeRange, onDeleted) {
+    RESTClient.put(`/ethernet/beacons/organization/${organizationId}/tenant/${tenantId}/filtered/delete`,
+      {}, (response) => onDeleted(response.data.deleted_count), undefined, {filters: filters, time_range: timeRange});
+  }
+
   deleteAllBeacons(organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/beacons/organization/${organizationId}/tenant/${tenantId}`, successCallback);
   }

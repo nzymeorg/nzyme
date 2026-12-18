@@ -9993,6 +9993,67 @@
         "tags" : [ "Monitoring" ]
       }
     },
+    "/api/dot11/monitoring/ssids/show/{uuid}/clients/many/{action}" : {
+      "put" : {
+        "description" : "Applies one action to every known client in the list that belongs to the monitored network. APPROVE and IGNORE only apply to clients that are neither approved nor ignored, REVOKE only to approved and UNIGNORE only to ignored clients. DELETE removes the records, and a deleted client reappears as a new, unapproved client the next time it is observed. Clients the action does not apply to and unknown UUIDs are skipped. At most 250 UUIDs per call. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "applyToMonitoredNetworkKnownClients",
+        "parameters" : [ {
+          "description" : "Monitored network UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "APPROVE, REVOKE, IGNORE, UNIGNORE or DELETE. Case insensitive.",
+          "in" : "path",
+          "name" : "action",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the known clients.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/KnownNetworksBulkActionResponse"
+                }
+              }
+            },
+            "description" : "Action applied."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown action, missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Monitored network not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Approve, ignore or delete multiple known clients",
+        "tags" : [ "Monitoring" ]
+      }
+    },
     "/api/dot11/monitoring/ssids/show/{uuid}/clients/show/{client_uuid}" : {
       "delete" : {
         "description" : "Deletes the client record and resolves its alerts within a few minutes. The client reappears as a new, unapproved client the next time it connects to the network. Requires the dot11_monitoring_manage feature permission.",
@@ -18769,6 +18830,197 @@
         "tags" : [ "Beacons" ]
       }
     },
+    "/api/ethernet/beacons/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every beacon of the tenant that was active at any point inside the time range and matches the filters, not only the beacons of one page. Sources, check-ins and notes are deleted with a beacon. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredBeacons",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BeaconsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching beacons deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching beacons",
+        "tags" : [ "Beacons" ]
+      }
+    },
+    "/api/ethernet/beacons/organization/{organization_id}/tenant/{tenant_id}/many/classify/{classification}" : {
+      "put" : {
+        "description" : "Sets the classification of every beacon in the list that belongs to the tenant to UNKNOWN, BENIGN, SUSPICIOUS or MALICIOUS. Unknown UUIDs are skipped. Beacons that already have the classification are left untouched. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "classifyManyBeacons",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "New classification: UNKNOWN, BENIGN, SUSPICIOUS or MALICIOUS.",
+          "in" : "path",
+          "name" : "classification",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the beacons to classify.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BeaconBulkClassificationResponse"
+                }
+              }
+            },
+            "description" : "Beacons classified."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown classification, missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Classify multiple beacons",
+        "tags" : [ "Beacons" ]
+      }
+    },
+    "/api/ethernet/beacons/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every beacon in the list that belongs to the tenant. Unknown UUIDs are skipped. Sources, check-ins and notes are deleted with a beacon. A beacon is detected again under a new random name if the devices keep calling out. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteBeacons",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the beacons to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BeaconsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Beacons deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple beacons",
+        "tags" : [ "Beacons" ]
+      }
+    },
     "/api/ethernet/beacons/organization/{organization_id}/tenant/{tenant_id}/show/{beacon_uuid}" : {
       "delete" : {
         "description" : "Deletes a beacon with all of its sources and check-ins. The beacon is detected again under a new random name if the devices keep calling out. Requires the ethernet_monitoring_manage feature permission.",
@@ -21550,6 +21802,127 @@
           }
         },
         "summary" : "Update the DNS tunnel detection configuration of a tenant",
+        "tags" : [ "DNS Tunnels" ]
+      }
+    },
+    "/api/ethernet/dns/tunnels/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every finding of the tenant that was active at any point inside the time range and matches the filters, not only the DNS tunnel findings of one page. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredDnsTunnelFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DnsTunnelFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching DNS tunnel findings deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching DNS tunnel findings",
+        "tags" : [ "DNS Tunnels" ]
+      }
+    },
+    "/api/ethernet/dns/tunnels/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every finding in the list that belongs to the tenant. Unknown UUIDs are skipped. A finding is detected again if the client keeps querying the domain. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteDnsTunnelFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the DNS tunnel findings to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DnsTunnelFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "DNS tunnel findings deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple DNS tunnel findings",
         "tags" : [ "DNS Tunnels" ]
       }
     },
@@ -28708,6 +29081,147 @@
         "tags" : [ "Recon Scans" ]
       }
     },
+    "/api/ethernet/recon/scans/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every scan of the tenant that was active at any point inside the time range and matches the filters, not only the scans of one page. Only scans of the category and of the selected taps are deleted, and never scans that were only observed by taps the calling user cannot access. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredReconScans",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs. Only scans observed by at least one of these taps are deleted. Slow scans are built from the probe history of the whole tenant and are always included. Omit or pass * for all taps the user can access. An empty value selects no taps.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "SCANS or FINGERPRINTING. Defaults to SCANS.",
+          "in" : "query",
+          "name" : "category",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconScansDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching scans deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown category."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching scans",
+        "tags" : [ "Recon Scans" ]
+      }
+    },
+    "/api/ethernet/recon/scans/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every scan in the list that belongs to the tenant. Unknown UUIDs and scans that were only observed by taps the calling user cannot access are skipped. A scan is detected again if the device keeps probing. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteReconScans",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the scans to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReconScansDeletedResponse"
+                }
+              }
+            },
+            "description" : "Scans deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple scans",
+        "tags" : [ "Recon Scans" ]
+      }
+    },
     "/api/ethernet/recon/scans/organization/{organization_id}/tenant/{tenant_id}/show/{scan_uuid}" : {
       "delete" : {
         "description" : "Deletes a scan with all of its targets. The scan is detected again as a new scan if the device keeps probing. Requires the ethernet_monitoring_manage feature permission.",
@@ -32425,6 +32939,127 @@
         "tags" : [ "Spoofing: ARP" ]
       }
     },
+    "/api/ethernet/spoofing/arp/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every finding of the tenant that was active at any point inside the time range and matches the filters, not only the ARP poisoning findings of one page. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredArpSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching ARP poisoning findings deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching ARP poisoning findings",
+        "tags" : [ "Spoofing: ARP" ]
+      }
+    },
+    "/api/ethernet/spoofing/arp/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every finding in the list that belongs to the tenant. Unknown UUIDs are skipped. A finding is detected again if the device keeps claiming the address. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteArpSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the ARP poisoning findings to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "ARP poisoning findings deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple ARP poisoning findings",
+        "tags" : [ "Spoofing: ARP" ]
+      }
+    },
     "/api/ethernet/spoofing/arp/organization/{organization_id}/tenant/{tenant_id}/show/{finding_uuid}" : {
       "delete" : {
         "description" : "Deletes a finding with its victims. The finding is detected again as a new finding if the device keeps claiming the address. Requires the ethernet_monitoring_manage feature permission.",
@@ -32722,6 +33357,127 @@
         "tags" : [ "Spoofing: DHCP" ]
       }
     },
+    "/api/ethernet/spoofing/dhcp/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every finding of the tenant that was active at any point inside the time range and matches the filters, not only the DHCP spoofing findings of one page. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredDhcpSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching DHCP spoofing findings deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching DHCP spoofing findings",
+        "tags" : [ "Spoofing: DHCP" ]
+      }
+    },
+    "/api/ethernet/spoofing/dhcp/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every finding in the list that belongs to the tenant. Unknown UUIDs are skipped. A finding is detected again if the server keeps answering clients. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteDhcpSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the DHCP spoofing findings to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "DHCP spoofing findings deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple DHCP spoofing findings",
+        "tags" : [ "Spoofing: DHCP" ]
+      }
+    },
     "/api/ethernet/spoofing/dhcp/organization/{organization_id}/tenant/{tenant_id}/show/{finding_uuid}" : {
       "delete" : {
         "description" : "Deletes a finding with its victims. The finding is detected again as a new finding if the server keeps answering clients. To stop that, trust the server or create an exclusion. Requires the ethernet_monitoring_manage feature permission.",
@@ -32937,6 +33693,76 @@
           }
         },
         "summary" : "Restart the DHCP server learning period",
+        "tags" : [ "Spoofing: DHCP" ]
+      }
+    },
+    "/api/ethernet/spoofing/dhcp/servers/organization/{organization_id}/tenant/{tenant_id}/many/{action}" : {
+      "put" : {
+        "description" : "Applies one action to every server in the list that belongs to the tenant. TRUST only applies to untrusted servers and takes the configuration each hands out as its baseline. UNTRUST only applies to trusted servers. FORGET removes the servers and keeps their findings. Servers the action does not apply to and unknown UUIDs are skipped. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "applyToDhcpServers",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "TRUST, UNTRUST or FORGET. Case insensitive.",
+          "in" : "path",
+          "name" : "action",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the servers.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DhcpSpoofingServersBulkActionResponse"
+                }
+              }
+            },
+            "description" : "Action applied."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown action, missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Trust, untrust or forget multiple DHCP servers",
         "tags" : [ "Spoofing: DHCP" ]
       }
     },
@@ -33394,6 +34220,127 @@
           }
         },
         "summary" : "Delete all DNS spoofing findings of a tenant",
+        "tags" : [ "Spoofing: DNS" ]
+      }
+    },
+    "/api/ethernet/spoofing/dns/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every finding of the tenant that was active at any point inside the time range and matches the filters, not only the DNS spoofing findings of one page. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredDnsSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching DNS spoofing findings deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching DNS spoofing findings",
+        "tags" : [ "Spoofing: DNS" ]
+      }
+    },
+    "/api/ethernet/spoofing/dns/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every finding in the list that belongs to the tenant. Unknown UUIDs are skipped. A finding is detected again if the device keeps forging replies. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteDnsSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the DNS spoofing findings to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "DNS spoofing findings deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple DNS spoofing findings",
         "tags" : [ "Spoofing: DNS" ]
       }
     },
@@ -34206,6 +35153,127 @@
           }
         },
         "summary" : "Delete all name resolution poisoning findings of a tenant",
+        "tags" : [ "Spoofing: Name Resolution" ]
+      }
+    },
+    "/api/ethernet/spoofing/nameres/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every finding of the tenant that was active at any point inside the time range and matches the filters, not only the name resolution poisoning findings of one page. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredNameResolutionSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching name resolution poisoning findings deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching name resolution poisoning findings",
+        "tags" : [ "Spoofing: Name Resolution" ]
+      }
+    },
+    "/api/ethernet/spoofing/nameres/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every finding in the list that belongs to the tenant. Unknown UUIDs are skipped. A finding is detected again if the device keeps answering name queries. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "deleteNameResolutionSpoofingFindings",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the name resolution poisoning findings to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SpoofingFindingsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Name resolution poisoning findings deleted."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple name resolution poisoning findings",
         "tags" : [ "Spoofing: Name Resolution" ]
       }
     },
@@ -55138,6 +56206,16 @@
           "uuid" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }
+      },
+      "DhcpSpoofingServersBulkActionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "affected" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of servers the action was applied to."
           }
         }
       },

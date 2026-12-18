@@ -1,8 +1,12 @@
-import React from "react";
+import React, {useContext} from "react";
 import {Link} from "react-router-dom";
 import ApiRoutes from "../../util/ApiRoutes";
+import {UserContext} from "../../App";
+import {userHasPermission} from "../../util/Tools";
 
 export default function AlertSourceLink({alert}) {
+
+  const user = useContext(UserContext);
 
   const a = alert.attributes ? alert.attributes : {};
 
@@ -77,7 +81,7 @@ export default function AlertSourceLink({alert}) {
       return a.location_uuid ? link(ApiRoutes.LOCATIONS.DETAILS(a.location_uuid), "Location") : null;
     default:
       // WiFi alerts are raised for a monitored network.
-      return alert.dot11_monitored_network_id
+      return alert.dot11_monitored_network_id && userHasPermission(user, "dot11_monitoring_manage")
           ? link(ApiRoutes.DOT11.MONITORING.SSID_DETAILS(alert.dot11_monitored_network_id), "Network") : null;
   }
 

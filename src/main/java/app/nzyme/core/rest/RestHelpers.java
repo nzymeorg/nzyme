@@ -19,6 +19,7 @@ import app.nzyme.core.rest.responses.context.MacAddressTransparentHostnameRespon
 import app.nzyme.core.rest.responses.context.MacAddressTransparentIpAddressResponse;
 import app.nzyme.core.rest.responses.context.NetworkContextDetailsResponse;
 import app.nzyme.core.rest.responses.ethernet.*;
+import app.nzyme.core.rest.requests.UUIDListRequest;
 import com.google.common.collect.Lists;
 import com.google.common.net.InetAddresses;
 import jakarta.annotation.Nullable;
@@ -37,6 +38,10 @@ public class RestHelpers {
 
     public static final int DEFAULT_PAGE_SIZE = 25;
     public static final int MAX_PAGE_SIZE = 250;
+
+    public static boolean invalidUuidList(@Nullable UUIDListRequest req) {
+        return req == null || req.uuids() == null || req.uuids().size() > MAX_PAGE_SIZE || req.uuids().contains(null);
+    }
 
     public static int pageSize(int limit) {
         return limit <= 0 ? DEFAULT_PAGE_SIZE : Math.min(limit, MAX_PAGE_SIZE);

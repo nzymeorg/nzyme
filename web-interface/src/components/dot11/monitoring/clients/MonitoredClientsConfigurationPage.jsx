@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useContext, useEffect, useState} from "react";
 import {Link, useParams} from "react-router-dom";
 import Dot11Service from "../../../../services/Dot11Service";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
@@ -9,12 +9,16 @@ import Paginator from "../../../misc/Paginator";
 import MonitoredClientsTable from "./MonitoredClientsTable";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../util/UsePageTitle";
+import {UserContext} from "../../../../App";
+import {userHasPermission} from "../../../../util/Tools";
 
 const dot11Service = new Dot11Service();
 
 export default function MonitoredClientsConfigurationPage() {
 
   const { uuid } = useParams();
+
+  const user = useContext(UserContext);
 
   const [ssid, setSSID] = useState(null);
 
@@ -149,7 +153,8 @@ export default function MonitoredClientsConfigurationPage() {
               <div className="card-body">
                 <h3 style={{display: "inline-block"}}>Clients</h3>
 
-                <button className="btn btn-danger btn-sm float-end" onClick={onDeleteAll}>Delete All</button>
+                {userHasPermission(user, "dot11_monitoring_manage") ?
+                  <button className="btn btn-danger btn-sm float-end" onClick={onDeleteAll}>Delete All</button> : null}
                 <br style={{clear: "both"}}/>
 
                 <p>

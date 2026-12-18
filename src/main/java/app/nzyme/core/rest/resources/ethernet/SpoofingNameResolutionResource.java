@@ -16,6 +16,8 @@ import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.Bucketing;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.Filters;
+import app.nzyme.core.rest.requests.UUIDListRequest;
+import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
 import com.google.common.collect.Lists;
@@ -26,6 +28,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import jakarta.annotation.Nullable;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -215,6 +218,59 @@ public class SpoofingNameResolutionResource extends TapDataHandlingResource {
         spoofing.deleteNameResolutionFinding(findingUuid, organizationId, tenantId);
 
         return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/many/delete")
+    @Operation(operationId = "deleteNameResolutionSpoofingFindings", summary = "Delete multiple name resolution poisoning findings",
+            description = "Deletes every finding in the list that belongs to the tenant. Unknown UUIDs are skipped. "
+                    + "A finding is detected again if the device keeps answering name queries. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage "
+                    + "feature permission.")
+    @ApiResponse(responseCode = "200", description = "Name resolution poisoning findings deleted.",
+            content = @Content(schema = @Schema(implementation = SpoofingFindingsDeletedResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Missing request body or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteMany(@Parameter(hidden = true) @Context SecurityContext sc,
+                               @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                               @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                               @RequestBody(description = "The UUIDs of the name resolution poisoning findings to delete.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (RestHelpers.invalidUuidList(req)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        int deleted = nzyme.getEthernet().spoofing().deleteNameResolutionFindings(req.uuids(), organizationId, tenantId);
+
+        return Response.ok(SpoofingFindingsDeletedResponse.create(deleted)).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/filtered/delete")
+    @Operation(operationId = "deleteFilteredNameResolutionSpoofingFindings", summary = "Delete all matching name resolution poisoning findings",
+            description = "Deletes every finding of the tenant that was active at any point inside the time range "
+                    + "and matches the filters, not only the name resolution poisoning findings of one page. Requires the "
+                    + "ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Matching name resolution poisoning findings deleted.",
+            content = @Content(schema = @Schema(implementation = SpoofingFindingsDeletedResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteFiltered(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.") @QueryParam("filters") String filtersParameter,
+                                   @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        int deleted = nzyme.getEthernet().spoofing().deleteNameResolutionFindings(
+                parseFilters(filtersParameter, sc), parseTimeRangeQueryParameter(timeRangeParameter), organizationId, tenantId);
+
+        return Response.ok(SpoofingFindingsDeletedResponse.create(deleted)).build();
     }
 
     @DELETE

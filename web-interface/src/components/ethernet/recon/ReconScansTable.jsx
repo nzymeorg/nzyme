@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useContext} from "react";
 import {Link} from "react-router-dom";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import Paginator from "../../misc/Paginator";
@@ -11,9 +11,33 @@ import ReconScanType from "./ReconScanType";
 import L4Address from "../shared/L4Address";
 import EthernetMacAddress from "../../shared/context/macs/EthernetMacAddress";
 import FullCopyShortenedId from "../../shared/FullCopyShortenedId";
+import {UserContext} from "../../../App";
+import {userHasPermission} from "../../../util/Tools";
+import ReconService from "../../../services/ethernet/ReconService";
+import FindingsBulkActions from "../assets/identity/FindingsBulkActions";
+import useRowSelection from "../assets/identity/useRowSelection";
+import bulkDeleteAction from "../assets/identity/bulkDeleteAction";
+import {SelectAllRowsCell, SelectRowCell} from "../assets/identity/RowSelectionCells";
+
+const reconService = new ReconService();
 
 export default function ReconScansTable({scans, page, setPage, perPage, orderColumn, setOrderColumn,
-                                         orderDirection, setOrderDirection, filterFields, setFilters}) {
+                                         orderDirection, setOrderDirection, filterFields, setFilters,
+                                         bulk = undefined}) {
+
+  const user = useContext(UserContext);
+  const selection = useRowSelection(scans ? scans.scans : []);
+  const canManage = Boolean(bulk) && userHasPermission(user, "ethernet_monitoring_manage");
+
+  const deleteAction = bulkDeleteAction({
+    selection: selection,
+    noun: "scan",
+    consequence: "Each is detected again as a new scan if the device keeps probing.",
+    deleteSelected: (uuids, onDeleted) => reconService.deleteScans(uuids, bulk.organizationId, bulk.tenantId, onDeleted),
+    deleteMatching: (onDeleted) => reconService.deleteFilteredScans(
+      bulk.organizationId, bulk.tenantId, bulk.taps, "SCANS", bulk.filters, bulk.timeRange, onDeleted),
+    onDeleted: () => bulk.onChanged()
+  });
 
   if (!scans) {
     return <LoadingSpinner />
@@ -52,9 +76,18 @@ export default function ReconScansTable({scans, page, setPage, perPage, orderCol
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length}
+                               matchingCount={scans.total}
+                               noun="scan"
+                               actions={[deleteAction]} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>ID</th>
           <th>Type {columnSorting("type")}</th>
           <th>Scanner {columnSorting("source_address")}</th>
@@ -70,6 +103,7 @@ export default function ReconScansTable({scans, page, setPage, perPage, orderCol
         {scans.scans.map((s) => {
           return (
             <tr key={s.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={s.uuid} /> : null}
               <td>
                 <Link to={ApiRoutes.ETHERNET.RECON.SCANS.DETAILS(s.uuid)}>
                   <FullCopyShortenedId value={s.uuid} />

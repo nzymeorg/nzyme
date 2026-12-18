@@ -19,6 +19,7 @@ import {Presets} from "../../shared/timerange/TimeRange";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
 import {dhcpSpoofingProtocolToName, dhcpSpoofingServerNoun} from "./DhcpSpoofingProtocol";
+import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
 
 const spoofingService = new SpoofingService();
 
@@ -83,7 +84,14 @@ export default function DhcpSpoofingPage() {
   useEffect(() => {
     setFindings(null);
     spoofingService.findAllDhcpFindings(
-      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage, setFindings
+      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.findings, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setFindings(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, revision]);
 
@@ -223,7 +231,11 @@ export default function DhcpSpoofingPage() {
                                  orderDirection={orderDirection}
                                  setOrderDirection={applyOrderDirection}
                                  filterFields={DHCP_SPOOFING_FILTER_FIELDS}
-                                 setFilters={applyFilters} />
+                                 setFilters={applyFilters}
+                                 bulk={{
+                                   organizationId: organizationId, tenantId: tenantId, filters: filters, timeRange: timeRange,
+                                   onChanged: () => setRevision(new Date())
+                                 }} />
             </div>
           </div>
         </div>

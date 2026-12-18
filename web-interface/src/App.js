@@ -913,24 +913,26 @@ function App() {
                               { /* 802.11. */ }
                               <Route element={<ProtectedRoute execute={userHasSubsystem(userInformation, "dot11")} />}>
                                 { /* 802.11/Monitoring. */ }
-                                <Route path={ApiRoutes.DOT11.MONITORING.INDEX} element={<Dot11MonitoringPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.CREATE} element={<CreateMonitoredNetworkPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(':uuid')} element={<MonitoredNetworkDetailsPage/>} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.CONFIGURATION_IMPORT(':uuid')} element={<MonitoredNetworkConfigurationImportPage/>} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX} element={<BanditsPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.BUILTIN_DETAILS(':id')} element={<BuiltinBanditDetailsPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.CREATE} element={<CreateCustomBanditPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.CUSTOM_DETAILS(':id')} element={<CustomBanditDetailsPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.EDIT(':id')} element={<EditCustomBanditPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.DISCO.CONFIGURATION(':uuid')} element={<ConfigureDiscoDetectionMethodPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.SIMILAR_SSID_CONFIGURATION(':uuid')} element={<SimilarSSIDConfigurationPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.CHANNEL_SWITCH_CONFIGURATION(':uuid')} element={<ChannelSwitchConfigurationPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.RESTRICTED_SUBSTRINGS_CONFIGURATION(':uuid')} element={<RestrictedSubstringsConfigurationPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.CLIENTS_CONFIGURATION(':uuid')} element={<MonitoredClientsConfigurationPage />} />
-                                <Route path={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.INDEX} element={<ProbeRequestsPage />}/>
-                                <Route path={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.CREATE} element={<CreateProbeRequestPage />}/>
-                                <Route path={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.EDIT(':id')} element={<EditProbeRequestPage />}/>
-                                <Route path={ApiRoutes.DOT11.MONITORING.SSIDS.INDEX} element={<SSIDMonitoringPage />}/>
+                                <Route element={<ProtectedRoute execute={userHasPermission(userInformation, "dot11_monitoring_manage")} />}>
+                                  <Route path={ApiRoutes.DOT11.MONITORING.INDEX} element={<Dot11MonitoringPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.CREATE} element={<CreateMonitoredNetworkPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(':uuid')} element={<MonitoredNetworkDetailsPage/>} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.CONFIGURATION_IMPORT(':uuid')} element={<MonitoredNetworkConfigurationImportPage/>} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX} element={<BanditsPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.BUILTIN_DETAILS(':id')} element={<BuiltinBanditDetailsPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.CREATE} element={<CreateCustomBanditPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.CUSTOM_DETAILS(':id')} element={<CustomBanditDetailsPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.EDIT(':id')} element={<EditCustomBanditPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.DISCO.CONFIGURATION(':uuid')} element={<ConfigureDiscoDetectionMethodPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.SIMILAR_SSID_CONFIGURATION(':uuid')} element={<SimilarSSIDConfigurationPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.CHANNEL_SWITCH_CONFIGURATION(':uuid')} element={<ChannelSwitchConfigurationPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.RESTRICTED_SUBSTRINGS_CONFIGURATION(':uuid')} element={<RestrictedSubstringsConfigurationPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.CLIENTS_CONFIGURATION(':uuid')} element={<MonitoredClientsConfigurationPage />} />
+                                  <Route path={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.INDEX} element={<ProbeRequestsPage />}/>
+                                  <Route path={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.CREATE} element={<CreateProbeRequestPage />}/>
+                                  <Route path={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.EDIT(':id')} element={<EditProbeRequestPage />}/>
+                                  <Route path={ApiRoutes.DOT11.MONITORING.SSIDS.INDEX} element={<SSIDMonitoringPage />}/>
+                                </Route>
                                 <Route path={ApiRoutes.DOT11.MONITORING.MONITORS.INDEX} element={<Dot11MonitorsPage />}/>
 
                                 { /* 802.11/Networks. */}

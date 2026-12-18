@@ -13,6 +13,7 @@ import {DNS_SPOOFING_FILTER_FIELDS} from "./DnsSpoofingFilterFields";
 import DnsSpoofingTable from "./DnsSpoofingTable";
 import ActiveSpoofingFindingsHistogram from "./ActiveSpoofingFindingsHistogram";
 import {Presets} from "../../shared/timerange/TimeRange";
+import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
 
 const spoofingService = new SpoofingService();
 
@@ -59,7 +60,14 @@ export default function DnsSpoofingPage() {
   useEffect(() => {
     setFindings(null);
     spoofingService.findAllDnsFindings(
-      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage, setFindings
+      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.findings, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setFindings(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, revision]);
 
@@ -120,14 +128,11 @@ export default function DnsSpoofingPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="DNS Spoofing"
+                                     helpLink="https://go.nzyme.org/ethernet-spoofing-dns-findings"
                                      refreshAction={() => setRevision(new Date())} />
 
               <p className="text-muted">
-                Devices that answered DNS queries meant for a resolver with forged replies carrying the resolver&apos;s
-                address, while the resolver&apos;s real replies were still arriving from the device that normally
-                delivers them. A client takes the first reply it gets, so a forged reply that arrives first sends the
-                client to an address of the spoofer&apos;s choosing. The list covers findings that were active at any
-                point in the selected time range.
+                The list covers DNS spoofing findings that were active at any point in the selected time range.
               </p>
 
               {findings ? <p className="mb-3"><strong>Total:</strong> {numeral(findings.total).format("0,0")}</p> : null}
@@ -141,7 +146,11 @@ export default function DnsSpoofingPage() {
                                 orderDirection={orderDirection}
                                 setOrderDirection={applyOrderDirection}
                                 filterFields={DNS_SPOOFING_FILTER_FIELDS}
-                                setFilters={applyFilters} />
+                                setFilters={applyFilters}
+                                bulk={{
+                                  organizationId: organizationId, tenantId: tenantId, filters: filters, timeRange: timeRange,
+                                  onChanged: () => setRevision(new Date())
+                                }} />
             </div>
           </div>
         </div>

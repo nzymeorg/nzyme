@@ -31,6 +31,7 @@ import app.nzyme.core.util.Bucketing;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.TimeRangeFactory;
 import app.nzyme.core.util.filters.Filters;
+import app.nzyme.core.rest.requests.UUIDListRequest;
 import app.nzyme.plugin.RegistryKey;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryResponse;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryValueType;
@@ -817,6 +818,96 @@ public class BeaconsResource extends TapDataHandlingResource {
         beacons.deleteBeacon(beaconUuid, organizationId, tenantId);
 
         return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/many/classify/{classification}")
+    @Operation(operationId = "classifyManyBeacons", summary = "Classify multiple beacons",
+            description = "Sets the classification of every beacon in the list that belongs to the tenant to "
+                    + "UNKNOWN, BENIGN, SUSPICIOUS or MALICIOUS. Unknown UUIDs are skipped. Beacons that already "
+                    + "have the classification are left untouched. At most 250 UUIDs per call. Requires the "
+                    + "ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Beacons classified.",
+            content = @Content(schema = @Schema(implementation = BeaconBulkClassificationResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Unknown classification, missing request body or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response classifyMany(@Parameter(hidden = true) @Context SecurityContext sc,
+                                 @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                 @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                 @Parameter(description = "New classification: UNKNOWN, BENIGN, SUSPICIOUS or MALICIOUS.") @PathParam("classification") String classificationParam,
+                                 @RequestBody(description = "The UUIDs of the beacons to classify.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (RestHelpers.invalidUuidList(req)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        BeaconClassification classification;
+        try {
+            classification = BeaconClassification.valueOf(classificationParam.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        int updated = nzyme.getEthernet().beacons().classifyBeacons(req.uuids(), classification, organizationId, tenantId);
+
+        return Response.ok(BeaconBulkClassificationResponse.create(updated)).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/many/delete")
+    @Operation(operationId = "deleteBeacons", summary = "Delete multiple beacons",
+            description = "Deletes every beacon in the list that belongs to the tenant. Unknown UUIDs are skipped. "
+                    + "Sources, check-ins and notes are deleted with a beacon. A beacon is detected again under a new random name if the devices keep calling out. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage "
+                    + "feature permission.")
+    @ApiResponse(responseCode = "200", description = "Beacons deleted.",
+            content = @Content(schema = @Schema(implementation = BeaconsDeletedResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Missing request body or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteMany(@Parameter(hidden = true) @Context SecurityContext sc,
+                               @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                               @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                               @RequestBody(description = "The UUIDs of the beacons to delete.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (RestHelpers.invalidUuidList(req)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        int deleted = nzyme.getEthernet().beacons().deleteBeacons(req.uuids(), organizationId, tenantId);
+
+        return Response.ok(BeaconsDeletedResponse.create(deleted)).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/filtered/delete")
+    @Operation(operationId = "deleteFilteredBeacons", summary = "Delete all matching beacons",
+            description = "Deletes every beacon of the tenant that was active at any point inside the time range "
+                    + "and matches the filters, not only the beacons of one page. Sources, check-ins and notes are deleted with a beacon. Requires the "
+                    + "ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Matching beacons deleted.",
+            content = @Content(schema = @Schema(implementation = BeaconsDeletedResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteFiltered(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.") @QueryParam("filters") String filtersParameter,
+                                   @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        int deleted = nzyme.getEthernet().beacons().deleteBeacons(
+                parseFilters(filtersParameter, sc), parseTimeRangeQueryParameter(timeRangeParameter), organizationId, tenantId);
+
+        return Response.ok(BeaconsDeletedResponse.create(deleted)).build();
     }
 
     @DELETE

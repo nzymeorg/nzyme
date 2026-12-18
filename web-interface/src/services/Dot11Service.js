@@ -963,6 +963,12 @@ class Dot11Service {
     RESTClient.delete(`/dot11/monitoring/ssids/show/${ssidUUID}/clients/show/${clientUUID}`, onSuccess)
   }
 
+  // Action is one of approve, revoke, ignore, unignore, delete.
+  applyToMonitoredClients(action, ssidUUID, uuids, onSuccess) {
+    RESTClient.put(`/dot11/monitoring/ssids/show/${ssidUUID}/clients/many/${action}`, {uuids: uuids},
+        (response) => onSuccess(response.data))
+  }
+
   deleteAllMonitoredClients(ssidUUID, onSuccess) {
     RESTClient.delete(`/dot11/monitoring/ssids/show/${ssidUUID}/clients`, onSuccess)
   }

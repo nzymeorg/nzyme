@@ -17,6 +17,7 @@ import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.Bucketing;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.Filters;
+import app.nzyme.core.rest.requests.UUIDListRequest;
 import app.nzyme.plugin.RegistryKey;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryResponse;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryValueType;
@@ -388,6 +389,76 @@ public class ReconScansResource extends TapDataHandlingResource {
         return Response.ok().build();
     }
 
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/many/delete")
+    @Operation(operationId = "deleteReconScans", summary = "Delete multiple scans",
+            description = "Deletes every scan in the list that belongs to the tenant. Unknown UUIDs and scans "
+                    + "that were only observed by taps the calling user cannot access are skipped. A scan is "
+                    + "detected again if the device keeps probing. At most 250 UUIDs per call. Requires the "
+                    + "ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Scans deleted.",
+            content = @Content(schema = @Schema(implementation = ReconScansDeletedResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Missing request body or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteMany(@Parameter(hidden = true) @Context SecurityContext sc,
+                               @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                               @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                               @RequestBody(description = "The UUIDs of the scans to delete.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (RestHelpers.invalidUuidList(req)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        int deleted = nzyme.getEthernet().recon().deleteScans(
+                req.uuids(), accessibleTaps(sc, organizationId, tenantId), organizationId, tenantId
+        );
+
+        return Response.ok(ReconScansDeletedResponse.create(deleted)).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/filtered/delete")
+    @Operation(operationId = "deleteFilteredReconScans", summary = "Delete all matching scans",
+            description = "Deletes every scan of the tenant that was active at any point inside the time range "
+                    + "and matches the filters, not only the scans of one page. Only scans of the category and of "
+                    + "the selected taps are deleted, and never scans that were only observed by taps the calling "
+                    + "user cannot access. Requires the ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Matching scans deleted.",
+            content = @Content(schema = @Schema(implementation = ReconScansDeletedResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Unknown category.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteFiltered(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = "Comma separated list of tap UUIDs. Only scans observed by at least one of these taps are deleted. Slow scans are built from the probe history of the whole tenant and are always included. Omit or pass * for all taps the user can access. An empty value selects no taps.") @QueryParam("taps") @Nullable String tapIds,
+                                   @Parameter(description = "SCANS or FINGERPRINTING. Defaults to SCANS.") @QueryParam("category") @Nullable String categoryParam,
+                                   @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.") @QueryParam("filters") String filtersParameter,
+                                   @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        ReconScanCategory category;
+        try {
+            category = parseCategory(categoryParam);
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        List<UUID> taps = tapIds == null
+                ? accessibleTaps(sc, organizationId, tenantId) : parseTapsFilter(sc, tapIds);
+
+        int deleted = nzyme.getEthernet().recon().deleteScans(parseFilters(filtersParameter, sc), category,
+                taps, parseTimeRangeQueryParameter(timeRangeParameter), organizationId, tenantId);
+
+        return Response.ok(ReconScansDeletedResponse.create(deleted)).build();
+    }
+
     @DELETE
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
     @Path("/organization/{organization_id}/tenant/{tenant_id}")
@@ -533,6 +604,10 @@ public class ReconScansResource extends TapDataHandlingResource {
         }
 
         return parseAndValidateTapIds(getAuthenticatedUser(sc), nzyme, tapIds);
+    }
+
+    private List<UUID> accessibleTaps(SecurityContext sc, UUID organizationId, UUID tenantId) {
+        return nzyme.getTapManager().allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId);
     }
 
     private ConfigurationEntryResponse booleanEntry(RegistryKey key, String title, UUID organizationId, UUID tenantId) {

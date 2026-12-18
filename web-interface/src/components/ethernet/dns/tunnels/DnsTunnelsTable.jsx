@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useContext} from "react";
 import {Link} from "react-router-dom";
 import numeral from "numeral";
 import moment from "moment";
@@ -11,9 +11,33 @@ import EthernetMacAddress from "../../../shared/context/macs/EthernetMacAddress"
 import L4Address from "../../shared/L4Address";
 import FullCopyShortenedId from "../../../shared/FullCopyShortenedId";
 import {DnsTunnelIndicators} from "./DnsTunnelIndicator";
+import {UserContext} from "../../../../App";
+import {userHasPermission} from "../../../../util/Tools";
+import DnsTunnelsService from "../../../../services/ethernet/DnsTunnelsService";
+import FindingsBulkActions from "../../assets/identity/FindingsBulkActions";
+import useRowSelection from "../../assets/identity/useRowSelection";
+import bulkDeleteAction from "../../assets/identity/bulkDeleteAction";
+import {SelectAllRowsCell, SelectRowCell} from "../../assets/identity/RowSelectionCells";
+
+const dnsTunnelsService = new DnsTunnelsService();
 
 export default function DnsTunnelsTable({findings, page, setPage, perPage, orderColumn, setOrderColumn,
-                                         orderDirection, setOrderDirection, filterFields, setFilters}) {
+                                         orderDirection, setOrderDirection, filterFields, setFilters,
+                                         bulk = undefined}) {
+
+  const user = useContext(UserContext);
+  const selection = useRowSelection(findings ? findings.findings : []);
+  const canManage = Boolean(bulk) && userHasPermission(user, "ethernet_monitoring_manage");
+
+  const deleteAction = bulkDeleteAction({
+    selection: selection,
+    noun: "finding",
+    consequence: "Each is detected again as a new finding if the client keeps querying the domain.",
+    deleteSelected: (uuids, onDeleted) => dnsTunnelsService.deleteFindings(uuids, bulk.organizationId, bulk.tenantId, onDeleted),
+    deleteMatching: (onDeleted) => dnsTunnelsService.deleteFilteredFindings(
+      bulk.organizationId, bulk.tenantId, bulk.filters, bulk.timeRange, onDeleted),
+    onDeleted: () => bulk.onChanged()
+  });
 
   if (!findings) {
     return <LoadingSpinner />
@@ -40,9 +64,18 @@ export default function DnsTunnelsTable({findings, page, setPage, perPage, order
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length}
+                               matchingCount={findings.total}
+                               noun="finding"
+                               actions={[deleteAction]} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>ID</th>
           <th>Client {columnSorting("client_address")}</th>
           <th>Client MAC {columnSorting("client_mac")}</th>
@@ -60,6 +93,7 @@ export default function DnsTunnelsTable({findings, page, setPage, perPage, order
         {findings.findings.map((f) => {
           return (
             <tr key={f.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={f.uuid} /> : null}
               <td>
                 <Link to={ApiRoutes.ETHERNET.DNS.TUNNELS.DETAILS(f.uuid)}>
                   <FullCopyShortenedId value={f.uuid} />

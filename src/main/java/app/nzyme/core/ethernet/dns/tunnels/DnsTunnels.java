@@ -297,6 +297,37 @@ public class DnsTunnels {
                 .execute();
     }
 
+    public int deleteFindings(List<UUID> uuids, UUID organizationId, UUID tenantId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM dns_tunnel_findings WHERE uuid IN (<uuids>) " +
+                                "AND organization_id = :organization_id AND tenant_id = :tenant_id")
+                        .bindList("uuids", uuids)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .execute()
+        );
+    }
+
+    public int deleteFindings(Filters filters, TimeRange timeRange, UUID organizationId, UUID tenantId) {
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new DnsTunnelFindingFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM dns_tunnel_findings " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                TIME_RANGE_CONDITION + filterFragment.whereSql())
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bindMap(filterFragment.bindings())
+                        .execute()
+        );
+    }
+
     public int deleteAllFindings(UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createUpdate("DELETE FROM dns_tunnel_findings WHERE organization_id = :organization_id " +

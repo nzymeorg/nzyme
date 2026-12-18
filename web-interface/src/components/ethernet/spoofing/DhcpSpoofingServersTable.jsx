@@ -11,13 +11,70 @@ import SpoofingService from "../../../services/ethernet/SpoofingService";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import {DhcpOfferedValue} from "./DhcpOfferedParameters";
 import {dhcpSpoofingProtocolToName, dhcpSpoofingServerNoun, isRouterAdvertisement} from "./DhcpSpoofingProtocol";
+import FindingsBulkActions from "../assets/identity/FindingsBulkActions";
+import useRowSelection from "../assets/identity/useRowSelection";
+import {SelectAllRowsCell, SelectRowCell} from "../assets/identity/RowSelectionCells";
 
 const spoofingService = new SpoofingService();
+
+const counted = (count) => numeral(count).format("0,0") + (count === 1 ? " server" : " servers");
+
+const BULK_ACTIONS = {
+  trust: {
+    label: "Trust",
+    question: "Really trust the selected servers? They will no longer raise rogue server findings, and the " +
+      "configuration each hands out right now becomes its expected configuration. Trusted servers are skipped.",
+    done: (what) => what + " now trusted."
+  },
+  untrust: {
+    label: "Untrust",
+    question: "Really untrust the selected servers? The next answer or advertisement of each raises a rogue " +
+      "server finding, and prefixes advertised by the IPv6 routers among them are no longer learned as internal " +
+      "networks. Untrusted servers are skipped.",
+    done: (what) => what + " no longer trusted."
+  },
+  forget: {
+    label: "Forget",
+    question: "Really forget the selected servers? Each is learned again when it is seen again, and trusted only " +
+      "if that still falls inside the learning period. Existing findings are kept.",
+    done: (what) => what + " forgotten."
+  }
+};
 
 export default function DhcpSpoofingServersTable({servers, page, setPage, perPage, orderColumn, setOrderColumn,
                                                   orderDirection, setOrderDirection, canManage, onChange}) {
 
   const [organizationId, tenantId] = useSelectedTenant();
+
+  const selection = useRowSelection(servers ? servers.servers : []);
+
+  const bulkActions = Object.keys(BULK_ACTIONS).map((name) => {
+    return {
+      label: BULK_ACTIONS[name].label,
+      onSelected: (e) => {
+        e.preventDefault();
+
+        if (!confirm(BULK_ACTIONS[name].question)) {
+          return;
+        }
+
+        const selected = selection.selected;
+        spoofingService.applyToDhcpServers(name, selected, organizationId, tenantId, (result) => {
+          const unchanged = selected.length - result.affected;
+          const rest = unchanged > 0 ? " " + counted(unchanged) + " not changed." : "";
+
+          if (result.affected > 0) {
+            toast.success(BULK_ACTIONS[name].done(counted(result.affected)) + rest);
+          } else {
+            toast.info("Nothing was changed.");
+          }
+
+          selection.clear();
+          onChange();
+        });
+      }
+    }
+  });
 
   if (!servers) {
     return <LoadingSpinner />
@@ -89,9 +146,15 @@ export default function DhcpSpoofingServersTable({servers, page, setPage, perPag
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length} noun="server" actions={bulkActions} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>Protocol</th>
           <th>Server {columnSorting("address")}</th>
           <th>MAC Address {columnSorting("mac")}</th>
@@ -110,6 +173,7 @@ export default function DhcpSpoofingServersTable({servers, page, setPage, perPag
         {servers.servers.map((s) => {
           return (
             <tr key={s.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={s.uuid} /> : null}
               <td className="text-nowrap">{dhcpSpoofingProtocolToName(s.protocol)}</td>
               <td>
                 {s.address_data ?

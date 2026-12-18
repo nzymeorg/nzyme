@@ -14,6 +14,7 @@ import NameResolutionSpoofingTable from "./NameResolutionSpoofingTable";
 import NameResolutionRespondersTable from "./NameResolutionRespondersTable";
 import ActiveSpoofingFindingsHistogram from "./ActiveSpoofingFindingsHistogram";
 import {Presets} from "../../shared/timerange/TimeRange";
+import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
 
 const spoofingService = new SpoofingService();
 
@@ -65,7 +66,14 @@ export default function NameResolutionSpoofingPage() {
   useEffect(() => {
     setFindings(null);
     spoofingService.findAllNameResolutionFindings(
-      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage, setFindings
+      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.findings, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setFindings(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, revision]);
 
@@ -133,14 +141,12 @@ export default function NameResolutionSpoofingPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="Name Resolution Poisoning"
+                                     helpLink="https://go.nzyme.org/ethernet-spoofing-nameres-findings"
                                      refreshAction={() => setRevision(new Date())} />
 
               <p className="text-muted">
-                Devices that answered LLMNR, NBT-NS or mDNS queries for more different names than a device
-                legitimately has, pointing the names at their own address. Clients that received such an answer
-                connect to the responder believing it is the host they looked for, and Windows clients send it
-                their credentials. The list covers findings that were active at any point in the selected time
-                range.
+                The list covers name resolution poisoning findings that were active at any point in the selected
+                time range.
               </p>
 
               {findings ? <p className="mb-3"><strong>Total:</strong> {numeral(findings.total).format("0,0")}</p> : null}
@@ -154,7 +160,11 @@ export default function NameResolutionSpoofingPage() {
                                            orderDirection={orderDirection}
                                            setOrderDirection={applyOrderDirection}
                                            filterFields={NAME_RESOLUTION_SPOOFING_FILTER_FIELDS}
-                                           setFilters={applyFilters} />
+                                           setFilters={applyFilters}
+                                           bulk={{
+                                             organizationId: organizationId, tenantId: tenantId, filters: filters, timeRange: timeRange,
+                                             onChanged: () => setRevision(new Date())
+                                           }} />
             </div>
           </div>
         </div>
@@ -165,12 +175,12 @@ export default function NameResolutionSpoofingPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="Responders"
+                                     helpLink="https://go.nzyme.org/ethernet-spoofing-nameres-findings"
                                      refreshAction={() => setRespondersRevision(new Date())} />
 
               <p className="text-muted">
-                Every device that answered name queries on the taps of this tenant in the selected time range, most
-                suspicious first. A legitimate device answers for its own name only, so its self-pointing names are
-                one or two. The time range cannot reach further back than the configured response retention time.
+                Every device that answered name queries in the selected time range, most suspicious first. The
+                time range cannot reach further back than the configured response retention time.
               </p>
 
               {responders ? <p className="mb-3"><strong>Total:</strong> {numeral(responders.total).format("0,0")}</p> : null}

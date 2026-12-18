@@ -29,7 +29,7 @@ export default function FindingsBulkActions({selectedCount, matchingCount, actio
         {actions.map((a) => (
           <li key={a.label}>
             <a className={"dropdown-item" + selectedDisabled} onClick={a.onSelected} href="#">
-              {a.label} selected
+              {a.selectedLabel ? a.selectedLabel : a.label + " selected"}
             </a>
           </li>
         ))}
@@ -46,7 +46,7 @@ export default function FindingsBulkActions({selectedCount, matchingCount, actio
             {matching.map((a) => (
               <li key={"matching-" + a.label}>
                 <a className={"dropdown-item" + matchingDisabled} onClick={a.onMatching} href="#">
-                  {a.label} all matching
+                  {a.matchingLabel ? a.matchingLabel : a.label + " all matching"}
                 </a>
               </li>
             ))}

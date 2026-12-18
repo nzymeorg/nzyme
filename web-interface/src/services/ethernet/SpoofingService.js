@@ -25,6 +25,16 @@ export default class SpoofingService {
       successCallback);
   }
 
+  deleteArpFindings(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/arp/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+      {uuids: uuids}, (response) => onDeleted(response.data.deleted_count));
+  }
+
+  deleteFilteredArpFindings(organizationId, tenantId, filters, timeRange, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/arp/organization/${organizationId}/tenant/${tenantId}/filtered/delete`,
+      {}, (response) => onDeleted(response.data.deleted_count), undefined, {filters: filters, time_range: timeRange});
+  }
+
   deleteAllArpFindings(organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/spoofing/arp/organization/${organizationId}/tenant/${tenantId}`, successCallback);
   }
@@ -50,6 +60,16 @@ export default class SpoofingService {
   deleteDhcpFinding(uuid, organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/spoofing/dhcp/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
       successCallback);
+  }
+
+  deleteDhcpFindings(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/dhcp/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+      {uuids: uuids}, (response) => onDeleted(response.data.deleted_count));
+  }
+
+  deleteFilteredDhcpFindings(organizationId, tenantId, filters, timeRange, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/dhcp/organization/${organizationId}/tenant/${tenantId}/filtered/delete`,
+      {}, (response) => onDeleted(response.data.deleted_count), undefined, {filters: filters, time_range: timeRange});
   }
 
   deleteAllDhcpFindings(organizationId, tenantId, successCallback) {
@@ -83,6 +103,12 @@ export default class SpoofingService {
       {}, successCallback);
   }
 
+  // Action is one of trust, untrust, forget.
+  applyToDhcpServers(action, uuids, organizationId, tenantId, onSuccess) {
+    RESTClient.put(`/ethernet/spoofing/dhcp/servers/organization/${organizationId}/tenant/${tenantId}/many/${action}`,
+      {uuids: uuids}, (response) => onSuccess(response.data));
+  }
+
   deleteDhcpServer(uuid, organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/spoofing/dhcp/servers/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
       successCallback);
@@ -111,6 +137,16 @@ export default class SpoofingService {
       successCallback);
   }
 
+  deleteNameResolutionFindings(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/nameres/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+      {uuids: uuids}, (response) => onDeleted(response.data.deleted_count));
+  }
+
+  deleteFilteredNameResolutionFindings(organizationId, tenantId, filters, timeRange, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/nameres/organization/${organizationId}/tenant/${tenantId}/filtered/delete`,
+      {}, (response) => onDeleted(response.data.deleted_count), undefined, {filters: filters, time_range: timeRange});
+  }
+
   deleteAllNameResolutionFindings(organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/spoofing/nameres/organization/${organizationId}/tenant/${tenantId}`, successCallback);
   }
@@ -136,6 +172,16 @@ export default class SpoofingService {
   deleteDnsFinding(uuid, organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/spoofing/dns/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
       successCallback);
+  }
+
+  deleteDnsFindings(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/dns/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+      {uuids: uuids}, (response) => onDeleted(response.data.deleted_count));
+  }
+
+  deleteFilteredDnsFindings(organizationId, tenantId, filters, timeRange, onDeleted) {
+    RESTClient.put(`/ethernet/spoofing/dns/organization/${organizationId}/tenant/${tenantId}/filtered/delete`,
+      {}, (response) => onDeleted(response.data.deleted_count), undefined, {filters: filters, time_range: timeRange});
   }
 
   deleteAllDnsFindings(organizationId, tenantId, successCallback) {

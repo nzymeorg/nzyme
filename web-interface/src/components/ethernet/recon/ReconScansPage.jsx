@@ -16,6 +16,7 @@ import {reconScanTypeToName} from "./ReconScanType";
 import {Presets} from "../../shared/timerange/TimeRange";
 import {TapContext} from "../../../App";
 import {disableTapSelector, enableTapSelector} from "../../misc/TapSelector";
+import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
 
 const reconService = new ReconService();
 
@@ -73,7 +74,14 @@ export default function ReconScansPage() {
     setScans(null);
     reconService.findAllScans(
       organizationId, tenantId, selectedTaps, "SCANS", filters, timeRange, orderColumn, orderDirection, perPage,
-      (page-1)*perPage, setScans
+      (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.scans, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setScans(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, selectedTaps, revision]);
 
@@ -173,6 +181,7 @@ export default function ReconScansPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="Scans"
+                                     helpLink="https://go.nzyme.org/ethernet-recon-scans"
                                      refreshAction={() => setRevision(new Date())} />
 
               <ReconScansTable scans={scans}
@@ -184,7 +193,11 @@ export default function ReconScansPage() {
                                orderDirection={orderDirection}
                                setOrderDirection={applyOrderDirection}
                                filterFields={RECON_SCANS_FILTER_FIELDS}
-                               setFilters={applyFilters} />
+                               setFilters={applyFilters}
+                               bulk={{
+                                 organizationId: organizationId, tenantId: tenantId, filters: filters, timeRange: timeRange, taps: selectedTaps,
+                                 onChanged: () => setRevision(new Date())
+                               }} />
             </div>
           </div>
         </div>

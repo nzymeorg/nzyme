@@ -25,6 +25,16 @@ export default class DnsTunnelsService {
       successCallback);
   }
 
+  deleteFindings(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/ethernet/dns/tunnels/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+      {uuids: uuids}, (response) => onDeleted(response.data.deleted));
+  }
+
+  deleteFilteredFindings(organizationId, tenantId, filters, timeRange, onDeleted) {
+    RESTClient.put(`/ethernet/dns/tunnels/organization/${organizationId}/tenant/${tenantId}/filtered/delete`,
+      {}, (response) => onDeleted(response.data.deleted), undefined, {filters: filters, time_range: timeRange});
+  }
+
   deleteAllFindings(organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/dns/tunnels/organization/${organizationId}/tenant/${tenantId}`, successCallback);
   }

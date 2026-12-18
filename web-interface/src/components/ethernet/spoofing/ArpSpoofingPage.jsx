@@ -13,6 +13,7 @@ import {ARP_SPOOFING_FILTER_FIELDS} from "./ArpSpoofingFilterFields";
 import ArpSpoofingTable from "./ArpSpoofingTable";
 import ActiveSpoofingFindingsHistogram from "./ActiveSpoofingFindingsHistogram";
 import {Presets} from "../../shared/timerange/TimeRange";
+import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
 
 const spoofingService = new SpoofingService();
 
@@ -59,7 +60,14 @@ export default function ArpSpoofingPage() {
   useEffect(() => {
     setFindings(null);
     spoofingService.findAllArpFindings(
-      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage, setFindings
+      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.findings, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setFindings(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, revision]);
 
@@ -139,7 +147,11 @@ export default function ArpSpoofingPage() {
                                 orderDirection={orderDirection}
                                 setOrderDirection={applyOrderDirection}
                                 filterFields={ARP_SPOOFING_FILTER_FIELDS}
-                                setFilters={applyFilters} />
+                                setFilters={applyFilters}
+                                bulk={{
+                                  organizationId: organizationId, tenantId: tenantId, filters: filters, timeRange: timeRange,
+                                  onChanged: () => setRevision(new Date())
+                                }} />
             </div>
           </div>
         </div>

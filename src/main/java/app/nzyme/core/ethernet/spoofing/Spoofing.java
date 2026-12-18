@@ -483,6 +483,37 @@ public class Spoofing {
                 .execute();
     }
 
+    public int deleteArpFindings(List<UUID> uuids, UUID organizationId, UUID tenantId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_arp_findings WHERE uuid IN (<uuids>) " +
+                                "AND organization_id = :organization_id AND tenant_id = :tenant_id")
+                        .bindList("uuids", uuids)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .execute()
+        );
+    }
+
+    public int deleteArpFindings(Filters filters, TimeRange timeRange, UUID organizationId, UUID tenantId) {
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new ArpSpoofingFindingFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_arp_findings " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                TIME_RANGE_CONDITION + filterFragment.whereSql())
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bindMap(filterFragment.bindings())
+                        .execute()
+        );
+    }
+
     public int deleteAllArpFindings(UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createUpdate("DELETE FROM spoofing_arp_findings WHERE organization_id = :organization_id " +
@@ -741,6 +772,37 @@ public class Spoofing {
                 .execute();
     }
 
+    public int deleteDhcpFindings(List<UUID> uuids, UUID organizationId, UUID tenantId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_dhcp_findings WHERE uuid IN (<uuids>) " +
+                                "AND organization_id = :organization_id AND tenant_id = :tenant_id")
+                        .bindList("uuids", uuids)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .execute()
+        );
+    }
+
+    public int deleteDhcpFindings(Filters filters, TimeRange timeRange, UUID organizationId, UUID tenantId) {
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new DhcpSpoofingFindingFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_dhcp_findings " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                TIME_RANGE_CONDITION + filterFragment.whereSql())
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bindMap(filterFragment.bindings())
+                        .execute()
+        );
+    }
+
     public int deleteAllDhcpFindings(UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createUpdate("DELETE FROM spoofing_dhcp_findings WHERE organization_id = :organization_id " +
@@ -974,6 +1036,42 @@ public class Spoofing {
                 handle.createUpdate("UPDATE spoofing_dhcp_servers SET baseline = COALESCE(latest, baseline), " +
                                 "baseline_updated_at = NOW(), updated_at = NOW() WHERE id = :id")
                         .bind("id", id)
+                        .execute()
+        );
+    }
+
+    public enum DhcpServerBulkAction {
+        TRUST,
+        UNTRUST,
+        FORGET
+    }
+
+    public int applyToDhcpServers(List<UUID> uuids, DhcpServerBulkAction action, UUID organizationId, UUID tenantId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        String statement = switch (action) {
+            case TRUST -> "UPDATE spoofing_dhcp_servers SET trusted = true, trust_source = 'USER', " +
+                    "baseline = COALESCE(latest, baseline), baseline_updated_at = NOW(), updated_at = NOW()";
+            case UNTRUST -> "UPDATE spoofing_dhcp_servers SET trusted = false, trust_source = 'USER', " +
+                    "updated_at = NOW()";
+            case FORGET -> "DELETE FROM spoofing_dhcp_servers";
+        };
+
+        String condition = switch (action) {
+            case TRUST -> "AND NOT trusted ";
+            case UNTRUST -> "AND trusted ";
+            case FORGET -> "";
+        };
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate(statement + " WHERE id IN (SELECT id FROM spoofing_dhcp_servers " +
+                                "WHERE uuid IN (<uuids>) AND organization_id = :organization_id " +
+                                "AND tenant_id = :tenant_id " + condition + "ORDER BY id FOR UPDATE)")
+                        .bindList("uuids", uuids)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
                         .execute()
         );
     }
@@ -1387,6 +1485,37 @@ public class Spoofing {
                 .execute();
     }
 
+    public int deleteNameResolutionFindings(List<UUID> uuids, UUID organizationId, UUID tenantId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_nameres_findings WHERE uuid IN (<uuids>) " +
+                                "AND organization_id = :organization_id AND tenant_id = :tenant_id")
+                        .bindList("uuids", uuids)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .execute()
+        );
+    }
+
+    public int deleteNameResolutionFindings(Filters filters, TimeRange timeRange, UUID organizationId, UUID tenantId) {
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new NameResolutionSpoofingFindingFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_nameres_findings " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                TIME_RANGE_CONDITION + filterFragment.whereSql())
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bindMap(filterFragment.bindings())
+                        .execute()
+        );
+    }
+
     public int deleteAllNameResolutionFindings(UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createUpdate("DELETE FROM spoofing_nameres_findings WHERE organization_id = :organization_id " +
@@ -1747,6 +1876,37 @@ public class Spoofing {
         handle.createUpdate("DELETE FROM spoofing_dns_findings WHERE id = :id")
                 .bind("id", id)
                 .execute();
+    }
+
+    public int deleteDnsFindings(List<UUID> uuids, UUID organizationId, UUID tenantId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_dns_findings WHERE uuid IN (<uuids>) " +
+                                "AND organization_id = :organization_id AND tenant_id = :tenant_id")
+                        .bindList("uuids", uuids)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .execute()
+        );
+    }
+
+    public int deleteDnsFindings(Filters filters, TimeRange timeRange, UUID organizationId, UUID tenantId) {
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new DnsSpoofingFindingFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate("DELETE FROM spoofing_dns_findings " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                TIME_RANGE_CONDITION + filterFragment.whereSql())
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bindMap(filterFragment.bindings())
+                        .execute()
+        );
     }
 
     public int deleteAllDnsFindings(UUID organizationId, UUID tenantId) {

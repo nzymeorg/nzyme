@@ -19,6 +19,8 @@ import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.Bucketing;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.Filters;
+import app.nzyme.core.rest.requests.UUIDListRequest;
+import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
 import com.google.common.collect.Lists;
@@ -29,6 +31,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import jakarta.annotation.Nullable;
 import jakarta.inject.Inject;
 import jakarta.validation.Valid;
@@ -43,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Locale;
 
 
 @Path("/api/ethernet/spoofing/dhcp")
@@ -220,6 +224,59 @@ public class SpoofingDhcpResource extends TapDataHandlingResource {
         spoofing.deleteDhcpFinding(findingUuid, organizationId, tenantId);
 
         return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/many/delete")
+    @Operation(operationId = "deleteDhcpSpoofingFindings", summary = "Delete multiple DHCP spoofing findings",
+            description = "Deletes every finding in the list that belongs to the tenant. Unknown UUIDs are skipped. "
+                    + "A finding is detected again if the server keeps answering clients. At most 250 UUIDs per call. Requires the ethernet_monitoring_manage "
+                    + "feature permission.")
+    @ApiResponse(responseCode = "200", description = "DHCP spoofing findings deleted.",
+            content = @Content(schema = @Schema(implementation = SpoofingFindingsDeletedResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Missing request body or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteMany(@Parameter(hidden = true) @Context SecurityContext sc,
+                               @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                               @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                               @RequestBody(description = "The UUIDs of the DHCP spoofing findings to delete.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (RestHelpers.invalidUuidList(req)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        int deleted = nzyme.getEthernet().spoofing().deleteDhcpFindings(req.uuids(), organizationId, tenantId);
+
+        return Response.ok(SpoofingFindingsDeletedResponse.create(deleted)).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/filtered/delete")
+    @Operation(operationId = "deleteFilteredDhcpSpoofingFindings", summary = "Delete all matching DHCP spoofing findings",
+            description = "Deletes every finding of the tenant that was active at any point inside the time range "
+                    + "and matches the filters, not only the DHCP spoofing findings of one page. Requires the "
+                    + "ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Matching DHCP spoofing findings deleted.",
+            content = @Content(schema = @Schema(implementation = SpoofingFindingsDeletedResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response deleteFiltered(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Same fields as the list.") @QueryParam("filters") String filtersParameter,
+                                   @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        int deleted = nzyme.getEthernet().spoofing().deleteDhcpFindings(
+                parseFilters(filtersParameter, sc), parseTimeRangeQueryParameter(timeRangeParameter), organizationId, tenantId);
+
+        return Response.ok(SpoofingFindingsDeletedResponse.create(deleted)).build();
     }
 
     @DELETE
@@ -464,6 +521,47 @@ public class SpoofingDhcpResource extends TapDataHandlingResource {
         nzyme.getEthernet().internalAddresses().syncLearnedNetworks(organizationId, tenantId);
 
         return Response.ok().build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/servers/organization/{organization_id}/tenant/{tenant_id}/many/{action}")
+    @Operation(operationId = "applyToDhcpServers", summary = "Trust, untrust or forget multiple DHCP servers",
+            description = "Applies one action to every server in the list that belongs to the tenant. TRUST only "
+                    + "applies to untrusted servers and takes the configuration each hands out as its baseline. "
+                    + "UNTRUST only applies to trusted servers. FORGET removes the servers and keeps their "
+                    + "findings. Servers the action does not apply to and unknown UUIDs are skipped. At most 250 "
+                    + "UUIDs per call. Requires the ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Action applied.",
+            content = @Content(schema = @Schema(implementation = DhcpSpoofingServersBulkActionResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Unknown action, missing request body or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    public Response applyToServers(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = "TRUST, UNTRUST or FORGET. Case insensitive.") @PathParam("action") String actionParam,
+                                   @RequestBody(description = "The UUIDs of the servers.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (RestHelpers.invalidUuidList(req)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Spoofing.DhcpServerBulkAction action;
+        try {
+            action = Spoofing.DhcpServerBulkAction.valueOf(actionParam.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        int affected = nzyme.getEthernet().spoofing().applyToDhcpServers(req.uuids(), action, organizationId, tenantId);
+        if (affected > 0) {
+            nzyme.getEthernet().internalAddresses().syncLearnedNetworks(organizationId, tenantId);
+        }
+
+        return Response.ok(DhcpSpoofingServersBulkActionResponse.create(affected)).build();
     }
 
     private DhcpSpoofingFindingResponse toFindingResponse(DhcpSpoofingFindingEntry finding,

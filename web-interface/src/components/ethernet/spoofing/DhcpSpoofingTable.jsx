@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useContext} from "react";
 import {Link} from "react-router-dom";
 import numeral from "numeral";
 import moment from "moment";
@@ -13,9 +13,33 @@ import FullCopyShortenedId from "../../shared/FullCopyShortenedId";
 import DhcpSpoofingFindingType from "./DhcpSpoofingFindingType";
 import {DhcpOfferedValue} from "./DhcpOfferedParameters";
 import {dhcpSpoofingProtocolToName} from "./DhcpSpoofingProtocol";
+import {UserContext} from "../../../App";
+import {userHasPermission} from "../../../util/Tools";
+import SpoofingService from "../../../services/ethernet/SpoofingService";
+import FindingsBulkActions from "../assets/identity/FindingsBulkActions";
+import useRowSelection from "../assets/identity/useRowSelection";
+import bulkDeleteAction from "../assets/identity/bulkDeleteAction";
+import {SelectAllRowsCell, SelectRowCell} from "../assets/identity/RowSelectionCells";
+
+const spoofingService = new SpoofingService();
 
 export default function DhcpSpoofingTable({findings, page, setPage, perPage, orderColumn, setOrderColumn,
-                                           orderDirection, setOrderDirection, filterFields, setFilters}) {
+                                           orderDirection, setOrderDirection, filterFields, setFilters,
+                                           bulk = undefined}) {
+
+  const user = useContext(UserContext);
+  const selection = useRowSelection(findings ? findings.findings : []);
+  const canManage = Boolean(bulk) && userHasPermission(user, "ethernet_monitoring_manage");
+
+  const deleteAction = bulkDeleteAction({
+    selection: selection,
+    noun: "finding",
+    consequence: "Each is detected again as a new finding if the server keeps answering clients.",
+    deleteSelected: (uuids, onDeleted) => spoofingService.deleteDhcpFindings(uuids, bulk.organizationId, bulk.tenantId, onDeleted),
+    deleteMatching: (onDeleted) => spoofingService.deleteFilteredDhcpFindings(
+      bulk.organizationId, bulk.tenantId, bulk.filters, bulk.timeRange, onDeleted),
+    onDeleted: () => bulk.onChanged()
+  });
 
   if (!findings) {
     return <LoadingSpinner />
@@ -42,9 +66,18 @@ export default function DhcpSpoofingTable({findings, page, setPage, perPage, ord
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length}
+                               matchingCount={findings.total}
+                               noun="finding"
+                               actions={[deleteAction]} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>ID</th>
           <th>Type {columnSorting("type")}</th>
           <th>Protocol</th>
@@ -64,6 +97,7 @@ export default function DhcpSpoofingTable({findings, page, setPage, perPage, ord
         {findings.findings.map((f) => {
           return (
             <tr key={f.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={f.uuid} /> : null}
               <td>
                 <Link to={ApiRoutes.ETHERNET.SPOOFING.DHCP.DETAILS(f.uuid)}>
                   <FullCopyShortenedId value={f.uuid} />

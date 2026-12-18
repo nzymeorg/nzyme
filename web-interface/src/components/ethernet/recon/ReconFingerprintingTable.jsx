@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useContext} from "react";
 import {Link} from "react-router-dom";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import Paginator from "../../misc/Paginator";
@@ -10,6 +10,15 @@ import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import L4Address from "../shared/L4Address";
 import EthernetMacAddress from "../../shared/context/macs/EthernetMacAddress";
 import FullCopyShortenedId from "../../shared/FullCopyShortenedId";
+import {UserContext} from "../../../App";
+import {userHasPermission} from "../../../util/Tools";
+import ReconService from "../../../services/ethernet/ReconService";
+import FindingsBulkActions from "../assets/identity/FindingsBulkActions";
+import useRowSelection from "../assets/identity/useRowSelection";
+import bulkDeleteAction from "../assets/identity/bulkDeleteAction";
+import {SelectAllRowsCell, SelectRowCell} from "../assets/identity/RowSelectionCells";
+
+const reconService = new ReconService();
 
 const signatureName = (signature) => {
   switch (signature) {
@@ -33,7 +42,22 @@ const signatureName = (signature) => {
 }
 
 export default function ReconFingerprintingTable({scans, page, setPage, perPage, orderColumn, setOrderColumn,
-                                                  orderDirection, setOrderDirection, filterFields, setFilters}) {
+                                                  orderDirection, setOrderDirection, filterFields, setFilters,
+                                                  bulk = undefined}) {
+
+  const user = useContext(UserContext);
+  const selection = useRowSelection(scans ? scans.scans : []);
+  const canManage = Boolean(bulk) && userHasPermission(user, "ethernet_monitoring_manage");
+
+  const deleteAction = bulkDeleteAction({
+    selection: selection,
+    noun: "fingerprinting attempt",
+    consequence: "Each is detected again if the device keeps probing.",
+    deleteSelected: (uuids, onDeleted) => reconService.deleteScans(uuids, bulk.organizationId, bulk.tenantId, onDeleted),
+    deleteMatching: (onDeleted) => reconService.deleteFilteredScans(
+      bulk.organizationId, bulk.tenantId, bulk.taps, "FINGERPRINTING", bulk.filters, bulk.timeRange, onDeleted),
+    onDeleted: () => bulk.onChanged()
+  });
 
   if (!scans) {
     return <LoadingSpinner />
@@ -60,9 +84,18 @@ export default function ReconFingerprintingTable({scans, page, setPage, perPage,
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length}
+                               matchingCount={scans.total}
+                               noun="fingerprinting attempt"
+                               actions={[deleteAction]} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>ID</th>
           <th>Scanner {columnSorting("source_address")}</th>
           <th>Scanner MAC {columnSorting("source_mac")}</th>
@@ -80,6 +113,7 @@ export default function ReconFingerprintingTable({scans, page, setPage, perPage,
 
           return (
             <tr key={s.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={s.uuid} /> : null}
               <td>
                 <Link to={ApiRoutes.ETHERNET.RECON.FINGERPRINTING.DETAILS(s.uuid)}>
                   <FullCopyShortenedId value={s.uuid} />

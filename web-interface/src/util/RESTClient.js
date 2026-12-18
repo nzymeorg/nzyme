@@ -132,8 +132,8 @@ const RESTClient = {
       })
   },
 
-  put (uri, data, successCallback, errorCallback = undefined) {
-    axiosInstance.put(this.buildUri(uri), data, { headers: this.getAuthHeaders() })
+  put (uri, data, successCallback, errorCallback = undefined, params = undefined) {
+    axiosInstance.put(this.buildUri(uri), data, { params: params, headers: this.getAuthHeaders() })
       .then(function (response) {
         successCallback(response)
       })

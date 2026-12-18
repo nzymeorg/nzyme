@@ -28,6 +28,8 @@ import app.nzyme.core.rest.responses.dot11.monitoring.clients.KnownClientsListRe
 import app.nzyme.core.rest.responses.dot11.monitoring.configimport.*;
 import app.nzyme.core.util.TimeRangeFactory;
 import app.nzyme.core.util.Tools;
+import app.nzyme.core.rest.responses.dot11.monitoring.ssids.KnownNetworksBulkActionResponse;
+import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryConstraint;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryResponse;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryValueType;
@@ -1769,6 +1771,52 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         }
 
         return Response.ok(KnownClientsListResponse.create(total, clients)).build();
+    }
+
+    @PUT
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/ssids/show/{uuid}/clients/many/{action}")
+    @Operation(operationId = "applyToMonitoredNetworkKnownClients", summary = "Approve, ignore or delete multiple known clients",
+            description = "Applies one action to every known client in the list that belongs to the monitored "
+                    + "network. APPROVE and IGNORE only apply to clients that are neither approved nor ignored, "
+                    + "REVOKE only to approved and UNIGNORE only to ignored clients. DELETE removes the records, "
+                    + "and a deleted client reappears as a new, unapproved client the next time it is observed. "
+                    + "Clients the action does not apply to and unknown UUIDs are skipped. At most 250 UUIDs per "
+                    + "call. Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Action applied.",
+            content = @Content(schema = @Schema(implementation = KnownNetworksBulkActionResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Unknown action, missing request body or more than 250 UUIDs.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Monitored network not found, or not accessible by the calling user.", content = @Content)
+    public Response applyToKnownClients(@Parameter(hidden = true) @Context SecurityContext sc,
+                                        @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID ssidUuid,
+                                        @Parameter(description = "APPROVE, REVOKE, IGNORE, UNIGNORE or DELETE. Case insensitive.") @PathParam("action") String actionParam,
+                                        @RequestBody(description = "The UUIDs of the known clients.", required = true, content = @Content(mediaType = "application/json")) UUIDListRequest req) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(ssidUuid);
+
+        if (ssid.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!entityAccessible(authenticatedUser, ssid.get())) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (RestHelpers.invalidUuidList(req)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Dot11.KnownNetworkBulkAction action;
+        try {
+            action = Dot11.KnownNetworkBulkAction.valueOf(actionParam.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        int affected = nzyme.getDot11().applyToKnownClients(req.uuids(), action, ssid.get().id());
+
+        return Response.ok(KnownNetworksBulkActionResponse.create(affected)).build();
     }
 
     @PUT

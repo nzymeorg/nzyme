@@ -159,11 +159,14 @@ public class Dot11 {
             this.condition = condition;
         }
 
-        // Rows are locked in the order of their ID, like the monitor does it, so that the two cannot deadlock.
         public String sql(String table) {
+            return sql(table, "organization_id = :organization_id AND tenant_id = :tenant_id");
+        }
+
+        // Rows are locked in the order of their ID, like the monitor does it, so that the two cannot deadlock.
+        public String sql(String table, String scope) {
             return String.format(statement, table) + " WHERE id IN (SELECT id FROM " + table + " " +
-                    "WHERE uuid IN (<uuids>) AND organization_id = :organization_id AND tenant_id = :tenant_id " +
-                    condition + " ORDER BY id FOR UPDATE)";
+                    "WHERE uuid IN (<uuids>) AND " + scope + " " + condition + " ORDER BY id FOR UPDATE)";
         }
 
     }
@@ -4159,6 +4162,19 @@ public class Dot11 {
         nzyme.getDatabase().useHandle(handle ->
                 handle.createUpdate("DELETE FROM dot11_known_clients WHERE id = :id")
                         .bind("id", id)
+                        .execute()
+        );
+    }
+
+    public int applyToKnownClients(List<UUID> uuids, KnownNetworkBulkAction action, long monitoredNetworkId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createUpdate(action.sql("dot11_known_clients", "monitored_network_id = :monitored_network_id"))
+                        .bindList("uuids", uuids)
+                        .bind("monitored_network_id", monitoredNetworkId)
                         .execute()
         );
     }

@@ -1,17 +1,87 @@
-import React from "react";
+import React, {useContext} from "react";
 import Dot11MacAddress from "../../../shared/context/macs/Dot11MacAddress";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import moment from "moment/moment";
 import {toast} from "react-toastify";
 import Dot11Service from "../../../../services/Dot11Service";
+import numeral from "numeral";
+import FindingsBulkActions from "../../../ethernet/assets/identity/FindingsBulkActions";
+import useRowSelection from "../../../ethernet/assets/identity/useRowSelection";
+import {SelectAllRowsCell, SelectRowCell} from "../../../ethernet/assets/identity/RowSelectionCells";
+import {UserContext} from "../../../../App";
+import {userHasPermission} from "../../../../util/Tools";
 
 const dot11Service = new Dot11Service();
+
+const counted = (count) => numeral(count).format("0,0") + (count === 1 ? " client" : " clients");
+
+const BULK_ACTIONS = {
+  approve: {
+    label: "Approve",
+    question: "Really approve the selected clients? Ignored clients are skipped.",
+    done: (what) => what + " approved."
+  },
+  revoke: {
+    label: "Revoke approval of",
+    question: "Really revoke the approval of the selected clients?",
+    done: (what) => "Approval of " + what + " revoked."
+  },
+  ignore: {
+    label: "Ignore",
+    question: "Really ignore the selected clients? Approved clients are skipped.",
+    done: (what) => what + " ignored."
+  },
+  unignore: {
+    label: "Unignore",
+    question: "Really unignore the selected clients?",
+    done: (what) => what + " unignored."
+  },
+  delete: {
+    label: "Delete",
+    question: "Really delete the selected clients? Each will reappear as unapproved client next time Nzyme " +
+        "records it.",
+    done: (what) => what + " deleted."
+  }
+};
 
 export default function MonitoredClientsTable(props) {
 
   const clients = props.clients;
   const monitoredNetwork = props.monitoredNetwork;
   const onChange = props.onChange;
+
+  const user = useContext(UserContext);
+  const canManage = userHasPermission(user, "dot11_monitoring_manage");
+
+  const selection = useRowSelection(clients);
+
+  const bulkActions = Object.keys(BULK_ACTIONS).map((name) => {
+    return {
+      label: BULK_ACTIONS[name].label,
+      onSelected: (e) => {
+        e.preventDefault();
+
+        if (!confirm(BULK_ACTIONS[name].question)) {
+          return;
+        }
+
+        const selected = selection.selected;
+        dot11Service.applyToMonitoredClients(name, monitoredNetwork.uuid, selected, (result) => {
+          const unchanged = selected.length - result.affected;
+          const rest = unchanged > 0 ? " " + counted(unchanged) + " not changed." : "";
+
+          if (result.affected > 0) {
+            toast.success(BULK_ACTIONS[name].done(counted(result.affected)) + rest);
+          } else {
+            toast.info("Nothing was changed.");
+          }
+
+          selection.clear();
+          onChange();
+        });
+      }
+    }
+  });
 
   if (clients.length === 0) {
     return <div className="alert alert-warning mt-3 mb-0">
@@ -127,22 +197,29 @@ export default function MonitoredClientsTable(props) {
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length} noun="client" actions={bulkActions} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>MAC Address</th>
           <th>OUI</th>
           <th>Status</th>
           <th>Last Seen</th>
-          <th>&nbsp;</th>
-          <th>&nbsp;</th>
-          <th>&nbsp;</th>
+          {canManage ? <th>&nbsp;</th> : null}
+          {canManage ? <th>&nbsp;</th> : null}
+          {canManage ? <th>&nbsp;</th> : null}
         </tr>
         </thead>
         <tbody>
-        {clients.map((client, i) => {
+        {clients.map((client) => {
           return (
-            <tr key={i}>
+            <tr key={client.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={client.uuid} /> : null}
               <td>
                 <Dot11MacAddress addressWithContext={client.mac}
                                  href={ApiRoutes.DOT11.CLIENTS.DETAILS(client.mac.address)}/>
@@ -150,13 +227,14 @@ export default function MonitoredClientsTable(props) {
               <td>{client.mac.oui ? client.mac.oui : <span className="text-muted">Unknown</span>}</td>
               <td>{status(client)}</td>
               <td title={moment(client.last_seen).format()}>{moment(client.last_seen).fromNow()}</td>
-              <td>{changeStatusLink(client)}</td>
-              <td>{ignoreLink(client)}</td>
-              <td>
-              <a href="#" onClick={(e) => {onDelete(e, client)}}>
-                  Delete
-                </a>
-              </td>
+              {canManage ? <td>{changeStatusLink(client)}</td> : null}
+              {canManage ? <td>{ignoreLink(client)}</td> : null}
+              {canManage ?
+                <td>
+                  <a href="#" onClick={(e) => {onDelete(e, client)}}>
+                    Delete
+                  </a>
+                </td> : null}
             </tr>
           )
         })}

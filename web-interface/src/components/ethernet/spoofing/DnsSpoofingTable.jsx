@@ -1,4 +1,4 @@
-import React from "react";
+import React, {useContext} from "react";
 import {Link} from "react-router-dom";
 import numeral from "numeral";
 import moment from "moment";
@@ -10,9 +10,33 @@ import ApiRoutes from "../../../util/ApiRoutes";
 import EthernetMacAddress from "../../shared/context/macs/EthernetMacAddress";
 import L4Address from "../shared/L4Address";
 import FullCopyShortenedId from "../../shared/FullCopyShortenedId";
+import {UserContext} from "../../../App";
+import {userHasPermission} from "../../../util/Tools";
+import SpoofingService from "../../../services/ethernet/SpoofingService";
+import FindingsBulkActions from "../assets/identity/FindingsBulkActions";
+import useRowSelection from "../assets/identity/useRowSelection";
+import bulkDeleteAction from "../assets/identity/bulkDeleteAction";
+import {SelectAllRowsCell, SelectRowCell} from "../assets/identity/RowSelectionCells";
+
+const spoofingService = new SpoofingService();
 
 export default function DnsSpoofingTable({findings, page, setPage, perPage, orderColumn, setOrderColumn,
-                                          orderDirection, setOrderDirection, filterFields, setFilters}) {
+                                          orderDirection, setOrderDirection, filterFields, setFilters,
+                                          bulk = undefined}) {
+
+  const user = useContext(UserContext);
+  const selection = useRowSelection(findings ? findings.findings : []);
+  const canManage = Boolean(bulk) && userHasPermission(user, "ethernet_monitoring_manage");
+
+  const deleteAction = bulkDeleteAction({
+    selection: selection,
+    noun: "finding",
+    consequence: "Each is detected again as a new finding if the device keeps forging replies.",
+    deleteSelected: (uuids, onDeleted) => spoofingService.deleteDnsFindings(uuids, bulk.organizationId, bulk.tenantId, onDeleted),
+    deleteMatching: (onDeleted) => spoofingService.deleteFilteredDnsFindings(
+      bulk.organizationId, bulk.tenantId, bulk.filters, bulk.timeRange, onDeleted),
+    onDeleted: () => bulk.onChanged()
+  });
 
   if (!findings) {
     return <LoadingSpinner />
@@ -39,9 +63,18 @@ export default function DnsSpoofingTable({findings, page, setPage, perPage, orde
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length}
+                               matchingCount={findings.total}
+                               noun="finding"
+                               actions={[deleteAction]} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>ID</th>
           <th>Resolver {columnSorting("server_address")}</th>
           <th>Spoofer {columnSorting("spoofer_mac")}</th>
@@ -58,6 +91,7 @@ export default function DnsSpoofingTable({findings, page, setPage, perPage, orde
         {findings.findings.map((f) => {
           return (
             <tr key={f.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={f.uuid} /> : null}
               <td>
                 <Link to={ApiRoutes.ETHERNET.SPOOFING.DNS.DETAILS(f.uuid)}>
                   <FullCopyShortenedId value={f.uuid} />

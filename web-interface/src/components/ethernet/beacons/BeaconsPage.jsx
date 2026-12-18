@@ -16,7 +16,7 @@ import {Presets} from "../../shared/timerange/TimeRange";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
 import ActiveBeaconsHistogram from "./ActiveBeaconsHistogram";
-import BulkBeaconClassification from "./BulkBeaconClassification";
+import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
 
 const beaconsService = new BeaconsService();
 
@@ -65,7 +65,14 @@ export default function BeaconsPage() {
   useEffect(() => {
     setBeacons(null);
     beaconsService.findAllBeacons(
-      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage, setBeacons
+      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.beacons, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setBeacons(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, revision]);
 
@@ -78,7 +85,14 @@ export default function BeaconsPage() {
   // classification is changed in the table.
   const refreshQuietly = () => {
     beaconsService.findAllBeacons(
-      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage, setBeacons
+      organizationId, tenantId, filters, timeRange, orderColumn, orderDirection, perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.beacons, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setBeacons(response);
+        }
+      }
     );
     beaconsService.findActiveBeaconsHistogram(organizationId, tenantId, filters, timeRange, setHistogram);
   }
@@ -154,6 +168,7 @@ export default function BeaconsPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="Beacons"
+                                     helpLink="https://go.nzyme.org/ethernet-beacons-list"
                                      refreshAction={() => setRevision(new Date())} />
 
               <p className="text-muted">
@@ -161,20 +176,8 @@ export default function BeaconsPage() {
                 counts cover beacons that were active at any point in the selected time range.
               </p>
 
-              <div className="row mb-3 align-items-center">
-                <div className="col-md-7">
-                  {classificationCounts()}
-                </div>
-                <div className="col-md-5 text-end">
-                  {canEdit && beacons ?
-                    <BulkBeaconClassification total={beacons.total}
-                                              filters={filters}
-                                              timeRange={timeRange}
-                                              organizationId={organizationId}
-                                              tenantId={tenantId}
-                                              onChanged={refreshQuietly} />
-                    : null}
-                </div>
+              <div className="mb-3">
+                {classificationCounts()}
               </div>
 
               <BeaconsTable beacons={beacons}
@@ -190,7 +193,11 @@ export default function BeaconsPage() {
                             organizationId={organizationId}
                             tenantId={tenantId}
                             canEdit={canEdit}
-                            onBeaconChanged={refreshQuietly} />
+                            onBeaconChanged={refreshQuietly}
+                            bulk={{
+                              filters: filters, timeRange: timeRange, onClassified: refreshQuietly,
+                              onDeleted: () => setRevision(new Date())
+                            }} />
             </div>
           </div>
         </div>

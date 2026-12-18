@@ -393,6 +393,44 @@ public class Recon {
         );
     }
 
+    public int deleteScans(List<UUID> uuids, List<UUID> taps, UUID organizationId, UUID tenantId) {
+        if (uuids.isEmpty()) {
+            return 0;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindTaps(handle.createUpdate("DELETE FROM recon_scans WHERE uuid IN (<uuids>) " +
+                                "AND organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                tapsCondition(taps, null)), taps)
+                        .bindList("uuids", uuids)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .execute()
+        );
+    }
+
+    public int deleteScans(Filters filters,
+                           ReconScanCategory category,
+                           List<UUID> taps,
+                           TimeRange timeRange,
+                           UUID organizationId,
+                           UUID tenantId) {
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, new ReconScanFilters());
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindTaps(handle.createUpdate("DELETE FROM recon_scans WHERE organization_id = :organization_id " +
+                                "AND tenant_id = :tenant_id AND type IN (<types>) " + SCAN_TIME_RANGE_CONDITION +
+                                tapsCondition(taps, null) + filterFragment.whereSql()), taps)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bindList("types", category.types())
+                        .bindMap(filterFragment.bindings())
+                        .execute()
+        );
+    }
+
     public int deleteAllScans(UUID organizationId, UUID tenantId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createUpdate("DELETE FROM recon_scans WHERE organization_id = :organization_id " +

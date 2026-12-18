@@ -7,14 +7,80 @@ import moment from "moment";
 import ApiRoutes from "../../../util/ApiRoutes";
 import ColumnSorting from "../../shared/ColumnSorting";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
-import BeaconClassification from "./BeaconClassification";
+import BeaconClassification, {beaconClassificationToName} from "./BeaconClassification";
 import BeaconType from "./BeaconType";
 import BeaconInterval from "./BeaconInterval";
 import L4Address from "../shared/L4Address";
+import {toast} from "react-toastify";
+import BeaconsService from "../../../services/ethernet/BeaconsService";
+import FindingsBulkActions from "../assets/identity/FindingsBulkActions";
+import useRowSelection from "../assets/identity/useRowSelection";
+import bulkDeleteAction from "../assets/identity/bulkDeleteAction";
+import {SelectAllRowsCell, SelectRowCell} from "../assets/identity/RowSelectionCells";
+
+const beaconsService = new BeaconsService();
 
 export default function BeaconsTable({beacons, page, setPage, perPage, orderColumn, setOrderColumn,
                                       orderDirection, setOrderDirection, filterFields, setFilters,
-                                      organizationId, tenantId, canEdit = false, onBeaconChanged = undefined}) {
+                                      organizationId, tenantId, canEdit = false, onBeaconChanged = undefined,
+                                      bulk = undefined}) {
+
+  const selection = useRowSelection(beacons ? beacons.beacons : []);
+  const canManage = canEdit && Boolean(bulk);
+
+  const classifySelected = (classification) => (e) => {
+    e.preventDefault();
+
+    const name = beaconClassificationToName(classification);
+    if (!confirm("Really classify the selected beacons as \"" + name + "\"?")) {
+      return;
+    }
+
+    beaconsService.classifySelectedBeacons(selection.selected, organizationId, tenantId, classification, (count) => {
+      selection.clear();
+      toast.success(numeral(count).format("0,0") + (count === 1 ? " beacon" : " beacons") + " classified as \""
+        + name + "\".");
+      bulk.onClassified();
+    });
+  }
+
+  const classifyMatching = (classification) => (e) => {
+    e.preventDefault();
+
+    const name = beaconClassificationToName(classification);
+    if (!confirm("Really classify all beacons that match the current filters and time range as \"" + name
+        + "\"? This also affects beacons on other pages of the list.")) {
+      return;
+    }
+
+    beaconsService.classifyBeacons(organizationId, tenantId, bulk.filters, bulk.timeRange, classification,
+      (response) => {
+        const count = response.data.updated_count;
+
+        selection.clear();
+        toast.success(numeral(count).format("0,0") + (count === 1 ? " beacon" : " beacons") + " classified as \""
+          + name + "\".");
+        bulk.onClassified();
+      }, () => toast.error("Could not classify beacons."));
+  }
+
+  const bulkActions = ["UNKNOWN", "BENIGN", "SUSPICIOUS", "MALICIOUS"].map((c) => ({
+    label: "Classify as " + beaconClassificationToName(c),
+    selectedLabel: "Classify selected as " + beaconClassificationToName(c),
+    matchingLabel: "Classify all matching as " + beaconClassificationToName(c),
+    onSelected: classifySelected(c),
+    onMatching: classifyMatching(c)
+  }));
+
+  bulkActions.push(bulkDeleteAction({
+    selection: selection,
+    noun: "beacon",
+    consequence: "Each is detected again under a new name if the devices keep calling out.",
+    deleteSelected: (uuids, onDeleted) => beaconsService.deleteBeacons(uuids, organizationId, tenantId, onDeleted),
+    deleteMatching: (onDeleted) => beaconsService.deleteFilteredBeacons(
+      organizationId, tenantId, bulk.filters, bulk.timeRange, onDeleted),
+    onDeleted: () => bulk.onDeleted()
+  }));
 
   if (!beacons) {
     return <LoadingSpinner />
@@ -41,9 +107,18 @@ export default function BeaconsTable({beacons, page, setPage, perPage, orderColu
 
   return (
     <React.Fragment>
+      {canManage ?
+        <div className="mb-2">
+          <FindingsBulkActions selectedCount={selection.selected.length}
+                               matchingCount={beacons.total}
+                               noun="beacon"
+                               actions={bulkActions} />
+        </div> : null}
+
       <table className="table table-sm table-hover table-striped">
         <thead>
         <tr>
+          {canManage ? <SelectAllRowsCell selection={selection} /> : null}
           <th>Classification {columnSorting("classification")}</th>
           <th>Name {columnSorting("name")}</th>
           <th>Type {columnSorting("type")}</th>
@@ -57,9 +132,10 @@ export default function BeaconsTable({beacons, page, setPage, perPage, orderColu
         </tr>
         </thead>
         <tbody>
-        {beacons.beacons.map((b, i) => {
+        {beacons.beacons.map((b) => {
           return (
-            <tr key={i}>
+            <tr key={b.uuid}>
+              {canManage ? <SelectRowCell selection={selection} uuid={b.uuid} /> : null}
               <td>
                 <BeaconClassification classification={b.classification}
                                       beaconUuid={b.uuid}

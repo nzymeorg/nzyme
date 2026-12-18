@@ -15,6 +15,7 @@ import ActiveScansHistogram from "./ActiveScansHistogram";
 import {Presets} from "../../shared/timerange/TimeRange";
 import {TapContext} from "../../../App";
 import {disableTapSelector, enableTapSelector} from "../../misc/TapSelector";
+import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
 
 const reconService = new ReconService();
 
@@ -62,7 +63,14 @@ export default function ReconFingerprintingPage() {
     setScans(null);
     reconService.findAllScans(
       organizationId, tenantId, selectedTaps, "FINGERPRINTING", filters, timeRange, orderColumn, orderDirection,
-      perPage, (page-1)*perPage, setScans
+      perPage, (page-1)*perPage,
+      (response) => {
+        if (isBehindLastPage(response.scans, response.total, page)) {
+          setPage(Math.ceil(response.total / perPage));
+        } else {
+          setScans(response);
+        }
+      }
     );
   }, [page, filters, timeRange, orderColumn, orderDirection, organizationId, tenantId, selectedTaps, revision]);
 
@@ -122,6 +130,7 @@ export default function ReconFingerprintingPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="OS Fingerprinting Attempts"
+                                     helpLink="https://go.nzyme.org/ethernet-recon-fingerprinting"
                                      refreshAction={() => setRevision(new Date())} />
 
               <p className="text-muted">
@@ -137,7 +146,11 @@ export default function ReconFingerprintingPage() {
                                         orderDirection={orderDirection}
                                         setOrderDirection={(d) => { setPage(1); setOrderDirection(d); }}
                                         filterFields={RECON_SCANS_FILTER_FIELDS}
-                                        setFilters={applyFilters} />
+                                        setFilters={applyFilters}
+                                        bulk={{
+                                          organizationId: organizationId, tenantId: tenantId, filters: filters, timeRange: timeRange, taps: selectedTaps,
+                                          onChanged: () => setRevision(new Date())
+                                        }} />
             </div>
           </div>
         </div>
