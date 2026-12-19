@@ -4,6 +4,7 @@ import app.nzyme.core.MockNzyme;
 import app.nzyme.core.ResourcesAccessingTest;
 import app.nzyme.core.crypto.tls.*;
 import app.nzyme.core.distributed.Node;
+import app.nzyme.core.distributed.NodeManager;
 import org.joda.time.DateTime;
 import org.joda.time.DateTimeZone;
 import org.testng.annotations.BeforeMethod;
@@ -429,6 +430,37 @@ public class CryptoTLSTest extends ResourcesAccessingTest {
         Optional<TLSKeyAndCertificate> tls = nzyme.getCrypto().getTLSCertificateOfNode(nzyme.getNodeInformation().id());
         assertTrue(tls.isPresent());
         assertEquals(tls.get().sourceType(), TLSSourceType.GENERATED_SELF_SIGNED);
+    }
+
+    @Test
+    public void testTakesOverCertificateOfReplacedNode() throws Exception, Crypto.CryptoInitializationException, NodeManager.NodeInitializationException {
+        MockNzyme nzyme = new MockNzyme();
+        UUID localNode = nzyme.getNodeInformation().id();
+        nzyme.getCrypto().initialize(false);
+        String signature = nzyme.getCrypto().getTLSCertificateOfNode(localNode).get().signature();
+
+        // The certificate belongs to a node of the same name that is not running any more.
+        UUID replacedNode = UUID.randomUUID();
+        nzyme.getNodeManager().registerSelf(replacedNode);
+        nzyme.getDatabase().useHandle(handle -> {
+            handle.createUpdate("UPDATE nodes SET last_seen = :last_seen WHERE uuid = :uuid")
+                    .bind("last_seen", DateTime.now().minusMinutes(10))
+                    .bind("uuid", replacedNode)
+                    .execute();
+            handle.createUpdate("UPDATE crypto_tls_certificates SET node_id = :replaced WHERE node_id = :local")
+                    .bind("replaced", replacedNode)
+                    .bind("local", localNode)
+                    .execute();
+        });
+        assertTrue(nzyme.getCrypto().getTLSCertificateOfNode(localNode).isEmpty());
+
+        nzyme.getNodeManager().initialize();
+        nzyme.getCrypto().initialize(false);
+
+        Optional<TLSKeyAndCertificate> tls = nzyme.getCrypto().getTLSCertificateOfNode(localNode);
+        assertTrue(tls.isPresent());
+        assertEquals(tls.get().signature(), signature);
+        assertTrue(nzyme.getCrypto().getTLSCertificateOfNode(replacedNode).isEmpty());
     }
 
     @Test

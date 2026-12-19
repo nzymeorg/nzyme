@@ -105,6 +105,7 @@ public class MockNzyme implements NzymeNode {
     private final Crypto crypto;
     private final ClusterManager clusterManager;
     private final AuthenticationService authenticationService;
+    private final ConnectService connect;
     private final GeoIpService geoIp;
     private final Registry registry;
     private final RegistryChangeMonitor registryChangeMonitor;
@@ -155,6 +156,8 @@ public class MockNzyme implements NzymeNode {
         this.metricRegistry.register("mem", new MemoryUsageGaugeSet());
         this.metricRegistry.register("threadstates", new ThreadStatesGaugeSet());
 
+        this.connect = new ConnectService(this);
+
         this.geoIp = new GeoIpService(this);
         this.geoIp.initialize();
 
@@ -179,8 +182,6 @@ public class MockNzyme implements NzymeNode {
 
         this.authenticationService = new AuthenticationService(this);
 
-
-        this.database.useHandle(handle -> handle.execute("TRUNCATE sentry_ssids"));
 
         this.crypto = new Crypto(this);
 
@@ -373,7 +374,7 @@ public class MockNzyme implements NzymeNode {
 
     @Override
     public ConnectService getConnect() {
-        return null;
+        return connect;
     }
 
     @Override

@@ -142,13 +142,14 @@ public class Main {
         }
 
         LOG.info("Performance Configuration: {}", nodeConfiguration.performance());
-        NzymeNode nzyme = new NzymeNodeImpl(baseConfiguration, nodeConfiguration, database);
-
+        NzymeNode nzyme;
         try {
+            nzyme = new NzymeNodeImpl(baseConfiguration, nodeConfiguration, database);
             nzyme.initialize();
         } catch(Exception e) {
             LOG.fatal("Could not initialize Nzyme.", e);
             System.exit(FAILURE);
+            return;
         }
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {

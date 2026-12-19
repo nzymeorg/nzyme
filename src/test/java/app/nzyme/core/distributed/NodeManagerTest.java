@@ -14,7 +14,9 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.testng.Assert.*;
 
@@ -101,6 +103,108 @@ public class NodeManagerTest {
         UUID nodeId3 = nm.getLocalNodeId();
         assertNotNull(nodeId3);
         assertNotEquals(nodeId1, nodeId3);
+    }
+
+    private void setLastSeen(NzymeNode nzyme, UUID nodeId, DateTime lastSeen) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("UPDATE nodes SET last_seen = :last_seen WHERE uuid = :uuid")
+                        .bind("last_seen", lastSeen)
+                        .bind("uuid", nodeId)
+                        .execute()
+        );
+    }
+
+    @Test
+    public void testReplacesNamesakeThatWasNotSeenRecently() throws NodeManager.NodeInitializationException {
+        NzymeNode nzyme = new MockNzyme();
+        NodeManager nm = nzyme.getNodeManager();
+
+        UUID namesake = UUID.randomUUID();
+        nm.registerSelf(namesake);
+        setLastSeen(nzyme, namesake, DateTime.now().minusMinutes(10));
+
+        // Not observed: a node that was not seen for minutes is not running.
+        long started = System.currentTimeMillis();
+        nm.initialize(60_000);
+        assertTrue(System.currentTimeMillis() - started < 30_000);
+
+        assertNotEquals(nm.getLocalNodeId(), namesake);
+        assertEquals(nm.getReplacedNodeIds(), List.of(namesake));
+        assertTrue(nm.getNode(namesake).get().deleted());
+    }
+
+    @Test
+    public void testReplacesNamesakeThatStoppedRecently() throws NodeManager.NodeInitializationException {
+        NzymeNode nzyme = new MockNzyme();
+        NodeManager nm = nzyme.getNodeManager();
+
+        UUID namesake = UUID.randomUUID();
+        nm.registerSelf(namesake);
+        assertFalse(nm.getNode(namesake).get().deleted());
+
+        nm.initialize(500);
+
+        assertEquals(nm.getReplacedNodeIds(), List.of(namesake));
+        assertTrue(nm.getNode(namesake).get().deleted());
+
+        // Registering this node does not bring the replaced one back.
+        nm.registerSelf();
+        assertFalse(nm.getNode(nm.getLocalNodeId()).get().deleted());
+        assertTrue(nm.getNode(namesake).get().deleted());
+    }
+
+    @Test
+    public void testRefusesToStartIfNamesakeIsRunning() throws InterruptedException {
+        NzymeNode nzyme = new MockNzyme();
+        NodeManager nm = nzyme.getNodeManager();
+
+        UUID namesake = UUID.randomUUID();
+        nm.registerSelf(namesake);
+
+        AtomicBoolean running = new AtomicBoolean(true);
+        Thread reporter = new Thread(() -> {
+            while (running.get()) {
+                nm.registerSelf(namesake);
+                try {
+                    Thread.sleep(100);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        });
+        reporter.start();
+
+        try {
+            nm.initialize(2000);
+            fail("Started next to a running node with same name.");
+        } catch (NodeManager.NodeInitializationException e) {
+            assertTrue(e.getMessage().startsWith("A running node with same name"));
+        } finally {
+            running.set(false);
+            reporter.join();
+        }
+
+        assertFalse(nm.getNode(namesake).get().deleted());
+        assertTrue(nm.getReplacedNodeIds().isEmpty());
+    }
+
+    @Test
+    public void testIgnoresNodesWithOtherNames() throws NodeManager.NodeInitializationException {
+        NzymeNode nzyme = new MockNzyme();
+        NodeManager nm = nzyme.getNodeManager();
+
+        UUID other = UUID.randomUUID();
+        nm.registerSelf(other);
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("UPDATE nodes SET name = 'another-node' WHERE uuid = :uuid")
+                        .bind("uuid", other)
+                        .execute()
+        );
+
+        nm.initialize(60_000);
+
+        assertTrue(nm.getReplacedNodeIds().isEmpty());
+        assertFalse(nm.getNode(other).get().deleted());
     }
 
     @Test

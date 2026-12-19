@@ -40,6 +40,7 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,10 +55,16 @@ public class NodeManager {
 
     private static final Logger LOG = LogManager.getLogger(NodeManager.class);
 
+    // A running node reports every 5 seconds (NodeUpdater). Long enough to see three reports of a namesake.
+    private static final long NAMESAKE_OBSERVATION_MS = 15_000;
+
     private final NzymeNode nzyme;
 
     private UUID localNodeId;
     private long localCycle;
+
+    // Most recently seen first.
+    private final List<UUID> replacedNodeIds = Lists.newArrayList();
 
     private final NodeInformation nodeInformation;
     private final GarbageCollectionMonitor garbageCollectionMonitor;
@@ -101,6 +108,11 @@ public class NodeManager {
     }
 
     public void initialize() throws NodeInitializationException {
+        initialize(NAMESAKE_OBSERVATION_MS);
+    }
+
+    // The custom observation time is for testing.
+    public void initialize(long namesakeObservationMs) throws NodeInitializationException {
         // Read local node id.
         Path nodeIdFile = Path.of(nzyme.getDataDirectory().toString(), "node_id");
         if (Files.exists(nodeIdFile)) {
@@ -124,17 +136,7 @@ public class NodeManager {
             LOG.info("Created node ID: [{}]", localNodeId);
         }
 
-        // Check if a node with same name but different ID already exists. Not allowed.
-        for (Node node : getNodes()) {
-            if (node.uuid().equals(localNodeId)) {
-                // Don't look at our own node if it's already registered.
-                continue;
-            }
-
-            if (node.name().trim().equals(nzyme.getBaseConfiguration().name().trim())) {
-                throw new NodeInitializationException("Node with same name already exists. Please choose another name.");
-            }
-        }
+        replaceNamesakes(namesakeObservationMs);
 
         // Increment cycle counter.
         nzyme.getDatabase().useHandle(handle ->
@@ -154,6 +156,54 @@ public class NodeManager {
         ).scheduleAtFixedRate(this::runMetrics, 0, 1, TimeUnit.MINUTES);
 
         LOG.info("Node ID: [{}]", localNodeId);
+    }
+
+    /*
+     * A node that lost its node ID file comes back with a new ID and finds its own previous entry under its name.
+     * Only a namesake that is still running is a conflict. Others are replaced by this node.
+     */
+    private void replaceNamesakes(long observationMs) throws NodeInitializationException {
+        String localName = nzyme.getBaseConfiguration().name().trim();
+        replacedNodeIds.clear();
+
+        List<Node> namesakes = getNodes().stream()
+                .filter(node -> !node.uuid().equals(localNodeId) && node.name().trim().equals(localName))
+                .sorted(Comparator.comparing(Node::lastSeen).reversed())
+                .toList();
+
+        List<Node> recentlySeen = namesakes.stream()
+                .filter(node -> node.lastSeen().isAfter(DateTime.now().minusMinutes(2)))
+                .toList();
+
+        if (!recentlySeen.isEmpty()) {
+            LOG.info("Another node with the name of this node [{}] was seen recently. Checking if it is still running.",
+                    localName);
+
+            try {
+                Thread.sleep(observationMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NodeInitializationException("Interrupted while checking for a running node with same name.", e);
+            }
+
+            for (Node namesake : recentlySeen) {
+                Optional<Node> current = getNode(namesake.uuid());
+                if (current.isPresent() && current.get().lastSeen().isAfter(namesake.lastSeen())) {
+                    throw new NodeInitializationException("A running node with same name [" + localName + "] " +
+                            "already exists. Please choose another name. See https://go.nzyme.org/node-name-in-use");
+                }
+            }
+        }
+
+        for (Node namesake : namesakes) {
+            replacedNodeIds.add(namesake.uuid());
+
+            if (!namesake.deleted()) {
+                LOG.warn("Replacing node [{}] that had the name of this node [{}] and is not running.",
+                        namesake.uuid(), localName);
+                deleteNode(namesake.uuid());
+            }
+        }
     }
 
 
@@ -813,6 +863,11 @@ public class NodeManager {
 
     public UUID getLocalNodeId() {
         return localNodeId;
+    }
+
+    // Nodes that had the name of this node and were replaced by it on startup. Most recently seen first.
+    public List<UUID> getReplacedNodeIds() {
+        return List.copyOf(replacedNodeIds);
     }
 
     public void recordTapReportSize(long size) {

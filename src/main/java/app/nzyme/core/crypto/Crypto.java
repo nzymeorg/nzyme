@@ -93,6 +93,8 @@ public class Crypto {
     public static final String PGP_PRIVATE_KEY_FILE_NAME = "pgp_private.pgp";
     public static final String PGP_PUBLIC_KEY_FILE_NAME = "pgp_public.pgp";
 
+    private static final String MISSING_PGP_KEYS_HELP_URL = "https://go.nzyme.org/crypto-pgp-missing-keys";
+
     public static final String TLS_CERTIFICATE_FILE_NAME = "tls.cert";
     public static final String TLS_KEY_FILE_NAME = "tls.key";
 
@@ -148,7 +150,11 @@ public class Crypto {
             if (nzyme.getClusterManager().joinedExistingCluster()) {
                 if (!isPGPKeySyncEnabled()) {
                     throw new CryptoInitializationException("Joining existing cluster but no PGP keys found and PGP key " +
-                            "sync was disabled. Please transfer keys manually.");
+                            "sync was disabled. Please transfer keys manually. See " + MISSING_PGP_KEYS_HELP_URL);
+                }
+
+                if (!otherNodeCanProvidePGPKeys()) {
+                    throw noPGPKeysAvailable();
                 }
 
                 LOG.info("PGP private or public key missing but not a new cluster. Requesting keys from other nodes...");
@@ -169,11 +175,16 @@ public class Crypto {
 
                 LOG.info("Keys requested.");
 
-                // Spin until PGP keys have been written by the message bus handler. TODO
+                // Spin until PGP keys have been written by the message bus handler.
                 while (true) {
                     if (privateKeyLocation.exists() && publicKeyLocation.exists()) {
                         LOG.info("PGP keys received. Continuing crypto initialization.");
                         break;
+                    }
+
+                    // The nodes that have the keys can stop while this node waits for them.
+                    if (!otherNodeCanProvidePGPKeys()) {
+                        throw noPGPKeysAvailable();
                     }
 
                     LOG.info("Waiting for keys...");
@@ -226,6 +237,10 @@ public class Crypto {
                 )
         );
 
+        if (findTLSKeyAndCertificateOfNode(nodeId).isEmpty()) {
+            takeOverTLSCertificateOfReplacedNode();
+        }
+
         // Generate TLS certificate and key if none exist.
         if (findTLSKeyAndCertificateOfNode(nodeId).isEmpty()) {
             try {
@@ -244,6 +259,57 @@ public class Crypto {
                             .setDaemon(true)
                             .build()
             ).scheduleAtFixedRate(this::retentionCleanKeys, 0, 1, TimeUnit.MINUTES);
+        }
+    }
+
+    // A node registers its key once it has loaded it, so a node that waits for the keys itself does not count.
+    private boolean otherNodeCanProvidePGPKeys() {
+        Set<UUID> nodesWithKeys = Sets.newHashSet();
+        for (PGPKeyFingerprint fingerprint : getPGPKeysByNode()) {
+            nodesWithKeys.add(fingerprint.nodeId());
+        }
+
+        for (Node node : nzyme.getNodeManager().getNodes()) {
+            if (!node.uuid().equals(nodeId) && !node.deleted() && nodesWithKeys.contains(node.uuid())
+                    && node.lastSeen().isAfter(DateTime.now().minusMinutes(2))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private CryptoInitializationException noPGPKeysAvailable() {
+        return new CryptoInitializationException("PGP keys of this cluster not found in [" +
+                cryptoDirectoryConfig.getAbsolutePath() + "] and no running node can provide them. Not generating " +
+                "new keys because data encrypted with the existing keys would become unreadable. Restore [" +
+                PGP_PRIVATE_KEY_FILE_NAME + "] and [" + PGP_PUBLIC_KEY_FILE_NAME + "] or start a node that has " +
+                "them. See " + MISSING_PGP_KEYS_HELP_URL);
+    }
+
+    // A node that lost its node ID keeps the certificate it had under its previous ID.
+    private void takeOverTLSCertificateOfReplacedNode() {
+        for (UUID replacedNodeId : nzyme.getNodeManager().getReplacedNodeIds()) {
+            try {
+                if (findTLSKeyAndCertificateOfNode(replacedNodeId).isEmpty()) {
+                    continue;
+                }
+            } catch (RuntimeException e) {
+                LOG.warn("Could not read TLS certificate of replaced node [{}]. Not taking it over.",
+                        replacedNodeId, e);
+                continue;
+            }
+
+            database.useHandle(handle ->
+                    handle.createUpdate("UPDATE crypto_tls_certificates SET node_id = :node_id " +
+                                    "WHERE node_id = :replaced_node_id")
+                            .bind("node_id", nodeId)
+                            .bind("replaced_node_id", replacedNodeId)
+                            .execute()
+            );
+
+            LOG.info("Took over TLS certificate of replaced node [{}].", replacedNodeId);
+            return;
         }
     }
 
