@@ -33,6 +33,8 @@ public class L4FiltersTest {
                 "(((source_address_geo_city = :b) OR (destination_address_geo_city = :b)) IS NOT TRUE)");
         assertEquals(where("address", FilterOperator.NOT_IN_CIDR),
                 "(((source_address <<= :b::cidr) OR (destination_address <<= :b::cidr)) IS NOT TRUE)");
+        assertEquals(where("address", FilterOperator.NOT_CONTAINS), "(((strpos(host(source_address), lower(:b)) > 0) "
+                + "OR (strpos(host(destination_address), lower(:b)) > 0)) IS NOT TRUE)");
     }
 
     @Test
@@ -86,6 +88,7 @@ public class L4FiltersTest {
         L4Filters filters = new L4Filters();
 
         for (FilterOperator operator : new FilterOperator[]{FilterOperator.EQUALS, FilterOperator.REGEX_MATCH,
+                FilterOperator.STARTS_WITH, FilterOperator.ENDS_WITH, FilterOperator.CONTAINS,
                 FilterOperator.IN_CIDR, FilterOperator.IS_PRIVATE, FilterOperator.IS_CGNAT}) {
             String source = filters.buildSql("b", "source_address", operator).where();
             String destination = filters.buildSql("b", "destination_address", operator).where();

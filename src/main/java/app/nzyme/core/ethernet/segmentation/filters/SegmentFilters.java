@@ -44,6 +44,13 @@ public class SegmentFilters implements SqlFilterProvider {
                 return "EXISTS (" + MEMBERS + "m.network::text ~ :" + bindId + ")";
             case NOT_REGEX_MATCH:
                 return "NOT EXISTS (" + MEMBERS + "m.network::text ~ :" + bindId + ")";
+            case CONTAINS:
+            case STARTS_WITH:
+            case ENDS_WITH:
+                return "EXISTS (" + MEMBERS + ipAddressTextMatch(bindId, "m.network::text", operator) + ")";
+            case NOT_CONTAINS:
+                return "NOT EXISTS (" + MEMBERS
+                        + ipAddressTextMatch(bindId, "m.network::text", FilterOperator.CONTAINS) + ")";
             case IS_PRIVATE:
                 return "EXISTS (" + MEMBERS + ipAddressMatch(bindId, "m.network", FilterOperator.IS_PRIVATE) + ")";
             case IS_NOT_PRIVATE:

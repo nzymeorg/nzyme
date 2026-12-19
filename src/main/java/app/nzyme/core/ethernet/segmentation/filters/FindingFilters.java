@@ -46,6 +46,8 @@ public class FindingFilters implements SqlFilterProvider {
                 return none(ipAddressMatch(bindId, TARGET_ADDRESS, FilterOperator.EQUALS));
             case NOT_REGEX_MATCH:
                 return none(ipAddressMatch(bindId, TARGET_ADDRESS, FilterOperator.REGEX_MATCH));
+            case NOT_CONTAINS:
+                return none(ipAddressMatch(bindId, TARGET_ADDRESS, FilterOperator.CONTAINS));
             case NOT_IN_CIDR:
                 return none(ipAddressMatch(bindId, TARGET_ADDRESS, FilterOperator.IN_CIDR));
             case IS_NOT_PRIVATE:

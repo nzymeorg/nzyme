@@ -30,6 +30,20 @@ public class SegmentationFiltersTest {
     }
 
     @Test
+    public void testTextOperatorsReadTheNetworksOfASegmentWithTheirPrefixLength() {
+        SegmentFilters filters = new SegmentFilters();
+
+        assertEquals(filters.buildSql("b", "network", FilterOperator.STARTS_WITH).where(),
+                "EXISTS (" + MEMBERS + "left(m.network::text, char_length(:b)) = lower(:b))");
+        assertEquals(filters.buildSql("b", "network", FilterOperator.ENDS_WITH).where(),
+                "EXISTS (" + MEMBERS + "right(m.network::text, char_length(:b)) = lower(:b))");
+        assertEquals(filters.buildSql("b", "network", FilterOperator.CONTAINS).where(),
+                "EXISTS (" + MEMBERS + "strpos(m.network::text, lower(:b)) > 0)");
+        assertEquals(filters.buildSql("b", "network", FilterOperator.NOT_CONTAINS).where(),
+                "NOT EXISTS (" + MEMBERS + "strpos(m.network::text, lower(:b)) > 0)");
+    }
+
+    @Test
     public void testANegationOnTheMembersOfASegmentHoldsIfNoMemberMatches() {
         SegmentFilters filters = new SegmentFilters();
 
@@ -47,6 +61,8 @@ public class SegmentationFiltersTest {
                 "EXISTS (" + TARGETS + "host((elem ->> 'address')::inet) = host(:b::inet))");
         assertEquals(filters.buildSql("b", "target_address", FilterOperator.IN_CIDR).where(),
                 "EXISTS (" + TARGETS + "(elem ->> 'address')::inet <<= :b::cidr)");
+        assertEquals(filters.buildSql("b", "target_address", FilterOperator.STARTS_WITH).where(),
+                "EXISTS (" + TARGETS + "left(host((elem ->> 'address')::inet), char_length(:b)) = lower(:b))");
         assertEquals(filters.buildSql("b", "target_port", FilterOperator.GREATER_THAN).where(),
                 "EXISTS (" + TARGETS + "(elem ->> 'port')::int > :b)");
     }
@@ -59,6 +75,8 @@ public class SegmentationFiltersTest {
                 "NOT EXISTS (" + TARGETS + "host((elem ->> 'address')::inet) = host(:b::inet))");
         assertEquals(filters.buildSql("b", "target_address", FilterOperator.NOT_IN_CIDR).where(),
                 "NOT EXISTS (" + TARGETS + "(elem ->> 'address')::inet <<= :b::cidr)");
+        assertEquals(filters.buildSql("b", "target_address", FilterOperator.NOT_CONTAINS).where(),
+                "NOT EXISTS (" + TARGETS + "strpos(host((elem ->> 'address')::inet), lower(:b)) > 0)");
         assertEquals(filters.buildSql("b", "target_port", FilterOperator.NOT_EQUALS_NUMERIC).where(),
                 "NOT EXISTS (" + TARGETS + "(elem ->> 'port')::int = :b)");
     }
@@ -128,7 +146,7 @@ public class SegmentationFiltersTest {
             assertThrows(RuntimeException.class, () -> filters.buildSql("b", "no_such_field", FilterOperator.EQUALS));
         }
 
-        assertThrows(RuntimeException.class, () -> new SegmentFilters().buildSql("b", "network", FilterOperator.CONTAINS));
+        assertThrows(RuntimeException.class, () -> new SegmentFilters().buildSql("b", "network", FilterOperator.LENGTH_EQUALS));
         assertThrows(RuntimeException.class, () -> new FindingFilters().buildSql("b", "target_port", FilterOperator.REGEX_MATCH));
         assertThrows(RuntimeException.class, () -> new FlowFilters().buildSql("b", "sessions", FilterOperator.EQUALS));
         assertThrows(RuntimeException.class, () -> new GroupAddressFilters().buildSql("b", "answered", FilterOperator.EQUALS));

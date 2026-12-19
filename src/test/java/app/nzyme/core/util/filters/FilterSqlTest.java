@@ -100,6 +100,41 @@ public class FilterSqlTest {
     }
 
     @Test
+    public void testIpAddressesAreMatchedAsTextInLowerCase() {
+        assertEquals(FilterSql.ipAddressMatch("b", "f", FilterOperator.STARTS_WITH),
+                "left(host(f), char_length(:b)) = lower(:b)");
+        assertEquals(FilterSql.ipAddressMatch("b", "f", FilterOperator.ENDS_WITH),
+                "right(host(f), char_length(:b)) = lower(:b)");
+        assertEquals(FilterSql.ipAddressMatch("b", "f", FilterOperator.CONTAINS), "strpos(host(f), lower(:b)) > 0");
+        assertEquals(FilterSql.ipAddressMatch("b", "f", FilterOperator.NOT_CONTAINS),
+                "((strpos(host(f), lower(:b)) > 0) IS NOT TRUE)");
+    }
+
+    @Test
+    public void testTextOperatorsOnSeveralIpAddressesHoldIfOneAddressMatches() {
+        for (FilterOperator operator : new FilterOperator[]{FilterOperator.STARTS_WITH, FilterOperator.ENDS_WITH,
+                FilterOperator.CONTAINS}) {
+            String one = FilterSql.ipAddressMatch("b", "f", operator);
+            String element = FilterSql.ipAddressMatch("b", "x.ip::inet", operator);
+
+            assertEquals(FilterSql.anyIpAddressMatch("b", "f", operator),
+                    "COALESCE(bool_or(" + one + "), false)", operator.name());
+            assertEquals(FilterSql.anyArrayIpAddressMatch("b", "f", operator),
+                    "EXISTS (SELECT 1 FROM unnest(f) AS x(ip) WHERE " + element + ")", operator.name());
+        }
+
+        assertEquals(FilterSql.anyIpAddressMatch("b", "f", FilterOperator.NOT_CONTAINS),
+                "NOT COALESCE(bool_or(strpos(host(f), lower(:b)) > 0), false)");
+        assertEquals(FilterSql.anyArrayIpAddressMatch("b", "f", FilterOperator.NOT_CONTAINS),
+                "NOT EXISTS (SELECT 1 FROM unnest(f) AS x(ip) WHERE strpos(host(x.ip::inet), lower(:b)) > 0)");
+    }
+
+    @Test
+    public void testIpAddressesHaveNoLength() {
+        assertThrows(RuntimeException.class, () -> FilterSql.ipAddressMatch("b", "f", FilterOperator.LENGTH_EQUALS));
+    }
+
+    @Test
     public void testNegationOfANegationIsTheGroupItself() {
         FilterGroup inner = new FilterGroup(FilterGroup.Connector.OR, true, List.of(port(22), port(23)));
         FilterGroup root = FilterGroup.and(List.of(new FilterGroup(FilterGroup.Connector.AND, true, List.of(inner))));

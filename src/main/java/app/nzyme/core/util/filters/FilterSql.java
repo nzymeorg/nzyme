@@ -321,6 +321,11 @@ public class FilterSql {
                 return "host(" + fieldName + ") ~ :" + bindId;
             case NOT_REGEX_MATCH:
                 return notMatching("host(" + fieldName + ") ~ :" + bindId);
+            case CONTAINS:
+            case NOT_CONTAINS:
+            case STARTS_WITH:
+            case ENDS_WITH:
+                return ipAddressTextMatch(bindId, "host(" + fieldName + ")", operator);
             case IN_CIDR:
                 return fieldName + " <<= :" + bindId + "::cidr";
             case NOT_IN_CIDR:
@@ -354,6 +359,24 @@ public class FilterSql {
             default:
                 throw new RuntimeException("Invalid operator [" + operator + "] for IP address " +
                         "field [" + fieldName + "].");
+        }
+    }
+
+    // PostgreSQL writes addresses in lower case, so only the value is lowered.
+    public static String ipAddressTextMatch(String bindId, String text, FilterOperator operator) {
+        String value = "lower(:" + bindId + ")";
+
+        switch (operator) {
+            case CONTAINS:
+                return "strpos(" + text + ", " + value + ") > 0";
+            case NOT_CONTAINS:
+                return notMatching("strpos(" + text + ", " + value + ") > 0");
+            case STARTS_WITH:
+                return "left(" + text + ", char_length(:" + bindId + ")) = " + value;
+            case ENDS_WITH:
+                return "right(" + text + ", char_length(:" + bindId + ")) = " + value;
+            default:
+                throw new RuntimeException("Invalid operator [" + operator + "] for the text of an IP address.");
         }
     }
 
@@ -411,6 +434,9 @@ public class FilterSql {
                 return anyRowMatches(fieldName + " <<= :" + bindId + "::cidr");
             case NOT_IN_CIDR:
                 return noRowMatches(fieldName + " <<= :" + bindId + "::cidr");
+            case CONTAINS:
+            case STARTS_WITH:
+            case ENDS_WITH:
             case IS_PRIVATE:
             case IS_NOT_PRIVATE:
             case IS_CGNAT:
@@ -418,6 +444,8 @@ public class FilterSql {
             case IS_IPV4:
             case IS_IPV6:
                 return anyRowMatches(ipAddressMatch(bindId, fieldName, operator));
+            case NOT_CONTAINS:
+                return noRowMatches(ipAddressMatch(bindId, fieldName, FilterOperator.CONTAINS));
             case IS_NOT_CGNAT:
                 return noRowMatches(ipAddressMatch(bindId, fieldName, FilterOperator.IS_CGNAT));
             case IS_NOT_LINK_LOCAL:
@@ -438,6 +466,9 @@ public class FilterSql {
         switch (operator) {
             case EQUALS:
             case REGEX_MATCH:
+            case CONTAINS:
+            case STARTS_WITH:
+            case ENDS_WITH:
             case IN_CIDR:
             case IS_PRIVATE:
             case IS_NOT_PRIVATE:
@@ -454,6 +485,8 @@ public class FilterSql {
                 return noElementMatches(fieldName, ipAddressMatch(bindId, ip, FilterOperator.EQUALS));
             case NOT_REGEX_MATCH:
                 return noElementMatches(fieldName, ipAddressMatch(bindId, ip, FilterOperator.REGEX_MATCH));
+            case NOT_CONTAINS:
+                return noElementMatches(fieldName, ipAddressMatch(bindId, ip, FilterOperator.CONTAINS));
             case NOT_IN_CIDR:
                 return noElementMatches(fieldName, ipAddressMatch(bindId, ip, FilterOperator.IN_CIDR));
             case IS_EMPTY:
