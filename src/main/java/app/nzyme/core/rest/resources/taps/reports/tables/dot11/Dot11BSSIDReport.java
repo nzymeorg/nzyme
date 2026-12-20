@@ -21,6 +21,10 @@ public abstract class Dot11BSSIDReport {
     @Nullable
     public abstract List<Integer> fingerprintFrameTypes();
     public abstract Map<Integer, Long> declaredFrequencies();
+    @Nullable
+    public abstract Integer recentSSIDs();
+    @Nullable
+    public abstract Long droppedSSIDFrames();
 
     @JsonCreator
     public static Dot11BSSIDReport create(@JsonProperty("advertised_networks") Map<String, Dot11AdvertisedNetworkReport> advertisedNetworks,
@@ -30,7 +34,9 @@ public abstract class Dot11BSSIDReport {
                                           @JsonProperty("signal_strength") Dot11SignalStrengthReport signalStrength,
                                           @JsonProperty("fingerprints") List<String> fingerprints,
                                           @JsonProperty("fingerprint_frame_types") @Nullable List<Integer> fingerprintFrameTypes,
-                                          @JsonProperty("declared_frequencies") Map<Integer, Long> declaredFrequencies) {
+                                          @JsonProperty("declared_frequencies") Map<Integer, Long> declaredFrequencies,
+                                          @JsonProperty("recent_ssids") @Nullable Integer recentSSIDs,
+                                          @JsonProperty("dropped_ssid_frames") @Nullable Long droppedSSIDFrames) {
         return builder()
                 .advertisedNetworks(advertisedNetworks)
                 .clients(clients)
@@ -40,6 +46,8 @@ public abstract class Dot11BSSIDReport {
                 .fingerprints(fingerprints)
                 .fingerprintFrameTypes(fingerprintFrameTypes)
                 .declaredFrequencies(declaredFrequencies)
+                .recentSSIDs(recentSSIDs)
+                .droppedSSIDFrames(droppedSSIDFrames)
                 .build();
     }
 
@@ -64,6 +72,8 @@ public abstract class Dot11BSSIDReport {
         public abstract Builder fingerprintFrameTypes(@Nullable List<Integer> fingerprintFrameTypes);
 
         public abstract Builder declaredFrequencies(Map<Integer, Long> declaredFrequencies);
+        public abstract Builder recentSSIDs(@Nullable Integer recentSSIDs);
+        public abstract Builder droppedSSIDFrames(@Nullable Long droppedSSIDFrames);
 
         public abstract Dot11BSSIDReport build();
     }

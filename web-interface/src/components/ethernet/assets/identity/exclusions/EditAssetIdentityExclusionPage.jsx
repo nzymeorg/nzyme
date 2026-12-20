@@ -7,6 +7,7 @@ import ApiRoutes from "../../../../../util/ApiRoutes";
 import usePageTitle from "../../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
+import PageActions from "../../../../shared/PageActions";
 import AssetsService from "../../../../../services/ethernet/AssetsService";
 import AssetIdentityExclusionForm from "./AssetIdentityExclusionForm";
 
@@ -82,7 +83,7 @@ export default function EditAssetIdentityExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.DETAILS(uuid)} className="btn btn-primary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.DETAILS(uuid)} />
         </div>
       </div>
 

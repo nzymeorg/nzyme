@@ -144,7 +144,7 @@ function Sidebar(props) {
 
             <NavigationLink
                 href={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}
-                title="Access Points"
+                title="BSSIDs"
                 icon={<i className="sidebar-icon fa-solid fa-tower-cell"/>}/>
 
             <NavigationLink

@@ -3,6 +3,7 @@ import React from "react";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import AuthenticationSettings from "./AuthenticationSettings";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 function AuthenticationSettingsPage() {
 
@@ -22,7 +23,7 @@ function AuthenticationSettingsPage() {
 
           <div className="col-4">
             <span className="float-end">
-              <Link className="btn btn-primary" to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX} />
             </span>
           </div>
 

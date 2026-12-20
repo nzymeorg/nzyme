@@ -13,6 +13,7 @@ import {ORGANIZATION_MENU_ITEMS} from "../organizations/OrganizationMenuItems";
 import {TENANT_MENU_ITEMS} from "./TenantMenuItems";
 import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -78,14 +79,11 @@ function TenantDetailsPage() {
 
           <div className="col-md-3">
             <span className="float-end">
-              <Link className="btn btn-secondary"
-                 to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.DETAILS(organization.id)}>
-                Back
-              </Link>{' '}
-              <Link className="btn btn-primary"
-                 to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.EDIT(organization.id, tenant.id)}>
-                Edit Tenant
-              </Link>
+              <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.DETAILS(organization.id)}>
+                <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.EDIT(organization.id, tenant.id)}>
+                  Edit Tenant
+                </PageAction>
+              </PageActions>
             </span>
           </div>
         </div>

@@ -19,6 +19,7 @@ import NodeGauges from "./NodeGauges";
 import DatabasePoolCard from "./DatabasePoolCard";
 import NodeHeapHealthCard from "./NodeHeapHealthCard";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const clusterService = new ClusterService()
 
@@ -70,8 +71,8 @@ function NodeDetailsPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-primary float-end" to={Routes.SYSTEM.CLUSTER.INDEX}>Back</Link>
+          <div className="col-2 text-end">
+            <PageActions back={Routes.SYSTEM.CLUSTER.INDEX} />
           </div>
 
           <div className="col-md-12">

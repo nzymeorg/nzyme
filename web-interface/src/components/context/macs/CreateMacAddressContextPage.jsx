@@ -5,6 +5,7 @@ import ContextService from "../../../services/ContextService";
 import {toast} from "react-toastify";
 import {Link, Navigate, useLocation} from "react-router-dom";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const useQuery = () => {
   return new URLSearchParams(useLocation().search);
@@ -73,7 +74,7 @@ function CreateMacAddressContextPage() {
 
           <div className="col-md-4">
             <span className="float-end">
-              <Link className="btn btn-primary" to={ApiRoutes.CONTEXT.MAC_ADDRESSES.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.CONTEXT.MAC_ADDRESSES.INDEX} />
             </span>
           </div>
         </div>

@@ -9,6 +9,7 @@ import {toast} from "react-toastify";
 import TLSCertificateHelp from "../TLSCertificateHelp";
 import TLSCertificateUploadForm from "../form/TLSCertificateUploadForm";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const cryptoService = new CryptoService();
 
@@ -117,8 +118,8 @@ function TLSWildcardCertificateEditPage(props) {
             </nav>
           </div>
 
-          <div className="col-md-2">
-            <Link className="btn btn-primary float-end" to={Routes.SYSTEM.CRYPTO.INDEX}>Back</Link>
+          <div className="col-md-2 text-end">
+            <PageActions back={Routes.SYSTEM.CRYPTO.INDEX} />
           </div>
 
           <div className="col-md-12">

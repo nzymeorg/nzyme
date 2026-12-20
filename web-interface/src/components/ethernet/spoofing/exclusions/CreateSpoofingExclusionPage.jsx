@@ -6,6 +6,7 @@ import ApiRoutes from "../../../../util/ApiRoutes";
 import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
+import PageActions from "../../../shared/PageActions";
 import SpoofingService from "../../../../services/ethernet/SpoofingService";
 import SpoofingExclusionForm from "./SpoofingExclusionForm";
 
@@ -139,7 +140,7 @@ export default function CreateSpoofingExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.INDEX} className="btn btn-primary">Back to Exclusions</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.INDEX} />
         </div>
       </div>
 

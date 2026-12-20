@@ -11,6 +11,7 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import SectionMenuBar from "../../../shared/SectionMenuBar";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions from "../../../shared/PageActions";
 import TimelineFilters from "../../../shared/timelines/TimelineFilters";
 import {TimelineActivityHistogram} from "../../../shared/timelines/TimelineActivityHistogram";
 import Timeline from "../../../shared/timelines/Timeline";
@@ -108,7 +109,7 @@ export default function SSIDTimelinePage() {
           <nav aria-label="breadcrumb">
             <ol className="breadcrumb">
               <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.OVERVIEW}>WiFi</Link></li>
-              <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>Access Points</Link></li>
+              <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>BSSIDs</Link></li>
               <li className="breadcrumb-item">{ssid.bssid.address}</li>
               <li className="breadcrumb-item">SSIDs</li>
               <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.SSIDS.DETAILS(ssid.bssid.address, ssid.ssid, frequencyParam)}>{ssid.ssid}</Link></li>
@@ -117,9 +118,9 @@ export default function SSIDTimelinePage() {
           </nav>
         </div>
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/wifi-timelines" className="btn btn-outline-secondary float-end" target="_blank">
-            Help
-          </a>
+          <span className="float-end">
+            <PageActions help="https://go.nzyme.org/wifi-timelines" />
+          </span>
         </div>
       </div>
 

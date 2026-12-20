@@ -1,10 +1,11 @@
 import React, {useState} from "react";
 import Dot11Service from "../../../services/Dot11Service";
 import {toast} from "react-toastify";
+import {PageAction} from "../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
-function ToggleMonitoringStatusButton(props) {
+function ToggleMonitoringStatusAction(props) {
 
   const bumpRevision = props.bumpRevision;
   const ssid = props.ssid;
@@ -35,16 +36,12 @@ function ToggleMonitoringStatusButton(props) {
     });
   }
 
-  if (ssid.is_enabled) {
-    return <button className="btn btn-outline-secondary" onClick={disable}>
-      {submitting ? "Please wait ..." : "Disable"}
-    </button>
-  }  else {
-    return <button className="btn btn-success" onClick={enable}>
-      {submitting ? "Please wait ..." : "Enable"}
-    </button>
-  }
+  return (
+      <PageAction onClick={ssid.is_enabled ? disable : enable} disabled={submitting}>
+        {ssid.is_enabled ? "Disable Monitoring" : "Enable Monitoring"}
+      </PageAction>
+  )
 
 }
 
-export default ToggleMonitoringStatusButton;
+export default ToggleMonitoringStatusAction;

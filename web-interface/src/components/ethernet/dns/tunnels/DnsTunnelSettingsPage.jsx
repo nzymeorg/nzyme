@@ -12,6 +12,7 @@ import DnsTunnelConfiguration from "./DnsTunnelConfiguration";
 import DnsTunnelsService from "../../../../services/ethernet/DnsTunnelsService";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
+import PageActions from "../../../shared/PageActions";
 
 const dnsTunnelsService = new DnsTunnelsService();
 
@@ -108,7 +109,7 @@ export default function DnsTunnelSettingsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-dns-tunnels-config" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-dns-tunnels-config" /></span>
         </div>
       </div>
 

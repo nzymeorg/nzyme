@@ -4,6 +4,7 @@ import usePageTitle from "../../../../util/UsePageTitle";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import FullCopyShortenedId from "../../../shared/FullCopyShortenedId";
 import RTSPStreamDetails from "./RTSPStreamDetails";
+import PageActions from "../../../shared/PageActions";
 
 export default function RTSPStreamDetailsPage() {
 
@@ -24,10 +25,8 @@ export default function RTSPStreamDetailsPage() {
             </ol>
           </nav>
         </div>
-        <div className="col-2">
-          <Link to={ApiRoutes.ETHERNET.STREAMS.RTSP.INDEX} className="btn btn-primary float-end">
-            Back
-          </Link>
+        <div className="col-2 text-end">
+          <PageActions back={ApiRoutes.ETHERNET.STREAMS.RTSP.INDEX} />
         </div>
       </div>
 

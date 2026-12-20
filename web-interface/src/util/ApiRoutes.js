@@ -457,6 +457,16 @@ const ApiRoutes = {
         INDEX: "/dot11/bssids",
         DETAILS: (bssid) => `/dot11/bssids/show/${bssid}`,
         TIMELIME: (bssid) => `/dot11/bssids/show/${bssid}/timeline`,
+        ANOMALIES: {
+          INDEX: '/dot11/bssids/anomalies',
+          DETAILS: (uuid) => `/dot11/bssids/anomalies/show/${uuid}`
+        },
+        SETTINGS: '/dot11/bssids/settings',
+        EXCLUSIONS: {
+          CREATE: '/dot11/bssids/settings/exclusions/create',
+          DETAILS: (uuid) => `/dot11/bssids/settings/exclusions/show/${uuid}`,
+          EDIT: (uuid) => `/dot11/bssids/settings/exclusions/edit/${uuid}`
+        }
       },
       SSIDS: {
         DETAILS: (bssid, ssid, frequency) => `/dot11/bssids/show/${bssid}/ssids/show/${ssid}/frequencies/show/${frequency}`,

@@ -7,6 +7,7 @@ import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import ApiRoutes from "../../../util/ApiRoutes";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import usePageTitle from "../../../util/UsePageTitle";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
@@ -150,16 +151,16 @@ export default function ReconScanDetailsPage() {
         </div>
 
         <div className="col-4 text-end">
-          {canEdit ?
-            <React.Fragment>
-              <Link to={ApiRoutes.ETHERNET.RECON.SCANS.EXCLUSIONS.CREATE + "?scan=" + scan.uuid}
-                 className="btn btn-secondary me-1"
-                 title="Create an exclusion so this device never shows up as a scanner again">
-                Exclude
-              </Link>
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete Scan</a>
-            </React.Fragment> : null}
-          <Link to={listRoute} className="btn btn-primary">Back to {listName}</Link>
+          <PageActions back={listRoute}>
+            {canEdit ?
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.RECON.SCANS.EXCLUSIONS.CREATE + "?scan=" + scan.uuid}
+                            title="Create an exclusion so this device never shows up as a scanner again">
+                  Exclude
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Scan</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

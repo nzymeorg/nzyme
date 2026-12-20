@@ -10,6 +10,8 @@ import BanditContactPwnagotchiAlertDetails from "./dot11/BanditContactPwnagotchi
 import MonitorDiscoAnomalyAlertDetails from "./dot11/MonitorDiscoAnomalyAlertDetails";
 import MonitorChannelSwitchAnomalyAlertDetails from "./dot11/MonitorChannelSwitchAnomalyAlertDetails";
 import MonitorMultipleChannelsAlertDetails from "./dot11/MonitorMultipleChannelsAlertDetails";
+import MonitorCountryAlertDetails from "./dot11/MonitorCountryAlertDetails";
+import AdvertisementAnomalyAlertDetails from "./dot11/AdvertisementAnomalyAlertDetails";
 import SimilarLookingSSIDAlertDetails from "./dot11/SimilarLookingSSIDAlertDetails";
 import RestrictedSSIDSubstringAlertDetails from "./dot11/RestrictedSSIDSubstringAlertDetails";
 import MonitoredProbeRequestAlertDetails from "./dot11/MonitoredProbeRequestAlertDetails";
@@ -61,6 +63,10 @@ function AlertDetails(props) {
       return <MonitorChannelSwitchAnomalyAlertDetails alert={alert} monitored={false} />
     case "DOT11_MONITOR_MULTIPLE_CHANNELS":
       return <MonitorMultipleChannelsAlertDetails alert={alert} />
+    case "DOT11_MONITOR_COUNTRY":
+      return <MonitorCountryAlertDetails alert={alert} />
+    case "DOT11_ADVERTISEMENT_ANOMALIES":
+      return <AdvertisementAnomalyAlertDetails alert={alert} />
     case "DOT11_BANDIT_CONTACT":
       if (alert.attributes.bandit_name === "Pwnagotchi") {
         return <BanditContactPwnagotchiAlertDetails alert={alert} />

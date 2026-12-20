@@ -7,6 +7,7 @@ import Routes from "../../../../../util/ApiRoutes";
 import TapPermissionForm from "./TapPermissionForm";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -89,10 +90,8 @@ function EditTapPermissionsPage() {
 
           <div className="col-3">
             <span className="float-end">
-              <Link className="btn btn-secondary"
-                 to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.DETAILS(organization.id, tenant.id, tap.uuid)}>
-                Back
-              </Link>
+              <PageActions
+                  back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.DETAILS(organization.id, tenant.id, tap.uuid)} />
             </span>
           </div>
 

@@ -18,6 +18,9 @@ import onSaveFiltersAsMonitor from "../../shared/filtering/monitors/SaveMonitorC
 import useUrlParams, {valueIn} from "../../shared/useUrlParams";
 import BSSIDFingerprintDistribution from "../fingerprints/BSSIDFingerprintDistribution";
 import {FINGERPRINT_RESOLUTIONS} from "../fingerprints/FingerprintResolutions";
+import SectionMenuBar from "../../shared/SectionMenuBar";
+import ApiRoutes from "../../../util/ApiRoutes";
+import {BSSIDS_MENU_ITEMS} from "./BSSIDsMenuItems";
 
 const dot11Service = new Dot11Service();
 
@@ -28,7 +31,7 @@ const URL_OPTIONS = {
 
 function BSSIDsPage() {
 
-  usePageTitle("WiFi Access Points");
+  usePageTitle("WiFi BSSIDs");
 
   const [organizationId, tenantId] = useSelectedTenant();
 
@@ -108,6 +111,12 @@ function BSSIDsPage() {
   return (
       <React.Fragment>
         <div className="row">
+          <div className="col-md-12">
+            <SectionMenuBar items={BSSIDS_MENU_ITEMS} activeRoute={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX} />
+          </div>
+        </div>
+
+        <div className="row mt-3">
           <div className="col-12">
             <div className="card">
               <div className="card-body">
@@ -180,12 +189,12 @@ function BSSIDsPage() {
             <div className="col-12">
               <div className="card">
                 <div className="card-body">
-                  <CardTitleWithControls title="Access Points / BSSIDs"
+                  <CardTitleWithControls title="BSSIDs"
                                          refreshAction={() => setRevision(new Date())}
                                          fixedAppliedTimeRange={timeRange} />
 
                   <p className="text-muted">
-                    List of all access points advertised by recorded beacon or probe response frames. Click on a BSSID
+                    List of all BSSIDs advertised by recorded beacon or probe response frames. Click on a BSSID
                     to open a list of all advertised SSIDs and their respective channels.
                   </p>
 

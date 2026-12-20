@@ -7,6 +7,7 @@ import Dot11Service from "../../../../services/Dot11Service";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -60,7 +61,7 @@ export default function EditProbeRequestPage() {
 
           <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-primary" to={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.INDEX} />
             </span>
           </div>
         </div>

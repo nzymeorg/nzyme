@@ -50,6 +50,10 @@ import {ALLOWED_SPOOFING_TYPE_VALUES, SPOOFING_TYPE_SELECT_OPTIONS} from "./vali
 import {ALLOWED_DISCO_TYPE_VALUES, DISCO_TYPE_SELECT_OPTIONS} from "./validators/DiscoTypeValidator";
 import {ALLOWED_DISCO_ANOMALY_TYPE_VALUES, DISCO_ANOMALY_TYPE_SELECT_OPTIONS} from "./validators/DiscoAnomalyTypeValidator";
 import {
+  ADVERTISEMENT_ANOMALY_TYPE_SELECT_OPTIONS,
+  ALLOWED_ADVERTISEMENT_ANOMALY_TYPE_VALUES
+} from "./validators/AdvertisementAnomalyTypeValidator";
+import {
   ALLOWED_CHANNEL_SWITCH_ANOMALY_VALUES,
   ALLOWED_CHANNEL_SWITCH_FRAME_TYPE_VALUES,
   ALLOWED_CHANNEL_SWITCH_OUTCOME_VALUES,
@@ -268,6 +272,18 @@ export const FILTER_TYPE = {
       (value) => validateEnum(ALLOWED_DISCO_ANOMALY_TYPE_VALUES, value)
     ],
     placeholder: "REPEATED_FRAMES"
+  },
+  ADVERTISEMENT_ANOMALY_TYPE: {
+    name: "advertisement_anomaly_type",
+    validators: [
+      (value) => validateEnum(ALLOWED_ADVERTISEMENT_ANOMALY_TYPE_VALUES, value)
+    ],
+    placeholder: "MULTIPLE_SSIDS"
+  },
+  ACCESS_POINT_FINGERPRINT: {
+    name: "access_point_fingerprint",
+    validators: [(value) => /^[0-9a-f]{64}$/.test(value)],
+    placeholder: null
   },
   CHANNEL_SWITCH_FRAME_TYPE: {
     name: "channel_switch_frame_type",
@@ -844,6 +860,24 @@ export const OPERATORS = {
     no_value: false,
     validators: [],
     options: DISCO_ANOMALY_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  ADVERTISEMENT_ANOMALY_TYPE_EQUALS: {
+    name: "advertisement_anomaly_type_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: ADVERTISEMENT_ANOMALY_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  ADVERTISEMENT_ANOMALY_TYPE_NOT_EQUALS: {
+    name: "advertisement_anomaly_type_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: ADVERTISEMENT_ANOMALY_TYPE_SELECT_OPTIONS,
     field_type: FIELD_TYPE.SELECT
   },
   CHANNEL_SWITCH_FRAME_TYPE_EQUALS: {
@@ -1432,6 +1466,16 @@ export const operatorsOfType = (type) => {
       return [
         OPERATORS.DISCO_ANOMALY_TYPE_EQUALS,
         OPERATORS.DISCO_ANOMALY_TYPE_NOT_EQUALS
+      ];
+    case FILTER_TYPE.ADVERTISEMENT_ANOMALY_TYPE:
+      return [
+        OPERATORS.ADVERTISEMENT_ANOMALY_TYPE_EQUALS,
+        OPERATORS.ADVERTISEMENT_ANOMALY_TYPE_NOT_EQUALS
+      ];
+    case FILTER_TYPE.ACCESS_POINT_FINGERPRINT:
+      return [
+        OPERATORS.EQUALS,
+        OPERATORS.NOT_EQUALS
       ];
     case FILTER_TYPE.CHANNEL_SWITCH_FRAME_TYPE:
       return [

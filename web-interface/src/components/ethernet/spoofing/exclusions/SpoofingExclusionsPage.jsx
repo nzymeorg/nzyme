@@ -13,6 +13,7 @@ import {SPOOFING_EXCLUSIONS_FILTER_FIELDS} from "./SpoofingExclusionsFilterField
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
 import SpoofingExclusionsTable from "./SpoofingExclusionsTable";
+import PageActions from "../../../shared/PageActions";
 
 const spoofingService = new SpoofingService();
 
@@ -66,7 +67,7 @@ export default function SpoofingExclusionsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-spoofing-exclusions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-spoofing-exclusions" /></span>
         </div>
       </div>
 

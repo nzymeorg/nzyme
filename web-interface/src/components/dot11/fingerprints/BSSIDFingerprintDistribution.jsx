@@ -64,13 +64,13 @@ export default function BSSIDFingerprintDistribution({timeRange, filters, setFil
 
     return (
         <p className="mb-0">
-          {count(counted)} {counted === 1 ? "access point has" : "access points have"} {count(data.fingerprints)} distinct{" "}
+          {count(counted)} {counted === 1 ? "BSSID has" : "BSSIDs have"} {count(data.fingerprints)} distinct{" "}
           {data.fingerprints === 1 ? "fingerprint" : "fingerprints"} at the {resolutionTitle(data.resolution)} resolution.{" "}
-          {count(ofOne)} {ofOne === 1 ? "fingerprint belongs" : "fingerprints belong"} to a single access point.{" "}
-          {count(several)} {several === 1 ? "access point has" : "access points have"} more than one fingerprint.
+          {count(ofOne)} {ofOne === 1 ? "fingerprint belongs" : "fingerprints belong"} to a single BSSID.{" "}
+          {count(several)} {several === 1 ? "BSSID has" : "BSSIDs have"} more than one fingerprint.
           {notCounted > 0 ?
               <React.Fragment>
-                {" "}{count(notCounted)} matching {notCounted === 1 ? "access point is" : "access points are"} not
+                {" "}{count(notCounted)} matching {notCounted === 1 ? "BSSID is" : "BSSIDs are"} not
                 counted, because no fingerprint is known for {notCounted === 1 ? "it" : "them"} at this resolution.
               </React.Fragment> : null}
         </p>
@@ -93,7 +93,7 @@ export default function BSSIDFingerprintDistribution({timeRange, filters, setFil
     }
 
     if (data.access_points === 0) {
-      return <div className="alert alert-info mb-0 mt-3">No access points match the filters.</div>
+      return <div className="alert alert-info mb-0 mt-3">No BSSIDs match the filters.</div>
     }
 
     return (
@@ -102,14 +102,14 @@ export default function BSSIDFingerprintDistribution({timeRange, filters, setFil
 
           {data.fingerprints === 0 ? null :
               <ThreeColumnHistogram data={data.histogram}
-                                    columnTitles={["Fingerprint", "Access Points", "SSIDs"]}
+                                    columnTitles={["Fingerprint", "BSSIDs", "SSIDs"]}
                                     columnFilterElements={[
                                       {field: "fingerprint_" + data.resolution.toLowerCase(), fields: BSSID_FILTER_FIELDS, setFilters: setFilters},
                                       null,
                                       null
                                     ]}
                                     customChartColumnValue={orderColumn === "value2" ? "column_three" : "column_two"}
-                                    chartAxisTitle={orderColumn === "value2" ? "SSIDs" : "Access Points"}
+                                    chartAxisTitle={orderColumn === "value2" ? "SSIDs" : "BSSIDs"}
                                     orderColumn={orderColumn}
                                     setOrderColumn={setOrderColumn}
                                     orderDirection={orderDirection}

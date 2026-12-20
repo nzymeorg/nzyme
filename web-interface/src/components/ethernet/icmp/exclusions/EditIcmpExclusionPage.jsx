@@ -7,6 +7,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import IcmpService from "../../../../services/ethernet/IcmpService";
 import IcmpExclusionForm from "./IcmpExclusionForm";
+import PageActions from "../../../shared/PageActions";
 
 const icmpService = new IcmpService();
 
@@ -63,7 +64,7 @@ export default function EditIcmpExclusionPage() {
       <div className="row mt-3">
         <div className="col-8"><h1>Edit Exclusion {exclusion ? <span>&quot;{exclusion.name}&quot;</span> : null}</h1></div>
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ICMP.EXCLUSIONS.INDEX} className="btn btn-primary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ICMP.EXCLUSIONS.INDEX} />
         </div>
       </div>
 

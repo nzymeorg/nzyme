@@ -56,11 +56,13 @@ public enum DetectionType {
     DOT11_MONITOR_DISCO_ANOMALIES("WiFi Network Monitor: Disconnection Event Anomalies detected", Subsystem.DOT11),
     DOT11_MONITOR_CHANNEL_SWITCH_ANOMALIES("WiFi Network Monitor: Channel Switch Announcement Anomalies detected", Subsystem.DOT11),
     DOT11_MONITOR_MULTIPLE_CHANNELS("WiFi Network Monitor: BSSID on multiple channels at once", Subsystem.DOT11),
+    DOT11_MONITOR_COUNTRY("WiFi Network Monitor: Unexpected country code detected", Subsystem.DOT11),
     DOT11_MONITOR_SIMILAR_LOOKING_SSID("WiFi Network Monitor: SSID with a similar name to the monitored SSID detected", Subsystem.DOT11),
     DOT11_MONITOR_SSID_SUBSTRING("WiFi Network Monitor: SSID includes a forbidden substring", Subsystem.DOT11),
 
     // Other Dot11 alerts.
     DOT11_CHANNEL_SWITCH_ANOMALIES("Channel Switch Announcement Anomalies detected", Subsystem.DOT11),
+    DOT11_ADVERTISEMENT_ANOMALIES("WiFi advertisement anomalies detected", Subsystem.DOT11),
     DOT11_BANDIT_CONTACT("WiFi Bandit detected", Subsystem.DOT11),
     DOT11_PROBEREQ("Monitored probe request detected", Subsystem.DOT11),
     DOT11_UNAPPROVED_SSID("Unapproved SSID detected", Subsystem.DOT11),

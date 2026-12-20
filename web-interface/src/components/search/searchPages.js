@@ -22,6 +22,7 @@ import {DASHBOARDS_MENU_ITEMS} from "../dashboards/DashboardsMenuItems";
 import {DATABASE_MENU_ITEMS} from "../system/database/DatabaseMenuItems";
 import {DISCO_MENU_ITEMS} from "../dot11/disco/DiscoMenuItems";
 import {CHANNEL_SWITCH_MENU_ITEMS} from "../dot11/channelswitches/ChannelSwitchMenuItems";
+import {BSSIDS_MENU_ITEMS} from "../dot11/bssids/BSSIDsMenuItems";
 import {MINIMUM_QUERY_LENGTH} from "./searchQuery";
 
 const anyone = () => true;
@@ -79,8 +80,12 @@ const SECTIONS = [
 
   {path: ["WiFi"], show: subsystem("dot11"), items: [
     {name: "Briefing", href: ApiRoutes.DOT11.OVERVIEW, keywords: "overview 802.11"},
-    {name: "Access Points", href: ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX, keywords: "bssid ssid networks 802.11"}
+    {name: "BSSIDs", href: ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX, keywords: "access points ssid networks 802.11"}
   ]},
+  // The first tab of this menu bar is the BSSIDs page that is listed above.
+  {path: ["WiFi", "BSSIDs"], show: subsystem("dot11"),
+    items: BSSIDS_MENU_ITEMS.filter((item) => item.href !== ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX),
+    keywords: "bssid ssid advertisement karma mana known beacons 802.11"},
   {path: ["WiFi", "Channel Switches"], show: subsystem("dot11"), items: CHANNEL_SWITCH_MENU_ITEMS, keywords: "channel switch announcement csa ecsa 802.11"},
   {path: ["WiFi", "Disconnections"], show: subsystem("dot11"), items: DISCO_MENU_ITEMS, keywords: "deauthentication disassociation deauth 802.11"},
   {path: ["WiFi", "Clients"], show: subsystem("dot11"), items: CLIENTS_MENU_ITEMS, keywords: "stations 802.11"},

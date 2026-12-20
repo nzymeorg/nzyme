@@ -12,6 +12,7 @@ import app.nzyme.core.taps.intake.ReportIntake;
 import app.nzyme.core.taps.intake.StorageErrors;
 import app.nzyme.core.dot11.Dot11;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchRules;
+import app.nzyme.core.dot11.monitoring.CountryCodes;
 import app.nzyme.core.dot11.disco.ConnectionFrameType;
 import app.nzyme.core.dot11.db.monitoring.*;
 import app.nzyme.core.dot11.bandits.Dot11BanditDescription;
@@ -261,6 +262,13 @@ public class Dot11Table implements DataTable {
                 preLoadedSecuritySuites.add(ss.securitySuite());
             }
 
+            Set<String> preLoadedCountryCodes = Sets.newHashSet();
+            if (s.enabledUnexpectedCountry()) {
+                for (Dot11.MonitoredCountry c : nzyme.getDot11().findMonitoredCountriesOfMonitoredNetwork(s.id())) {
+                    preLoadedCountryCodes.add(c.countryCode());
+                }
+            }
+
             monitoredSSIDs.put(s.ssid(), PreLoadedMonitoredSSID.create(
                     s.id(),
                     s.uuid(),
@@ -268,11 +276,13 @@ public class Dot11Table implements DataTable {
                     preLoadedBSSIDs,
                     preLoadedChannels,
                     preLoadedSecuritySuites,
+                    preLoadedCountryCodes,
                     s.enabledUnexpectedBSSID(),
                     s.enabledUnexpectedChannel(),
                     s.enabledUnexpectedSecuritySuites(),
                     s.enabledUnexpectedFingerprint(),
                     s.enabledUnexpectedSignalTracks(),
+                    s.enabledUnexpectedCountry(),
                     s.enabledSimilarLookingSSID(),
                     s.enabledSSIDSubstring(),
                     s.detectionConfigSimilarLookingSSIDThreshold(),
@@ -338,13 +348,18 @@ public class Dot11Table implements DataTable {
                             "hidden_ssid_frames, fingerprints, fingerprint_frame_types, declared_frequencies, " +
                             "hidden_beacon_advertisements, hidden_proberesp_advertisements, " +
                             "hidden_channel_statistics, hidden_signal_histogram, hidden_declared_frequencies, " +
+                            "recent_ssid_count, dropped_ssid_frames, " +
                             "created_at) VALUES(:tap_uuid, :bssid, NULL, " +
                             ":signal_strength_average, :signal_strength_max, :signal_strength_min, " +
                             ":hidden_ssid_frames, :fingerprints, :fingerprint_frame_types, " +
                             "CAST(:declared_frequencies AS jsonb), " +
                             ":hidden_beacon_advertisements, :hidden_proberesp_advertisements, " +
                             "CAST(:hidden_channel_statistics AS jsonb), CAST(:hidden_signal_histogram AS jsonb), " +
-                            "CAST(:hidden_declared_frequencies AS jsonb), :created_at) RETURNING id")
+                            "CAST(:hidden_declared_frequencies AS jsonb), :recent_ssid_count, " +
+                            ":dropped_ssid_frames, :created_at) RETURNING id")
+                    .bind("recent_ssid_count", recentSSIDs(report.recentSSIDs()))
+                    .bind("dropped_ssid_frames", report.droppedSSIDFrames() == null
+                            || !isCount(report.droppedSSIDFrames()) ? null : report.droppedSSIDFrames())
                     .bind("hidden_beacon_advertisements", hiddenNetwork.beaconAdvertisements())
                     .bind("hidden_proberesp_advertisements", hiddenNetwork.probeResponseAdvertisements())
                     .bind("hidden_channel_statistics", hiddenNetwork.channelStatistics())
@@ -495,17 +510,25 @@ public class Dot11Table implements DataTable {
         Map<Integer, Long> declaredFrequencies = declaredFrequencies(
                 task.ssidReport().declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_SSID
         );
+        Map<String, Long> countryCodes = CountryCodes.observed(
+                task.ssidReport().countryCodes(), task.ssidReport().framesWithoutCountryCode()
+        );
 
         Long ssidDatabaseId = handle.createQuery(
                 "INSERT INTO dot11_ssids(bssid_id, tap_uuid, ssid, bssid, " +
                         "signal_strength_average, signal_strength_max, signal_strength_min, " +
                         "beacon_advertisements, proberesp_advertisements, rates, infrastructure_types, " +
-                        "has_wps, security_settings, fingerprints, declared_frequencies, created_at) " +
+                        "has_wps, security_settings, fingerprints, declared_frequencies, proberesp_destinations, " +
+                        "country_codes, created_at) " +
                         "VALUES(:bssid_id, :tap_uuid, :ssid, :bssid, :signal_strength_average, " +
                         ":signal_strength_max, :signal_strength_min, :beacon_advertisements, " +
                         ":proberesp_advertisements, :rates::double precision[], :infrastructure_types::text[], " +
                         ":has_wps::bool[], :security_settings::jsonb, :fingerprints, " +
-                        "CAST(:declared_frequencies AS jsonb), :created_at) RETURNING *")
+                        "CAST(:declared_frequencies AS jsonb), CAST(:proberesp_destinations AS jsonb), " +
+                        "CAST(:country_codes AS jsonb), :created_at) RETURNING *")
+                .bind("proberesp_destinations",
+                        probeResponseDestinationsJson(task.ssidReport().probeResponseDestinations()))
+                .bind("country_codes", countryCodes.isEmpty() ? null : om.writeValueAsString(countryCodes))
                 .bind("bssid_id", task.bssidDatabaseId())
                 .bind("tap_uuid", task.tap().uuid())
                 .bind("ssid", ssid)
@@ -565,7 +588,7 @@ public class Dot11Table implements DataTable {
         }
         histoBatch.execute();
 
-        return Optional.of(new SSIDCheck(ssid, declaredFrequencies, task));
+        return Optional.of(new SSIDCheck(ssid, declaredFrequencies, countryCodes.keySet(), task));
     }
 
     /*
@@ -602,7 +625,8 @@ public class Dot11Table implements DataTable {
         }
     }
 
-    private record SSIDCheck(String ssid, Map<Integer, Long> declaredFrequencies, SSIDProcessingTask task) { }
+    private record SSIDCheck(String ssid, Map<Integer, Long> declaredFrequencies, Set<String> countryCodes,
+                             SSIDProcessingTask task) { }
 
     private void checkSSID(NzymeNode nzyme,
                            List<String> monitoredSSIDNames,
@@ -706,6 +730,7 @@ public class Dot11Table implements DataTable {
 
             checkChannels(nzyme, monitoredSSID, check.declaredFrequencies().keySet(), check.task().tap());
             checkSecuritySuites(nzyme, monitoredSSID, check.task().ssidReport().security(), check.task().tap());
+            checkCountryCodes(nzyme, monitoredSSID, check.task().bssid(), check.countryCodes(), check.task().tap());
         }
     }
 
@@ -734,6 +759,9 @@ public class Dot11Table implements DataTable {
                             hiddenNetwork.declaredFrequencies(), MAX_DECLARED_FREQUENCIES_OF_SSID
                     ).keySet(), tap);
                     checkSecuritySuites(nzyme, monitoredSSID, hiddenNetwork.security(), tap);
+                    checkCountryCodes(nzyme, monitoredSSID, bssid, CountryCodes.observed(
+                            hiddenNetwork.countryCodes(), hiddenNetwork.framesWithoutCountryCode()
+                    ).keySet(), tap);
                 } catch (Exception e) {
                     LOG.error("Could not check frames without SSID of monitored BSSID [{}].", bssid, e);
                 }
@@ -847,6 +875,45 @@ public class Dot11Table implements DataTable {
                         Set.of("frequency")
                 );
             }
+        }
+    }
+
+    private void checkCountryCodes(NzymeNode nzyme,
+                                   PreLoadedMonitoredSSID monitoredSSID,
+                                   String bssid,
+                                   Collection<String> countryCodes,
+                                   Tap tap) {
+        if (!monitoredSSID.enabledUnexpectedCountry() || monitoredSSID.countryCodes().isEmpty()) {
+            return;
+        }
+
+        for (String countryCode : countryCodes) {
+            if (monitoredSSID.countryCodes().contains(countryCode)) {
+                continue;
+            }
+
+            Map<String, String> attributes = Maps.newHashMap();
+            attributes.put("bssid", bssid);
+            attributes.put("country_code", countryCode);
+
+            String sent = switch (countryCode) {
+                case CountryCodes.NONE -> "without a country code";
+                case CountryCodes.INVALID -> "with an invalid country code";
+                default -> "with unexpected country code \"" + countryCode + "\"";
+            };
+
+            nzyme.getDetectionAlertService().raiseAlert(
+                    tap.organizationId(),
+                    tap.tenantId(),
+                    monitoredSSID.uuid(),
+                    AlertOrigin.tap(tap.uuid()),
+                    DetectionType.DOT11_MONITOR_COUNTRY,
+                    Subsystem.DOT11,
+                    "Monitored network \"" + monitoredSSID.ssid() + "\" advertised " + sent + " by BSSID \""
+                            + bssid + "\"",
+                    attributes,
+                    Set.of("bssid", "country_code")
+            );
         }
     }
 
@@ -1279,6 +1346,10 @@ public class Dot11Table implements DataTable {
     private static final int MAX_DECLARED_FREQUENCIES_OF_SSID = 16;
     private static final int MAX_FREQUENCIES_OF_HIDDEN_NETWORK = 16;
 
+    // What a tap remembers per BSSID and reports per network.
+    public static final int MAX_RECENT_SSIDS = 64;
+    public static final int MAX_PROBE_RESPONSE_DESTINATIONS = 8;
+
     // What a tap recorded of frames without a network name, as it is stored with the BSSID. All null without such frames.
     private record HiddenNetwork(@Nullable Long beaconAdvertisements,
                                  @Nullable Long probeResponseAdvertisements,
@@ -1367,6 +1438,38 @@ public class Dot11Table implements DataTable {
                 .forEach(e -> declared.put(e.getKey(), e.getValue()));
 
         return declared;
+    }
+
+    @Nullable
+    private static Integer recentSSIDs(@Nullable Integer reported) {
+        if (reported == null || reported < 0) {
+            return null;
+        }
+
+        return Math.min(reported, MAX_RECENT_SSIDS);
+    }
+
+    @Nullable
+    private static String probeResponseDestinationsJson(@Nullable Map<String, Long> destinations) {
+        if (destinations == null) {
+            return null;
+        }
+
+        Map<String, Long> valid = Maps.newTreeMap();
+        destinations.entrySet().stream()
+                .filter(e -> Tools.isValidMacAddress(e.getKey()) && e.getValue() != null
+                        && e.getValue() > 0 && isCount(e.getValue()))
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(MAX_PROBE_RESPONSE_DESTINATIONS)
+                .forEach(e -> valid.merge(e.getKey().toUpperCase(), e.getValue(), Long::sum));
+
+        if (valid.isEmpty()) {
+            return null;
+        }
+
+        return valid.entrySet().stream()
+                .map(e -> "\"" + e.getKey() + "\":" + e.getValue())
+                .collect(Collectors.joining(",", "{", "}"));
     }
 
     @Nullable

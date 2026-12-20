@@ -6,6 +6,7 @@ import LoadingSpinner from "../../misc/LoadingSpinner";
 import Dot11Service from "../../../services/Dot11Service";
 import RestricedSubstringsTable from "./RestricedSubstringsTable";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -82,7 +83,9 @@ function RestrictedSubstringsConfigurationPage() {
             </nav>
           </div>
           <div className="col-md-5">
-            <Link className="btn btn-primary float-end" to={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(uuid)}>Back</Link>
+            <span className="float-end">
+              <PageActions back={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(uuid)} />
+            </span>
           </div>
         </div>
 

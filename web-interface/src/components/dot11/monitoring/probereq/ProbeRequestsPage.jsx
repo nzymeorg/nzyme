@@ -8,6 +8,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import ProbeRequestsTable from "./ProbeRequestsTable";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -52,7 +53,7 @@ export default function ProbeRequestsPage() {
           </div>
 
           <div className="col-md-2">
-            <a href="https://go.nzyme.org/wifi-probereq-monitoring" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+            <span className="float-end"><PageActions help="https://go.nzyme.org/wifi-probereq-monitoring" /></span>
           </div>
         </div>
 

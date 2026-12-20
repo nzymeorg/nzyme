@@ -11,6 +11,7 @@ import BeaconsConfiguration from "./BeaconsConfiguration";
 import BeaconsService from "../../../services/ethernet/BeaconsService";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
+import PageActions from "../../shared/PageActions";
 
 const beaconsService = new BeaconsService();
 
@@ -44,7 +45,7 @@ export default function BeaconsSettingsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-beacons-config" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-beacons-config" /></span>
         </div>
       </div>
 

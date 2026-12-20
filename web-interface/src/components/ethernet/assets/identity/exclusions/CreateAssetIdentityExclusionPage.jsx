@@ -6,6 +6,7 @@ import {toast} from "react-toastify";
 import ApiRoutes from "../../../../../util/ApiRoutes";
 import usePageTitle from "../../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
+import PageActions from "../../../../shared/PageActions";
 import AssetsService from "../../../../../services/ethernet/AssetsService";
 import AssetIdentityExclusionForm from "./AssetIdentityExclusionForm";
 
@@ -74,7 +75,7 @@ export default function CreateAssetIdentityExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.INDEX} className="btn btn-primary">Back to Exclusions</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.INDEX} />
         </div>
       </div>
 

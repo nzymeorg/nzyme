@@ -1,5 +1,4 @@
-import React, {useEffect, useState} from "react";
-import WithPermission from "../../misc/WithPermission";
+import React, {useContext, useEffect, useState} from "react";
 import ApiRoutes from "../../../util/ApiRoutes";
 import {Link, Navigate, useParams} from "react-router-dom";
 import ContextService from "../../../services/ContextService";
@@ -9,7 +8,9 @@ import moment from "moment";
 import ContextNotes from "../ContextNotes";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
-import {cidrToRange} from "../../../util/Tools";
+import PageActions, {PageAction} from "../../shared/PageActions";
+import {UserContext} from "../../../App";
+import {cidrToRange, userHasPermission} from "../../../util/Tools";
 
 const contextService = new ContextService();
 
@@ -18,6 +19,8 @@ export default function NetworkContextDetailsPage() {
   const {uuid} = useParams();
 
   const [organizationId, tenantId] = useSelectedTenant();
+  const user = useContext(UserContext);
+  const canManage = userHasPermission(user, "network_context_manage");
 
   const [context, setContext] = useState(null);
   const [range, setRange] = useState({from: null, to: null});
@@ -82,14 +85,12 @@ export default function NetworkContextDetailsPage() {
 
           <div className="col-md-4">
             <span className="float-end">
-              <WithPermission permission="network_context_manage">
-                <button className="btn btn-danger" onClick={onDelete} disabled={deleting}>{deleting ? "Please wait ..." : "Delete"}</button>&nbsp;
-                <Link className="btn btn-secondary"
-                   to={ApiRoutes.CONTEXT.NETWORKS.EDIT(context.uuid)}>
-                  Edit
-                </Link>&nbsp;
-              </WithPermission>
-              <Link className="btn btn-primary" to={ApiRoutes.CONTEXT.NETWORKS.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.CONTEXT.NETWORKS.INDEX}>
+                {canManage ?
+                    <PageAction onClick={onDelete} danger={true} disabled={deleting}>Delete</PageAction> : null}
+                {canManage ?
+                    <PageAction to={ApiRoutes.CONTEXT.NETWORKS.EDIT(context.uuid)}>Edit</PageAction> : null}
+              </PageActions>
             </span>
           </div>
         </div>

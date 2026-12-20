@@ -211,6 +211,8 @@ public class NzymeHttpServer {
         resourceConfig.register(Dot11DiscoResource.class);
         resourceConfig.register(Dot11ChannelSwitchesResource.class);
         resourceConfig.register(Dot11DiscoAnomaliesResource.class);
+        resourceConfig.register(Dot11AdvertisementAnomaliesResource.class);
+        resourceConfig.register(Dot11AdvertisementExclusionsResource.class);
         resourceConfig.register(AssetContextResource.class);
         resourceConfig.register(Dot11LocationsResource.class);
         resourceConfig.register(SocksResource.class);

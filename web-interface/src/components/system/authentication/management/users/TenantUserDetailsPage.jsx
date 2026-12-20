@@ -11,6 +11,7 @@ import TenantUserPermissions from "./TenantUserPermissions";
 import TenantUserTaps from "./TenantUserTaps";
 import LoginThrottleWarning from "./shared/LoginThrottleWarning";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -155,13 +156,11 @@ function TenantUserDetailsPage() {
 
           <div className="col-md-3">
             <span className="float-end">
-              <Link className="btn btn-secondary"
-                 to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.USERS_PAGE(organization.id, tenant.id)}>
-                Back
-              </Link>{' '}
-              <Link className="btn btn-primary" to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.USERS.EDIT(organization.id, tenant.id, user.id)}>
-                Edit User
-              </Link>
+              <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.USERS_PAGE(organization.id, tenant.id)}>
+                <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.USERS.EDIT(organization.id, tenant.id, user.id)}>
+                  Edit User
+                </PageAction>
+              </PageActions>
             </span>
           </div>
         </div>

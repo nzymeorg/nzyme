@@ -7,6 +7,7 @@ import {Link, Navigate, useParams} from "react-router-dom";
 import CreateUserForm from "../shared/CreateUserForm";
 import LoadingSpinner from "../../../../../misc/LoadingSpinner";
 import usePageTitle from "../../../../../../util/UsePageTitle";
+import PageActions from "../../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -71,11 +72,8 @@ function CreateOrganizationAdministratorPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-secondary float-end"
-               to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.ADMINS_PAGE(organization.id)}>
-              Back
-            </Link>
+          <div className="col-2 text-end">
+            <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.ADMINS_PAGE(organization.id)} />
           </div>
 
           <div className="col-12">

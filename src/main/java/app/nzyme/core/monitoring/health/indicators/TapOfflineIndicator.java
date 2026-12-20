@@ -12,6 +12,8 @@ import java.util.Optional;
 
 public class TapOfflineIndicator extends Indicator {
 
+    static final int OFFLINE_AFTER_MINUTES = 2;
+
     private final TapManager tapManager;
 
     public TapOfflineIndicator(TapManager tapManager) {
@@ -19,11 +21,17 @@ public class TapOfflineIndicator extends Indicator {
     }
 
     @Override
+    protected int settleMinutes() {
+        return OFFLINE_AFTER_MINUTES;
+    }
+
+    @Override
     protected IndicatorStatus doRun() {
         List<Tap> taps = tapManager.findAllTapsOfAllUsers();
+        DateTime offlineSince = DateTime.now().minusMinutes(OFFLINE_AFTER_MINUTES);
 
         for (Tap tap : taps) {
-            if (tap.lastReport() != null && tap.lastReport().isBefore(DateTime.now().minusMinutes(2))) {
+            if (tap.lastReport() != null && tap.lastReport().isBefore(offlineSince)) {
                 return IndicatorStatus.orange(this);
             }
         }

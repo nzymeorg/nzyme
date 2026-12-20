@@ -14,8 +14,8 @@ function DatabaseVacuumConsequence(props) {
           color="orange"
           problem="One or more large tables have too many dead rows."
           acceptableRange={[
-            "No table of 100 MB or more has over 20% dead rows",
-            "Red: over 50% dead rows"
+            "No table of 100 MB or more has over 20% dead rows for an hour",
+            "Red: over 50% dead rows for an hour"
           ]}
           consequences={[
             "Wasted disk space",

@@ -9,6 +9,7 @@ import Paginator from "../../../misc/Paginator";
 import MonitoredClientsTable from "./MonitoredClientsTable";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
 
@@ -86,8 +87,7 @@ export default function MonitoredClientsConfigurationPage() {
           </div>
           <div className="col-md-5">
             <span className="float-end">
-              <a className="btn btn-secondary" href="https://go.nzyme.org/wifi-client-monitoring" target="_blank" rel="noreferrer">Help</a>&nbsp;
-              <Link className="btn btn-primary" to={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(uuid)}>Back</Link>
+              <PageActions back={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(uuid)} help="https://go.nzyme.org/wifi-client-monitoring" />
             </span>
           </div>
         </div>

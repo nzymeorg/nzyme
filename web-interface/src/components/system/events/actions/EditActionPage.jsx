@@ -5,6 +5,7 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import EditActionProxy from "../shared/forms/EditActionProxy";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const eventActionsService = new EventActionsService();
 
@@ -47,9 +48,8 @@ function EditActionPage() {
             </nav>
           </div>
 
-          <div className="col-md-2">
-            <Link className="btn btn-primary float-end"
-               to={ApiRoutes.SYSTEM.EVENTS.ACTIONS.DETAILS(action.id)}>Back</Link>
+          <div className="col-md-2 text-end">
+            <PageActions back={ApiRoutes.SYSTEM.EVENTS.ACTIONS.DETAILS(action.id)} />
           </div>
 
           <div className="col-md-12">

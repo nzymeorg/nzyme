@@ -2,6 +2,7 @@ import React from "react";
 import AlertSubscriptionsTable from "./AlertSubscriptionsTable";
 import WildcardAlertSubscriptions from "./WildcardAlertSubscriptions";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 function AlertSubscriptionsPage() {
 
@@ -15,9 +16,9 @@ function AlertSubscriptionsPage() {
           </div>
 
           <div className="col-md-2">
-            <a href="https://go.nzyme.org/detection-alerts-subscriptions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">
-              Help
-            </a>
+            <span className="float-end">
+              <PageActions help="https://go.nzyme.org/detection-alerts-subscriptions" />
+            </span>
           </div>
         </div>
 

@@ -13,6 +13,9 @@ import app.nzyme.core.dot11.channelswitches.ChannelSwitchMonitorRule;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchOutcome;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchRules;
 import app.nzyme.core.dot11.db.*;
+import app.nzyme.core.dot11.monitoring.CountryCodes;
+import app.nzyme.core.dot11.advertisements.AdvertisementAnomalies;
+import app.nzyme.core.dot11.advertisements.AdvertisementExclusions;
 import app.nzyme.core.dot11.disco.DiscoAnomalies;
 import app.nzyme.core.dot11.hidden.HiddenAccessPoints;
 import app.nzyme.core.dot11.signal.FrameSignalAnalysis;
@@ -79,6 +82,8 @@ public class Dot11 {
 
     private final NzymeNode nzyme;
     private final DiscoAnomalies discoAnomalies;
+    private final AdvertisementAnomalies advertisementAnomalies;
+    private final AdvertisementExclusions advertisementExclusions;
     private final HiddenAccessPoints hiddenAccessPoints;
     private final AccessPointSiblings accessPointSiblings;
     private final FrameSignalAnalysis frameSignalAnalysis;
@@ -181,6 +186,7 @@ public class Dot11 {
         DISCO_MONITOR("enabled_disco_monitor"),
         CHANNEL_SWITCH_MONITOR("enabled_channel_switch_monitor"),
         MULTIPLE_CHANNELS("enabled_multiple_channels"),
+        UNEXPECTED_COUNTRY("enabled_unexpected_country"),
         SIMILAR_SSIDS("enabled_similar_looking_ssid"),
         RESTRICTED_SSID_SUBSTRINGS("enabled_ssid_substring"),
         CLIENT_MONITORING("enabled_client_monitoring"),
@@ -292,6 +298,8 @@ public class Dot11 {
         this.nzyme = nzyme;
         this.discoAnomalies = new DiscoAnomalies(nzyme);
         this.hiddenAccessPoints = new HiddenAccessPoints(nzyme);
+        this.advertisementAnomalies = new AdvertisementAnomalies(nzyme);
+        this.advertisementExclusions = new AdvertisementExclusions(nzyme);
         this.accessPointSiblings = new AccessPointSiblings(nzyme);
         this.frameSignalAnalysis = new FrameSignalAnalysis(nzyme);
         this.fingerprints = new Fingerprints(nzyme);
@@ -307,6 +315,14 @@ public class Dot11 {
 
     public DiscoAnomalies discoAnomalies() {
         return discoAnomalies;
+    }
+
+    public AdvertisementAnomalies advertisementAnomalies() {
+        return advertisementAnomalies;
+    }
+
+    public AdvertisementExclusions advertisementExclusions() {
+        return advertisementExclusions;
     }
 
     public HiddenAccessPoints hiddenAccessPoints() {
@@ -2050,6 +2066,42 @@ public class Dot11 {
         );
     }
 
+    public record MonitoredCountry(UUID uuid, String countryCode) { }
+
+    public List<MonitoredCountry> findMonitoredCountriesOfMonitoredNetwork(long ssidId) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT uuid, country_code FROM dot11_monitored_networks_countries " +
+                                "WHERE monitored_network_id = :ssid_id ORDER BY country_code COLLATE \"C\" ASC")
+                        .bind("ssid_id", ssidId)
+                        .map((rs, ctx) -> new MonitoredCountry(
+                                UUID.fromString(rs.getString("uuid")), rs.getString("country_code")
+                        ))
+                        .list()
+        );
+    }
+
+    public void createMonitoredCountry(long monitoredNetworkId, String countryCode) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("INSERT INTO dot11_monitored_networks_countries(uuid, monitored_network_id, " +
+                                "country_code) VALUES(:uuid, :monitored_network_id, :country_code) " +
+                                "ON CONFLICT (monitored_network_id, country_code) DO NOTHING")
+                        .bind("uuid", UUID.randomUUID())
+                        .bind("monitored_network_id", monitoredNetworkId)
+                        .bind("country_code", countryCode)
+                        .execute()
+        );
+    }
+
+    public void deleteMonitoredCountry(long monitoredNetworkId, UUID countryUUID) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("DELETE FROM dot11_monitored_networks_countries " +
+                                "WHERE monitored_network_id = :monitored_network_id AND uuid = :uuid")
+                        .bind("monitored_network_id", monitoredNetworkId)
+                        .bind("uuid", countryUUID)
+                        .execute()
+        );
+    }
+
     public List<MonitoredSecuritySuite> findMonitoredSecuritySuitesOfMonitoredNetwork(long ssidId) {
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT * FROM dot11_monitored_networks_security_suites " +
@@ -3697,6 +3749,53 @@ public class Dot11 {
                                 SecuritySettingsParser.parseSecuritySettings(rs.getArray("security_settings")))
                         .findOne()
                         .orElse(Lists.newArrayList())
+        );
+    }
+
+    public record CountryCodeFrames(String countryCode, long frames) { }
+
+    public List<CountryCodeFrames> findCountryCodesOfSSID(String bssid, String ssid, TimeRange timeRange, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT c.key COLLATE \"C\" AS code, SUM(CAST(c.value AS bigint)) AS frames " +
+                                "FROM dot11_ssids AS s CROSS JOIN LATERAL jsonb_each_text(s.country_codes) AS c " +
+                                "WHERE s.created_at >= :tr_from AND s.created_at <= :tr_to " +
+                                "AND s.bssid = :bssid AND s.ssid = :ssid AND s.tap_uuid IN (<taps>) " +
+                                "AND jsonb_typeof(s.country_codes) = 'object' " +
+                                "GROUP BY code ORDER BY frames DESC, code ASC LIMIT :limit")
+                        .bind("tr_from", timeRange.from())
+                        .bind("tr_to", timeRange.to())
+                        .bind("bssid", bssid)
+                        .bind("ssid", ssid)
+                        .bindList("taps", taps)
+                        .bind("limit", CountryCodes.MAX_CODES + 2)
+                        .map((rs, ctx) -> new CountryCodeFrames(rs.getString("code"), rs.getLong("frames")))
+                        .list()
+        );
+    }
+
+    public List<String> findCountryCodesOfNetwork(String ssid, List<UUID> taps, int limit) {
+        if (taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT code FROM (SELECT c.code COLLATE \"C\" AS code, COUNT(*) AS reports " +
+                                "FROM dot11_ssids AS s " +
+                                "CROSS JOIN LATERAL jsonb_object_keys(s.country_codes) AS c(code) " +
+                                "WHERE s.ssid = :ssid AND s.tap_uuid IN (<taps>) " +
+                                "AND jsonb_typeof(s.country_codes) = 'object' " +
+                                "AND s.created_at >= (NOW() - INTERVAL '24 hours') " +
+                                "GROUP BY 1 ORDER BY reports DESC, code ASC LIMIT :limit) AS codes " +
+                                "ORDER BY code ASC")
+                        .bind("ssid", ssid)
+                        .bindList("taps", taps)
+                        .bind("limit", limit)
+                        .mapTo(String.class)
+                        .list()
         );
     }
 

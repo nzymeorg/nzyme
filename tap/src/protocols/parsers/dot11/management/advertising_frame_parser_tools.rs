@@ -55,6 +55,10 @@ pub struct TaggedParameterParserData {
     pub tags: Vec<Tag>
 }
 
+const MAX_SSID_BYTES: usize = 32;
+const ORDER_BIT: u8 = 0b1000_0000;
+const FRAGMENT_NUMBER: u8 = 0b0000_1111;
+
 // None for a hidden SSID. Some access points send it empty, others as NULL bytes of its length.
 fn read_ssid(data: &[u8]) -> Option<String> {
     let ssid = String::from_utf8_lossy(data).to_string();
@@ -79,8 +83,9 @@ pub(crate) fn read_first_ssid(elements: &[u8]) -> Option<String> {
             return None;
         }
 
+        // Clients do not take a name of more than 32 bytes. Such a frame has none.
         if number == 0 {
-            return read_ssid(&elements[cursor..cursor + length]);
+            return if length > MAX_SSID_BYTES { None } else { read_ssid(&elements[cursor..cursor + length]) };
         }
 
         cursor += length;
@@ -153,12 +158,21 @@ pub fn parse_tagged_parameters(payload: &[u8],
                     }
                 }
                 7 => {
-                    // Country information.
-                    match parse_country_information(data) {
-                        Ok(ci) => {
-                            country_information = Option::Some(ci);
-                        },
-                        Err(e) => trace!("Could not parse country information: {}", e)
+                    // Clients read the first country element. One that is too short still is one, without a code.
+                    if country_information.is_none() {
+                        country_information = Option::Some(match parse_country_information(data) {
+                            Ok(ci) => ci,
+                            Err(e) => {
+                                trace!("Could not parse country information: {}", e);
+                                CountryInformation {
+                                    country_code: String::new(),
+                                    environment: RegulatoryEnvironment::Unknown,
+                                    first_channel: 0,
+                                    channel_count: 0,
+                                    max_transmit_power: 0
+                                }
+                            }
+                        });
                     }
                 }
                 45 => {
@@ -364,6 +378,7 @@ pub fn parse_tagged_parameters(payload: &[u8],
         supported_rates_bytes,
         extended_supported_rates_bytes,
         country_information,
+        elements_at_usual_offset: payload[1] & ORDER_BIT == 0 && payload[22] & FRAGMENT_NUMBER == 0,
         ht_capabilities,
         vht_capabilities,
         he_capabilities,
@@ -756,6 +771,7 @@ mod tests {
             supported_rates_bytes: supported_rates,
             extended_supported_rates_bytes: extended_supported_rates,
             country_information: None,
+            elements_at_usual_offset: true,
             pwnagotchi_data: None,
             channel_switch: None,
             current_frequency: None,
@@ -896,6 +912,9 @@ mod tests {
         assert_eq!(read_first_ssid(&[0]), None);
         assert_eq!(read_first_ssid(&[0, 4, b'c', b'o']), None);
         assert_eq!(read_first_ssid(&[1, 9, 0x82, 0, 4, b'c', b'o', b'r', b'p']), None);
+        assert_eq!(read_first_ssid(&named(&[b'a'; 32])), Some("a".repeat(32)));
+        assert_eq!(read_first_ssid(&named(&[b'a'; 33])), None);
+        assert_eq!(read_first_ssid(&[named(&[b'a'; 200]), named(b"corp")].concat()), None);
     }
 
     #[test]

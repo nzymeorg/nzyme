@@ -7,6 +7,7 @@ import CreateUserForm from "./shared/CreateUserForm";
 import {toast} from "react-toastify";
 import ApiRoutes from "../../../../../util/ApiRoutes";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -88,11 +89,8 @@ function CreateTenantUserPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-secondary float-end"
-               to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.USERS_PAGE(organization.id, tenant.id)}>
-              Back
-            </Link>
+          <div className="col-2 text-end">
+            <PageActions back={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.USERS_PAGE(organization.id, tenant.id)} />
           </div>
 
           <div className="col-12">

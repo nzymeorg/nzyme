@@ -7,6 +7,7 @@ import usePageTitle from "../../../util/UsePageTitle";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LocationsService from "../../../services/LocationsService";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import LocationForm from "./LocationForm";
 
 const locationsService = new LocationsService();
@@ -44,7 +45,7 @@ export default function CreateLocationPage() {
         </div>
         <div className="col-md-3">
           <span className="float-end">
-            <Link className="btn btn-secondary" to={ApiRoutes.LOCATIONS.INDEX}>Back</Link>
+            <PageActions back={ApiRoutes.LOCATIONS.INDEX} />
           </span>
         </div>
       </div>

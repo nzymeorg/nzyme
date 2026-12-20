@@ -7,6 +7,7 @@ import usePageTitle from "../../../util/UsePageTitle";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import DashboardsService from "../../../services/DashboardsService";
 import DisplayStatus from "./DisplayStatus";
 import DisplayVersion from "./DisplayVersion";
@@ -100,8 +101,9 @@ export default function DisplayDetailsPage() {
         </div>
 
         <div className="col-6 text-end">
-          <Link to={ApiRoutes.DASHBOARDS.DISPLAYS.INDEX} className="btn btn-secondary me-1">Back</Link>
-          <Link to={ApiRoutes.DASHBOARDS.DISPLAYS.EDIT(display.uuid)} className="btn btn-primary">Edit</Link>
+          <PageActions back={ApiRoutes.DASHBOARDS.DISPLAYS.INDEX}>
+            <PageAction to={ApiRoutes.DASHBOARDS.DISPLAYS.EDIT(display.uuid)}>Edit</PageAction>
+          </PageActions>
         </div>
       </div>
 

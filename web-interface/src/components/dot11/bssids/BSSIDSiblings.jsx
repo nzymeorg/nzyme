@@ -83,7 +83,7 @@ export default function BSSIDSiblings({bssid, timeRange, withoutSsidOnly}) {
                                   {i > 0 ? ", " : null}
                                   {ssid}
                                   <PivotLink to={accessPointsOfSsidLink(ssid, sibling.last_seen)}
-                                             title="Access points that advertise this SSID"
+                                             title="BSSIDs that advertise this SSID"
                                              className="ms-1 small"
                                              icon={true} />
                                 </span>

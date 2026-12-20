@@ -5,6 +5,7 @@ import ApiRoutes from "../../../../util/ApiRoutes";
 import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
+import PageActions from "../../../shared/PageActions";
 import {Presets} from "../../../shared/timerange/TimeRange";
 import SegmentationService from "../../../../services/ethernet/SegmentationService";
 import {normalizeRule} from "./PolicyDefinition";
@@ -73,7 +74,7 @@ export default function EditSegmentationPolicyPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.DETAILS(uuid)} className="btn btn-primary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.DETAILS(uuid)} />
         </div>
       </div>
 

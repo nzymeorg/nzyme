@@ -7,6 +7,7 @@ import usePageTitle from "../../../util/UsePageTitle";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import L4Address from "../shared/L4Address";
 import L4AddressList from "../shared/L4AddressList";
 import EthernetMacAddress from "../../shared/context/macs/EthernetMacAddress";
@@ -61,7 +62,7 @@ export default function IcmpRedirectDetailsPage() {
       <div className="row mt-3">
         <div className="col-9"><h1>ICMP Redirect</h1></div>
         <div className="col-3 text-end">
-          <Link to={ApiRoutes.ETHERNET.ICMP.REDIRECTS.INDEX} className="btn btn-secondary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ICMP.REDIRECTS.INDEX} />
         </div>
       </div>
 

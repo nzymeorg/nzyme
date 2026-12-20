@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Mutex};
+use std::{collections::{HashMap, HashSet}, sync::Mutex};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -12,10 +12,11 @@ use crate::{
     },
 };
 use crate::alerting::alert_types::Dot11Alert;
+use crate::state::tables::dot11_advertised_names::{countable_name, AdvertisedNames, MAX_NETWORKS_PER_BSSID, MAX_PROBE_RESPONSE_DESTINATIONS, MAX_REMEMBERED_NAMES};
 use crate::state::tables::dot11_channel_switch_table::{sent_on, ChannelSwitchFrameType, ChannelSwitchTable};
 use crate::state::tables::dot11_frame_tables::{ConnectionFrames, DiscoFrames, DiscoType};
 use crate::state::tables::table_helpers::{clear_mutex_hashmap, clear_mutex_vector};
-use crate::wireless::dot11::frames::{DisconnectionFrameDetails, Dot11Capabilities, Dot11ChannelSwitchActionFrame, Dot11ConnectionFrame, Dot11DeauthenticationFrame, Dot11DisassociationFrame, Dot11ProbeResponseFrame, FingerprintParameters, PmfMode, RadiotapHeader, TaggedParameters};
+use crate::wireless::dot11::frames::{CountryInformation, DisconnectionFrameDetails, Dot11Capabilities, Dot11ChannelSwitchActionFrame, Dot11ConnectionFrame, Dot11DeauthenticationFrame, Dot11DisassociationFrame, Dot11ProbeResponseFrame, FingerprintParameters, PmfMode, RadiotapHeader, TaggedParameters};
 use crate::link::report_queue::ReportQueue;
 use crate::helpers::encoding::to_hex;
 use crate::metrics::Metrics;
@@ -24,6 +25,7 @@ use crate::wireless::dot11::frames::{Dot11BeaconFrame, Dot11DataFrame, Dot11Data
 
 const KNOWN_ACCESS_POINT_MINIMUM_AGE: Duration = Duration::from_secs(300);
 pub const MAX_DECLARED_FREQUENCIES_PER_NETWORK: usize = 16;
+pub const MAX_COUNTRY_CODES_PER_NETWORK: usize = 8;
 pub const MAX_FINGERPRINTS_PER_BSSID: usize = 32;
 
 // The node takes no more than this in a report and of a fingerprint.
@@ -42,7 +44,9 @@ pub struct Dot11Table {
     pub channel_switches: Mutex<ChannelSwitchTable>,
     pub alerts: Mutex<Vec<Dot11Alert>>,
     pub fingerprint_parameters: Mutex<HashMap<String, FingerprintParameters>>,
+    pub advertised_names: Mutex<AdvertisedNames>,
     dropped_declared_frequencies: AtomicU64,
+    dropped_ssid_frames: AtomicU64,
     dropped_fingerprint_parameters: AtomicU64,
     dropped_fingerprints: AtomicU64
 }
@@ -53,6 +57,7 @@ pub struct Bssid {
     pub hidden_network: Option<AdvertisedNetwork>,
     pub clients: HashMap<String, Dot11ClientStatistics>,
     pub hidden_ssid_frames: u128,
+    pub dropped_ssid_frames: u64,
     pub signal_strengths: Vec<i8>,
     pub fingerprints: Vec<String>,
 
@@ -178,11 +183,15 @@ pub struct AdvertisedNetwork {
     pub signal_strengths: HashMap<u16, Vec<i8>>,
     pub infrastructure_types: Vec<InfraStructureType>,
     pub channel_statistics: HashMap<u16, HashMap<FrameSubType, Dot11ChannelStatistics>>,
-    pub declared_frequencies: HashMap<u16, u64>
+    pub declared_frequencies: HashMap<u16, u64>,
+    pub proberesp_destinations: HashMap<String, u64>,
+    pub country_codes: HashMap<String, u64>,
+    pub frames_without_country_code: u64
 }
 
 pub struct AdvertisementFrame<'a> {
     pub frame_type: FrameSubType,
+    pub destination: Option<&'a str>,
     pub length: usize,
     pub frequency: Option<u16>,
     pub signal_strength: i8,
@@ -235,7 +244,13 @@ impl AdvertisedNetwork {
             _ => {}
         };
 
+        self.register_destination(&frame.frame_type, frame.destination);
+
         Dot11Table::update_existing_channel_statistics(frame.frame_type, frame.frequency, frame.length, self);
+
+        self.register_country_code(
+            &frame.tagged_parameters.country_information, frame.tagged_parameters.elements_at_usual_offset
+        );
 
         match frame.declared_frequency {
             Some(frequency) => self.register_declared_frequency(frequency),
@@ -253,6 +268,43 @@ impl AdvertisedNetwork {
         true
     }
 
+    fn register_country_code(&mut self, country: &Option<CountryInformation>, elements_at_usual_offset: bool) {
+        if !elements_at_usual_offset {
+            return;
+        }
+
+        let code = match country {
+            Some(country) => &country.country_code,
+            None => {
+                self.frames_without_country_code += 1;
+                return;
+            }
+        };
+
+        if let Some(frames) = self.country_codes.get_mut(code) {
+            *frames += 1;
+        } else if self.country_codes.len() < MAX_COUNTRY_CODES_PER_NETWORK {
+            self.country_codes.insert(code.clone(), 1);
+        }
+    }
+
+    fn register_destination(&mut self, frame_type: &FrameSubType, destination: Option<&str>) {
+        let destination = match (frame_type, destination) {
+            (FrameSubType::ProbeResponse, Some(destination)) => destination,
+            _ => return
+        };
+
+        if let Some(frames) = self.proberesp_destinations.get_mut(destination) {
+            *frames += 1;
+            return;
+        }
+
+        let destination = destination.to_string();
+        if self.proberesp_destinations.len() < MAX_PROBE_RESPONSE_DESTINATIONS && !is_mac_address_multicast(&destination) {
+            self.proberesp_destinations.insert(destination, 1);
+        }
+    }
+
 }
 
 impl Dot11Table {
@@ -265,7 +317,9 @@ impl Dot11Table {
             channel_switches: Mutex::new(ChannelSwitchTable::default()),
             alerts: Mutex::new(Vec::new()),
             fingerprint_parameters: Mutex::new(HashMap::new()),
+            advertised_names: Mutex::new(AdvertisedNames::default()),
             dropped_declared_frequencies: AtomicU64::new(0),
+            dropped_ssid_frames: AtomicU64::new(0),
             dropped_fingerprint_parameters: AtomicU64::new(0),
             dropped_fingerprints: AtomicU64::new(0),
             reports,
@@ -306,7 +360,8 @@ impl Dot11Table {
             beacon.has_wps,
             beacon.fingerprint,
             beacon.fingerprint_parameters,
-            beacon.capabilities
+            beacon.capabilities,
+            None
         );
     }
 
@@ -335,7 +390,8 @@ impl Dot11Table {
             proberesp.has_wps,
             proberesp.fingerprint,
             proberesp.fingerprint_parameters,
-            proberesp.capabilities
+            proberesp.capabilities,
+            Some(proberesp.destination)
         );
     }
 
@@ -350,7 +406,8 @@ impl Dot11Table {
                               has_wps: bool,
                               fingerprint: String,
                               fingerprint_parameters: FingerprintParameters,
-                              capabilities: Dot11Capabilities
+                              capabilities: Dot11Capabilities,
+                              destination: Option<String>
     ) {
         let fingerprint_frame_type = fingerprint_frame_type(&frame_type);
         let parameters_fingerprint = fingerprint.clone();
@@ -358,6 +415,17 @@ impl Dot11Table {
 
         let signal_strength: i8 = header.antenna_signal.unwrap_or(0);
         let declared_frequency = sent_on(header.frequency, tagged_parameters.current_frequency);
+
+        let is_established_name = match tagged_parameters.ssid.as_deref().and_then(countable_name) {
+            Some(name) => match self.advertised_names.lock() {
+                Ok(mut names) => names.register(&transmitter, &name, header.captured_at),
+                Err(e) => {
+                    error!("Could not acquire advertised names mutex: {}", e);
+                    false
+                }
+            },
+            None => false
+        };
 
         match self.bssids.lock() {
             Ok(mut bssids) => {
@@ -371,6 +439,9 @@ impl Dot11Table {
                         // Update existing SSIDs of BSSID.
                         match tagged_parameters.ssid {
                             Some(ssid) => {
+                                let has_place = bssid.advertised_networks.len() < MAX_NETWORKS_PER_BSSID
+                                    || is_established_name;
+
                                 // Has this BSSID advertised this SSID before?
                                 match bssid.advertised_networks.get_mut(&ssid) {
                                     Some(ssid) => {
@@ -410,6 +481,11 @@ impl Dot11Table {
                                             }
                                         }
 
+                                        ssid.register_country_code(
+                                            &tagged_parameters.country_information,
+                                            tagged_parameters.elements_at_usual_offset
+                                        );
+
                                         if let Some(freq) = &header.frequency {
                                             match ssid.signal_strengths.get_mut(freq) {
                                                 Some(ss) => ss.push(signal_strength),
@@ -424,6 +500,12 @@ impl Dot11Table {
                                             FrameSubType::ProbeResponse => ssid.proberesp_advertisements += 1,
                                             _ => {}
                                         };
+
+                                        ssid.register_destination(&frame_type, destination.as_deref());
+                                    }
+                                    None if !has_place => {
+                                        bssid.dropped_ssid_frames += 1;
+                                        self.dropped_ssid_frames.fetch_add(1, Ordering::Relaxed);
                                     }
                                     None => {
                                         // Insert new SSID.
@@ -434,28 +516,35 @@ impl Dot11Table {
                                                 _ => (0,0)
                                             };
 
-                                        bssid.advertised_networks.insert(
-                                            ssid,
-                                            AdvertisedNetwork {
-                                                security,
-                                                fingerprints: if fingerprint_accepted { vec![fingerprint.clone()] } else { vec![] },
-                                                beacon_advertisements,
-                                                proberesp_advertisements,
-                                                rates: Self::build_initial_ssid_rates(
-                                                    &tagged_parameters.supported_rates,
-                                                    &tagged_parameters.extended_supported_rates
-                                                ),
-                                                wps: vec![has_wps],
-                                                signal_strengths: Self::build_initial_signal_strengths(&header.frequency, signal_strength),
-                                                infrastructure_types: vec![capabilities.infrastructure_type],
-                                                channel_statistics: Self::build_initial_channel_statistics(
-                                                    FrameSubType::Beacon, &header.frequency, length
-                                                ),
-                                                declared_frequencies: declared_frequency.into_iter()
-                                                    .map(|frequency| (frequency, 1))
-                                                    .collect()
-                                            },
+                                        let mut network = AdvertisedNetwork {
+                                            security,
+                                            fingerprints: if fingerprint_accepted { vec![fingerprint.clone()] } else { vec![] },
+                                            beacon_advertisements,
+                                            proberesp_advertisements,
+                                            rates: Self::build_initial_ssid_rates(
+                                                &tagged_parameters.supported_rates,
+                                                &tagged_parameters.extended_supported_rates
+                                            ),
+                                            wps: vec![has_wps],
+                                            signal_strengths: Self::build_initial_signal_strengths(&header.frequency, signal_strength),
+                                            infrastructure_types: vec![capabilities.infrastructure_type],
+                                            channel_statistics: Self::build_initial_channel_statistics(
+                                                FrameSubType::Beacon, &header.frequency, length
+                                            ),
+                                            declared_frequencies: declared_frequency.into_iter()
+                                                .map(|frequency| (frequency, 1))
+                                                .collect(),
+                                            proberesp_destinations: HashMap::new(),
+                                            country_codes: HashMap::new(),
+                                            frames_without_country_code: 0
+                                        };
+                                        network.register_destination(&frame_type, destination.as_deref());
+                                        network.register_country_code(
+                                            &tagged_parameters.country_information,
+                                            tagged_parameters.elements_at_usual_offset
                                         );
+
+                                        bssid.advertised_networks.insert(ssid, network);
                                     }
                                 }
                             }
@@ -466,6 +555,7 @@ impl Dot11Table {
                                 let counted = bssid.hidden_network.get_or_insert_with(AdvertisedNetwork::default)
                                     .register_frame(AdvertisementFrame {
                                         frame_type,
+                                        destination: destination.as_deref(),
                                         length,
                                         frequency: header.frequency,
                                         signal_strength,
@@ -500,37 +590,44 @@ impl Dot11Table {
                             };
 
                         let (advertised_networks, hidden_network) = match tagged_parameters.ssid {
-                            Some(ssid) => (
-                                HashMap::from([(
-                                    ssid,
-                                    AdvertisedNetwork {
-                                        security,
-                                        fingerprints: vec![fingerprint.clone()],
-                                        beacon_advertisements,
-                                        proberesp_advertisements,
-                                        rates: Self::build_initial_ssid_rates(
-                                            &tagged_parameters.supported_rates,
-                                            &tagged_parameters.extended_supported_rates
-                                        ),
-                                        wps: vec![has_wps],
-                                        signal_strengths: Self::build_initial_signal_strengths(
-                                            &header.frequency, signal_strength
-                                        ),
-                                        infrastructure_types: vec![capabilities.infrastructure_type],
-                                        channel_statistics: Self::build_initial_channel_statistics(
-                                            FrameSubType::Beacon, &header.frequency, length
-                                        ),
-                                        declared_frequencies: declared_frequency.into_iter()
-                                            .map(|frequency| (frequency, 1))
-                                            .collect()
-                                    },
-                                )]),
-                                None,
-                            ),
+                            Some(ssid) => {
+                                let mut network = AdvertisedNetwork {
+                                    security,
+                                    fingerprints: vec![fingerprint.clone()],
+                                    beacon_advertisements,
+                                    proberesp_advertisements,
+                                    rates: Self::build_initial_ssid_rates(
+                                        &tagged_parameters.supported_rates,
+                                        &tagged_parameters.extended_supported_rates
+                                    ),
+                                    wps: vec![has_wps],
+                                    signal_strengths: Self::build_initial_signal_strengths(
+                                        &header.frequency, signal_strength
+                                    ),
+                                    infrastructure_types: vec![capabilities.infrastructure_type],
+                                    channel_statistics: Self::build_initial_channel_statistics(
+                                        FrameSubType::Beacon, &header.frequency, length
+                                    ),
+                                    declared_frequencies: declared_frequency.into_iter()
+                                        .map(|frequency| (frequency, 1))
+                                        .collect(),
+                                    proberesp_destinations: HashMap::new(),
+                                    country_codes: HashMap::new(),
+                                    frames_without_country_code: 0
+                                };
+                                network.register_destination(&frame_type, destination.as_deref());
+                                network.register_country_code(
+                                    &tagged_parameters.country_information,
+                                    tagged_parameters.elements_at_usual_offset
+                                );
+
+                                (HashMap::from([(ssid, network)]), None)
+                            },
                             None => {
                                 let mut network = AdvertisedNetwork::default();
                                 network.register_frame(AdvertisementFrame {
                                     frame_type,
+                                    destination: destination.as_deref(),
                                     length,
                                     frequency: header.frequency,
                                     signal_strength,
@@ -552,6 +649,7 @@ impl Dot11Table {
                             Bssid {
                                 advertised_networks,
                                 hidden_ssid_frames: if hidden_network.is_some() { 1 } else { 0 },
+                                dropped_ssid_frames: 0,
                                 hidden_network,
                                 clients: HashMap::new(),
                                 signal_strengths: vec![signal_strength],
@@ -908,7 +1006,10 @@ impl Dot11Table {
         // Send report.
         self.reports.submit("dot11/summary", report);
 
-        // Clean up.
+        self.end_report();
+    }
+
+    fn end_report(&self) {
         clear_mutex_hashmap(&self.bssids);
         clear_mutex_hashmap(&self.clients);
         let fingerprint_parameter_sets = match self.fingerprint_parameters.lock() {
@@ -931,8 +1032,27 @@ impl Dot11Table {
                     "tables.dot11.fingerprint_parameters.dropped_frames",
                     self.dropped_fingerprint_parameters.swap(0, Ordering::Relaxed) as i128
                 );
+                metrics.set_gauge(
+                    "tables.dot11.bssids.dropped_ssid_frames",
+                    self.dropped_ssid_frames.swap(0, Ordering::Relaxed) as i128
+                );
             },
             Err(e) => error!("Could not acquire metrics mutex: {}", e)
+        }
+        match self.advertised_names.lock() {
+            Ok(mut names) => {
+                match self.metrics.lock() {
+                    Ok(mut metrics) => {
+                        metrics.set_gauge("tables.dot11.advertised_names.size", names.len() as i128);
+                        metrics.set_gauge("tables.dot11.advertised_names.rejected", names.rejected as i128);
+                    },
+                    Err(e) => error!("Could not acquire metrics mutex: {}", e)
+                }
+
+                names.rejected = 0;
+                names.end_report(Instant::now());
+            },
+            Err(e) => error!("Could not acquire advertised names mutex: {}", e)
         }
         match self.disco.lock() {
             Ok(mut disco) => {
@@ -1020,6 +1140,15 @@ impl Dot11Table {
             }
         };
 
+        let advertised_names = match self.advertised_names.lock() {
+            Ok(names) => Some(names),
+            Err(e) => {
+                error!("Could not acquire advertised names mutex: {}", e);
+                None
+            }
+        };
+        let recent_at = Instant::now();
+
         match self.bssids.lock() {
             Ok(bssids) => for (bssid, info) in &*bssids {
                 let mut advertised_networks: HashMap<String, AdvertisedNetworkReport> =
@@ -1046,6 +1175,15 @@ impl Dot11Table {
                         advertised_networks,
                         clients,
                         hidden_ssid_frames: info.hidden_ssid_frames,
+                        recent_ssids: advertised_names.as_ref()
+                            .and_then(|names| names.recent(bssid, recent_at))
+                            .unwrap_or(0)
+                            .max(info.advertised_networks.keys()
+                                .filter_map(|name| countable_name(name))
+                                .collect::<HashSet<String>>()
+                                .len())
+                            .min(MAX_REMEMBERED_NAMES) as u32,
+                        dropped_ssid_frames: info.dropped_ssid_frames,
                         hidden_network: info.hidden_network.as_ref().map(advertised_network_report),
                         signal_strength: calculate_1d_signal_strength_report(
                             &info.signal_strengths,
@@ -1293,7 +1431,10 @@ fn advertised_network_report(netinfo: &AdvertisedNetwork) -> AdvertisedNetworkRe
         signal_histogram: calculate_signal_histogram(&netinfo.signal_strengths),
         infrastructure_types,
         channel_statistics,
-        declared_frequencies: netinfo.declared_frequencies.clone()
+        declared_frequencies: netinfo.declared_frequencies.clone(),
+        proberesp_destinations: netinfo.proberesp_destinations.clone(),
+        country_codes: netinfo.country_codes.clone(),
+        frames_without_country_code: netinfo.frames_without_country_code
     }
 }
 
@@ -1329,10 +1470,12 @@ fn calculate_signal_histogram(signal_strengths: &HashMap<u16, Vec<i8>>) -> HashM
 }
 
 #[cfg(test)]
-mod declared_frequency_tests {
+mod advertised_network_tests {
     use std::collections::HashMap;
 
-    use super::{AdvertisedNetwork, MAX_DECLARED_FREQUENCIES_PER_NETWORK};
+    use crate::wireless::dot11::frames::{CountryInformation, RegulatoryEnvironment};
+
+    use super::{AdvertisedNetwork, MAX_COUNTRY_CODES_PER_NETWORK, MAX_DECLARED_FREQUENCIES_PER_NETWORK};
 
     fn network() -> AdvertisedNetwork {
         AdvertisedNetwork {
@@ -1345,8 +1488,73 @@ mod declared_frequency_tests {
             signal_strengths: HashMap::new(),
             infrastructure_types: Vec::new(),
             channel_statistics: HashMap::new(),
-            declared_frequencies: HashMap::new()
+            declared_frequencies: HashMap::new(),
+            proberesp_destinations: HashMap::new(),
+            country_codes: HashMap::new(),
+            frames_without_country_code: 0
         }
+    }
+
+    fn country(code: &str) -> Option<CountryInformation> {
+        Some(CountryInformation {
+            country_code: code.to_string(),
+            environment: RegulatoryEnvironment::All,
+            first_channel: 1,
+            channel_count: 11,
+            max_transmit_power: 30
+        })
+    }
+
+    #[test]
+    fn counts_frames_per_country_code_and_without_one() {
+        let mut network = network();
+
+        network.register_country_code(&country("US"), true);
+        network.register_country_code(&country("US"), true);
+        network.register_country_code(&country("DE"), true);
+        network.register_country_code(&None, true);
+
+        assert_eq!(network.country_codes, HashMap::from([("US".to_string(), 2), ("DE".to_string(), 1)]));
+        assert_eq!(network.frames_without_country_code, 1);
+    }
+
+    #[test]
+    fn frames_whose_elements_are_elsewhere_count_for_no_country_code() {
+        let mut network = network();
+
+        network.register_country_code(&country("XX"), false);
+        network.register_country_code(&None, false);
+
+        assert!(network.country_codes.is_empty());
+        assert_eq!(network.frames_without_country_code, 0);
+    }
+
+    #[test]
+    fn reports_country_codes_under_the_names_the_node_reads() {
+        let mut network = network();
+        network.register_country_code(&country("US"), true);
+        network.register_country_code(&None, true);
+
+        let report = serde_json::to_value(super::advertised_network_report(&network)).unwrap();
+
+        assert_eq!(report["country_codes"], serde_json::json!({"US": 1}));
+        assert_eq!(report["frames_without_country_code"], serde_json::json!(1));
+    }
+
+    #[test]
+    fn keeps_counting_known_country_codes_when_full() {
+        let mut network = network();
+
+        for i in 0..MAX_COUNTRY_CODES_PER_NETWORK {
+            network.register_country_code(&country(&format!("A{}", i)), true);
+        }
+
+        network.register_country_code(&country("ZZ"), true);
+        network.register_country_code(&country("A0"), true);
+
+        assert_eq!(network.country_codes.len(), MAX_COUNTRY_CODES_PER_NETWORK);
+        assert_eq!(network.country_codes["A0"], 2);
+        assert!(!network.country_codes.contains_key("ZZ"));
     }
 
     #[test]
@@ -1392,6 +1600,7 @@ mod fingerprint_parameter_tests {
             hidden_network: None,
             clients: HashMap::new(),
             hidden_ssid_frames: 0,
+            dropped_ssid_frames: 0,
             signal_strengths: Vec::new(),
             fingerprints: Vec::new(),
             fingerprint_frame_types: Vec::new()
@@ -1448,6 +1657,7 @@ mod hidden_network_tests {
             supported_rates_bytes: None,
             extended_supported_rates_bytes: None,
             country_information: None,
+            elements_at_usual_offset: true,
             pwnagotchi_data: None,
             channel_switch: None,
             current_frequency: None,
@@ -1462,6 +1672,7 @@ mod hidden_network_tests {
                  tagged_parameters: &'a TaggedParameters, fingerprint: &'a str) -> AdvertisementFrame<'a> {
         AdvertisementFrame {
             frame_type,
+            destination: None,
             length: 200,
             frequency,
             signal_strength,
@@ -1548,6 +1759,7 @@ mod advertising_frame_tests {
 
     use super::*;
     use crate::configuration::Configuration;
+    use crate::state::tables::dot11_advertised_names::{ESTABLISHED_NAMES, MAX_REMEMBERED_BSSIDS};
     use crate::link::report_queue::core::Outgoing;
     use crate::link::report_queue::transport::{SendResult, Transport};
     use crate::link::report_queue::ReportQueue;
@@ -1588,14 +1800,19 @@ mod advertising_frame_tests {
     }
 
     fn frame_with_capabilities(beacon: bool, bssid: [u8; 6], capabilities: [u8; 2], elements: &[Vec<u8>]) -> Arc<Dot11Frame> {
+        frame_to(beacon, [0xff; 6], bssid, capabilities, b"corp", elements)
+    }
+
+    fn frame_to(beacon: bool, destination: [u8; 6], bssid: [u8; 6], capabilities: [u8; 2], ssid: &[u8],
+                elements: &[Vec<u8>]) -> Arc<Dot11Frame> {
         let mut payload = vec![if beacon { 0x80 } else { 0x50 }, 0x00, 0, 0];
-        payload.extend([0xff; 6]);
+        payload.extend(destination);
         payload.extend(bssid);
         payload.extend(bssid);
         payload.extend([0u8; 10]);
         payload.extend([0x64, 0x00]);
         payload.extend(capabilities);
-        payload.extend(element(0, b"corp"));
+        payload.extend(element(0, ssid));
         for element in elements {
             payload.extend(element);
         }
@@ -1626,7 +1843,28 @@ mod advertising_frame_tests {
         }
     }
 
+    fn advertise(rig: &mut Rig, beacon: bool, destination: [u8; 6], bssid: [u8; 6], ssid: &str) {
+        let frame = frame_to(beacon, destination, bssid, [0x11, 0x04], ssid.as_bytes(), &[]);
+        if beacon {
+            rig.table.register_beacon_frame(
+                beacon_frame_parser::parse(&frame, rig.bus.clone(), rig.metrics.clone()).unwrap()
+            );
+        } else {
+            rig.table.register_probe_response_frame(
+                probe_response_frame_parser::parse(&frame, rig.bus.clone(), rig.metrics.clone()).unwrap()
+            );
+        }
+    }
+
+    fn gauge(rig: &Rig, name: &str) -> i128 {
+        rig.metrics.lock().unwrap().get_gauges_long()[name]
+    }
+
     const AP: [u8; 6] = [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x01];
+    const AP_ADDRESS: &str = "AA:BB:CC:00:00:01";
+    const BROADCAST: [u8; 6] = [0xff; 6];
+    const CLIENT_A: [u8; 6] = [0x10, 0x00, 0x00, 0x00, 0x00, 0x0a];
+    const CLIENT_B: [u8; 6] = [0x10, 0x00, 0x00, 0x00, 0x00, 0x0b];
     const SAE: [u8; 20] = [1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 8, 0xc0, 0x00];
     const PSK_WITHOUT_CAPABILITIES: [u8; 18] = [1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 2];
     const WPA: [u8; 22] = [0x00, 0x50, 0xf2, 0x01, 1, 0, 0x00, 0x50, 0xf2, 2, 1, 0, 0x00, 0x50, 0xf2, 2, 1, 0, 0x00, 0x50, 0xf2, 2];
@@ -1781,5 +2019,283 @@ mod advertising_frame_tests {
         let report = large.table.generate_report();
         assert!(report.fingerprint_parameters.contains_key(&kept));
         assert!(!report.fingerprint_parameters.contains_key(&dropped));
+    }
+
+    #[test]
+    fn a_report_takes_a_limited_number_of_names_of_a_bssid() {
+        let mut rig = rig();
+
+        for i in 0..MAX_NETWORKS_PER_BSSID + 1 {
+            advertise(&mut rig, true, BROADCAST, AP, &format!("name-{}", i));
+        }
+        advertise(&mut rig, false, CLIENT_A, AP, &format!("name-{}", MAX_NETWORKS_PER_BSSID));
+        advertise(&mut rig, true, BROADCAST, AP, "name-0");
+
+        let report = rig.table.generate_report();
+        let bssid = report.bssids.get(AP_ADDRESS).unwrap();
+
+        assert_eq!(bssid.advertised_networks.len(), MAX_NETWORKS_PER_BSSID);
+        assert!(!bssid.advertised_networks.contains_key(&format!("name-{}", MAX_NETWORKS_PER_BSSID)));
+        assert_eq!(bssid.advertised_networks["name-0"].beacon_advertisements, 2);
+        assert_eq!(bssid.dropped_ssid_frames, 2);
+        assert_eq!(bssid.recent_ssids, MAX_NETWORKS_PER_BSSID as u32 + 1);
+
+        let other = [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x02];
+        advertise(&mut rig, true, BROADCAST, other, "other");
+        let report = rig.table.generate_report();
+        assert_eq!(report.bssids["AA:BB:CC:00:00:02"].advertised_networks.len(), 1);
+        assert_eq!(report.bssids["AA:BB:CC:00:00:02"].dropped_ssid_frames, 0);
+
+        rig.table.end_report();
+        assert_eq!(gauge(&rig, "tables.dot11.bssids.dropped_ssid_frames"), 2);
+        assert_eq!(gauge(&rig, "tables.dot11.advertised_names.size"), 2);
+        assert_eq!(gauge(&rig, "tables.dot11.advertised_names.rejected"), 0);
+
+        rig.table.end_report();
+        assert_eq!(gauge(&rig, "tables.dot11.bssids.dropped_ssid_frames"), 0);
+    }
+
+    #[test]
+    fn names_of_earlier_reports_keep_their_place_among_made_up_ones() {
+        let mut rig = rig();
+
+        for i in 0..ESTABLISHED_NAMES + 1 {
+            advertise(&mut rig, true, BROADCAST, AP, &format!("own-{}", i));
+        }
+        rig.table.end_report();
+
+        for i in 0..MAX_NETWORKS_PER_BSSID {
+            advertise(&mut rig, true, BROADCAST, AP, &format!("made-up-{}", i));
+        }
+        for i in 0..ESTABLISHED_NAMES + 1 {
+            advertise(&mut rig, true, BROADCAST, AP, &format!("own-{}", i));
+        }
+        advertise(&mut rig, true, BROADCAST, AP, "made-up-late");
+
+        let report = rig.table.generate_report();
+        let bssid = report.bssids.get(AP_ADDRESS).unwrap();
+
+        assert_eq!(bssid.advertised_networks.len(), MAX_NETWORKS_PER_BSSID + ESTABLISHED_NAMES);
+        for i in 0..ESTABLISHED_NAMES {
+            assert!(bssid.advertised_networks.contains_key(&format!("own-{}", i)), "name {}", i);
+        }
+        assert!(!bssid.advertised_networks.contains_key(&format!("own-{}", ESTABLISHED_NAMES)));
+        assert!(!bssid.advertised_networks.contains_key("made-up-late"));
+        assert_eq!(bssid.dropped_ssid_frames, 2);
+        assert_eq!(bssid.recent_ssids, (MAX_NETWORKS_PER_BSSID + ESTABLISHED_NAMES + 2) as u32);
+    }
+
+    #[test]
+    fn made_up_names_that_come_first_in_a_report_do_not_push_out_the_name_of_an_earlier_one() {
+        let mut rig = rig();
+
+        advertise(&mut rig, true, BROADCAST, AP, "corp");
+        rig.table.end_report();
+
+        for i in 0..MAX_NETWORKS_PER_BSSID {
+            advertise(&mut rig, false, CLIENT_A, AP, &format!("made-up-{}", i));
+        }
+        advertise(&mut rig, true, BROADCAST, AP, "corp");
+
+        let report = rig.table.generate_report();
+        let bssid = report.bssids.get(AP_ADDRESS).unwrap();
+        assert_eq!(bssid.advertised_networks["corp"].beacon_advertisements, 1);
+        assert_eq!(bssid.dropped_ssid_frames, 0);
+    }
+
+    #[test]
+    fn remembered_names_are_counted_over_reports() {
+        let mut rig = rig();
+
+        advertise(&mut rig, false, CLIENT_A, AP, "home");
+        assert_eq!(rig.table.generate_report().bssids[AP_ADDRESS].recent_ssids, 1);
+        rig.table.end_report();
+
+        advertise(&mut rig, false, CLIENT_A, AP, "airport");
+        rig.table.end_report();
+
+        advertise(&mut rig, false, CLIENT_B, AP, "hotel");
+        let report = rig.table.generate_report();
+        assert_eq!(report.bssids[AP_ADDRESS].advertised_networks.len(), 1);
+        assert_eq!(report.bssids[AP_ADDRESS].recent_ssids, 3);
+
+        let hidden = [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x03];
+        advertise(&mut rig, true, BROADCAST, hidden, "");
+        advertise(&mut rig, false, CLIENT_A, hidden, "revealed");
+        let report = rig.table.generate_report();
+        assert_eq!(report.bssids["AA:BB:CC:00:00:03"].recent_ssids, 1);
+        assert_eq!(report.bssids["AA:BB:CC:00:00:03"].hidden_ssid_frames, 1);
+    }
+
+    #[test]
+    fn a_bssid_that_is_not_remembered_is_counted_by_the_names_of_the_report() {
+        let mut rig = rig();
+
+        {
+            let mut names = rig.table.advertised_names.lock().unwrap();
+            for i in 0..MAX_REMEMBERED_BSSIDS {
+                names.register(&format!("02:00:00:{:02X}:{:02X}:{:02X}", i / 65536, (i / 256) % 256, i % 256), "name", Instant::now());
+            }
+        }
+
+        advertise(&mut rig, false, CLIENT_A, AP, "home");
+        advertise(&mut rig, false, CLIENT_A, AP, "airport");
+        advertise(&mut rig, false, CLIENT_A, AP, "airport");
+
+        let report = rig.table.generate_report();
+        assert_eq!(report.bssids[AP_ADDRESS].recent_ssids, 2);
+        assert_eq!(report.bssids[AP_ADDRESS].advertised_networks.len(), 2);
+
+        rig.table.end_report();
+        assert_eq!(gauge(&rig, "tables.dot11.advertised_names.size"), MAX_REMEMBERED_BSSIDS as i128);
+        assert_eq!(gauge(&rig, "tables.dot11.advertised_names.rejected"), 3);
+
+        assert_eq!(rig.table.advertised_names.lock().unwrap().len(), MAX_REMEMBERED_BSSIDS);
+        rig.table.end_report();
+        assert_eq!(gauge(&rig, "tables.dot11.advertised_names.rejected"), 0);
+    }
+
+    fn country_codes_of(rig: &mut Rig, change: fn(&mut Vec<u8>), elements: &[Vec<u8>]) -> (HashMap<String, u64>, u64) {
+        let frame = frame_to(true, BROADCAST, AP, [0x11, 0x04], b"corp", elements);
+        let mut frame = Arc::try_unwrap(frame).ok().unwrap();
+        change(&mut frame.payload);
+
+        rig.table.register_beacon_frame(
+            beacon_frame_parser::parse(&Arc::new(frame), rig.bus.clone(), rig.metrics.clone()).unwrap()
+        );
+
+        let report = rig.table.generate_report();
+        let network = &report.bssids[AP_ADDRESS].advertised_networks["corp"];
+        (network.country_codes.clone(), network.frames_without_country_code)
+    }
+
+    #[test]
+    fn country_code_is_read_like_a_client_reads_it() {
+        let us = element(7, &[b'U', b'S', 32, 1, 11, 30]);
+        let de = element(7, &[b'D', b'E', 32, 1, 13, 20]);
+
+        let (codes, without) = country_codes_of(&mut rig(), |_| {}, &[us.clone(), de.clone()]);
+        assert_eq!(codes, HashMap::from([("US".to_string(), 1)]));
+        assert_eq!(without, 0);
+
+        let (codes, without) = country_codes_of(&mut rig(), |_| {}, &[element(7, &[b'U', b'S', 32]), de.clone()]);
+        assert_eq!(codes, HashMap::from([(String::new(), 1)]));
+        assert_eq!(without, 0);
+
+        let (codes, without) = country_codes_of(&mut rig(), |_| {}, &[]);
+        assert!(codes.is_empty());
+        assert_eq!(without, 1);
+
+        let (codes, without) = country_codes_of(&mut rig(), |payload| payload[1] |= 0x80, &[us.clone()]);
+        assert!(codes.is_empty());
+        assert_eq!(without, 0);
+
+        let (codes, without) = country_codes_of(&mut rig(), |payload| payload[22] |= 0x01, &[us]);
+        assert!(codes.is_empty());
+        assert_eq!(without, 0);
+    }
+
+    #[test]
+    fn names_the_node_does_not_keep_are_not_counted() {
+        let mut rig = rig();
+
+        advertise(&mut rig, false, CLIENT_A, AP, "corp");
+        advertise(&mut rig, false, CLIENT_A, AP, "corp ");
+        advertise(&mut rig, false, CLIENT_A, AP, "\u{200B}");
+        advertise(&mut rig, false, CLIENT_A, AP, "\u{200C}\u{200B}");
+        advertise(&mut rig, false, CLIENT_A, AP, "\u{FEFF}\u{FEFF}\u{FEFF}");
+
+        let report = rig.table.generate_report();
+        assert_eq!(report.bssids[AP_ADDRESS].recent_ssids, 1);
+    }
+
+    #[test]
+    fn receivers_of_probe_responses_are_counted_per_network() {
+        let mut rig = rig();
+
+        advertise(&mut rig, true, BROADCAST, AP, "home");
+        advertise(&mut rig, false, CLIENT_A, AP, "home");
+        advertise(&mut rig, false, CLIENT_A, AP, "home");
+        advertise(&mut rig, false, CLIENT_B, AP, "home");
+        advertise(&mut rig, false, BROADCAST, AP, "home");
+        advertise(&mut rig, false, [0x01, 0x00, 0x5e, 0x00, 0x00, 0x01], AP, "home");
+        advertise(&mut rig, false, [0x33, 0x33, 0x00, 0x00, 0x00, 0x01], AP, "home");
+        advertise(&mut rig, false, CLIENT_B, AP, "airport");
+        advertise(&mut rig, true, CLIENT_A, AP, "beacons-only");
+
+        let report = rig.table.generate_report();
+        let bssid = report.bssids.get(AP_ADDRESS).unwrap();
+
+        assert_eq!(
+            bssid.advertised_networks["home"].proberesp_destinations,
+            HashMap::from([("10:00:00:00:00:0A".to_string(), 2), ("10:00:00:00:00:0B".to_string(), 1)])
+        );
+        assert_eq!(bssid.advertised_networks["home"].proberesp_advertisements, 6);
+        assert_eq!(
+            bssid.advertised_networks["airport"].proberesp_destinations,
+            HashMap::from([("10:00:00:00:00:0B".to_string(), 1)])
+        );
+        assert!(bssid.advertised_networks["beacons-only"].proberesp_destinations.is_empty());
+
+        let other = [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x02];
+        let hidden = [0xaa, 0xbb, 0xcc, 0x00, 0x00, 0x03];
+        advertise(&mut rig, false, CLIENT_A, other, "home");
+        advertise(&mut rig, false, CLIENT_A, hidden, "");
+        advertise(&mut rig, false, CLIENT_B, hidden, "");
+        advertise(&mut rig, false, CLIENT_B, hidden, "");
+        advertise(&mut rig, true, BROADCAST, hidden, "");
+
+        let report = rig.table.generate_report();
+        assert_eq!(
+            report.bssids["AA:BB:CC:00:00:02"].advertised_networks["home"].proberesp_destinations,
+            HashMap::from([("10:00:00:00:00:0A".to_string(), 1)])
+        );
+        assert_eq!(
+            report.bssids["AA:BB:CC:00:00:03"].hidden_network.as_ref().unwrap().proberesp_destinations,
+            HashMap::from([("10:00:00:00:00:0A".to_string(), 1), ("10:00:00:00:00:0B".to_string(), 2)])
+        );
+    }
+
+    #[test]
+    fn a_network_keeps_a_limited_number_of_receivers() {
+        let mut rig = rig();
+
+        for i in 0..MAX_PROBE_RESPONSE_DESTINATIONS as u8 + 1 {
+            advertise(&mut rig, false, [0x10, 0x00, 0x00, 0x00, 0x01, i], AP, "home");
+        }
+        advertise(&mut rig, false, [0x10, 0x00, 0x00, 0x00, 0x01, 0], AP, "home");
+        advertise(&mut rig, false, [0x10, 0x00, 0x00, 0x00, 0x01, 7], AP, "home");
+
+        let report = rig.table.generate_report();
+        let destinations = &report.bssids[AP_ADDRESS].advertised_networks["home"].proberesp_destinations;
+
+        assert_eq!(destinations.len(), MAX_PROBE_RESPONSE_DESTINATIONS);
+        assert!(!destinations.contains_key("10:00:00:00:01:08"));
+        assert_eq!(destinations["10:00:00:00:01:00"], 2);
+        assert_eq!(destinations["10:00:00:00:01:07"], 2);
+        assert_eq!(report.bssids[AP_ADDRESS].advertised_networks["home"].proberesp_advertisements, 11);
+    }
+
+    #[test]
+    fn a_bssid_that_answers_with_many_names_shows_in_the_report() {
+        let mut rig = rig();
+
+        advertise(&mut rig, false, CLIENT_A, AP, "home");
+        advertise(&mut rig, false, CLIENT_A, AP, "airport");
+        advertise(&mut rig, false, CLIENT_B, AP, "airport");
+        advertise(&mut rig, false, CLIENT_B, AP, "hotel");
+
+        let json = serde_json::to_value(rig.table.generate_report()).unwrap();
+        let bssid = &json["bssids"][AP_ADDRESS];
+
+        assert_eq!(bssid["recent_ssids"], 3);
+        assert_eq!(bssid["dropped_ssid_frames"], 0);
+        assert_eq!(bssid["advertised_networks"]["home"]["proberesp_destinations"], serde_json::json!({"10:00:00:00:00:0A": 1}));
+        assert_eq!(
+            bssid["advertised_networks"]["airport"]["proberesp_destinations"],
+            serde_json::json!({"10:00:00:00:00:0A": 1, "10:00:00:00:00:0B": 1})
+        );
+        assert_eq!(bssid["advertised_networks"]["hotel"]["proberesp_destinations"], serde_json::json!({"10:00:00:00:00:0B": 1}));
+        assert_eq!(bssid["advertised_networks"]["hotel"]["beacon_advertisements"], 0);
     }
 }

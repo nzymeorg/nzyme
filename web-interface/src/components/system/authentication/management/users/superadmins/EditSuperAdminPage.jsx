@@ -7,6 +7,7 @@ import {toast} from "react-toastify";
 import EditPasswordForm from "../shared/EditPasswordForm";
 import EditUserForm from "../shared/EditUserForm";
 import usePageTitle from "../../../../../../util/UsePageTitle";
+import PageActions from "../../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -78,10 +79,7 @@ function EditSuperAdminPage() {
 
           <div className="col-3">
               <span className="float-end">
-                <Link className="btn btn-secondary"
-                   to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.SUPERADMINS.DETAILS(userId)}>
-                  Back
-                </Link>
+                <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.SUPERADMINS.DETAILS(userId)} />
               </span>
           </div>
         </div>

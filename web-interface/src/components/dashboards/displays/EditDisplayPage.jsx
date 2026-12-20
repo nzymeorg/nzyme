@@ -7,6 +7,7 @@ import usePageTitle from "../../../util/UsePageTitle";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import DashboardsService from "../../../services/DashboardsService";
 import DisplayForm from "./DisplayForm";
 
@@ -71,7 +72,7 @@ export default function EditDisplayPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.DASHBOARDS.DISPLAYS.DETAILS(uuid)} className="btn btn-primary">Back</Link>
+          <PageActions back={ApiRoutes.DASHBOARDS.DISPLAYS.DETAILS(uuid)} />
         </div>
       </div>
 

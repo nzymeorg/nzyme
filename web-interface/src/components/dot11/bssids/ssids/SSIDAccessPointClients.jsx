@@ -47,7 +47,7 @@ function SSIDAccessPointClients(props) {
           <div className="modal-dialog">
             <div className="modal-content">
               <div className="modal-header">
-                <h3 className="modal-title">Clients of Access Point</h3>
+                <h3 className="modal-title">Clients of BSSID</h3>
                 <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
               </div>
 

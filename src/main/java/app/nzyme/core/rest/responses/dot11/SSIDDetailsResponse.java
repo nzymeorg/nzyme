@@ -59,7 +59,10 @@ public abstract class SSIDDetailsResponse {
     @JsonProperty("last_seen")
     public abstract DateTime lastSeen();
 
-    public static SSIDDetailsResponse create(Dot11MacAddressResponse bssid, String ssid, List<Integer> frequencies, List<Integer> channels, float signalStrengthAverage, long totalFrames, long totalBytes, List<String> securityProtocols, List<String> fingerprints, List<BSSIDClientDetails> accessPointClients, List<Double> rates, List<String> infrastructureTypes, List<SecuritySuitesResponse> securitySuites, List<Boolean> isWps, List<TapBasedSignalStrengthResponse> signalStrength, DateTime lastSeen) {
+    @JsonProperty("country_codes")
+    public abstract List<SSIDCountryCodeResponse> countryCodes();
+
+    public static SSIDDetailsResponse create(Dot11MacAddressResponse bssid, String ssid, List<Integer> frequencies, List<Integer> channels, float signalStrengthAverage, long totalFrames, long totalBytes, List<String> securityProtocols, List<String> fingerprints, List<BSSIDClientDetails> accessPointClients, List<Double> rates, List<String> infrastructureTypes, List<SecuritySuitesResponse> securitySuites, List<Boolean> isWps, List<TapBasedSignalStrengthResponse> signalStrength, DateTime lastSeen, List<SSIDCountryCodeResponse> countryCodes) {
         return builder()
                 .bssid(bssid)
                 .ssid(ssid)
@@ -77,6 +80,7 @@ public abstract class SSIDDetailsResponse {
                 .isWps(isWps)
                 .signalStrength(signalStrength)
                 .lastSeen(lastSeen)
+                .countryCodes(countryCodes)
                 .build();
     }
 
@@ -117,6 +121,8 @@ public abstract class SSIDDetailsResponse {
         public abstract Builder signalStrength(List<TapBasedSignalStrengthResponse> signalStrength);
 
         public abstract Builder lastSeen(DateTime lastSeen);
+
+        public abstract Builder countryCodes(List<SSIDCountryCodeResponse> countryCodes);
 
         public abstract SSIDDetailsResponse build();
     }

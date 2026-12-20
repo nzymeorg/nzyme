@@ -9,6 +9,7 @@ import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
 import AuthenticationManagementService from "../../../../../services/AuthenticationManagementService";
 import TenantDatabaseTable from "./TenantDatabaseTable";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 import SystemService from "../../../../../services/SystemService";
 import SubsystemDatabaseUsageTable from "../../../database/SubsystemDatabaseUsageTable";
 
@@ -68,10 +69,11 @@ export default function TenantDatabasePage() {
 
         <div className="col-md-3">
             <span className="float-end">
-              <Link className="btn btn-primary"
-                 to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.EDIT(organization.id, tenant.id)}>
-                Edit Tenant
-              </Link>
+              <PageActions>
+                <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.EDIT(organization.id, tenant.id)}>
+                  Edit Tenant
+                </PageAction>
+              </PageActions>
             </span>
         </div>
       </div>

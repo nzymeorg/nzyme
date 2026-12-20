@@ -24,6 +24,7 @@ import IcmpTunnelBreakdownHistogram from "./IcmpTunnelBreakdownHistogram";
 import {Presets} from "../../shared/timerange/TimeRange";
 import {TapContext} from "../../../App";
 import {disableTapSelector, enableTapSelector} from "../../misc/TapSelector";
+import PageActions from "../../shared/PageActions";
 
 const icmpService = new IcmpService();
 
@@ -149,7 +150,7 @@ export default function IcmpTunnelsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-icmp-tunnels" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-icmp-tunnels" /></span>
         </div>
       </div>
 

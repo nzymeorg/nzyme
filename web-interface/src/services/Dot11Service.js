@@ -278,6 +278,15 @@ class Dot11Service {
     RESTClient.delete("/dot11/monitoring/ssids/show/" + ssidUUID + "/channels/show/" + channelUUID, successCallback);
   }
 
+  createMonitoredCountry(ssidUUID, countryCode, successCallback, errorCallback) {
+    RESTClient.post("/dot11/monitoring/ssids/show/" + ssidUUID + "/countries",
+        {country_code: countryCode}, successCallback, errorCallback);
+  }
+
+  deleteMonitoredCountry(ssidUUID, countryUUID, successCallback) {
+    RESTClient.delete("/dot11/monitoring/ssids/show/" + ssidUUID + "/countries/show/" + countryUUID, successCallback);
+  }
+
   createMonitoredSecuritySuite(ssidUUID, suite, successCallback, errorCallback) {
     RESTClient.post("/dot11/monitoring/ssids/show/" + ssidUUID + "/securitysuites",
         {suite: suite}, successCallback, errorCallback);
@@ -306,9 +315,10 @@ class Dot11Service {
       })
   }
 
-  writeMonitoredNetworkImportData(ssidUUID, bssids, channels, securitySuites, successCallback, errorCallback = undefined) {
+  writeMonitoredNetworkImportData(ssidUUID, bssids, channels, securitySuites, countryCodes, successCallback, errorCallback = undefined) {
     RESTClient.post("/dot11/monitoring/ssids/show/" + ssidUUID + "/import/data",
-        {bssids: bssids, channels: channels, security_suites: securitySuites}, successCallback, errorCallback);
+        {bssids: bssids, channels: channels, security_suites: securitySuites, country_codes: countryCodes},
+        successCallback, errorCallback);
   }
 
   findBuiltinBandits(setBandits) {
@@ -430,6 +440,110 @@ class Dot11Service {
   deleteFilteredDiscoAnomalies(organizationId, tenantId, timeRange, filters, taps, successCallback) {
     RESTClient.put(`/dot11/disco/anomalies/organization/${organizationId}/tenant/${tenantId}/filtered/delete?`
         + this.filteredQuery(timeRange, filters, taps), {}, successCallback)
+  }
+
+  findAdvertisementAnomalies(organizationId, tenantId, timeRange, filters, taps, bssids, orderColumn, orderDirection, limit, offset, setAnomalies) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+    const bssidList = bssids ? bssids.join(",") : null
+
+    RESTClient.get("/dot11/advertisements/anomalies",
+        { organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, taps: tapsList,
+          bssids: bssidList, order_column: orderColumn, order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setAnomalies(response.data))
+  }
+
+  getAdvertisementAnomaliesHistogram(timeRange, filters, taps, bssids, setHistogram) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+    const bssidList = bssids ? bssids.join(",") : null
+
+    RESTClient.get("/dot11/advertisements/anomalies/histogram",
+        { time_range: timeRange, filters: filters, taps: tapsList, bssids: bssidList },
+        (response) => setHistogram(response.data))
+  }
+
+  findAdvertisementAnomaly(uuid, organizationId, tenantId, setAnomaly, onError = undefined, signal = undefined) {
+    RESTClient.get(`/dot11/advertisements/anomalies/show/${uuid}`,
+        { organization_id: organizationId, tenant_id: tenantId },
+        (response) => setAnomaly(response.data), onError, signal)
+  }
+
+  findAdvertisementAnomalySsids(uuid, organizationId, tenantId, limit, offset, setSsids, onError = undefined,
+                                signal = undefined) {
+    RESTClient.get(`/dot11/advertisements/anomalies/show/${uuid}/ssids`,
+        { organization_id: organizationId, tenant_id: tenantId, limit: limit, offset: offset },
+        (response) => setSsids(response.data), onError, signal)
+  }
+
+  findAdvertisementAnomalyClients(uuid, organizationId, tenantId, limit, offset, setClients, onError = undefined,
+                                  signal = undefined) {
+    RESTClient.get(`/dot11/advertisements/anomalies/show/${uuid}/clients`,
+        { organization_id: organizationId, tenant_id: tenantId, limit: limit, offset: offset },
+        (response) => setClients(response.data), onError, signal)
+  }
+
+  deleteAdvertisementAnomaly(uuid, organizationId, tenantId, successCallback) {
+    RESTClient.delete(`/dot11/advertisements/anomalies/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        successCallback)
+  }
+
+  deleteAdvertisementAnomalies(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/dot11/advertisements/anomalies/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+        {uuids: uuids}, (response) => onDeleted(response.data.deleted))
+  }
+
+  deleteFilteredAdvertisementAnomalies(organizationId, tenantId, timeRange, filters, taps, onDeleted) {
+    RESTClient.put(`/dot11/advertisements/anomalies/organization/${organizationId}/tenant/${tenantId}/filtered/delete?`
+        + this.filteredQuery(timeRange, filters, taps), {}, (response) => onDeleted(response.data.deleted))
+  }
+
+  getAdvertisementDetectionConfiguration(organizationId, tenantId, setConfiguration, onError = undefined,
+                                         signal = undefined) {
+    RESTClient.get(`/dot11/advertisements/anomalies/organization/${organizationId}/tenant/${tenantId}/configuration`, {},
+        (response) => setConfiguration(response.data), onError, signal)
+  }
+
+  updateAdvertisementDetectionConfiguration(newConfig, organizationId, tenantId, successCallback, errorCallback) {
+    RESTClient.put(`/dot11/advertisements/anomalies/organization/${organizationId}/tenant/${tenantId}/configuration`,
+        {change: newConfig}, successCallback, errorCallback)
+  }
+
+  findAdvertisementExclusions(organizationId, tenantId, filters, orderColumn, orderDirection, limit, offset,
+                              setExclusions) {
+    RESTClient.get("/dot11/advertisements/exclusions",
+        { organization_id: organizationId, tenant_id: tenantId, filters: filters, order_column: orderColumn,
+          order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setExclusions(response.data))
+  }
+
+  findAdvertisementExclusion(uuid, organizationId, tenantId, setExclusion, onError = undefined, signal = undefined) {
+    RESTClient.get(`/dot11/advertisements/exclusions/show/${uuid}`,
+        { organization_id: organizationId, tenant_id: tenantId },
+        (response) => setExclusion(response.data), onError, signal)
+  }
+
+  previewAdvertisementExclusion(organizationId, tenantId, exclusion, exceptUuid, setImpact, errorCallback) {
+    RESTClient.post(`/dot11/advertisements/exclusions/organization/${organizationId}/tenant/${tenantId}/preview`
+        + (exceptUuid ? `?except=${exceptUuid}` : ""), exclusion, (response) => setImpact(response.data), errorCallback)
+  }
+
+  createAdvertisementExclusion(organizationId, tenantId, exclusion, successCallback, errorCallback) {
+    RESTClient.post(`/dot11/advertisements/exclusions/organization/${organizationId}/tenant/${tenantId}`,
+        exclusion, successCallback, errorCallback)
+  }
+
+  updateAdvertisementExclusion(uuid, organizationId, tenantId, exclusion, successCallback, errorCallback) {
+    RESTClient.put(`/dot11/advertisements/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        exclusion, successCallback, errorCallback)
+  }
+
+  setAdvertisementExclusionEnabled(uuid, organizationId, tenantId, enabled, successCallback, errorCallback = undefined) {
+    RESTClient.put(`/dot11/advertisements/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/enabled/${enabled}`,
+        {}, successCallback, errorCallback)
+  }
+
+  deleteAdvertisementExclusion(uuid, organizationId, tenantId, successCallback) {
+    RESTClient.delete(`/dot11/advertisements/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        successCallback)
   }
 
   deleteChannelSwitches(ids, organizationId, tenantId, successCallback) {

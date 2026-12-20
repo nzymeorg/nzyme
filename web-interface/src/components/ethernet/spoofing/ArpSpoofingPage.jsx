@@ -14,6 +14,7 @@ import ArpSpoofingTable from "./ArpSpoofingTable";
 import ActiveSpoofingFindingsHistogram from "./ActiveSpoofingFindingsHistogram";
 import {Presets} from "../../shared/timerange/TimeRange";
 import {isBehindLastPage} from "../segmentation/SegmentationBulkActions";
+import PageActions from "../../shared/PageActions";
 
 const spoofingService = new SpoofingService();
 
@@ -85,7 +86,7 @@ export default function ArpSpoofingPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-spoofing-arp" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-spoofing-arp" /></span>
         </div>
       </div>
 

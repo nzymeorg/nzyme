@@ -8,6 +8,7 @@ import ApiRoutes from "../../../../../util/ApiRoutes";
 import EditUserForm from "./shared/EditUserForm";
 import EditPasswordForm from "./shared/EditPasswordForm";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -104,10 +105,8 @@ function EditTenantUserPage() {
 
         <div className="col-md-3">
               <span className="float-end">
-                <Link className="btn btn-secondary"
-                   to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.USERS.DETAILS(organization.id, tenant.id, user.id)}>
-                  Back
-                </Link>
+                <PageActions
+                    back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.USERS.DETAILS(organization.id, tenant.id, user.id)} />
               </span>
         </div>
       </div>

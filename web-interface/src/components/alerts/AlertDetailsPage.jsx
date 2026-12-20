@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from "react";
+import React, {useContext, useEffect, useState} from "react";
 import {Link, Navigate, useParams} from "react-router-dom";
 import DetectionAlertsService from "../../services/DetectionAlertsService";
 import LoadingSpinner from "../misc/LoadingSpinner";
@@ -16,8 +16,10 @@ import AlertActions from "./actions/AlertActions";
 import useSelectedTenant from "../system/tenantselector/useSelectedTenant";
 import AlertTimeline from "./AlertTimeline";
 import RelatedMonitoredNetwork from "./RelatedMonitoredNetwork";
-import WithPermission from "../misc/WithPermission";
+import {UserContext} from "../../App";
+import {userHasPermission} from "../../util/Tools";
 import usePageTitle from "../../util/UsePageTitle";
+import PageActions, {PageAction} from "../shared/PageActions";
 import {toast} from "react-toastify";
 
 const alertsService = new DetectionAlertsService();
@@ -27,6 +29,7 @@ function AlertDetailsPage() {
   const {uuid} = useParams();
 
   const [selectedOrganization, selectedTenant] = useSelectedTenant();
+  const user = useContext(UserContext);
 
   const [alert, setAlert] = useState(null);
   const [notFound, setNotFound] = useState(false);
@@ -120,11 +123,13 @@ function AlertDetailsPage() {
 
           <div className="col-md-4">
             <span className="float-end">
-              <WithPermission permission="alerts_manage">
-                <a className="btn btn-secondary" href="" onClick={markAsResolved}>Mark as Resolved</a>{' '}
-                <a className="btn btn-danger" href="" onClick={deleteAlert}>Delete</a>{' '}
-              </WithPermission>
-              <Link className="btn btn-primary" to={ApiRoutes.ALERTS.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.ALERTS.INDEX}>
+                {userHasPermission(user, "alerts_manage") ?
+                    <React.Fragment>
+                      <PageAction onClick={markAsResolved}>Mark as Resolved</PageAction>
+                      <PageAction onClick={deleteAlert} danger={true}>Delete</PageAction>
+                    </React.Fragment> : null}
+              </PageActions>
             </span>
           </div>
 

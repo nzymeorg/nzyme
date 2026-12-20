@@ -10,9 +10,11 @@ import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.detection.alerts.db.DetectionAlertEntry;
 import app.nzyme.core.dot11.fingerprints.Fingerprints;
 import app.nzyme.core.dot11.Dot11;
+import app.nzyme.core.dot11.advertisements.AdvertisementExclusions;
 import app.nzyme.core.dot11.db.Dot11KnownClient;
 import app.nzyme.core.dot11.db.Dot11KnownNetwork;
 import app.nzyme.core.dot11.hidden.HiddenAccessPoints;
+import app.nzyme.core.dot11.monitoring.CountryCodes;
 import app.nzyme.core.dot11.db.monitoring.CustomBanditDescription;
 import app.nzyme.core.dot11.db.monitoring.MonitoredBSSID;
 import app.nzyme.core.dot11.db.monitoring.MonitoredChannel;
@@ -33,6 +35,7 @@ import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.uav.db.UavEntry;
 import app.nzyme.core.util.TimeRangeFactory;
 import app.nzyme.plugin.Subsystem;
+import app.nzyme.core.util.Tools;
 import com.google.common.base.Joiner;
 import com.google.common.base.Splitter;
 import com.google.common.base.Strings;
@@ -91,10 +94,10 @@ public class AlertActions {
         switch (type) {
             case DOT11_MONITOR_BSSID, DOT11_MONITOR_CHANNEL, DOT11_MONITOR_SECURITY_SUITE,
                  DOT11_MONITOR_FINGERPRINT, DOT11_MONITOR_SIGNAL_TRACK, DOT11_MONITOR_DISCO_ANOMALIES,
-                 DOT11_MONITOR_CHANNEL_SWITCH_ANOMALIES, DOT11_MONITOR_MULTIPLE_CHANNELS,
+                 DOT11_MONITOR_CHANNEL_SWITCH_ANOMALIES, DOT11_MONITOR_MULTIPLE_CHANNELS, DOT11_MONITOR_COUNTRY,
                  DOT11_MONITOR_SIMILAR_LOOKING_SSID, DOT11_MONITOR_SSID_SUBSTRING, DOT11_UNAPPROVED_CLIENT,
                  DOT11_UNAPPROVED_SSID, DOT11_UNAPPROVED_HIDDEN_ACCESS_POINT, DOT11_PROBEREQ, DOT11_BANDIT_CONTACT,
-                 DOT11_CHANNEL_SWITCH_ANOMALIES -> {
+                 DOT11_CHANNEL_SWITCH_ANOMALIES, DOT11_ADVERTISEMENT_ANOMALIES -> {
                 if (allowed(scope, DOT11_PERMISSION, Subsystem.DOT11)) {
                     dot11(type, scope, actions);
                 }
@@ -143,6 +146,18 @@ public class AlertActions {
             case DOT11_BANDIT_CONTACT -> customBandit(scope, actions);
             case DOT11_CHANNEL_SWITCH_ANOMALIES ->
                     actions.add(AlertAction.available(DOT11_OPEN_CHANNEL_SWITCH_SETTINGS));
+            case DOT11_ADVERTISEMENT_ANOMALIES -> {
+                String bssid = scope.attribute("bssid");
+                if (bssid != null && Tools.isValidMacAddress(bssid)) {
+                    boolean excluded = nzyme.getDot11().advertisementExclusions().exists(
+                            new AdvertisementExclusions.Criteria(bssid.toUpperCase(), null),
+                            scope.organizationId(), scope.tenantId(), null);
+                    if (!excluded) {
+                        actions.add(AlertAction.available(DOT11_CREATE_ADVERTISEMENT_EXCLUSION, "bssid", bssid));
+                    }
+                }
+                actions.add(AlertAction.available(DOT11_OPEN_ADVERTISEMENT_DETECTION_SETTINGS));
+            }
             default -> monitoredNetwork(type, scope, actions);
         }
     }
@@ -215,6 +230,22 @@ public class AlertActions {
                     actions.add(AlertAction.of(DOT11_ADD_CHANNEL, monitored,
                             "network_uuid", networkUuid,
                             "frequency", String.valueOf(frequency)));
+                }
+                actions.add(AlertAction.available(DOT11_OPEN_MONITORED_NETWORK, "network_uuid", networkUuid));
+            }
+            case DOT11_MONITOR_COUNTRY -> {
+                String countryCode = scope.attribute("country_code");
+                if (CountryCodes.isValue(countryCode)) {
+                    List<String> expected = nzyme.getDot11().findMonitoredCountriesOfMonitoredNetwork(network.id())
+                            .stream()
+                            .map(Dot11.MonitoredCountry::countryCode)
+                            .toList();
+                    boolean monitored = expected.contains(countryCode);
+                    if (monitored || expected.size() < CountryCodes.MAX_EXPECTED_OF_NETWORK) {
+                        actions.add(AlertAction.of(DOT11_ADD_COUNTRY, monitored,
+                                "network_uuid", networkUuid,
+                                "country_code", countryCode));
+                    }
                 }
                 actions.add(AlertAction.available(DOT11_OPEN_MONITORED_NETWORK, "network_uuid", networkUuid));
             }

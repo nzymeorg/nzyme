@@ -4,6 +4,7 @@ import MessageBusMessages from "./messages/MessageBusMessages";
 import Routes from "../../../../util/ApiRoutes";
 import TasksQueueTasks from "./tasks/TasksQueueTasks";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 function MessagingPage() {
 
@@ -21,8 +22,8 @@ function MessagingPage() {
             </nav>
           </div>
 
-          <div className="col-md-2">
-            <Link className="btn btn-primary float-end" to={Routes.SYSTEM.CLUSTER.INDEX}>Back</Link>
+          <div className="col-md-2 text-end">
+            <PageActions back={Routes.SYSTEM.CLUSTER.INDEX} />
           </div>
         </div>
 

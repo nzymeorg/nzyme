@@ -7,6 +7,7 @@ import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import ApiRoutes from "../../../util/ApiRoutes";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import usePageTitle from "../../../util/UsePageTitle";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
@@ -137,26 +138,26 @@ export default function DhcpSpoofingFindingDetailsPage() {
         </div>
 
         <div className="col-5 text-end">
-          {canEdit ?
-            <React.Fragment>
-              {rogue && f.server_uuid && f.server_trusted === false ?
-                <a href="#" className="btn btn-success me-1" onClick={onTrust}
-                   title="Mark this server as legitimate. No more rogue server findings for it.">
-                  Trust Server
-                </a> : null}
-              {!rogue && f.server_uuid && f.server_trusted && f.server_latest_matches_baseline === false ?
-                <a href="#" className="btn btn-warning me-1" onClick={onAcceptConfiguration}
-                   title="Take the configuration the server hands out now as its expected configuration.">
-                  Accept Configuration
-                </a> : null}
-              <Link to={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.CREATE + "?dhcp_finding=" + f.uuid}
-                    className="btn btn-secondary me-1"
-                    title="Create an exclusion so this server never shows up as spoofing again">
-                Exclude
-              </Link>
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete Finding</a>
-            </React.Fragment> : null}
-          <Link to={ApiRoutes.ETHERNET.SPOOFING.DHCP.INDEX} className="btn btn-primary">Back to DHCP and Routers</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SPOOFING.DHCP.INDEX}>
+            {canEdit ?
+              <React.Fragment>
+                {rogue && f.server_uuid && f.server_trusted === false ?
+                  <PageAction onClick={onTrust}
+                              title="Mark this server as legitimate. No more rogue server findings for it.">
+                    Trust Server
+                  </PageAction> : null}
+                {!rogue && f.server_uuid && f.server_trusted && f.server_latest_matches_baseline === false ?
+                  <PageAction onClick={onAcceptConfiguration}
+                              title="Take the configuration the server hands out now as its expected configuration.">
+                    Accept Configuration
+                  </PageAction> : null}
+                <PageAction to={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.CREATE + "?dhcp_finding=" + f.uuid}
+                            title="Create an exclusion so this server never shows up as spoofing again">
+                  Exclude
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Finding</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

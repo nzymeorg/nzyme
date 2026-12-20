@@ -9,6 +9,7 @@ import EventSubscriptionActionSelector
   from "../../../../../events/shared/subscriptions/EventSubscriptionActionSelector";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../../../../util/UsePageTitle";
+import PageActions from "../../../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 const eventActionsService = new EventActionsService();
@@ -88,11 +89,8 @@ function OrganizationEventSubscriptionDetailsPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-primary float-end"
-               to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS_PAGE(organization.id)}>
-              Back
-            </Link>
+          <div className="col-2 text-end">
+            <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS_PAGE(organization.id)} />
           </div>
         </div>
 

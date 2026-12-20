@@ -163,6 +163,8 @@ pub struct TaggedParameters {
     pub supported_rates: Option<Vec<f32>>,
     pub extended_supported_rates: Option<Vec<f32>>,
     pub country_information: Option<CountryInformation>,
+    // False for a later fragment and for a frame with an HT Control field. Their elements are not where they are read.
+    pub elements_at_usual_offset: bool,
     pub pwnagotchi_data: Option<PwnagotchiData>,
     pub channel_switch: Option<ChannelSwitchAnnouncement>,
     pub current_frequency: Option<u16>,

@@ -6,6 +6,7 @@ import TapsService from '../../../../../services/TapsService'
 import LoadingSpinner from '../../../../misc/LoadingSpinner'
 import TapMetricsChartProxy from './TapMetricsChartProxy'
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const tapsService = new TapsService()
 
@@ -46,8 +47,8 @@ function TapMetricsDetailsPage () {
                         </ol>
                     </nav>
                 </div>
-                <div className="col-md-2">
-                    <Link className="btn btn-primary float-end" to={ApiRoutes.SYSTEM.TAPS.DETAILS(tap.uuid)}>Back</Link>
+                <div className="col-md-2 text-end">
+                    <PageActions back={ApiRoutes.SYSTEM.TAPS.DETAILS(tap.uuid)} />
                 </div>
             </div>
 

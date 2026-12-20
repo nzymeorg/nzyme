@@ -12,6 +12,7 @@ import SpoofingConfiguration from "./SpoofingConfiguration";
 import SpoofingService from "../../../services/ethernet/SpoofingService";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
+import PageActions from "../../shared/PageActions";
 
 const spoofingService = new SpoofingService();
 
@@ -142,7 +143,7 @@ export default function SpoofingSettingsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-spoofing-config" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-spoofing-config" /></span>
         </div>
       </div>
 

@@ -5,6 +5,7 @@ import usePageTitle from "../../util/UsePageTitle";
 import ApiRoutes from "../../util/ApiRoutes";
 import LoadingSpinner from "../misc/LoadingSpinner";
 import CardTitleWithControls from "../shared/CardTitleWithControls";
+import PageActions from "../shared/PageActions";
 import MonitorsService from "../../services/MonitorsService";
 import TapsService from "../../services/TapsService";
 import MonitorTapsTable from "./shared/MonitorTapsTable";
@@ -138,7 +139,7 @@ export default function EditMonitorPage() {
 
         <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={ApiRoutes.ALERTS.MONITORS.DETAILS(monitor.uuid)}>Back</Link>{' '}
+              <PageActions back={ApiRoutes.ALERTS.MONITORS.DETAILS(monitor.uuid)} />
             </span>
         </div>
       </div>

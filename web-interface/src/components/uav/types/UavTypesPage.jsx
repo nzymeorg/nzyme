@@ -9,6 +9,7 @@ import UavService from "../../../services/UavService";
 import {toast} from "react-toastify";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const uavService = new UavService();
 
@@ -65,7 +66,7 @@ export default function UavTypesPage() {
         </div>
 
         <div className="col-md-2 text-end">
-          <a href="https://go.nzyme.org/uav-types" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>
+          <PageActions help="https://go.nzyme.org/uav-types" />
         </div>
       </div>
 

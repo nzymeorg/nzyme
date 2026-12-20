@@ -13,6 +13,7 @@ import {DHCP_FINGERPRINT_EXCLUSIONS_FILTER_FIELDS} from "./DHCPFingerprintExclus
 import {UserContext} from "../../../../../App";
 import {userHasPermission} from "../../../../../util/Tools";
 import DHCPFingerprintExclusionsTable from "./DHCPFingerprintExclusionsTable";
+import PageActions from "../../../../shared/PageActions";
 
 const assetsService = new AssetsService();
 
@@ -65,7 +66,7 @@ export default function DHCPFingerprintExclusionsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-dhcp-fingerprint-exclusions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-dhcp-fingerprint-exclusions" /></span>
         </div>
       </div>
 

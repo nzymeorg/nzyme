@@ -6,6 +6,7 @@ import ApiRoutes from "../../../../util/ApiRoutes";
 import MonitoredNetworkConfigurationImportDialog from "./MonitoredNetworkConfigurationImportDialog";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 function MonitoredNetworkConfigurationImportPage() {
@@ -63,7 +64,9 @@ function MonitoredNetworkConfigurationImportPage() {
           </div>
 
           <div className="col-md-2">
-            <Link className="btn btn-primary float-end" to={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(ssid.uuid)}>Back</Link>
+            <span className="float-end">
+              <PageActions back={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(ssid.uuid)} />
+            </span>
           </div>
         </div>
 

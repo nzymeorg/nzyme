@@ -6,6 +6,7 @@ import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import IcmpService from "../../../../services/ethernet/IcmpService";
 import IcmpExclusionForm, {DETECTION_TYPES} from "./IcmpExclusionForm";
+import PageActions from "../../../shared/PageActions";
 
 const icmpService = new IcmpService();
 
@@ -66,7 +67,7 @@ export default function CreateIcmpExclusionPage() {
       <div className="row mt-3">
         <div className="col-8"><h1>Create Exclusion</h1></div>
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ICMP.EXCLUSIONS.INDEX} className="btn btn-primary">Back to Exclusions</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ICMP.EXCLUSIONS.INDEX} />
         </div>
       </div>
 

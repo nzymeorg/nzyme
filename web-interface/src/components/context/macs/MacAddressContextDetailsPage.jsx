@@ -1,5 +1,4 @@
-import React, {useEffect, useState} from "react";
-import WithPermission from "../../misc/WithPermission";
+import React, {useContext, useEffect, useState} from "react";
 import ApiRoutes from "../../../util/ApiRoutes";
 import {Link, Navigate, useParams} from "react-router-dom";
 import ContextService from "../../../services/ContextService";
@@ -11,6 +10,9 @@ import TransparentIpAddressTable from "../../shared/context/transparent/Transpar
 import TransparentHostnamesTable from "../../shared/context/transparent/TransparentHostnamesTable";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../shared/PageActions";
+import {UserContext} from "../../../App";
+import {userHasPermission} from "../../../util/Tools";
 
 const contextService = new ContextService();
 
@@ -19,6 +21,8 @@ function MacAddressContextDetailsPage() {
   const {uuid} = useParams();
 
   const [organizationId, tenantId] = useSelectedTenant();
+  const user = useContext(UserContext);
+  const canManage = userHasPermission(user, "mac_context_manage");
 
   const [context, setContext] = useState(null);
 
@@ -81,14 +85,12 @@ function MacAddressContextDetailsPage() {
 
           <div className="col-md-4">
             <span className="float-end">
-              <WithPermission permission="mac_context_manage">
-                <button className="btn btn-danger" onClick={onDelete} disabled={deleting}>{deleting ? "Please wait ..." : "Delete"}</button>&nbsp;
-                <Link className="btn btn-secondary"
-                   to={ApiRoutes.CONTEXT.MAC_ADDRESSES.EDIT(context.uuid)}>
-                  Edit
-                </Link>&nbsp;
-              </WithPermission>
-              <Link className="btn btn-primary" to={ApiRoutes.CONTEXT.MAC_ADDRESSES.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.CONTEXT.MAC_ADDRESSES.INDEX}>
+                {canManage ?
+                    <PageAction onClick={onDelete} danger={true} disabled={deleting}>Delete</PageAction> : null}
+                {canManage ?
+                    <PageAction to={ApiRoutes.CONTEXT.MAC_ADDRESSES.EDIT(context.uuid)}>Edit</PageAction> : null}
+              </PageActions>
             </span>
           </div>
         </div>

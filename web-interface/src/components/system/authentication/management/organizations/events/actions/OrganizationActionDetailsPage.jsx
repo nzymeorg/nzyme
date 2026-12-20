@@ -12,6 +12,7 @@ import DetectionSubscriptionsOfActionTable
   from "../../../../../events/shared/subscriptions/DetectionSubscriptionsOfActionTable";
 import useSelectedTenant from "../../../../../tenantselector/useSelectedTenant";
 import usePageTitle from "../../../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 const eventActionsService = new EventActionsService();
@@ -80,14 +81,12 @@ function OrganizationActionDetailsPage() {
 
           <div className="col-md-3">
             <span className="float-end">
-            <Link className="btn btn-secondary"
-               to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS_PAGE(organization.id)}>
-              Back
-            </Link>{' '}
-            <Link className="btn btn-primary"
-               to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS.ACTIONS.EDIT(organization.id, action.id)}>
-              Edit Action
-            </Link>
+              <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS_PAGE(organization.id)}>
+                <PageAction
+                    to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS.ACTIONS.EDIT(organization.id, action.id)}>
+                  Edit Action
+                </PageAction>
+              </PageActions>
             </span>
           </div>
         </div>

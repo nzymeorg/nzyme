@@ -8,6 +8,7 @@ import UavService from "../../../services/UavService";
 import PortalIntegrityService from "../../../services/ethernet/PortalIntegrityService";
 import {beaconClassificationToName} from "../../ethernet/beacons/BeaconClassification";
 import {capitalizeFirstLetter} from "../../../util/Tools";
+import {countryCodeToName, isCountryCode} from "../../dot11/monitoring/CountryCodes";
 
 const dot11Service = new Dot11Service();
 const spoofingService = new SpoofingService();
@@ -25,6 +26,8 @@ const UAV_CLASSIFICATIONS = ["UNKNOWN", "FRIENDLY", "NEUTRAL", "HOSTILE"]
   .map((c) => ({value: c, title: uavClassificationToName(c)}));
 
 const value = (v) => <span className="machine-data">{v}</span>
+
+const countryValue = (code) => isCountryCode(code) ? value(code) : <span>&quot;{countryCodeToName(code)}&quot;</span>
 
 const portalValuesOf = (target) => [target.final_url, target.address, target.certificate].filter((v) => v);
 
@@ -82,7 +85,7 @@ const AlertActionDefinitions = {
     },
     success: "BSSID added.",
     run: (t, alert, onSuccess, onError) => dot11Service.writeMonitoredNetworkImportData(
-      t.network_uuid, [{bssid: t.bssid, fingerprints: fingerprintsOf(t)}], [], [], onSuccess, onError)
+      t.network_uuid, [{bssid: t.bssid, fingerprints: fingerprintsOf(t)}], [], [], [], onSuccess, onError)
   },
 
   DOT11_ADD_FINGERPRINT: {
@@ -106,6 +109,20 @@ const AlertActionDefinitions = {
     success: "Frequency added.",
     run: (t, alert, onSuccess, onError) => dot11Service.createMonitoredChannel(
       t.network_uuid, parseInt(t.frequency, 10), onSuccess, onError)
+  },
+
+  DOT11_ADD_COUNTRY: {
+    kind: "call",
+    title: "Add Country Code to Monitored Network",
+    description: (t) => <span>Add {countryValue(t.country_code)} to the expected country codes of the monitored
+      network.</span>,
+    doneDescription: (t) => <span>{countryValue(t.country_code)} is one of the expected country codes of the
+      monitored network.</span>,
+    confirmation: (t) => "Add \"" + countryCodeToName(t.country_code) + "\" to the expected country codes of the "
+      + "monitored network?",
+    success: "Country code added.",
+    run: (t, alert, onSuccess, onError) => dot11Service.createMonitoredCountry(
+      t.network_uuid, t.country_code, onSuccess, onError)
   },
 
   DOT11_ADD_SECURITY_SUITE: {
@@ -223,6 +240,16 @@ const AlertActionDefinitions = {
     "Open Disconnection Anomaly Settings",
     () => "Turn detections of disconnection anomalies on or off and change their thresholds.",
     () => ApiRoutes.DOT11.DISCO.SETTINGS),
+
+  DOT11_CREATE_ADVERTISEMENT_EXCLUSION: link(
+    "Exclude BSSID",
+    () => "An exclusion keeps the Multiple SSIDs detection from recording this BSSID again.",
+    (t) => withParameters(ApiRoutes.DOT11.NETWORKS.BSSIDS.EXCLUSIONS.CREATE, {bssid: t.bssid})),
+
+  DOT11_OPEN_ADVERTISEMENT_DETECTION_SETTINGS: link(
+    "Open Advertisement Anomaly Settings",
+    () => "Turn detections of advertisement anomalies on or off and change their thresholds.",
+    () => ApiRoutes.DOT11.NETWORKS.BSSIDS.SETTINGS),
 
   DOT11_OPEN_CHANNEL_SWITCH_CONFIGURATION: link(
     "Open Channel Switch Monitor Configuration",

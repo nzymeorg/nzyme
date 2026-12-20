@@ -9,6 +9,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import DDTimestamp from "../../../misc/DDTimestamp";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import Filters from "../../../shared/filtering/Filters";
 import {Presets} from "../../../shared/timerange/TimeRange";
 import SegmentationService from "../../../../services/ethernet/SegmentationService";
@@ -28,9 +29,9 @@ import {SEGMENTATION_POLICY_FINDINGS_FILTER_FIELDS} from "../findings/Segmentati
 const segmentationService = new SegmentationService();
 
 const STATUS_ACTIONS = [
-  {status: "ACTIVE", title: "Activate", done: "Policy activated.", className: "btn-success"},
-  {status: "AUDIT", title: "Set to Audit", done: "Policy set to audit.", className: "btn-secondary"},
-  {status: "PAUSED", title: "Pause", done: "Policy paused.", className: "btn-warning"}
+  {status: "ACTIVE", title: "Activate", done: "Policy activated."},
+  {status: "AUDIT", title: "Set to Audit", done: "Policy set to audit."},
+  {status: "PAUSED", title: "Pause", done: "Policy paused."}
 ];
 
 const DELETE_HINT = "Deletes the policy and its findings.";
@@ -193,23 +194,22 @@ export default function SegmentationPolicyDetailsPage() {
         </div>
 
         <div className="col-6 text-end">
-          {canEdit ?
-            <React.Fragment>
-              {STATUS_ACTIONS.filter((action) => action.status !== policy.status).map((action) => {
-                return (
-                  <a href="#" key={action.status} className={"btn me-1 " + action.className}
-                     title={POLICY_STATUSES[action.status].description}
-                     onClick={(e) => onSetStatus(e, action)}>
-                    {action.title}
-                  </a>
-                )
-              })}
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete} title={DELETE_HINT}>Delete Policy</a>
-              <Link to={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.EDIT(policy.uuid)} className="btn btn-primary me-1">
-                Edit
-              </Link>
-            </React.Fragment> : null}
-          <Link to={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.INDEX} className="btn btn-secondary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.INDEX}>
+            {canEdit ?
+              <React.Fragment>
+                {STATUS_ACTIONS.filter((action) => action.status !== policy.status).map((action) => {
+                  return (
+                    <PageAction key={action.status}
+                                title={POLICY_STATUSES[action.status].description}
+                                onClick={(e) => onSetStatus(e, action)}>
+                      {action.title}
+                    </PageAction>
+                  )
+                })}
+                <PageAction onClick={onDelete} danger={true} title={DELETE_HINT}>Delete Policy</PageAction>
+                <PageAction to={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.EDIT(policy.uuid)}>Edit</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

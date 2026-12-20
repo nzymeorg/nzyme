@@ -7,6 +7,7 @@ import {toast} from "react-toastify";
 import moment from "moment/moment";
 import CustomBanditFingerprints from "./CustomBanditFingerprints";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -94,9 +95,10 @@ function CustomBanditDetailsPage() {
 
           <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX}>Back</Link>{' '}
-              <a className="btn btn-danger" href="" onClick={onDelete}>Delete</a>{' '}
-              <Link className="btn btn-primary" to={ApiRoutes.DOT11.MONITORING.BANDITS.EDIT(bandit.id)}>Edit</Link>
+              <PageActions back={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX}>
+                <PageAction onClick={onDelete} danger={true}>Delete</PageAction>
+                <PageAction to={ApiRoutes.DOT11.MONITORING.BANDITS.EDIT(bandit.id)}>Edit</PageAction>
+              </PageActions>
             </span>
           </div>
         </div>

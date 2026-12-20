@@ -8,6 +8,7 @@ import LoadingSpinner from "../../misc/LoadingSpinner";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LocationsService from "../../../services/LocationsService";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import LocationForm from "./LocationForm";
 import {loadFailure} from "../LocationLoadFailure";
 
@@ -82,7 +83,7 @@ export default function EditLocationPage() {
         </div>
         <div className="col-md-3">
           <span className="float-end">
-            <Link className="btn btn-secondary" to={ApiRoutes.LOCATIONS.DETAILS(location.id)}>Back</Link>
+            <PageActions back={ApiRoutes.LOCATIONS.DETAILS(location.id)} />
           </span>
         </div>
       </div>

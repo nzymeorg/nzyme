@@ -10,6 +10,7 @@ import usePageTitle from "../../../../util/UsePageTitle";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import AutomaticDot11MacAddressLink from "../../../shared/context/macs/AutomaticDot11MacAddressLink";
 import PivotLink from "../../../shared/PivotLink";
 import SignalStrength from "../../../shared/SignalStrength";
@@ -159,7 +160,7 @@ export default function ChannelSwitchAnomalyDetailsPage() {
 
   const signalPivot = (
       <PivotLink to={channelSwitchSignalLink([bssid], signalTimeRange)}
-                 title="Signal strength investigation of this access point"
+                 title="Signal strength investigation of this BSSID"
                  icon={true}
                  className="ms-1 small" />
   );
@@ -189,13 +190,12 @@ export default function ChannelSwitchAnomalyDetailsPage() {
           </div>
 
           <div className="col-4 text-end">
-            {userHasPermission(user, "dot11_monitoring_manage") ?
-                <a href="#" className="btn btn-danger me-1" onClick={onDelete}>
-                  {isAnomaly ? "Delete Anomaly" : "Delete Announcement"}
-                </a> : null}
-            <Link to={ApiRoutes.DOT11.CHANNEL_SWITCHES.ANOMALIES.INDEX} className="btn btn-primary">
-              Back to Anomalies
-            </Link>
+            <PageActions back={ApiRoutes.DOT11.CHANNEL_SWITCHES.ANOMALIES.INDEX}>
+              {userHasPermission(user, "dot11_monitoring_manage") ?
+                  <PageAction onClick={onDelete} danger={true}>
+                    {isAnomaly ? "Delete Anomaly" : "Delete Announcement"}
+                  </PageAction> : null}
+            </PageActions>
           </div>
         </div>
 
@@ -261,7 +261,7 @@ export default function ChannelSwitchAnomalyDetailsPage() {
                                        helpLink="https://go.nzyme.org/channel-switches-anomalies-details" />
 
                 <dl className="mb-0">
-                  <dt>Access Point</dt>
+                  <dt>BSSID</dt>
                   <dd>
                     <AutomaticDot11MacAddressLink mac={announcement.bssid.mac.address}
                                                   type={announcement.bssid.type}
@@ -359,7 +359,7 @@ export default function ChannelSwitchAnomalyDetailsPage() {
                                        helpLink="https://go.nzyme.org/channel-switches-recording" />
 
                 <p className="text-muted">
-                  The tap recorded these announcements for this access point from one minute before to one minute
+                  The tap recorded these announcements for this BSSID from one minute before to one minute
                   after {isAnomaly ? "the anomaly" : "this announcement"}.
                 </p>
 

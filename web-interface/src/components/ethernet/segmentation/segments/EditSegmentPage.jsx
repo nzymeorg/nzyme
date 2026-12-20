@@ -5,6 +5,7 @@ import ApiRoutes from "../../../../util/ApiRoutes";
 import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
+import PageActions from "../../../shared/PageActions";
 import SegmentationService from "../../../../services/ethernet/SegmentationService";
 import SegmentForm, {membersToRows} from "./SegmentForm";
 
@@ -74,7 +75,7 @@ export default function EditSegmentPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.INDEX} className="btn btn-primary">Back to Segments</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.INDEX} />
         </div>
       </div>
 

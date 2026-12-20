@@ -7,6 +7,7 @@ import usePageTitle from "../../util/UsePageTitle";
 import useSelectedTenant from "../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../misc/LoadingSpinner";
 import CardTitleWithControls from "../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../shared/PageActions";
 import {UserContext} from "../../App";
 import {userHasPermission} from "../../util/Tools";
 import DashboardsService from "../../services/DashboardsService";
@@ -82,11 +83,12 @@ export default function DashboardDetailsPage() {
         </div>
 
         <div className="col-6 text-end">
-          <Link to={ApiRoutes.DASHBOARDS.INDEX} className="btn btn-secondary me-1">Back</Link>
-          {canManage ?
-            <Link to={ApiRoutes.DASHBOARDS.EDIT(dashboard.uuid)} className="btn btn-secondary me-1">Edit</Link>
-            : null}
-          <Link to={ApiRoutes.DASHBOARDS.VIEW(dashboard.uuid)} className="btn btn-primary">Open</Link>
+          <PageActions back={ApiRoutes.DASHBOARDS.INDEX}>
+            {canManage ?
+              <PageAction to={ApiRoutes.DASHBOARDS.EDIT(dashboard.uuid)}>Edit</PageAction>
+              : null}
+            <PageAction to={ApiRoutes.DASHBOARDS.VIEW(dashboard.uuid)}>Open</PageAction>
+          </PageActions>
         </div>
       </div>
 

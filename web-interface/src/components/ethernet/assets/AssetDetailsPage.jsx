@@ -6,6 +6,7 @@ import AssetsService from "../../../services/ethernet/AssetsService";
 import ApiRoutes from "../../../util/ApiRoutes";
 import moment from "moment/moment";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import AssetHostnamesTable from "./AssetHostnamesTable";
 import {Presets} from "../../shared/timerange/TimeRange";
 import AssetIpAddressesTable from "./AssetIpAddressesTable";
@@ -199,13 +200,14 @@ export default function AssetDetailsPage() {
             </h1>
 
             <div className="text-end">
-            {asset.mac && asset.mac.context ?
-              <Link to={ApiRoutes.CONTEXT.MAC_ADDRESSES.SHOW(asset.mac.context.uuid)} className="btn btn-secondary me-1">Open Asset Context</Link>
-              : null}
-            {canManage ?
-              <Link to={ApiRoutes.ETHERNET.ASSETS.EXPORT(asset.uuid)} className="btn btn-secondary me-1">Export Asset Data</Link>
-              : null}
-            <Link to={ApiRoutes.ETHERNET.ASSETS.INDEX} className="btn btn-primary">Back to Assets List</Link>
+              <PageActions back={ApiRoutes.ETHERNET.ASSETS.INDEX}>
+                {asset.mac && asset.mac.context ?
+                  <PageAction to={ApiRoutes.CONTEXT.MAC_ADDRESSES.SHOW(asset.mac.context.uuid)}>Open Asset Context</PageAction>
+                  : null}
+                {canManage ?
+                  <PageAction to={ApiRoutes.ETHERNET.ASSETS.EXPORT(asset.uuid)}>Export Asset Data</PageAction>
+                  : null}
+              </PageActions>
             </div>
           </div>
         </div>

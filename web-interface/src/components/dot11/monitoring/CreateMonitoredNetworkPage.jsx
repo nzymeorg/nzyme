@@ -6,6 +6,7 @@ import LoadingSpinner from "../../misc/LoadingSpinner";
 import {Link, Navigate} from "react-router-dom";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -65,7 +66,9 @@ function CreateMonitoredNetworkPage() {
           </div>
 
           <div className="col-md-2">
-            <Link className="btn btn-primary float-end" to={ApiRoutes.DOT11.MONITORING.INDEX}>Back</Link>
+            <span className="float-end">
+              <PageActions back={ApiRoutes.DOT11.MONITORING.INDEX} />
+            </span>
           </div>
 
           <div className="row">

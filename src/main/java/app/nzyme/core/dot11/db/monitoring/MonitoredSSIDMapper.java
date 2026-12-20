@@ -31,6 +31,7 @@ public class MonitoredSSIDMapper implements RowMapper<MonitoredSSID> {
                 rs.getBoolean("enabled_disco_monitor"),
                 rs.getBoolean("enabled_channel_switch_monitor"),
                 rs.getBoolean("enabled_multiple_channels"),
+                rs.getBoolean("enabled_unexpected_country"),
                 rs.getBoolean("enabled_similar_looking_ssid"),
                 rs.getBoolean("enabled_ssid_substring"),
                 rs.getBoolean("enabled_client_monitoring"),

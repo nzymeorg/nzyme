@@ -4,6 +4,7 @@ import {toast} from "react-toastify";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
+import PageActions from "../../../shared/PageActions";
 import SegmentationService from "../../../../services/ethernet/SegmentationService";
 import SegmentForm from "./SegmentForm";
 
@@ -60,7 +61,7 @@ export default function CreateSegmentPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.INDEX} className="btn btn-primary">Back to Segments</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.INDEX} />
         </div>
       </div>
 

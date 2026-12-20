@@ -14,10 +14,18 @@ import java.util.Optional;
 
 public class TapErrorIndicator extends Indicator {
 
+    private static final int SETTLED_AFTER_MINUTES = 2;
+
     private final TapManager tapManager;
 
     public TapErrorIndicator(TapManager tapManager) {
         this.tapManager = tapManager;
+    }
+
+    // The first status of a tap after it could not reach a node counts the errors it logged about that.
+    @Override
+    protected int settleMinutes() {
+        return SETTLED_AFTER_MINUTES;
     }
 
     @Override

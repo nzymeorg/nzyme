@@ -3,6 +3,7 @@ import {Link, useParams} from "react-router-dom";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import VPNTunnelDetails from "./VPNTunnelDetails";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 export default function VPNTunnelDetailsPage() {
 
@@ -32,7 +33,7 @@ export default function VPNTunnelDetailsPage() {
             </h1>
           </div>
           <div className="col-3 text-end">
-            <Link to={ApiRoutes.ETHERNET.TUNNELS.VPN.INDEX} className="btn btn-secondary">Back</Link>
+            <PageActions back={ApiRoutes.ETHERNET.TUNNELS.VPN.INDEX} />
           </div>
         </div>
 

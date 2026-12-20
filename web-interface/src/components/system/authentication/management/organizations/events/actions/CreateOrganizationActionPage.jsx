@@ -7,6 +7,7 @@ import LoadingSpinner from "../../../../../../misc/LoadingSpinner";
 import CreateActionProxy from "../../../../../events/shared/forms/CreateActionProxy";
 import CreateActionSelect from "../../../../../events/shared/forms/CreateActionSelect";
 import usePageTitle from "../../../../../../../util/UsePageTitle";
+import PageActions from "../../../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -60,11 +61,8 @@ function CreateOrganizationActionPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-primary float-end"
-               to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS_PAGE(organization.id)}>
-              Back
-            </Link>
+          <div className="col-2 text-end">
+            <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS_PAGE(organization.id)} />
           </div>
         </div>
 

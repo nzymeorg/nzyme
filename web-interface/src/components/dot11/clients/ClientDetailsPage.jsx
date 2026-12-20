@@ -15,6 +15,7 @@ import MacAddressContextLine from "../../shared/context/macs/details/MacAddressC
 import TapBasedSignalStrengthTable from "../../shared/TapBasedSignalStrengthTable";
 import ClientSignalStrengthChart from "./ClientSignalStrengthChart";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import {Presets} from "../../shared/timerange/TimeRange";
 import TrilaterationBuilding from "../../shared/floorplan/TrilaterationBuilding";
 import TransparentIpAddressTable from "../../shared/context/transparent/TransparentIpAddressTable";
@@ -121,14 +122,16 @@ function ClientDetailsPage() {
             <nav aria-label="breadcrumb">
               <ol className="breadcrumb">
                 <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.OVERVIEW}>WiFi</Link></li>
-                <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.CLIENTS.INDEX}>Clients</Link></li>
+                <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.CLIENTS.CONNECTED}>Clients</Link></li>
                 <li className="breadcrumb-item active" aria-current="page">{client.mac.address}</li>
               </ol>
             </nav>
           </div>
 
           <div className="col-md-2">
-            <Link className="btn btn-primary float-end" to={ApiRoutes.DOT11.CLIENTS.INDEX}>Back</Link>
+            <span className="float-end">
+              <PageActions back={ApiRoutes.DOT11.CLIENTS.CONNECTED} />
+            </span>
           </div>
 
           <div className="col-md-12">

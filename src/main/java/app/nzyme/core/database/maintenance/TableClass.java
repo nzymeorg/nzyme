@@ -15,7 +15,8 @@ public enum TableClass {
                     "vpn_tunnels", "ipv6_transition_tunnels", "ssh_sessions", "socks_tunnels", "rtsp_streams", "dhcp_transactions",
                     "webrtc_conversations", "tcp_probes", "assets_attributes", "assets_communication",
                     "assets_activity", "beacon_checkins", "tasks_queue", "recon_probe_history", "segmentation_flows",
-                    "segmentation_crossings", "assets_recognitions", "assets_mdns_services", "assets_vampire_findings")
+                    "segmentation_crossings", "assets_recognitions", "assets_mdns_services", "assets_vampire_findings",
+                    "dot11_advertisement_anomaly_ssids", "dot11_advertisement_anomaly_clients")
     ),
 
     APPEND(
@@ -33,7 +34,8 @@ public enum TableClass {
                     "dot11_timeline_events", "bluetooth_devices", "uavs",
                     "uavs_timelines", "uavs_vectors", "tap_metrics_gauges", "tap_metrics_timers",
                     "node_metrics_gauges", "node_metrics_timers", "tap_captures_frequencies", "events",
-                    "database_maintenance_log", "tap_report_receipts", "assets_vampire_finding_hours")
+                    "database_maintenance_log", "tap_report_receipts", "assets_vampire_finding_hours",
+                    "dot11_advertisement_anomaly_bssids")
     ),
 
     HOT(
@@ -43,17 +45,19 @@ public enum TableClass {
                     "is vacuumed after a few changes.",
             5, 50, 10, 50, false,
             List.of("assets", "assets_hostnames", "assets_ip_addresses", "nodes", "taps", "tap_buses",
-                    "tap_captures", "bus_channels", "health_indicators", "registry", "context_mac_addresses",
+                    "tap_captures", "bus_channels", "health_indicators", "health_monitor_state", "health_monitor_interruptions",
+                    "database_unvacuumed_tables", "registry",
+                    "context_mac_addresses",
                     "database_usage_snapshots",
                     "context_mac_addresses_transparent", "auth_users", "dot11_known_networks",
                     "dot11_known_hidden_access_points", "dot11_fingerprints", "monitors",
                     "beacons", "beacon_sources", "beacon_exclusions", "recon_scan_targets", "recon_scans",
-                    "dot11_disco_anomalies",
+                    "dot11_disco_anomalies", "dot11_advertisement_anomalies",
                     "detection_alerts", "detection_alert_attributes", "detection_alert_timeline", "certificates",
                     "spoofing_dhcp_detection_state", "dashboard_displays", "segmentation_findings",
                     "segmentation_engine_state", "segmentation_exclusions", "portal_integrity_control_urls",
                     "tap_backfills", "tap_backfill_replays", "assets_recognition_state", "assets_recognition_marks",
-                    "assets_recognition_exclusions")
+                    "assets_recognition_exclusions", "dot11_advertisement_exclusions")
     );
 
     private final String key;

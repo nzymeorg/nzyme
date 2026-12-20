@@ -8,6 +8,7 @@ import ConfigurationModal from '../../../configuration/modal/ConfigurationModal'
 import EncryptedConfigurationValue from '../../../configuration/EncryptedConfigurationValue'
 import IncompleteConfigurationWarning from "../../../misc/IncompleteConfigurationWarning";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const monitoringService = new MonitoringService()
 
@@ -37,8 +38,8 @@ function PrometheusMetricsPage () {
                     </ol>
                 </nav>
             </div>
-            <div className="col-md-2">
-                <Link className="btn btn-primary float-end" to={Routes.SYSTEM.TAPS.INDEX}>Back</Link>
+            <div className="col-md-2 text-end">
+                <PageActions back={Routes.SYSTEM.TAPS.INDEX} />
             </div>
 
             <div className="row">

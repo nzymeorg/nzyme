@@ -31,7 +31,7 @@ function Dot11MacAddressContextOverlay(props) {
       case "DOT11_CLIENT":
         return <span>802.11/WiFi Client</span>
       case "DOT11_AP":
-        return <span>802.11/WiFi Access Point</span>
+        return <span>802.11/WiFi BSSID</span>
       case "DOT11_MIXED":
         return <span>802.11/WiFi Mixed/Inconclusive</span>
       case "UNKNOWN":

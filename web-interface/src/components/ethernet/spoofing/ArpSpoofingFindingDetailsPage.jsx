@@ -7,6 +7,7 @@ import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import ApiRoutes from "../../../util/ApiRoutes";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import usePageTitle from "../../../util/UsePageTitle";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
@@ -115,16 +116,16 @@ export default function ArpSpoofingFindingDetailsPage() {
         </div>
 
         <div className="col-4 text-end">
-          {canEdit ?
-            <React.Fragment>
-              <Link to={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.CREATE + "?finding=" + f.uuid}
-                 className="btn btn-secondary me-1"
-                 title="Create an exclusion so this never shows up as poisoning again">
-                Exclude
-              </Link>
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete Finding</a>
-            </React.Fragment> : null}
-          <Link to={ApiRoutes.ETHERNET.SPOOFING.ARP.INDEX} className="btn btn-primary">Back to ARP and NDP Spoofing</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SPOOFING.ARP.INDEX}>
+            {canEdit ?
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.CREATE + "?finding=" + f.uuid}
+                            title="Create an exclusion so this never shows up as poisoning again">
+                  Exclude
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Finding</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

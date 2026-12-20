@@ -3,6 +3,7 @@ import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import UavAlertSettings from "./UavAlertSettings";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 export default function UavMonitoringPage() {
 
@@ -18,7 +19,7 @@ export default function UavMonitoringPage() {
           </div>
 
           <div className="col-md-2 text-end">
-            <a href="https://go.nzyme.org/uav-monitoring" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>
+            <PageActions help="https://go.nzyme.org/uav-monitoring" />
           </div>
         </div>
 

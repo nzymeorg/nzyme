@@ -17,7 +17,7 @@ function Dot11MacAddressType(props) {
     case ACCESS_POINT:
       return (
           <span className="mac-address-icon-container">
-            <i className="fa-solid fa-tower-broadcast text-muted" title="Access Point"></i>
+            <i className="fa-solid fa-tower-broadcast text-muted" title="BSSID"></i>
           </span>
       )
     case CLIENT:

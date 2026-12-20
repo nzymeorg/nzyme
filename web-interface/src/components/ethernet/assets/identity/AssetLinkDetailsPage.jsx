@@ -7,6 +7,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import usePageTitle from "../../../../util/UsePageTitle";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
@@ -104,19 +105,20 @@ export default function AssetLinkDetailsPage() {
         </div>
 
         <div className="col-4 text-end">
-          {canEdit ?
-            <React.Fragment>
-              {l.status !== "CONFIRMED" ?
-                <a href="#" className="btn btn-success me-1" onClick={setStatus("CONFIRMED")}
-                   title="Mark the two assets as one device">Confirm</a> : null}
-              {l.status !== "DISMISSED" ?
-                <a href="#" className="btn btn-warning me-1" onClick={setStatus("DISMISSED")}
-                   title="The assets are not one device. The link is kept so it is not detected again.">Dismiss</a> : null}
-              {l.status !== "OPEN" ?
-                <a href="#" className="btn btn-secondary me-1" onClick={setStatus("OPEN")}>Reopen</a> : null}
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete</a>
-            </React.Fragment> : null}
-          <Link to={back} className="btn btn-primary">Back</Link>
+          <PageActions back={back}>
+            {canEdit ?
+              <React.Fragment>
+                {l.status !== "CONFIRMED" ?
+                  <PageAction onClick={setStatus("CONFIRMED")}
+                              title="Mark the two assets as one device">Confirm</PageAction> : null}
+                {l.status !== "DISMISSED" ?
+                  <PageAction onClick={setStatus("DISMISSED")}
+                              title="The assets are not one device. The link is kept so it is not detected again.">Dismiss</PageAction> : null}
+                {l.status !== "OPEN" ?
+                  <PageAction onClick={setStatus("OPEN")}>Reopen</PageAction> : null}
+                <PageAction onClick={onDelete} danger={true}>Delete</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

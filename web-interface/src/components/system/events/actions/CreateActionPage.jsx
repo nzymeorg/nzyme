@@ -4,6 +4,7 @@ import ApiRoutes from "../../../../util/ApiRoutes";
 import CreateActionSelect from "../shared/forms/CreateActionSelect";
 import CreateActionProxy from "../shared/forms/CreateActionProxy";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions from "../../../shared/PageActions";
 import usePageTitle from "../../../../util/UsePageTitle";
 
 function CreateActionPage() {
@@ -31,8 +32,8 @@ function CreateActionPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-primary float-end" to={ApiRoutes.SYSTEM.EVENTS.INDEX}>Back</Link>
+          <div className="col-2 text-end">
+            <PageActions back={ApiRoutes.SYSTEM.EVENTS.INDEX} />
           </div>
         </div>
 

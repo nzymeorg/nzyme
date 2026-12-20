@@ -10,6 +10,7 @@ import usePageTitle from "../../../../util/UsePageTitle";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import AutomaticDot11MacAddressLink from "../../../shared/context/macs/AutomaticDot11MacAddressLink";
 import {Absolute} from "../../../shared/timerange/TimeRange";
 import Dot11Service from "../../../../services/Dot11Service";
@@ -244,9 +245,10 @@ export default function DiscoAnomalyDetailsPage() {
           </div>
 
           <div className="col-4 text-end">
-            {userHasPermission(user, "dot11_monitoring_manage") ?
-                <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete Anomaly</a> : null}
-            <Link to={ApiRoutes.DOT11.DISCO.ANOMALIES.INDEX} className="btn btn-primary">Back to Anomalies</Link>
+            <PageActions back={ApiRoutes.DOT11.DISCO.ANOMALIES.INDEX}>
+              {userHasPermission(user, "dot11_monitoring_manage") ?
+                  <PageAction onClick={onDelete} danger={true}>Delete Anomaly</PageAction> : null}
+            </PageActions>
           </div>
         </div>
 
@@ -285,12 +287,12 @@ export default function DiscoAnomalyDetailsPage() {
                 <CardTitleWithControls title="Details" helpLink="https://go.nzyme.org/disco-anomalies-details" />
 
                 <dl className="mb-0">
-                  <dt>Access Point</dt>
+                  <dt>BSSID</dt>
                   <dd>
                     <AutomaticDot11MacAddressLink mac={anomaly.bssid.mac.address}
                                                   type={anomaly.bssid.type}
                                                   addressWithContext={anomaly.bssid.mac}
-                                                  filterElement={signalPivot(anomaly.bssid.mac.address, "access point")} />
+                                                  filterElement={signalPivot(anomaly.bssid.mac.address, "BSSID")} />
                   </dd>
                   <dt>Monitored Network</dt>
                   <dd>
@@ -397,7 +399,7 @@ export default function DiscoAnomalyDetailsPage() {
                                        helpLink="https://go.nzyme.org/disco-frames" />
 
                 <p className="text-muted">
-                  The tap recorded these frames for this access point from one minute before to one minute after
+                  The tap recorded these frames for this BSSID from one minute before to one minute after
                   the anomaly.
                 </p>
 
@@ -424,7 +426,7 @@ export default function DiscoAnomalyDetailsPage() {
                                        helpLink="https://go.nzyme.org/disco-connection-frames" />
 
                 <p className="text-muted">
-                  The tap recorded these authentication, association and EAPOL frames for this access point
+                  The tap recorded these authentication, association and EAPOL frames for this BSSID
                   {anomaly.client ? " and client " : " "}in the same time.
                 </p>
 

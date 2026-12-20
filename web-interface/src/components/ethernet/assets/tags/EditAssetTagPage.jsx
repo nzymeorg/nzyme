@@ -5,6 +5,7 @@ import ApiRoutes from "../../../../util/ApiRoutes";
 import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
+import PageActions from "../../../shared/PageActions";
 import AssetTagsService from "../../../../services/ethernet/AssetTagsService";
 import AssetTagForm from "./AssetTagForm";
 
@@ -67,7 +68,7 @@ export default function EditAssetTagPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ASSETS.TAGS.INDEX} className="btn btn-primary">Back to Tags</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ASSETS.TAGS.INDEX} />
         </div>
       </div>
 

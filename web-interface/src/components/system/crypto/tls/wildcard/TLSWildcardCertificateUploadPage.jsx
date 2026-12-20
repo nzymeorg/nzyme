@@ -8,6 +8,7 @@ import {Link, Navigate} from "react-router-dom";
 import MatchingNodesTestResult from "./MatchingNodesTestResult";
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const cryptoService = new CryptoService();
 
@@ -75,8 +76,8 @@ function TLSWildcardCertificateUploadPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-primary float-end" to={Routes.SYSTEM.CRYPTO.INDEX}>Back</Link>
+          <div className="col-2 text-end">
+            <PageActions back={Routes.SYSTEM.CRYPTO.INDEX} />
           </div>
 
           <div className="col-12">

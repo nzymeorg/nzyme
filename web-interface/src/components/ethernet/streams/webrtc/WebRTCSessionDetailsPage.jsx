@@ -9,6 +9,7 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import FullCopyShortenedId from "../../../shared/FullCopyShortenedId";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions from "../../../shared/PageActions";
 import WebRTCSessionActiveIndicator from "./WebRTCSessionActiveIndicator";
 import numeral from "numeral";
 import L4Address from "../../shared/L4Address";
@@ -154,10 +155,8 @@ export default function WebRTCSessionDetailsPage() {
             </ol>
           </nav>
         </div>
-        <div className="col-2">
-          <Link to={ApiRoutes.ETHERNET.STREAMS.WEBRTC.INDEX} className="btn btn-primary float-end">
-            Back
-          </Link>
+        <div className="col-2 text-end">
+          <PageActions back={ApiRoutes.ETHERNET.STREAMS.WEBRTC.INDEX} />
         </div>
       </div>
 

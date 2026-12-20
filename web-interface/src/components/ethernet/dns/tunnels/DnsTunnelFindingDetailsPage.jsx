@@ -7,6 +7,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import usePageTitle from "../../../../util/UsePageTitle";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
@@ -102,18 +103,16 @@ export default function DnsTunnelFindingDetailsPage() {
         </div>
 
         <div className="col-5 text-end">
-          {canEdit ?
-            <React.Fragment>
-              <Link to={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.CREATE + "?finding=" + f.uuid}
-                    className="btn btn-secondary me-1"
-                    title="Create an exclusion so queries from this client to this domain never show up as a tunnel again">
-                Exclude
-              </Link>
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete Finding</a>
-            </React.Fragment> : null}
-          <Link to={ApiRoutes.ETHERNET.DNS.TUNNELS.INDEX} className="btn btn-primary">
-            Back to DNS Tunnels
-          </Link>
+          <PageActions back={ApiRoutes.ETHERNET.DNS.TUNNELS.INDEX}>
+            {canEdit ?
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.CREATE + "?finding=" + f.uuid}
+                            title="Create an exclusion so queries from this client to this domain never show up as a tunnel again">
+                  Exclude
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Finding</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

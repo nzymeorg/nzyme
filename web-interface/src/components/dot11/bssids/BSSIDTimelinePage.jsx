@@ -6,6 +6,7 @@ import {BSSID_MENU_ITEMS} from "./BSSIDMenuItems";
 import Dot11Service from "../../../services/Dot11Service";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import {Presets} from "../../shared/timerange/TimeRange";
 import TimelinesService from "../../../services/TimelinesService";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
@@ -123,16 +124,16 @@ export default function BSSIDTimelinePage() {
           <nav aria-label="breadcrumb">
             <ol className="breadcrumb">
               <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.OVERVIEW}>WiFi</Link></li>
-              <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>Access Points</Link></li>
+              <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>BSSIDs</Link></li>
               <li className="breadcrumb-item">{bssid.summary.bssid.address}</li>
               <li className="breadcrumb-item active" aria-current="page">Timeline</li>
             </ol>
           </nav>
         </div>
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/wifi-timelines" className="btn btn-outline-secondary float-end" target="_blank">
-            Help
-          </a>
+          <span className="float-end">
+            <PageActions help="https://go.nzyme.org/wifi-timelines" />
+          </span>
         </div>
       </div>
 

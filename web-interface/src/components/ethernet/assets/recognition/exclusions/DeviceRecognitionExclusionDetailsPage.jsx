@@ -8,6 +8,7 @@ import usePageTitle from "../../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 import DeviceDefinitionLink from "../DeviceDefinitionLink";
 import DeviceRecognitionService from "../../../../../services/ethernet/DeviceRecognitionService";
 import {UserContext} from "../../../../../App";
@@ -112,10 +113,11 @@ export default function DeviceRecognitionExclusionDetailsPage() {
         </div>
 
         <div className="col-6 text-end">
-          <Link to={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.INDEX} className="btn btn-secondary me-1">Back</Link>
-          {canEdit ?
-            <Link to={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.EDIT(exclusion.uuid)} className="btn btn-primary">Edit</Link>
-            : null}
+          <PageActions back={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.INDEX}>
+            {canEdit ?
+              <PageAction to={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              : null}
+          </PageActions>
         </div>
       </div>
 

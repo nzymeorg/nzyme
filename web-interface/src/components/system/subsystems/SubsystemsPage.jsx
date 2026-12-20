@@ -2,6 +2,7 @@ import React from "react";
 import SubsystemsConfiguration from "../../shared/SubsystemsConfiguration";
 import SystemService from "../../../services/SystemService";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const systemService = new SystemService();
 
@@ -16,8 +17,8 @@ export default function SubsystemsPage() {
           <h1>Subsystems</h1>
         </div>
 
-        <div className="col-md-2">
-          <a href="https://go.nzyme.org/subsystems" target="_blank" rel="noreferrer" className="float-end btn btn-secondary">Help</a>
+        <div className="col-md-2 text-end">
+          <PageActions help="https://go.nzyme.org/subsystems" />
         </div>
       </div>
 

@@ -9,8 +9,17 @@ import {toast} from "react-toastify";
 import RefreshGears from "../../misc/RefreshGears";
 import MonitoredChannelsTable from "./MonitoredChannelsTable";
 import MonitoredSecuritySuitesTable from "./MonitoredSecuritySuitesTable";
+import MonitoredCountriesTable from "./MonitoredCountriesTable";
+import {
+  countryCodeToName,
+  INVALID_COUNTRY_CODE,
+  isCountryCode,
+  MAX_COUNTRY_CODES_OF_NETWORK,
+  NO_COUNTRY_CODE
+} from "./CountryCodes";
 import MonitoringDisabledWarning from "./MonitoringDisabledWarning";
-import ToggleMonitoringStatusButton from "./ToggleMonitoringStatusButton";
+import ToggleMonitoringStatusAction from "./ToggleMonitoringStatusAction";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import MonitoredNetworkAlertStatusTable from "./MonitoredNetworkAlertStatusTable";
 import DiscoDetectionDetails from "./disco/DiscoDetectionDetails";
 import MonitoredNetworkDiscoChart from "./disco/MonitoredNetworkDiscoChart";
@@ -47,6 +56,9 @@ function MonitoredNetworkDetailsPage() {
   const [newSecuritySuite, setNewSecuritySuite] = useState("");
   const [securitySuiteFormSubmitting, setSecuritySuiteFormSubmitting] = useState(false);
   const [existingSecuritySuites, setExistingSecuritySuites] = useState([]);
+
+  const [newCountryCode, setNewCountryCode] = useState("");
+  const [countryFormSubmitting, setCountryFormSubmitting] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
 
@@ -104,8 +116,32 @@ function MonitoredNetworkDetailsPage() {
     })
   }
 
+  const addCountryCode = function (countryCode) {
+    setCountryFormSubmitting(true);
+    dot11Service.createMonitoredCountry(ssid.uuid, countryCode, function () {
+      bumpRevision();
+      toast.success("Monitored country code added.");
+      setNewCountryCode("");
+      setCountryFormSubmitting(false);
+    }, function () {
+      toast.error("Could not add monitored country code. Please check Nzyme log file.");
+      setCountryFormSubmitting(false);
+    })
+  }
+
   const bumpRevision = function () {
     setRevision(revision+1);
+  }
+
+  const existingCountryCodes = function () {
+    return (ssid.countries ? ssid.countries : []).map((country) => country.country_code);
+  }
+
+  const canAddCountryCode = function (countryCode) {
+    const existing = existingCountryCodes();
+
+    return !countryFormSubmitting && !existing.includes(countryCode)
+        && existing.length < MAX_COUNTRY_CODES_OF_NETWORK;
   }
 
   const addBSSIDFormEnabled = function () {
@@ -187,12 +223,13 @@ function MonitoredNetworkDetailsPage() {
 
           <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={ApiRoutes.DOT11.MONITORING.CONFIGURATION_IMPORT(ssid.uuid)}>
-                Import Configuration
-              </Link>{' '}
-              <ToggleMonitoringStatusButton ssid={ssid} bumpRevision={bumpRevision}/>{' '}
-              <a className="btn btn-danger" href="#" onClick={onDelete}>Delete</a>{' '}
-              <Link className="btn btn-primary" to={ApiRoutes.DOT11.MONITORING.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.DOT11.MONITORING.INDEX}>
+                <PageAction to={ApiRoutes.DOT11.MONITORING.CONFIGURATION_IMPORT(ssid.uuid)}>
+                  Import Configuration
+                </PageAction>
+                <ToggleMonitoringStatusAction ssid={ssid} bumpRevision={bumpRevision}/>
+                <PageAction danger={true} onClick={onDelete}>Delete</PageAction>
+              </PageActions>
             </span>
           </div>
 
@@ -328,6 +365,68 @@ function MonitoredNetworkDetailsPage() {
                     {securitySuiteFormSubmitting ? "Please wait..." : "Add Security Suite "}
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-12">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title={<span>Monitored Country Codes {isLoading ? <RefreshGears/> : null}</span>}
+                                       helpLink="https://go.nzyme.org/wifi-network-monitoring-country-codes" />
+
+                <p className="text-muted">
+                  The country code in the beacons and probe responses of this network is compared to the expected
+                  values. Nothing is compared until at least one expected value is added.
+                </p>
+
+                <MonitoredCountriesTable ssid={ssid}
+                                         alertingEnabled={ssid.enabled_unexpected_country}
+                                         bumpRevision={bumpRevision}/>
+
+                {existingCountryCodes().length >= MAX_COUNTRY_CODES_OF_NETWORK ?
+                    <div className="alert alert-info">
+                      A network has at most {MAX_COUNTRY_CODES_OF_NETWORK} expected country codes.
+                    </div> : null}
+
+                <div className="input-group mb-2">
+                  <input type="text"
+                         className="form-control"
+                         placeholder="US"
+                         maxLength={2}
+                         value={newCountryCode}
+                         onChange={(e) => setNewCountryCode(e.target.value.toUpperCase())}/>
+                  <button className="btn btn-secondary"
+                          disabled={!isCountryCode(newCountryCode) || !canAddCountryCode(newCountryCode)}
+                          onClick={() => {
+                            addCountryCode(newCountryCode)
+                          }}>
+                    {countryFormSubmitting ? "Please wait..." : "Add Country Code"}
+                  </button>
+                </div>
+
+                <p className="text-muted">
+                  Codes are compared as sent. A code in lower case can be added from the observed codes with Import
+                  Configuration.
+                </p>
+
+                <p className="text-muted mb-2">
+                  Access points that send no country code, or a country that is not a code, are expected only if
+                  the matching value is added.
+                </p>
+
+                <button className="btn btn-sm btn-outline-secondary"
+                        disabled={!canAddCountryCode(NO_COUNTRY_CODE)}
+                        onClick={() => addCountryCode(NO_COUNTRY_CODE)}>
+                  Add &quot;{countryCodeToName(NO_COUNTRY_CODE)}&quot;
+                </button>{' '}
+                <button className="btn btn-sm btn-outline-secondary"
+                        disabled={!canAddCountryCode(INVALID_COUNTRY_CODE)}
+                        onClick={() => addCountryCode(INVALID_COUNTRY_CODE)}>
+                  Add &quot;{countryCodeToName(INVALID_COUNTRY_CODE)}&quot;
+                </button>
               </div>
             </div>
           </div>

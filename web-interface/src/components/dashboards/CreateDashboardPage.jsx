@@ -3,6 +3,7 @@ import {Link, Navigate} from "react-router-dom";
 import {toast} from "react-toastify";
 import ApiRoutes from "../../util/ApiRoutes";
 import CardTitleWithControls from "../shared/CardTitleWithControls";
+import PageActions from "../shared/PageActions";
 import usePageTitle from "../../util/UsePageTitle";
 import useSelectedTenant from "../system/tenantselector/useSelectedTenant";
 import DashboardsService from "../../services/DashboardsService";
@@ -48,7 +49,7 @@ export default function CreateDashboardPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.DASHBOARDS.INDEX} className="btn btn-primary">Back to Dashboards</Link>
+          <PageActions back={ApiRoutes.DASHBOARDS.INDEX} />
         </div>
       </div>
 

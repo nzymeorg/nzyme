@@ -7,6 +7,7 @@ import useSelectedTenant from "../../../../system/tenantselector/useSelectedTena
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
 import DnsTunnelsService from "../../../../../services/ethernet/DnsTunnelsService";
 import DnsTunnelExclusionForm from "./DnsTunnelExclusionForm";
+import PageActions from "../../../../shared/PageActions";
 
 const dnsTunnelsService = new DnsTunnelsService();
 
@@ -70,7 +71,7 @@ export default function EditDnsTunnelExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.DETAILS(uuid)} className="btn btn-primary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.DETAILS(uuid)} />
         </div>
       </div>
 

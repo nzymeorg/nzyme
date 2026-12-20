@@ -10,6 +10,7 @@ import LocationsService from "../../services/LocationsService";
 import ApiRoutes from "../../util/ApiRoutes";
 import LocationWeatherCondition from "./shared/LocationWeatherCondition";
 import CardTitleWithControls from "../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../shared/PageActions";
 import LocationTemperature from "./shared/LocationTemperature";
 import LocationWind from "./shared/LocationWind";
 import LocationVisibility from "./shared/LocationVisibility";
@@ -124,10 +125,11 @@ export default function LocationDetailsPage() {
         </div>
         <div className="col-md-3">
               <span className="float-end">
-                <Link className="btn btn-secondary" to={ApiRoutes.LOCATIONS.INDEX}>Back</Link>{' '}
-                {canManage ?
-                  <Link className="btn btn-primary" to={ApiRoutes.LOCATIONS.EDIT(location.id)}>Edit Location</Link>
-                  : null}
+                <PageActions back={ApiRoutes.LOCATIONS.INDEX}>
+                  {canManage ?
+                    <PageAction to={ApiRoutes.LOCATIONS.EDIT(location.id)}>Edit Location</PageAction>
+                    : null}
+                </PageActions>
               </span>
         </div>
       </div>

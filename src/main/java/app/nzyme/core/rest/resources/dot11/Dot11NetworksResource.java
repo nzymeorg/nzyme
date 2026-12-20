@@ -6,6 +6,7 @@ import app.nzyme.core.dot11.fingerprints.FingerprintParameterDecoder;
 import app.nzyme.core.dot11.fingerprints.FingerprintParameters;
 import app.nzyme.core.dot11.fingerprints.FingerprintResolution;
 import app.nzyme.core.dot11.fingerprints.Fingerprints;
+import app.nzyme.core.dot11.monitoring.CountryCodes;
 import app.nzyme.core.rest.responses.dot11.fingerprints.*;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.context.db.MacAddressContextEntry;
@@ -795,8 +796,10 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
     @Operation(operationId = "findDot11Ssid", summary = "Get details of an SSID of a BSSID",
             description = "Returns declared channels, tap frequencies, frame and byte counts, security suites, "
                     + "fingerprints and connected clients of one SSID as advertised by one BSSID. Channels are "
-                    + "ordered by the number of frames that declared them, most first. The signal strength per tap "
-                    + "covers the last 15 minutes regardless of the time range.")
+                    + "ordered by the number of frames that declared them, most first. Country codes are what the "
+                    + "beacons and probe responses carried, with frame counts, most first: NONE stands for "
+                    + "frames without a country code and INVALID for frames whose country is not a code. The "
+                    + "signal strength per tap covers the last 15 minutes regardless of the time range.")
     @ApiResponse(responseCode = "200", description = "SSID found.",
             content = @Content(schema = @Schema(implementation = SSIDDetailsResponse.class)))
     @ApiResponse(responseCode = "404", description = "This BSSID did not advertise this SSID in the time range.", content = @Content)
@@ -900,7 +903,12 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                 securitySuites,
                 ssidDetails.isWps(),
                 signalStrength,
-                ssidDetails.lastSeen()
+                ssidDetails.lastSeen(),
+                nzyme.getDot11().findCountryCodesOfSSID(bssid, ssid, timeRange, tapUuids)
+                        .stream()
+                        .filter(c -> CountryCodes.isValue(c.countryCode()))
+                        .map(c -> SSIDCountryCodeResponse.create(c.countryCode(), c.frames()))
+                        .toList()
         );
 
         return Response.ok(response).build();

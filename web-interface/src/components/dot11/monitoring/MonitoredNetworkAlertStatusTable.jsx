@@ -17,6 +17,11 @@ const channelSwitchWarning = (ssid) => {
       + disabled.map(channelSwitchMonitorRuleToName).join(", ") + ".";
 }
 
+const nothingToCompare = (ssid) => {
+  return ssid.is_enabled && ssid.enabled_unexpected_country && !ssid.status_unexpected_country
+      && Array.isArray(ssid.countries) && ssid.countries.length === 0;
+}
+
 function MonitoredNetworkAlertStatusTable(props) {
 
   const ssid = props.ssid;
@@ -77,6 +82,20 @@ function MonitoredNetworkAlertStatusTable(props) {
                   <React.Fragment>
                       <td><AlertEnabledTrigger ssid={ssid} parameter="unexpected_security_suites"
                                                bumpRevision={bumpRevision}/></td>
+                      <td><span className="text-muted">n/a</span></td>
+                  </React.Fragment> : null}
+          </tr>
+          <tr>
+              <td>Expected Country Codes <HelpBubble
+                  link="https://go.nzyme.org/wifi-network-monitoring-country-codes"/></td>
+              <td>
+                  {nothingToCompare(ssid) ? <span className="text-muted">No expected country codes.</span>
+                      : <MonitoredNetworkSingleAlertStatus ssid={ssid} parameter="unexpected_country"/>}
+              </td>
+              {renderControls ?
+                  <React.Fragment>
+                      <td><AlertEnabledTrigger ssid={ssid} parameter="unexpected_country" bumpRevision={bumpRevision}/>
+                      </td>
                       <td><span className="text-muted">n/a</span></td>
                   </React.Fragment> : null}
           </tr>

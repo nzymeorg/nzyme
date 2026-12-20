@@ -5,6 +5,7 @@ import MonitoredNetworksTable from "./MonitoredNetworksTable";
 import SectionMenuBar from "../../shared/SectionMenuBar";
 import {MONITORING_MENU_ITEMS} from "./Dot11MonitoringMenuItems";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 function Dot11MonitoringPage() {
 
@@ -19,7 +20,7 @@ function Dot11MonitoringPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/wifi-network-monitoring" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/wifi-network-monitoring" /></span>
         </div>
       </div>
 

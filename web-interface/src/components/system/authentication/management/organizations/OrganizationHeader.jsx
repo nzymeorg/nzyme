@@ -2,6 +2,7 @@ import {Link} from "react-router-dom";
 import React, {useContext} from "react";
 import Routes from "../../../../../util/ApiRoutes";
 import {UserContext} from "../../../../../App";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 
 export default function OrganizationHeader(props) {
 
@@ -24,11 +25,12 @@ export default function OrganizationHeader(props) {
         </div>
         <div className="col-md-3">
             <span className="float-end">
-              {user.is_superadmin ?
-                  <Link className="btn btn-primary"
-                     to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EDIT(organization.id)}>
-                    Edit Organization
-                  </Link> : null}
+              <PageActions>
+                {user.is_superadmin ?
+                    <PageAction to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EDIT(organization.id)}>
+                      Edit Organization
+                    </PageAction> : null}
+              </PageActions>
             </span>
         </div>
       </div>

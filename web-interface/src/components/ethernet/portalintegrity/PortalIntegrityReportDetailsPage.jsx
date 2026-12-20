@@ -6,6 +6,7 @@ import PortalIntegrityService from "../../../services/ethernet/PortalIntegritySe
 import ApiRoutes from "../../../util/ApiRoutes";
 import FullCopyShortenedId from "../../shared/FullCopyShortenedId";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import moment from "moment";
 import numeral from "numeral";
@@ -134,10 +135,8 @@ export default function PortalIntegrityReportDetailsPage() {
             </ol>
           </nav>
         </div>
-        <div className="col-2">
-          <Link to={ApiRoutes.ETHERNET.PORTAL_INTEGRITY.INDEX} className="btn btn-primary float-end">
-            Back
-          </Link>
+        <div className="col-2 text-end">
+          <PageActions back={ApiRoutes.ETHERNET.PORTAL_INTEGRITY.INDEX} />
         </div>
       </div>
 

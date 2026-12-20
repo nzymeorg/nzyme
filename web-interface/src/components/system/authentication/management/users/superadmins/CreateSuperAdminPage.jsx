@@ -7,6 +7,7 @@ import {Link, Navigate} from "react-router-dom";
 import CreateUserForm from "../shared/CreateUserForm";
 import EditSuperAdminPage from "./EditSuperAdminPage";
 import usePageTitle from "../../../../../../util/UsePageTitle";
+import PageActions from "../../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -49,11 +50,8 @@ function CreateTenantUserPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-secondary float-end"
-               to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX}>
-              Back
-            </Link>
+          <div className="col-2 text-end">
+            <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX} />
           </div>
 
           <div className="col-12">

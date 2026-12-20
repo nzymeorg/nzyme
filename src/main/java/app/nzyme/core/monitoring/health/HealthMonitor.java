@@ -21,7 +21,23 @@ public class HealthMonitor {
 
     private static final Logger LOG = LogManager.getLogger(HealthMonitor.class);
 
+    private static final int INTERRUPTED_AFTER_MINUTES = 2;
+
+    private static final int INTERRUPTIONS_KEPT_DAYS = 30;
+
+    public record Interruption(DateTime from, DateTime until) {
+        public long secondsWithin(DateTime start, DateTime end) {
+            long overlap = Math.min(until.getMillis(), end.getMillis()) - Math.max(from.getMillis(), start.getMillis());
+            return Math.max(0, overlap / 1000);
+        }
+    }
+
     private final NzymeNode nzyme;
+
+    // Built once, because indicators keep samples between runs.
+    private List<Indicator> checks;
+
+    private DateTime runningSince;
 
     public HealthMonitor(NzymeNode nzyme) {
         this.nzyme = nzyme;
@@ -37,10 +53,27 @@ public class HealthMonitor {
     }
 
     private void runChecks() {
-        LOG.debug("Running health monitor checks.");
+        // Anything thrown out of this method ends the schedule for good.
+        try {
+            LOG.debug("Running health monitor checks.");
 
+            if (checks == null) {
+                checks = buildChecks();
+                runningSince = DateTime.now();
+            }
+
+            runChecks(beginRun(), runningSince);
+            endRun();
+
+            LOG.debug("Finished running health monitor checks.");
+        } catch (Throwable e) {
+            LOG.error("Could not run health monitor checks.", e);
+        }
+    }
+
+    private List<Indicator> buildChecks() {
         // Add all checks/indicators here.
-        List<Indicator> checks = new ImmutableList.Builder<Indicator>()
+        return new ImmutableList.Builder<Indicator>()
                 .add(new NodeClockIndicator(nzyme.getNodeManager()))
                 .add(new CryptoSyncIndicator(nzyme.getCrypto()))
                 .add(new DatabaseClockIndicator(nzyme.getDatabase(), nzyme.getConfiguration().ntpServer()))
@@ -71,7 +104,9 @@ public class HealthMonitor {
                 .add(new DatabasePerformanceIndicator(nzyme.getDatabaseMaintenance()))
                 .add(new DatabaseTransactionsIndicator(nzyme.getDatabaseMaintenance()))
                 .build();
+    }
 
+    private void runChecks(DateTime monitoringSince, DateTime runningSince) {
         // Pull all indicators status and active/inactive state.
         Map<String, IndicatorStatus> previousIndicators = Maps.newHashMap();
         for (IndicatorStatus status : getIndicatorStatus()) {
@@ -86,7 +121,7 @@ public class HealthMonitor {
                 }
 
                 DateTime now = DateTime.now();
-                IndicatorStatus status = check.run();
+                IndicatorStatus status = check.run(monitoringSince, runningSince, this::interruptedSecondsSince);
 
                 if (status == Indicator.NO_RESULT) {
                     continue;
@@ -116,12 +151,81 @@ public class HealthMonitor {
                             ),
                             null, null
                     );
-            } catch(Exception e) {
+            } catch(Throwable e) {
                 LOG.error("Could not run health check indicator. Skipping.", e);
             }
         }
+    }
 
-        LOG.debug("Finished running health monitor checks.");
+    // The time is counted back on the clock of this node from what the database says has passed, because indicators
+    // compare it with that clock.
+    private DateTime beginRun() {
+        return nzyme.getDatabase().inTransaction(handle -> {
+            handle.createUpdate("INSERT INTO health_monitor_state(id, last_run_at) " +
+                            "SELECT 1, COALESCE(MAX(last_checked), NOW()) FROM health_indicators " +
+                            "ON CONFLICT (id) DO NOTHING")
+                    .execute();
+
+            // The row is locked, so that of several nodes that find the last run too old only one records it.
+            Map<String, Object> state = handle.createQuery("SELECT last_run_at, " +
+                            "last_run_at < NOW() - :minutes * INTERVAL '1 minute' AS interrupted " +
+                            "FROM health_monitor_state WHERE id = 1 FOR UPDATE")
+                    .bind("minutes", INTERRUPTED_AFTER_MINUTES)
+                    .mapToMap()
+                    .one();
+
+            if ((Boolean) state.get("interrupted")) {
+                handle.createUpdate("UPDATE health_monitor_state SET interrupted_at = last_run_at, " +
+                                "resumed_at = NOW(), last_run_at = NOW() WHERE id = 1")
+                        .execute();
+                handle.createUpdate("INSERT INTO health_monitor_interruptions(interrupted_at, resumed_at) " +
+                                "VALUES(:interrupted_at, NOW())")
+                        .bind("interrupted_at", state.get("last_run_at"))
+                        .execute();
+                handle.createUpdate("DELETE FROM health_monitor_interruptions " +
+                                "WHERE resumed_at < NOW() - :days * INTERVAL '1 day'")
+                        .bind("days", INTERRUPTIONS_KEPT_DAYS)
+                        .execute();
+
+                LOG.info("No node ran health checks since [{}]. Indicators do not count the time until now.",
+                        state.get("last_run_at"));
+            } else {
+                handle.createUpdate("UPDATE health_monitor_state SET last_run_at = NOW() WHERE id = 1").execute();
+            }
+
+            long secondsSince = handle.createQuery("SELECT COALESCE(CAST(EXTRACT(EPOCH FROM " +
+                            "(NOW() - resumed_at)) AS bigint), -1) FROM health_monitor_state WHERE id = 1")
+                    .mapTo(Long.class)
+                    .one();
+
+            return secondsSince < 0 ? new DateTime(0) : DateTime.now().minusSeconds((int) secondsSince);
+        });
+    }
+
+    // Written at the end as well, so that a run that takes longer than the limit is not an interruption.
+    private void endRun() {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("UPDATE health_monitor_state SET last_run_at = NOW() WHERE id = 1").execute()
+        );
+    }
+
+    private long interruptedSecondsSince(DateTime since) {
+        DateTime now = DateTime.now();
+
+        return findInterruptions(since).stream().mapToLong(i -> i.secondsWithin(since, now)).sum();
+    }
+
+    public List<Interruption> findInterruptions(DateTime since) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT interrupted_at, resumed_at FROM health_monitor_interruptions " +
+                                "WHERE resumed_at >= :since ORDER BY resumed_at ASC")
+                        .bind("since", since)
+                        .map((rs, ctx) -> new Interruption(
+                                new DateTime(rs.getTimestamp("interrupted_at")),
+                                new DateTime(rs.getTimestamp("resumed_at"))
+                        ))
+                        .list()
+        );
     }
 
     public List<IndicatorStatus> getIndicatorStatus() {

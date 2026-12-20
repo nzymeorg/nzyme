@@ -6,6 +6,7 @@ import CustomBanditForm from "./CustomBanditForm";
 import {toast} from "react-toastify";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -45,7 +46,7 @@ function CreateCustomBanditPage() {
 
           <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-primary" to={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX} />
             </span>
           </div>
         </div>

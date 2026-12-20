@@ -7,6 +7,7 @@ import {toast} from "react-toastify";
 import TenantForm from "./TenantForm";
 import ApiRoutes from "../../../../../util/ApiRoutes";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -85,10 +86,7 @@ function EditTenantPage() {
 
           <div className="col-3">
             <span className="float-end">
-              <Link className="btn btn-secondary"
-                 to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.DETAILS(organization.id, tenant.id)}>
-                Back
-              </Link>{' '}
+              <PageActions back={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.DETAILS(organization.id, tenant.id)} />
             </span>
           </div>
 

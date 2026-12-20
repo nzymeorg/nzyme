@@ -3,6 +3,7 @@ import {Link, useParams} from "react-router-dom";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import Ipv6TransitionTunnelDetails from "./Ipv6TransitionTunnelDetails";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 export default function Ipv6TransitionTunnelDetailsPage() {
 
@@ -32,7 +33,7 @@ export default function Ipv6TransitionTunnelDetailsPage() {
             </h1>
           </div>
           <div className="col-3 text-end">
-            <Link to={ApiRoutes.ETHERNET.TUNNELS.IPV6_TRANSITION.INDEX} className="btn btn-secondary">Back</Link>
+            <PageActions back={ApiRoutes.ETHERNET.TUNNELS.IPV6_TRANSITION.INDEX} />
           </div>
         </div>
 

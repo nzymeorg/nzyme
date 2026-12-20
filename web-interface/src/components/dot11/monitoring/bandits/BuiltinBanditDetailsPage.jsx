@@ -5,6 +5,7 @@ import Dot11Service from "../../../../services/Dot11Service";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import BanditFingerprints from "./BanditFingerprints";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -41,7 +42,7 @@ function BuiltinBanditDetailsPage() {
 
           <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-primary" to={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX} />
             </span>
           </div>
         </div>

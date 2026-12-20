@@ -27,7 +27,6 @@ public class DatabaseClockIndicator extends Indicator {
     private static final int FAILED_RUNS_UNTIL_UNAVAILABLE = 2;
     private static final int FAILED_RUNS_BETWEEN_LOG_MESSAGES = 60;
 
-    // Static because the health monitor builds a new indicator for every run.
     private static final AtomicInteger FAILED_RUNS = new AtomicInteger(0);
 
     private final Database database;

@@ -147,8 +147,8 @@ x-tagGroups:
   - name: Alerting
     tags: [Alerts, Monitors, Timelines, Events, Event Actions]
   - name: WiFi
-    tags: [Networks, Clients, Disconnection Monitoring, Disconnection Anomalies, Channel Switch Announcements,
-           Monitoring, Bandits, Trilateration]
+    tags: [Networks, Clients, Advertisement Anomalies, Advertisement Exclusions, Disconnection Monitoring,
+           Disconnection Anomalies, Channel Switch Announcements, Monitoring, Bandits, Trilateration]
   - name: "Ethernet: Network"
     tags: [Topology, Segmentation, L4, IP Addresses, ICMP]
   - name: "Ethernet: Assets"

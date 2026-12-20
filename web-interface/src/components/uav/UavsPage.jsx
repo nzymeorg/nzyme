@@ -10,6 +10,7 @@ import UavLiveMap from "./UavLiveMap";
 import ApiRoutes from "../../util/ApiRoutes";
 import {Navigate} from "react-router-dom";
 import usePageTitle from "../../util/UsePageTitle";
+import PageActions from "../shared/PageActions";
 import {useUrlTimeRange} from "../shared/timerange/TimeRangeSelector";
 
 const uavService = new UavService();
@@ -62,7 +63,7 @@ export default function UavsPage() {
           </div>
 
           <div className="col-2 text-end">
-            <a href="https://go.nzyme.org/uavs" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>
+            <PageActions help="https://go.nzyme.org/uavs" />
           </div>
         </div>
 

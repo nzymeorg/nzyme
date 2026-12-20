@@ -40,6 +40,10 @@ public abstract class MonitoredSSIDDetailsResponse {
     @Nullable
     public abstract List<MonitoredSecuritySuiteResponse> securitySuites();
 
+    @JsonProperty("countries")
+    @Nullable
+    public abstract List<MonitoredCountryResponse> countries();
+
     @JsonProperty("similar_looking_ssid_threshold")
     @Nullable
     public abstract Integer similarLookingSSIDThreshold();
@@ -92,6 +96,9 @@ public abstract class MonitoredSSIDDetailsResponse {
     @JsonProperty("status_multiple_channels")
     public abstract boolean statusMultipleChannels();
 
+    @JsonProperty("status_unexpected_country")
+    public abstract boolean statusUnexpectedCountry();
+
     @JsonProperty("status_similar_ssids")
     public abstract boolean statusSimilarSSIDs();
 
@@ -125,6 +132,9 @@ public abstract class MonitoredSSIDDetailsResponse {
     @JsonProperty("enabled_multiple_channels")
     public abstract boolean enabledMultipleChannels();
 
+    @JsonProperty("enabled_unexpected_country")
+    public abstract boolean enabledUnexpectedCountry();
+
     @JsonProperty("enabled_similar_ssids")
     public abstract boolean enabledSimilarSSIDs();
 
@@ -134,8 +144,11 @@ public abstract class MonitoredSSIDDetailsResponse {
     @JsonProperty("enabled_unapproved_client")
     public abstract boolean enabledClientMonitor();
 
-    public static MonitoredSSIDDetailsResponse create(UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, List<MonitoredBSSIDDetailsResponse> bssids, List<MonitoredChannelResponse> channels, List<MonitoredSecuritySuiteResponse> securitySuites, Integer similarLookingSSIDThreshold, int channelSwitchBurstThreshold, List<String> channelSwitchDisabledRules, SignalTrackConfigurationResponse signalTrackConfiguration, List<String> allowedSimilarSSIDs, List<RestrictedSSIDSubstringDetailsResponse> restrictedSSIDSubstrings, DateTime createdAt, DateTime updatedAt, boolean isAlerted, boolean statusUnexpectedBSSID, boolean statusUnexpectedChannel, boolean statusUnexpectedSecuritySuites, boolean statusUnexpectedFingerprint, boolean statusUnexpectedSignalTracks, boolean statusDiscoMonitor, boolean statusChannelSwitchMonitor, boolean statusMultipleChannels, boolean statusSimilarSSIDs, boolean statusRestrictedSSIDSubstrings, boolean statusUnapprovedClient, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledSimilarSSIDs, boolean enabledRestrictedSSIDSubstrings, boolean enabledClientMonitor) {
+    public static MonitoredSSIDDetailsResponse create(UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, List<MonitoredBSSIDDetailsResponse> bssids, List<MonitoredChannelResponse> channels, List<MonitoredSecuritySuiteResponse> securitySuites, Integer similarLookingSSIDThreshold, int channelSwitchBurstThreshold, List<String> channelSwitchDisabledRules, SignalTrackConfigurationResponse signalTrackConfiguration, List<String> allowedSimilarSSIDs, List<RestrictedSSIDSubstringDetailsResponse> restrictedSSIDSubstrings, DateTime createdAt, DateTime updatedAt, boolean isAlerted, boolean statusUnexpectedBSSID, boolean statusUnexpectedChannel, boolean statusUnexpectedSecuritySuites, boolean statusUnexpectedFingerprint, boolean statusUnexpectedSignalTracks, boolean statusDiscoMonitor, boolean statusChannelSwitchMonitor, boolean statusMultipleChannels, boolean statusSimilarSSIDs, boolean statusRestrictedSSIDSubstrings, boolean statusUnapprovedClient, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledSimilarSSIDs, boolean enabledRestrictedSSIDSubstrings, boolean enabledClientMonitor, @Nullable List<MonitoredCountryResponse> countries, boolean statusUnexpectedCountry, boolean enabledUnexpectedCountry) {
         return builder()
+                .countries(countries)
+                .statusUnexpectedCountry(statusUnexpectedCountry)
+                .enabledUnexpectedCountry(enabledUnexpectedCountry)
                 .uuid(uuid)
                 .isEnabled(isEnabled)
                 .ssid(ssid)
@@ -199,6 +212,12 @@ public abstract class MonitoredSSIDDetailsResponse {
         public abstract Builder channels(List<MonitoredChannelResponse> channels);
 
         public abstract Builder securitySuites(List<MonitoredSecuritySuiteResponse> securitySuites);
+
+        public abstract Builder countries(@Nullable List<MonitoredCountryResponse> countries);
+
+        public abstract Builder statusUnexpectedCountry(boolean statusUnexpectedCountry);
+
+        public abstract Builder enabledUnexpectedCountry(boolean enabledUnexpectedCountry);
 
         public abstract Builder similarLookingSSIDThreshold(Integer similarLookingSSIDThreshold);
 

@@ -9,6 +9,8 @@ import org.joda.time.DateTime;
 
 public class NodeOfflineIndicator extends Indicator {
 
+    private static final int OFFLINE_AFTER_MINUTES = 2;
+
     private final NodeManager nodeManager;
 
     public NodeOfflineIndicator(NodeManager nodeManager) {
@@ -16,9 +18,16 @@ public class NodeOfflineIndicator extends Indicator {
     }
 
     @Override
+    protected int settleMinutes() {
+        return OFFLINE_AFTER_MINUTES;
+    }
+
+    @Override
     protected IndicatorStatus doRun() {
+        DateTime offlineSince = DateTime.now().minusMinutes(OFFLINE_AFTER_MINUTES);
+
         for (Node node : nodeManager.getNodes()) {
-            if (!node.deleted() && !node.isEphemeral() && node.lastSeen().isBefore(DateTime.now().minusMinutes(2))) {
+            if (!node.deleted() && !node.isEphemeral() && node.lastSeen().isBefore(offlineSince)) {
                 return IndicatorStatus.orange(this);
             }
         }

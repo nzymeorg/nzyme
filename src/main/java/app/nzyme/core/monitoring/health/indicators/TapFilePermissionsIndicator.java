@@ -42,6 +42,11 @@ public class TapFilePermissionsIndicator extends Indicator {
     }
 
     @Override
+    protected int settleMinutes() {
+        return TapOfflineIndicator.OFFLINE_AFTER_MINUTES;
+    }
+
+    @Override
     protected IndicatorStatus doRun() {
         List<Tap> taps = tapManager.findAllTapsOfAllUsers();
 

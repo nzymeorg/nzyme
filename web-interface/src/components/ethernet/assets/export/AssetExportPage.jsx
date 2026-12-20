@@ -5,6 +5,7 @@ import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import AssetsService from "../../../../services/ethernet/AssetsService";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions from "../../../shared/PageActions";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import {Presets} from "../../../shared/timerange/TimeRange";
 import {useUrlTimeRange} from "../../../shared/timerange/TimeRangeSelector";
@@ -175,7 +176,7 @@ export default function AssetExportPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ASSETS.DETAILS(uuid)} className="btn btn-primary">Back to Asset</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ASSETS.DETAILS(uuid)} />
         </div>
       </div>
 

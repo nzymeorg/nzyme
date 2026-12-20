@@ -351,6 +351,8 @@ pub struct BssidReport {
     pub advertised_networks: HashMap<String, AdvertisedNetworkReport>,
     pub clients: HashMap<String, Dot11ClientStatisticsReport>,
     pub hidden_ssid_frames: u128,
+    pub recent_ssids: u32,
+    pub dropped_ssid_frames: u64,
     pub hidden_network: Option<AdvertisedNetworkReport>,
     pub signal_strength: SignalStrengthReport,
     pub fingerprints: Vec<String>,
@@ -460,7 +462,10 @@ pub struct AdvertisedNetworkReport {
     pub signal_histogram: HashMap<u16, HashMap<i8, u128>>,
     pub infrastructure_types: Vec<String>,
     pub channel_statistics: HashMap<u16, HashMap<String, Dot11ChannelStatisticsReport>>,
-    pub declared_frequencies: HashMap<u16, u64>
+    pub declared_frequencies: HashMap<u16, u64>,
+    pub proberesp_destinations: HashMap<String, u64>,
+    pub country_codes: HashMap<String, u64>,
+    pub frames_without_country_code: u64
 }
 
 #[derive(Serialize)]

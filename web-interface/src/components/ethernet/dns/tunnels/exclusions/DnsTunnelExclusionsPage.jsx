@@ -13,6 +13,7 @@ import {DNS_TUNNEL_EXCLUSIONS_FILTER_FIELDS} from "./DnsTunnelExclusionsFilterFi
 import {UserContext} from "../../../../../App";
 import {userHasPermission} from "../../../../../util/Tools";
 import DnsTunnelExclusionsTable from "./DnsTunnelExclusionsTable";
+import PageActions from "../../../../shared/PageActions";
 
 const dnsTunnelsService = new DnsTunnelsService();
 
@@ -66,7 +67,7 @@ export default function DnsTunnelExclusionsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-dns-tunnels-exclusions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-dns-tunnels-exclusions" /></span>
         </div>
       </div>
 

@@ -5,6 +5,7 @@ import AuthenticationManagementService from "../../../../../services/Authenticat
 import {Link, Navigate} from "react-router-dom";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -39,8 +40,8 @@ function CreateOrganizationPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-secondary float-end" to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX}>Back</Link>
+          <div className="col-2 text-end">
+            <PageActions back={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX} />
           </div>
 
           <div className="col-12">

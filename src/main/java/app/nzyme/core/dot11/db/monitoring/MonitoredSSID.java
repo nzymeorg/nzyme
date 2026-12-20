@@ -26,6 +26,7 @@ public abstract class MonitoredSSID implements TenantScopedEntity {
     public abstract boolean enabledDiscoMonitor();
     public abstract boolean enabledChannelSwitchMonitor();
     public abstract boolean enabledMultipleChannels();
+    public abstract boolean enabledUnexpectedCountry();
     public abstract boolean enabledSimilarLookingSSID();
     public abstract boolean enabledSSIDSubstring();
     public abstract boolean enabledClientMonitoring();
@@ -39,7 +40,7 @@ public abstract class MonitoredSSID implements TenantScopedEntity {
     public abstract DateTime createdAt();
     public abstract DateTime updatedAt();
 
-    public static MonitoredSSID create(long id, UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledSimilarLookingSSID, boolean enabledSSIDSubstring, boolean enabledClientMonitoring, boolean enabledClientEventing, String discoMonitorType, String discoMonitorConfiguration, Integer detectionConfigSimilarLookingSSIDThreshold, int detectionConfigChannelSwitchBurstThreshold, List<String> detectionConfigChannelSwitchDisabledRules, TrackDetectorConfig signalTrackDetectorConfig, DateTime createdAt, DateTime updatedAt) {
+    public static MonitoredSSID create(long id, UUID uuid, boolean isEnabled, String ssid, UUID organizationId, UUID tenantId, boolean enabledUnexpectedBSSID, boolean enabledUnexpectedChannel, boolean enabledUnexpectedSecuritySuites, boolean enabledUnexpectedFingerprint, boolean enabledUnexpectedSignalTracks, boolean enabledDiscoMonitor, boolean enabledChannelSwitchMonitor, boolean enabledMultipleChannels, boolean enabledUnexpectedCountry, boolean enabledSimilarLookingSSID, boolean enabledSSIDSubstring, boolean enabledClientMonitoring, boolean enabledClientEventing, String discoMonitorType, String discoMonitorConfiguration, Integer detectionConfigSimilarLookingSSIDThreshold, int detectionConfigChannelSwitchBurstThreshold, List<String> detectionConfigChannelSwitchDisabledRules, TrackDetectorConfig signalTrackDetectorConfig, DateTime createdAt, DateTime updatedAt) {
         return builder()
                 .id(id)
                 .uuid(uuid)
@@ -55,6 +56,7 @@ public abstract class MonitoredSSID implements TenantScopedEntity {
                 .enabledDiscoMonitor(enabledDiscoMonitor)
                 .enabledChannelSwitchMonitor(enabledChannelSwitchMonitor)
                 .enabledMultipleChannels(enabledMultipleChannels)
+                .enabledUnexpectedCountry(enabledUnexpectedCountry)
                 .enabledSimilarLookingSSID(enabledSimilarLookingSSID)
                 .enabledSSIDSubstring(enabledSSIDSubstring)
                 .enabledClientMonitoring(enabledClientMonitoring)
@@ -103,6 +105,8 @@ public abstract class MonitoredSSID implements TenantScopedEntity {
         public abstract Builder enabledChannelSwitchMonitor(boolean enabledChannelSwitchMonitor);
 
         public abstract Builder enabledMultipleChannels(boolean enabledMultipleChannels);
+
+        public abstract Builder enabledUnexpectedCountry(boolean enabledUnexpectedCountry);
 
         public abstract Builder enabledSimilarLookingSSID(boolean enabledSimilarLookingSSID);
 

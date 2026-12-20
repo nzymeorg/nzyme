@@ -72,6 +72,12 @@
     },
     "name" : "Bandits"
   }, {
+    "description" : "A BSSID normally advertises one SSID in its beacons and probe responses. Nzyme records an anomaly when a tap sees one BSSID advertise several SSIDs within 15 minutes, as KARMA and MANA attack tools do when they answer for the network names that clients ask for. An anomaly stays open while the BSSID keeps advertising several SSIDs and holds the SSIDs, the clients that asked for them before, the clients that were answered and the clients that connected. A second type, the beacon swarm, is recorded when a tap sees many BSSIDs for the first time within 15 minutes: 10 networks of one fingerprint, 25 networks of any fingerprint, or 40 BSSIDs of one fingerprint whatever their SSIDs, by default. It has no BSSID of its own and holds its networks with their BSSIDs and the clients that tried to connect to them. Anomalies are recorded per tap and are retention cleaned with the other WiFi data. Detection runs every minute, looks at the 50 BSSIDs with the most SSIDs per tap and records at most 200 new anomalies per run and tenant. Advertisement exclusions leave out a BSSID or a fingerprint.",
+    "name" : "Advertisement Anomalies"
+  }, {
+    "description" : "Exclusions keep the advertisement anomaly detections from recording what is known and expected. An exclusion names one BSSID or one fingerprint. A BSSID is left out by the Multiple SSIDs detection, for a device that advertises several SSIDs from one address by design. A fingerprint is left out by the Beacon Swarm detection, which then does not count BSSIDs with that fingerprint, for devices of one make that keep appearing together. Frames that someone else sends from an excluded BSSID or with an excluded fingerprint are left out as well. An exclusion applies to all taps of the tenant and does not change anomalies that are already recorded.",
+    "name" : "Advertisement Exclusions"
+  }, {
     "description" : "Access points announce a change of channel to their clients in beacons, probe responses and action frames. Forged announcements move or disconnect clients of networks that protect their management frames. These endpoints show the announcements your taps recorded, the anomalies Nzyme found in them and whether the access point followed its announcement.",
     "name" : "Channel Switch Announcements"
   }, {
@@ -4093,6 +4099,1130 @@
         },
         "summary" : "Get the live feed of a topology widget",
         "tags" : [ "Dashboards" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies" : {
+      "get" : {
+        "description" : "Returns the anomalies that were going on at any point inside the time range, with the number of anomalies per type. Sorts by the time an anomaly was last seen, descending, unless you pass a sorting column and direction. An anomaly lists up to 5 of its SSIDs. It records at most 512 SSIDs and 256 clients, the limits are part of every anomaly. A count that has reached its limit stands for that many or more. A beacon swarm has no BSSID of its own: it has the number of BSSIDs and fingerprints of its networks, and it is found by any of those BSSIDs when the list is restricted to BSSIDs. After its first 1,024 BSSIDs (bssid_limit), at most 8 more are recorded per network. A run looks at the 2,000 newest BSSIDs of a tap, so the peak of a beacon swarm does not go above that (peak_limit). The list can be restricted to at most 1,000 BSSIDs.",
+        "operationId" : "findAdvertisementAnomalies",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: anomaly_type, bssid, ssid, ssid_count, fingerprint.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include, or * for all taps the user can access. Without it, the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of BSSIDs, at most 1,000. Narrows the result to anomalies of these BSSIDs.",
+          "in" : "query",
+          "name" : "bssids",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: ANOMALY_TYPE, BSSID, SSID_COUNT, FIRST_SEEN or LAST_SEEN. Omit to sort by LAST_SEEN.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementAnomalyListResponse"
+                }
+              }
+            },
+            "description" : "Anomalies found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, page size above 250, an entry of bssids that is not a MAC address, or more than 1,000 BSSIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List advertisement anomalies",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/histogram" : {
+      "get" : {
+        "description" : "Returns an object keyed by bucket timestamp with the number of anomalies that were first seen in each bucket, in total and per type. The bucket size is chosen automatically from the time range.",
+        "operationId" : "findAdvertisementAnomaliesHistogram",
+        "parameters" : [ {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: anomaly_type, bssid, ssid, ssid_count, fingerprint.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include, or * for all taps the user can access. Without it, the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of BSSIDs, at most 1,000. Narrows the result to anomalies of these BSSIDs.",
+          "in" : "query",
+          "name" : "bssids",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Histogram found. The response is an object keyed by bucket timestamp."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "An entry of bssids that is not a MAC address, or more than 1,000 BSSIDs."
+          }
+        },
+        "summary" : "Get advertisement anomaly histogram",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/organization/{organization_id}/tenant/{tenant_id}/configuration" : {
+      "get" : {
+        "description" : "Returns the settings of the tenant in two groups: the detections, and the alerts that recorded anomalies raise. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "findAdvertisementAnomalyDetectionConfiguration",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementDetectionConfigurationResponse"
+                }
+              }
+            },
+            "description" : "Configuration found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get the advertisement anomaly detection configuration of a tenant",
+        "tags" : [ "Advertisement Anomalies" ]
+      },
+      "put" : {
+        "description" : "Updates one or more settings of the tenant. Accepted keys are the keys returned by the configuration endpoint. A change applies from the next detection run, which looks at the last 15 minutes again, and does not touch recorded anomalies. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "updateAdvertisementAnomalyDetectionConfiguration",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/GenericConfigurationUpdateRequest"
+              }
+            }
+          },
+          "description" : "Map of configuration keys and their new values, wrapped in a change field.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Configuration updated."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The change is empty, contains a key that is not part of the detection configuration, or a value violates the constraints of its configuration key."
+          }
+        },
+        "summary" : "Update the advertisement anomaly detection configuration of a tenant",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes every anomaly of the selected taps that was going on at any point inside the time range and matches the filters, not only the anomalies of one page, with their SSIDs and clients. The recorded WiFi data is kept, and alerts the anomalies raised stay. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredAdvertisementAnomalies",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: anomaly_type, bssid, ssid, ssid_count, fingerprint.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include, or * for all taps the user can access. Without it, the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementAnomaliesDeletedResponse"
+                }
+              }
+            },
+            "description" : "Matching anomalies deleted. The response has the number of deleted anomalies."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all matching advertisement anomalies",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes every anomaly in the list that a tap of the tenant that the calling user can access recorded, with its SSIDs and clients. Other UUIDs are skipped. At most 250 UUIDs per call. The recorded WiFi data is kept, and alerts the anomalies raised stay. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteAdvertisementAnomalies",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UUIDListRequest"
+              }
+            }
+          },
+          "description" : "The UUIDs of the anomalies to delete.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementAnomaliesDeletedResponse"
+                }
+              }
+            },
+            "description" : "Anomalies deleted. The response has the number of deleted anomalies."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body, an empty entry or more than 250 UUIDs."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete multiple advertisement anomalies",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/organization/{organization_id}/tenant/{tenant_id}/show/{uuid}" : {
+      "delete" : {
+        "description" : "Deletes an anomaly with its SSIDs and clients. It is only deleted if a tap of the tenant that the calling user can access recorded it. The recorded WiFi data it was found in is kept, and alerts it raised stay. The detection looks at the last 15 minutes in every run, so an anomaly of a BSSID that advertised several SSIDs in that time is recorded again. The BSSIDs of a deleted beacon swarm count as known to the tap from then on and are not recorded as new again. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteAdvertisementAnomaly",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Anomaly UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomaly deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomaly, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete an advertisement anomaly",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/show/{uuid}" : {
+      "get" : {
+        "description" : "Returns one anomaly. It is only found if a tap of the passed tenant that the calling user can access recorded it. An anomaly of one BSSID has the exclusion for that BSSID, if there is one. A beacon swarm has up to 25 fingerprints of its networks, those with the most networks first, each with its exclusion, if there is one.",
+        "operationId" : "findAdvertisementAnomaly",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Anomaly UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementAnomalyDetailsResponse"
+                }
+              }
+            },
+            "description" : "Anomaly found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomaly, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get an advertisement anomaly",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/show/{uuid}/clients" : {
+      "get" : {
+        "description" : "Returns the clients the BSSID sent probe responses to during the anomaly and the clients that sent it data frames, at most 256. Clients that sent data frames come first, then those with the most probe responses. A client lists up to 16 SSIDs it was answered with, and up to 16 SSIDs of the anomaly it is recorded as having asked for before. For a beacon swarm, the clients that sent authentication, association or data frames to one of its networks come first, with the number of authentication and association frames and up to 16 of the networks they went for.",
+        "operationId" : "findAdvertisementAnomalyClients",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Anomaly UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementAnomalyClientListResponse"
+                }
+              }
+            },
+            "description" : "Clients found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Page size above 250."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomaly, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List the clients of an advertisement anomaly",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/anomalies/show/{uuid}/ssids" : {
+      "get" : {
+        "description" : "Returns the SSIDs the BSSID advertised during the anomaly, oldest first, at most 512. Each SSID has the first time the tap recorded the BSSID advertising it, as far back as WiFi data is retained. For an SSID that the BSSID began to advertise with the anomaly, the response lists up to 10 clients the tap recorded asking for that SSID in the 60 minutes before, and their total number. For an SSID that the BSSID advertised before the anomaly, those fields are null. Whether an SSID is monitored or approved is the current state. For a beacon swarm, every SSID is one of its networks, with the number of BSSIDs recorded for it and up to 100 of them, their fingerprint and the range of their signal strength, and the clients that asked for it in the 60 minutes before the network appeared.",
+        "operationId" : "findAdvertisementAnomalySsids",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Anomaly UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 100.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementAnomalySsidListResponse"
+                }
+              }
+            },
+            "description" : "SSIDs found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Page size above 100."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Anomaly, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List the SSIDs of an advertisement anomaly",
+        "tags" : [ "Advertisement Anomalies" ]
+      }
+    },
+    "/api/dot11/advertisements/exclusions" : {
+      "get" : {
+        "description" : "Returns the exclusions of the tenant, sorted by name by default. Each exclusion has the number of recorded anomalies about its BSSID or fingerprint at the taps the calling user can access. The number of matches and the time of the last one are counted over all taps of the tenant and are null for a user who cannot access all of them. Who created an exclusion is null for a user without the dot11_monitoring_manage feature permission. Results are paginated.",
+        "operationId" : "findAdvertisementExclusions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, description, enabled, bssid, fingerprint, match_count.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, ENABLED, LAST_MATCHED_AT, MATCH_COUNT, CREATED_AT or UPDATED_AT. Defaults to NAME.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementExclusionsListResponse"
+                }
+              }
+            },
+            "description" : "Exclusions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, page size above 250, or sorting or filtering by matches as a user who cannot access all taps of the tenant."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List advertisement exclusions of a tenant",
+        "tags" : [ "Advertisement Exclusions" ]
+      }
+    },
+    "/api/dot11/advertisements/exclusions/organization/{organization_id}/tenant/{tenant_id}" : {
+      "post" : {
+        "description" : "Creates an exclusion. It takes effect with the next run of the detection, within a minute. Anomalies that are already recorded stay. A tenant can have one exclusion per BSSID and one per fingerprint. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "createAdvertisementExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvertisementExclusionRequest"
+              }
+            }
+          },
+          "description" : "The exclusion.",
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, BSSID or fingerprint, or an exclusion for the BSSID or fingerprint exists. The response body contains the reason."
+          }
+        },
+        "summary" : "Create an advertisement exclusion",
+        "tags" : [ "Advertisement Exclusions" ]
+      }
+    },
+    "/api/dot11/advertisements/exclusions/organization/{organization_id}/tenant/{tenant_id}/preview" : {
+      "post" : {
+        "description" : "Validates the BSSID or fingerprint and returns which detection it applies to and the number of recorded anomalies about it at the taps the calling user can access, without saving anything. If the tenant has an exclusion for the value already, it is part of the response. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "previewAdvertisementExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "UUID of an exclusion that is not reported as existing, for the exclusion that is being edited.",
+          "in" : "query",
+          "name" : "except",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvertisementExclusionRequest"
+              }
+            }
+          },
+          "description" : "The BSSID or fingerprint. Name and description are ignored.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementExclusionImpactResponse"
+                }
+              }
+            },
+            "description" : "Impact calculated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid BSSID or fingerprint. The response body contains the reason."
+          }
+        },
+        "summary" : "Preview what an exclusion would leave out",
+        "tags" : [ "Advertisement Exclusions" ]
+      }
+    },
+    "/api/dot11/advertisements/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}" : {
+      "delete" : {
+        "description" : "Deletes an exclusion. The detection records anomalies about its BSSID or fingerprint again. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteAdvertisementExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete an advertisement exclusion",
+        "tags" : [ "Advertisement Exclusions" ]
+      },
+      "put" : {
+        "description" : "Replaces name, description, enabled state and the BSSID or fingerprint of an exclusion. The number of matches starts at zero again if the BSSID or fingerprint changes. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "updateAdvertisementExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AdvertisementExclusionRequest"
+              }
+            }
+          },
+          "description" : "The new exclusion data.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, BSSID or fingerprint, or another exclusion for the BSSID or fingerprint exists. The response body contains the reason."
+          }
+        },
+        "summary" : "Update an advertisement exclusion",
+        "tags" : [ "Advertisement Exclusions" ]
+      }
+    },
+    "/api/dot11/advertisements/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/enabled/{enabled}" : {
+      "put" : {
+        "description" : "A disabled exclusion is kept but no longer applied. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "setAdvertisementExclusionEnabled",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "true or false.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The enabled state is neither true nor false."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Enable or disable an advertisement exclusion",
+        "tags" : [ "Advertisement Exclusions" ]
+      }
+    },
+    "/api/dot11/advertisements/exclusions/show/{exclusion_uuid}" : {
+      "get" : {
+        "description" : "Returns one exclusion with the number of recorded anomalies about its BSSID or fingerprint at the taps the calling user can access.",
+        "operationId" : "findAdvertisementExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get an advertisement exclusion",
+        "tags" : [ "Advertisement Exclusions" ]
       }
     },
     "/api/dot11/bandits/builtin" : {
@@ -9602,6 +10732,47 @@
         "tags" : [ "Monitoring" ]
       }
     },
+    "/api/dot11/monitoring/ssids/show/{ssid_uuid}/countries/show/{country_uuid}" : {
+      "delete" : {
+        "description" : "Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteMonitoredNetworkCountry",
+        "parameters" : [ {
+          "description" : "Monitored network UUID.",
+          "in" : "path",
+          "name" : "ssid_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Monitored country code UUID.",
+          "in" : "path",
+          "name" : "country_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Country code removed."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Monitored network not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "Remove an expected country code from a monitored network",
+        "tags" : [ "Monitoring" ]
+      }
+    },
     "/api/dot11/monitoring/ssids/show/{ssid_uuid}/securitysuites/show/{suite_uuid}" : {
       "delete" : {
         "description" : "Requires the dot11_monitoring_manage feature permission.",
@@ -9723,7 +10894,7 @@
             "format" : "uuid"
           }
         }, {
-          "description" : "Monitor type. One of UNEXPECTED_BSSID, UNEXPECTED_CHANNEL, UNEXPECTED_SECURITY_SUITES, UNEXPECTED_FINGERPRINT, UNEXPECTED_SIGNAL_TRACKS, DISCO_MONITOR, CHANNEL_SWITCH_MONITOR, MULTIPLE_CHANNELS, SIMILAR_SSIDS, RESTRICTED_SSID_SUBSTRINGS, CLIENT_MONITORING, CLIENT_EVENTING. Case insensitive.",
+          "description" : "Monitor type. One of UNEXPECTED_BSSID, UNEXPECTED_CHANNEL, UNEXPECTED_SECURITY_SUITES, UNEXPECTED_FINGERPRINT, UNEXPECTED_SIGNAL_TRACKS, DISCO_MONITOR, CHANNEL_SWITCH_MONITOR, MULTIPLE_CHANNELS, UNEXPECTED_COUNTRY, SIMILAR_SSIDS, RESTRICTED_SSID_SUBSTRINGS, CLIENT_MONITORING, CLIENT_EVENTING. Case insensitive.",
           "in" : "path",
           "name" : "alert",
           "required" : true,
@@ -10916,6 +12087,55 @@
         "tags" : [ "Monitoring" ]
       }
     },
+    "/api/dot11/monitoring/ssids/show/{uuid}/countries" : {
+      "post" : {
+        "description" : "Adds a country code that the access points of the monitored network send in their beacons and probe responses, in the case they send it in. NONE stands for frames without a country code and INVALID for frames whose country is not a code. With the unexpected country alert enabled, Nzyme alerts when the network is advertised with a value that is not listed. A network without expected country codes is not compared. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "createMonitoredNetworkCountry",
+        "parameters" : [ {
+          "description" : "Monitored network UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateDot11MonitoredCountryRequest"
+              }
+            }
+          },
+          "description" : "Country code to add.",
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Country code added."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Not two letters or digits, NONE or INVALID, already expected for this network, or the network has 32 expected country codes."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Monitored network not found or not accessible by the calling user."
+          }
+        },
+        "summary" : "Add an expected country code to a monitored network",
+        "tags" : [ "Monitoring" ]
+      }
+    },
     "/api/dot11/monitoring/ssids/show/{uuid}/disable" : {
       "put" : {
         "description" : "Disables monitoring of the network. The configuration is kept and can be enabled again later. Requires the dot11_monitoring_manage feature permission.",
@@ -10982,7 +12202,7 @@
     },
     "/api/dot11/monitoring/ssids/show/{uuid}/import/data" : {
       "get" : {
-        "description" : "Returns the BSSIDs, fingerprints, channels and security suites that taps the calling user can access observed for the SSID of the monitored network in the last 24 hours, each flagged with whether it is already part of the monitored configuration. Use it to prefill an import. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Returns the BSSIDs, fingerprints, channels, security suites and country codes that taps the calling user can access observed for the SSID of the monitored network in the last 24 hours, each flagged with whether it is already part of the monitored configuration. At most 32 country codes are returned, those that were reported most often. Use it to prefill an import. Requires the dot11_monitoring_manage feature permission.",
         "operationId" : "findMonitoredNetworkImportData",
         "parameters" : [ {
           "description" : "Monitored network UUID.",
@@ -11016,7 +12236,7 @@
         "tags" : [ "Monitoring" ]
       },
       "post" : {
-        "description" : "Adds the passed BSSIDs with their fingerprints, channels and security suites to the monitored network. Entries that are already monitored are skipped, nothing is removed. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Adds the passed BSSIDs with their fingerprints, channels, security suites and country codes to the monitored network. Entries that are already monitored are skipped, nothing is removed. A network holds at most 32 expected country codes. An import that would take it over that is refused as a whole. Requires the dot11_monitoring_manage feature permission.",
         "operationId" : "importMonitoredNetworkData",
         "parameters" : [ {
           "description" : "Monitored network UUID.",
@@ -11050,13 +12270,23 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "A BSSID is not a valid MAC address, a fingerprint does not have 64 characters, a frequency is not a WiFi channel, a security suite identifier is malformed or the request has more than 10,000 entries in total. Nothing was imported."
+            "description" : "A BSSID is not a valid MAC address, a fingerprint does not have 64 characters, a frequency is not a WiFi channel, a security suite identifier is malformed, a country code is not two letters or digits, NONE or INVALID, or the request has more than 10,000 entries in total. Nothing was imported."
           },
           "404" : {
             "content" : {
               "application/json" : { }
             },
             "description" : "Monitored network not found or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The network would have more than 32 expected country codes. Nothing was imported."
           }
         },
         "summary" : "Import observed data into a monitored network",
@@ -11679,7 +12909,7 @@
     },
     "/api/dot11/networks/bssids/show/{bssid}/ssids/show/{ssid}" : {
       "get" : {
-        "description" : "Returns declared channels, tap frequencies, frame and byte counts, security suites, fingerprints and connected clients of one SSID as advertised by one BSSID. Channels are ordered by the number of frames that declared them, most first. The signal strength per tap covers the last 15 minutes regardless of the time range.",
+        "description" : "Returns declared channels, tap frequencies, frame and byte counts, security suites, fingerprints and connected clients of one SSID as advertised by one BSSID. Channels are ordered by the number of frames that declared them, most first. Country codes are what the beacons and probe responses carried, with frame counts, most first: NONE stands for frames without a country code and INVALID for frames whose country is not a code. The signal strength per tap covers the last 15 minutes regardless of the time range.",
         "operationId" : "findDot11Ssid",
         "parameters" : [ {
           "description" : "BSSID MAC address.",
@@ -48966,6 +50196,482 @@
           }
         }
       },
+      "AdvertisementAnomaliesDeletedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deleted" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "AdvertisementAnomalyClientDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answered_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "answered_ssids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "client" : {
+            "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+          },
+          "connected_ssids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "connection_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "requested_ssid_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "requested_ssids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "rx_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "tx_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AdvertisementAnomalyClientListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "clients" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvertisementAnomalyClientDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AdvertisementAnomalyDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "anomaly_title" : {
+            "type" : "string"
+          },
+          "anomaly_type" : {
+            "type" : "string"
+          },
+          "beacon_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "bssid" : {
+            "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+          },
+          "bssid_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "bssid_limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "client_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "client_limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "detection_rule" : {
+            "type" : "string"
+          },
+          "dropped_ssid_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "exclusion" : {
+            "$ref" : "#/components/schemas/AdvertisementExclusionReferenceResponse"
+          },
+          "fingerprint_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fingerprints" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvertisementAnomalyFingerprintResponse"
+            }
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "is_active" : {
+            "type" : "boolean"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "peak" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "peak_limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "proberesp_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "requested_ssid_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "sample_ssids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "ssid_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ssid_limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tap_name" : {
+            "type" : "string"
+          },
+          "tap_uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "threshold" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "AdvertisementAnomalyFingerprintResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bssids" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "exclusion" : {
+            "$ref" : "#/components/schemas/AdvertisementExclusionReferenceResponse"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "networks" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AdvertisementAnomalyListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "anomalies" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvertisementAnomalyDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "types" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvertisementAnomalyTypeCountResponse"
+            }
+          }
+        }
+      },
+      "AdvertisementAnomalySsidDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "appeared_with_anomaly" : {
+            "type" : "boolean"
+          },
+          "beacon_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "bssid_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "bssids" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+            }
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "first_advertised" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "is_approved" : {
+            "type" : "boolean"
+          },
+          "is_monitored" : {
+            "type" : "boolean"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "monitored_network_uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "proberesp_frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "requested_by" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+            }
+          },
+          "requested_by_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "signal_strength_max" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "signal_strength_min" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ssid" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AdvertisementAnomalySsidListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ssids" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvertisementAnomalySsidDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AdvertisementAnomalyTypeCountResponse" : {
+        "type" : "object",
+        "properties" : {
+          "anomalies" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AdvertisementDetectionConfigurationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "alerts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationEntryResponse"
+            }
+          },
+          "detections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationEntryResponse"
+            }
+          }
+        }
+      },
+      "AdvertisementExclusionImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "applies_to" : {
+            "type" : "string"
+          },
+          "existing_exclusion" : {
+            "$ref" : "#/components/schemas/AdvertisementExclusionReferenceResponse"
+          },
+          "matching_anomalies" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "AdvertisementExclusionReferenceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "AdvertisementExclusionRequest" : {
+        "type" : "object",
+        "description" : "Body for creating, updating or previewing an advertisement exclusion. Exactly one of BSSID and fingerprint is required.",
+        "properties" : {
+          "bssid" : {
+            "type" : "string",
+            "description" : "BSSID like AA:BB:CC:DD:EE:FF that the Multiple SSIDs detection leaves out.",
+            "writeOnly" : true
+          },
+          "description" : {
+            "type" : "string",
+            "description" : "Optional description of why the exclusion exists.",
+            "writeOnly" : true
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "Whether the exclusion is active. Defaults to true.",
+            "writeOnly" : true
+          },
+          "fingerprint" : {
+            "type" : "string",
+            "description" : "Fingerprint, 64 hexadecimal characters, that the Beacon Swarm detection leaves out.",
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the exclusion. Required when creating or updating, ignored for previews.",
+            "writeOnly" : true
+          }
+        }
+      },
+      "AdvertisementExclusionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "applies_to" : {
+            "type" : "string"
+          },
+          "bssid" : {
+            "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "created_by_email" : {
+            "type" : "string"
+          },
+          "created_by_name" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "last_matched_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "match_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "matching_anomalies" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "AdvertisementExclusionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "exclusions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AdvertisementExclusionResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "AdvertisementHistogramResponse" : {
         "type" : "object",
         "properties" : {
@@ -53471,6 +55177,17 @@
           }
         }
       },
+      "CountryImportDataResponse" : {
+        "type" : "object",
+        "properties" : {
+          "country_code" : {
+            "type" : "string"
+          },
+          "exists" : {
+            "type" : "boolean"
+          }
+        }
+      },
       "CreateApiKeyRequest" : {
         "type" : "object",
         "description" : "Body for creating an API key.",
@@ -53593,6 +55310,18 @@
           }
         },
         "required" : [ "frequency" ]
+      },
+      "CreateDot11MonitoredCountryRequest" : {
+        "type" : "object",
+        "description" : "Body for adding an expected country code to a monitored WiFi network.",
+        "properties" : {
+          "country_code" : {
+            "type" : "string",
+            "description" : "Country code as the access points send it, two letters or digits like \"US\". NONE stands for frames without a country code, INVALID for frames whose country is not a code.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "country_code" ]
       },
       "CreateDot11MonitoredNetworkAllowedSimilarSSIDRequest" : {
         "type" : "object",
@@ -60073,7 +61802,7 @@
       },
       "ImportMonitoredNetworkDataRequest" : {
         "type" : "object",
-        "description" : "Body for importing BSSIDs, channels and security suites into a monitored WiFi network.",
+        "description" : "Body for importing BSSIDs, channels, security suites and country codes into a monitored WiFi network.",
         "properties" : {
           "bssids" : {
             "type" : "array",
@@ -60090,6 +61819,15 @@
               "type" : "integer",
               "format" : "int64",
               "description" : "Expected channel frequencies in MHz."
+            },
+            "writeOnly" : true
+          },
+          "country_codes" : {
+            "type" : "array",
+            "description" : "Expected country codes as the access points send them, like \"US\". NONE stands for frames without a country code, INVALID for frames whose country is not a code.",
+            "items" : {
+              "type" : "string",
+              "description" : "Expected country codes as the access points send them, like \"US\". NONE stands for frames without a country code, INVALID for frames whose country is not a code."
             },
             "writeOnly" : true
           },
@@ -61579,6 +63317,18 @@
           }
         }
       },
+      "MonitoredCountryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "country_code" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "MonitoredFingerprintResponse" : {
         "type" : "object",
         "properties" : {
@@ -61625,6 +63375,12 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/ChannelImportDataResponse"
+            }
+          },
+          "country_codes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CountryImportDataResponse"
             }
           },
           "security_suites" : {
@@ -61712,6 +63468,12 @@
               "$ref" : "#/components/schemas/MonitoredChannelResponse"
             }
           },
+          "countries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MonitoredCountryResponse"
+            }
+          },
           "created_at" : {
             "type" : "string",
             "format" : "date-time"
@@ -61738,6 +63500,9 @@
             "type" : "boolean"
           },
           "enabled_unexpected_channel" : {
+            "type" : "boolean"
+          },
+          "enabled_unexpected_country" : {
             "type" : "boolean"
           },
           "enabled_unexpected_fingerprint" : {
@@ -61803,6 +63568,9 @@
             "type" : "boolean"
           },
           "status_unexpected_channel" : {
+            "type" : "boolean"
+          },
+          "status_unexpected_country" : {
             "type" : "boolean"
           },
           "status_unexpected_fingerprint" : {
@@ -64831,6 +66599,18 @@
           }
         }
       },
+      "SSIDCountryCodeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "country_code" : {
+            "type" : "string"
+          },
+          "frames" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "SSIDDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -64848,6 +66628,12 @@
             "items" : {
               "type" : "integer",
               "format" : "int32"
+            }
+          },
+          "country_codes" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SSIDCountryCodeResponse"
             }
           },
           "fingerprints" : {
@@ -70758,7 +72544,7 @@
     "tags" : [ "Alerts", "Monitors", "Timelines", "Events", "Event Actions" ]
   }, {
     "name" : "WiFi",
-    "tags" : [ "Networks", "Clients", "Disconnection Monitoring", "Disconnection Anomalies", "Channel Switch Announcements", "Monitoring", "Bandits", "Trilateration" ]
+    "tags" : [ "Networks", "Clients", "Advertisement Anomalies", "Advertisement Exclusions", "Disconnection Monitoring", "Disconnection Anomalies", "Channel Switch Announcements", "Monitoring", "Bandits", "Trilateration" ]
   }, {
     "name" : "Ethernet: Network",
     "tags" : [ "Topology", "Segmentation", "L4", "IP Addresses", "ICMP" ]

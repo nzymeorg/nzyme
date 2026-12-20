@@ -8,6 +8,7 @@ import usePageTitle from "../../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 import DnsTunnelsService from "../../../../../services/ethernet/DnsTunnelsService";
 import {UserContext} from "../../../../../App";
 import {userHasPermission} from "../../../../../util/Tools";
@@ -124,10 +125,11 @@ export default function DnsTunnelExclusionDetailsPage() {
         </div>
 
         <div className="col-6 text-end">
-          <Link to={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.INDEX} className="btn btn-secondary me-1">Back</Link>
-          {canEdit ?
-            <Link to={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.EDIT(exclusion.uuid)} className="btn btn-primary">Edit</Link>
-            : null}
+          <PageActions back={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.INDEX}>
+            {canEdit ?
+              <PageAction to={ApiRoutes.ETHERNET.DNS.TUNNELS.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              : null}
+          </PageActions>
         </div>
       </div>
 

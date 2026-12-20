@@ -14,6 +14,7 @@ import DnsTunnelsTable from "./DnsTunnelsTable";
 import ActiveSpoofingFindingsHistogram from "../../spoofing/ActiveSpoofingFindingsHistogram";
 import {Presets} from "../../../shared/timerange/TimeRange";
 import {isBehindLastPage} from "../../segmentation/SegmentationBulkActions";
+import PageActions from "../../../shared/PageActions";
 
 const dnsTunnelsService = new DnsTunnelsService();
 
@@ -85,7 +86,7 @@ export default function DnsTunnelsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-dns-tunnels" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-dns-tunnels" /></span>
         </div>
       </div>
 

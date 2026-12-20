@@ -8,6 +8,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import DDTimestamp from "../../../misc/DDTimestamp";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import SegmentationService from "../../../../services/ethernet/SegmentationService";
 import TapsService from "../../../../services/TapsService";
 import {UserContext} from "../../../../App";
@@ -105,17 +106,18 @@ export default function SegmentDetailsPage() {
         </div>
 
         <div className="col-6 text-end">
-          {canEdit ?
-            <React.Fragment>
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete}
-                 title={"Its addresses show up as " + (external ? "Internet" : "Unassigned") + " afterwards."}>
-                Delete {title}
-              </a>
-              <Link to={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.EDIT(segment.uuid)} className="btn btn-primary me-1">
-                Edit
-              </Link>
-            </React.Fragment> : null}
-          <Link to={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.INDEX} className="btn btn-secondary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.INDEX}>
+            {canEdit ?
+              <React.Fragment>
+                <PageAction onClick={onDelete}
+                            danger={true}
+                            title={"Its addresses show up as " + (external ? "Internet" : "Unassigned")
+                                + " afterwards."}>
+                  Delete {title}
+                </PageAction>
+                <PageAction to={ApiRoutes.ETHERNET.SEGMENTATION.SEGMENTS.EDIT(segment.uuid)}>Edit</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

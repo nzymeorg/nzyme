@@ -6,6 +6,7 @@ import Routes from "../../../../../util/ApiRoutes";
 import OrganizationForm from "./OrganizationForm";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -59,8 +60,7 @@ function EditOrganizationPage() {
 
           <div className="col-3">
             <span className="float-end">
-              <Link className="btn btn-secondary"
-                 to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.DETAILS(organization.id)}>Back</Link>{' '}
+              <PageActions back={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.DETAILS(organization.id)} />
             </span>
           </div>
 

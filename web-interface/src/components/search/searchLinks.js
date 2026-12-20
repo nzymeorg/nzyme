@@ -69,6 +69,7 @@ export function resolveSearchLink(link, timeRange = null) {
     case "CONTEXT_NETWORK": return ApiRoutes.CONTEXT.NETWORKS.SHOW(p.uuid);
     case "DOT11_MONITORED_PROBE_REQUESTS": return ApiRoutes.DOT11.MONITORING.PROBE_REQUESTS.INDEX;
     case "DOT11_BANDIT": return ApiRoutes.DOT11.MONITORING.BANDITS.CUSTOM_DETAILS(p.uuid);
+    case "DOT11_ADVERTISEMENT_EXCLUSION": return ApiRoutes.DOT11.NETWORKS.BSSIDS.EXCLUSIONS.DETAILS(p.uuid);
     case "DOT11_BSSIDS_OF_SSID":
       return filteredPath(ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX, {advertised_ssid: p.ssid}, timeRange);
     case "DOT11_CLIENTS_PROBING":

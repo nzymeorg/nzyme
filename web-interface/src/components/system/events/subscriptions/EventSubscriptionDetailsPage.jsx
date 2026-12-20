@@ -7,6 +7,7 @@ import EventSubscriptionsTable from "../shared/subscriptions/EventSubscriptionsT
 import EventSubscriptionActionSelector from "../shared/subscriptions/EventSubscriptionActionSelector";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const eventActionsService = new EventActionsService();
 
@@ -68,9 +69,7 @@ function EventSubscriptionDetailsPage() {
 
           <div className="col-3">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={ApiRoutes.SYSTEM.EVENTS.INDEX}>
-                Back
-              </Link>
+              <PageActions back={ApiRoutes.SYSTEM.EVENTS.INDEX} />
             </span>
           </div>
         </div>

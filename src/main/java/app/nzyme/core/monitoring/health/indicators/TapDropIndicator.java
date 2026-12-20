@@ -21,6 +21,11 @@ public class TapDropIndicator extends Indicator {
     }
 
     @Override
+    protected int settleMinutes() {
+        return TapOfflineIndicator.OFFLINE_AFTER_MINUTES;
+    }
+
+    @Override
     protected IndicatorStatus doRun() {
         List<UUID> taps = tapManager.findAllTapsOfAllUsers().stream().map(Tap::uuid).toList();
 

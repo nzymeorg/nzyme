@@ -3,6 +3,7 @@ import usePageTitle from "../../../../../util/UsePageTitle";
 import {Link, useParams} from "react-router-dom";
 import ApiRoutes from "../../../../../util/ApiRoutes";
 import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
+import PageActions from "../../../../shared/PageActions";
 import {TapContext} from "../../../../../App";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
 import {disableTapSelector, enableTapSelector} from "../../../../misc/TapSelector";
@@ -207,10 +208,8 @@ export default function STUNConnectionDetailsPage() {
             </ol>
           </nav>
         </div>
-        <div className="col-2">
-          <Link to={ApiRoutes.ETHERNET.NAT.TRAVERSAL.STUN_CONNECTIONS.INDEX} className="btn btn-primary float-end">
-            Back
-          </Link>
+        <div className="col-2 text-end">
+          <PageActions back={ApiRoutes.ETHERNET.NAT.TRAVERSAL.STUN_CONNECTIONS.INDEX} />
         </div>
       </div>
 

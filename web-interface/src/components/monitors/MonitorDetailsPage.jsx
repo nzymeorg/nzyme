@@ -7,6 +7,7 @@ import MonitorsService from "../../services/MonitorsService";
 import useSelectedTenant from "../system/tenantselector/useSelectedTenant";
 import LocationLink from "../shared/locations/LocationLink";
 import CardTitleWithControls from "../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../shared/PageActions";
 import MonitorStatusIndicator from "./shared/MonitorStatusIndicator";
 import MonitorType from "./shared/MonitorType";
 import numeral from "numeral";
@@ -135,10 +136,11 @@ export default function MonitorDetailsPage() {
 
         <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={backLink()}>Back</Link>{' '}
-              <Link className="btn btn-secondary" to={monitorTypeToSearchLink(monitor)}>Replay</Link>{' '}
-              <a className="btn btn-danger" href="#" onClick={onDelete}>Delete</a>{' '}
-              <Link className="btn btn-primary" to={ApiRoutes.ALERTS.MONITORS.EDIT(monitor.uuid)}>Edit</Link>
+              <PageActions back={backLink()}>
+                <PageAction to={monitorTypeToSearchLink(monitor)}>Replay</PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete</PageAction>
+                <PageAction to={ApiRoutes.ALERTS.MONITORS.EDIT(monitor.uuid)}>Edit</PageAction>
+              </PageActions>
             </span>
         </div>
       </div>

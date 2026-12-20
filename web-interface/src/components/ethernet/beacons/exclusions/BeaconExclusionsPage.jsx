@@ -13,6 +13,7 @@ import {BEACON_EXCLUSIONS_FILTER_FIELDS} from "./BeaconExclusionsFilterFields";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
 import BeaconExclusionsTable from "./BeaconExclusionsTable";
+import PageActions from "../../../shared/PageActions";
 
 const beaconsService = new BeaconsService();
 
@@ -66,7 +67,7 @@ export default function BeaconExclusionsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-beacons-exclusions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-beacons-exclusions" /></span>
         </div>
       </div>
 

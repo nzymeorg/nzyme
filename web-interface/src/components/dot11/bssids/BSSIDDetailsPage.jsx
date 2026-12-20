@@ -14,6 +14,8 @@ import DiscoHistogram from "../disco/DiscoHistogram";
 import ChannelSwitchAnnouncements from "../channelswitches/ChannelSwitchAnnouncements";
 import DiscoAnomalies from "../disco/anomalies/DiscoAnomalies";
 import {discoAnomaliesLink} from "../disco/signal/DiscoSignalLinks";
+import AdvertisementAnomalies from "./anomalies/AdvertisementAnomalies";
+import {advertisementAnomaliesLink} from "./anomalies/AdvertisementAnomalyLinks";
 import {disableTapSelector, enableTapSelector} from "../../misc/TapSelector";
 import Dot11MacAddress from "../../shared/context/macs/Dot11MacAddress";
 import MacAddressContextLine from "../../shared/context/macs/details/MacAddressContextLine";
@@ -55,6 +57,7 @@ function BSSIDDetailsPage() {
   const [discoPairsTimeRange, setDiscoPairsTimeRange] = useState(Presets.RELATIVE_HOURS_24);
   const [channelSwitchesTimeRange, setChannelSwitchesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "channel_switches");
   const [discoAnomaliesTimeRange, setDiscoAnomaliesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "disco_anomalies");
+  const [advertisementAnomaliesTimeRange, setAdvertisementAnomaliesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "advertisement_anomalies");
 
   const [waterfallFrequency, setWaterfallFrequency] = useState(0);
 
@@ -161,7 +164,7 @@ function BSSIDDetailsPage() {
             <nav aria-label="breadcrumb">
               <ol className="breadcrumb">
                 <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.OVERVIEW}>WiFi</Link></li>
-                <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>Access Points</Link></li>
+                <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>BSSIDs</Link></li>
                 <li className="breadcrumb-item">{bssid.summary.bssid.address}</li>
                 <li className="breadcrumb-item active" aria-current="page">Details</li>
               </ol>
@@ -188,7 +191,7 @@ function BSSIDDetailsPage() {
           <div className="col-md-6">
             <div className="card">
               <div className="card-body">
-                <CardTitleWithControls title="Access Point Information"
+                <CardTitleWithControls title="BSSID Information"
                                        fixedAppliedTimeRange={Presets.ALL_TIME} />
 
                 <dl className="mb-0">
@@ -257,7 +260,7 @@ function BSSIDDetailsPage() {
                 <p className="text-muted">
                   {hasSsids
                       ? "BSSIDs with a neighboring address that advertise no SSID are likely hidden networks of the same device."
-                      : "Other BSSIDs with a neighboring address are likely virtual access points of the same device."}
+                      : "Other BSSIDs with a neighboring address are likely sent by the same device."}
                   {" "}An address is chosen by its sender, so this is a hint and no proof.
                 </p>
 
@@ -397,8 +400,8 @@ function BSSIDDetailsPage() {
 
                     <p className="text-muted">
                       Please note that recording clients generally demands closer proximity, as
-                      well as more precise matching of transmission-related parameters compared to recording access
-                      points. Additionally, many modern devices will randomize their MAC addresses and hide vendor
+                      well as more precise matching of transmission-related parameters compared to recording
+                      BSSIDs. Additionally, many modern devices will randomize their MAC addresses and hide vendor
                       information.
                     </p>
 
@@ -443,7 +446,7 @@ function BSSIDDetailsPage() {
                                  highlightValue={bssid.summary.bssid.address} />
 
                 <p className="mb-0 mt-3 text-muted">
-                  The MAC address of this access point is <span className="highlighted">highlighted.</span>
+                  The address of this BSSID is <span className="highlighted">highlighted.</span>
                 </p>
               </div>
             </div>
@@ -485,6 +488,25 @@ function BSSIDDetailsPage() {
                 <DiscoAnomalies filters={macFilter("bssid", bssid.summary.bssid.address)}
                                 timeRange={discoAnomaliesTimeRange}
                                 perPage={10} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-12">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Advertisement Anomalies"
+                                       urlKey="advertisement_anomalies"
+                                       timeRange={advertisementAnomaliesTimeRange}
+                                       setTimeRange={setAdvertisementAnomaliesTimeRange}
+                                       internalLink={advertisementAnomaliesLink(bssid.summary.bssid.address, null,
+                                           advertisementAnomaliesTimeRange)} />
+
+                <AdvertisementAnomalies bssids={[bssid.summary.bssid.address]}
+                                        timeRange={advertisementAnomaliesTimeRange}
+                                        perPage={10} />
               </div>
             </div>
           </div>

@@ -7,6 +7,7 @@ import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import ApiRoutes from "../../../util/ApiRoutes";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import usePageTitle from "../../../util/UsePageTitle";
 import {Presets} from "../../shared/timerange/TimeRange";
 import {UserContext} from "../../../App";
@@ -153,16 +154,16 @@ export default function BeaconDetailsPage() {
         </div>
 
         <div className="col-4 text-end">
-          {canEdit ?
-            <React.Fragment>
-              <Link to={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.CREATE + "?beacon=" + beacon.uuid}
-                 className="btn btn-secondary me-1"
-                 title="Create an exclusion so this destination never shows up as a beacon again">
-                Exclude
-              </Link>
-              <a href="#" className="btn btn-danger me-1" onClick={onDelete}>Delete Beacon</a>
-            </React.Fragment> : null}
-          <Link to={ApiRoutes.ETHERNET.BEACONS.INDEX} className="btn btn-primary">Back to Beacons</Link>
+          <PageActions back={ApiRoutes.ETHERNET.BEACONS.INDEX}>
+            {canEdit ?
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.CREATE + "?beacon=" + beacon.uuid}
+                            title="Create an exclusion so this destination never shows up as a beacon again">
+                  Exclude
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Beacon</PageAction>
+              </React.Fragment> : null}
+          </PageActions>
         </div>
       </div>
 

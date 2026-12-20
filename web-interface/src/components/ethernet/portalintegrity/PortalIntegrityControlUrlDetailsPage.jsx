@@ -8,6 +8,7 @@ import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import PortalIntegrityService from "../../../services/ethernet/PortalIntegrityService";
 import ApiRoutes from "../../../util/ApiRoutes";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../shared/PageActions";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import {Presets} from "../../shared/timerange/TimeRange";
 import {useUrlTimeRange} from "../../shared/timerange/TimeRangeSelector";
@@ -296,13 +297,12 @@ export default function PortalIntegrityControlUrlDetailsPage() {
           </nav>
         </div>
         <div className="col-4 text-end">
-          {canManage ?
-            <a href="#" className={"btn btn-danger me-1" + (forgetting ? " disabled" : "")} onClick={onForget}>
-              Forget Control URL
-            </a> : null}
-          <Link to={ApiRoutes.ETHERNET.PORTAL_INTEGRITY.INDEX} className="btn btn-primary">
-            Back
-          </Link>
+          <PageActions back={ApiRoutes.ETHERNET.PORTAL_INTEGRITY.INDEX}>
+            {canManage ?
+              <PageAction onClick={onForget} danger={true} disabled={forgetting}>
+                Forget Control URL
+              </PageAction> : null}
+          </PageActions>
         </div>
       </div>
 

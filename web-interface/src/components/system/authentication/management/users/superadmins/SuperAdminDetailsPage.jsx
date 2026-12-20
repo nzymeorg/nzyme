@@ -8,6 +8,7 @@ import {toast} from "react-toastify";
 import LastUserActivity from "../shared/LastUserActivity";
 import LoginThrottleWarning from "../shared/LoginThrottleWarning";
 import usePageTitle from "../../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -111,12 +112,9 @@ function SuperAdminDetailsPage() {
 
           <div className="col-md-3">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX}>
-                Back
-              </Link>{' '}
-              <Link className="btn btn-primary" to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.SUPERADMINS.EDIT(user.id)}>
-                Edit User
-              </Link>
+              <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX}>
+                <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.SUPERADMINS.EDIT(user.id)}>Edit User</PageAction>
+              </PageActions>
             </span>
           </div>
         </div>

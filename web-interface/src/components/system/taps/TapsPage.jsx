@@ -1,10 +1,10 @@
-import {Link} from "react-router-dom";
 import React, { useEffect, useState } from 'react'
 import TapsService from '../../../services/TapsService'
 import TapsTable from './TapsTable'
 import ApiRoutes from "../../../util/ApiRoutes";
 import useSelectedTenant from "../tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../shared/PageActions";
 
 const tapsService = new TapsService()
 
@@ -26,11 +26,12 @@ function TapsPage () {
         <div className="col-md-10">
           <h1>Taps</h1>
         </div>
-        <div className="col-md-2">
-          <Link to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.CREATE(organizationId, tenantId)}
-             className="btn btn-primary float-end">
-            Add Tap
-          </Link>
+        <div className="col-md-2 text-end">
+          <PageActions>
+            <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.CREATE(organizationId, tenantId)}>
+              Add Tap
+            </PageAction>
+          </PageActions>
         </div>
       </div>
 

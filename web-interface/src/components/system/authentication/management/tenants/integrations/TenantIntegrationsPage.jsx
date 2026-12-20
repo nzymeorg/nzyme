@@ -7,6 +7,7 @@ import SectionMenuBar from "../../../../../shared/SectionMenuBar";
 import {TENANT_MENU_ITEMS} from "../TenantMenuItems";
 import AuthenticationManagementService from "../../../../../../services/AuthenticationManagementService";
 import usePageTitle from "../../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -58,10 +59,11 @@ export default function TenantIntegrationsPage() {
 
         <div className="col-md-3">
             <span className="float-end">
-              <Link className="btn btn-primary"
-                 to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.EDIT(organization.id, tenant.id)}>
-                Edit Tenant
-              </Link>
+              <PageActions>
+                <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.EDIT(organization.id, tenant.id)}>
+                  Edit Tenant
+                </PageAction>
+              </PageActions>
             </span>
         </div>
       </div>

@@ -182,6 +182,36 @@ public class Dot11Search {
                 ));
             }
 
+            SearchConditions exclusions = new SearchConditions(term)
+                    .uuid("e.uuid")
+                    .mac("e.bssid")
+                    .custom("e.fingerprint = :s_lower", SearchTerm.Kind.HASH);
+            if (!term.isIdentifier()) {
+                exclusions.contains("e.name", "e.description");
+            }
+
+            if (!exclusions.isEmpty()) {
+                for (Map<String, Object> row : rows(handle, "SELECT e.uuid, e.name, e.enabled, e.bssid, "
+                        + "e.fingerprint, e.updated_at FROM dot11_advertisement_exclusions e "
+                        + "WHERE e.organization_id = :organization_id AND e.tenant_id = :tenant_id "
+                        + "AND " + exclusions.sql() + " "
+                        + "ORDER BY " + bestFirst("e.name") + ", e.name ASC, e.uuid ASC LIMIT :cap", exclusions, request)) {
+                    hits.add(hit(
+                            "EXCLUSION",
+                            text(row, "name"),
+                            "Advertisement anomaly exclusion",
+                            facts(term)
+                                    .add("Matches", row.get("bssid") != null ? row.get("bssid") : row.get("fingerprint"))
+                                    .add("State", bool(row, "enabled") ? "Enabled" : "Disabled")
+                                    .build(),
+                            time(row, "updated_at"),
+                            score(term, text(row, "name"), text(row, "uuid"), text(row, "bssid"),
+                                    text(row, "fingerprint")),
+                            link("DOT11_ADVERTISEMENT_EXCLUSION", "uuid", text(row, "uuid"))
+                    ));
+                }
+            }
+
             return merged(hits, request);
         }
 
@@ -196,7 +226,7 @@ public class Dot11Search {
 
         @Override
         public String title() {
-            return "Access Points";
+            return "BSSIDs";
         }
 
         @Override
@@ -228,7 +258,7 @@ public class Dot11Search {
                     + "AND " + conditions.sql() + " "
                     + "GROUP BY b.bssid ORDER BY last_seen DESC, b.bssid ASC LIMIT :limit OFFSET :offset";
 
-            // Over all data, only the newest row of the address is read. An access point has one per minute.
+            // Over all data, only the newest row of the address is read. A BSSID has one per minute.
             if (term.is(SearchTerm.Kind.MAC) && request.window() == null) {
                 sql = "SELECT b.bssid, b.created_at AS last_seen, b.id AS latest_id, b.oui FROM dot11_bssids b "
                         + "WHERE b.bssid = :s_mac AND b.tap_uuid IN (<taps>) "
@@ -260,7 +290,7 @@ public class Dot11Search {
                 hits.add(hit(
                         "DOT11_BSSID",
                         bssid,
-                        advertised == null ? "Access point" : "Access point of " + advertised,
+                        advertised == null ? "BSSID" : "BSSID of " + advertised,
                         facts(term).add("Vendor", row.get("oui")).build(),
                         time(row, "last_seen"),
                         term.is(SearchTerm.Kind.HASH) ? SCORE_EXACT : score(term, bssid),
@@ -315,7 +345,7 @@ public class Dot11Search {
                 hits.add(hit(
                         "DOT11_SSID",
                         ssid,
-                        "Advertised by " + count(number(row, "bssids"), "access point", "access points"),
+                        "Advertised by " + count(number(row, "bssids"), "BSSID", "BSSIDs"),
                         facts(term).build(),
                         time(row, "last_seen"),
                         score(term, ssid),

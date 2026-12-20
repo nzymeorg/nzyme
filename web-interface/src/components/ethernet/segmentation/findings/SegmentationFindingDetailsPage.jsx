@@ -7,6 +7,7 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import DDTimestamp from "../../../misc/DDTimestamp";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import Filters from "../../../shared/filtering/Filters";
 import usePageTitle from "../../../../util/UsePageTitle";
 import {UserContext} from "../../../../App";
@@ -178,14 +179,12 @@ export default function SegmentationFindingDetailsPage() {
         </div>
 
         <div className="col-4 text-end">
-          {canEdit ?
-            <a href="#" className="btn btn-danger me-1" onClick={onDismiss}
-               title={"Deletes the finding. " + DISMISS_NOTE}>
-              Dismiss
-            </a> : null}
-          <Link to={ApiRoutes.ETHERNET.SEGMENTATION.FINDINGS.INDEX} className="btn btn-primary">
-            Back to Findings
-          </Link>
+          <PageActions back={ApiRoutes.ETHERNET.SEGMENTATION.FINDINGS.INDEX}>
+            {canEdit ?
+              <PageAction onClick={onDismiss} danger={true} title={"Deletes the finding. " + DISMISS_NOTE}>
+                Dismiss
+              </PageAction> : null}
+          </PageActions>
         </div>
       </div>
 

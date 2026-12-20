@@ -6,6 +6,7 @@ import {toast} from "react-toastify";
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
 import TenantForm from "./TenantForm";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions from "../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 
@@ -64,11 +65,8 @@ function CreateTenantPage() {
             </nav>
           </div>
 
-          <div className="col-2">
-            <Link className="btn btn-secondary float-end"
-               to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.TENANTS_PAGE(organization.id)}>
-              Back
-            </Link>
+          <div className="col-2 text-end">
+            <PageActions back={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.TENANTS_PAGE(organization.id)} />
           </div>
 
           <div className="col-12">

@@ -6,6 +6,7 @@ import EventActionsService from "../../../../../../../services/EventActionsServi
 import ApiRoutes from "../../../../../../../util/ApiRoutes";
 import EditActionProxy from "../../../../../events/shared/forms/EditActionProxy";
 import usePageTitle from "../../../../../../../util/UsePageTitle";
+import PageActions from "../../../../../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 const eventActionsService = new EventActionsService();
@@ -65,11 +66,9 @@ function EditOrganizationActionPage() {
             </nav>
           </div>
 
-          <div className="col-md-2">
-            <Link className="btn btn-primary float-end"
-               to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS.ACTIONS.DETAILS(organization.id, action.id)}>
-              Back
-            </Link>
+          <div className="col-md-2 text-end">
+            <PageActions
+                back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EVENTS.ACTIONS.DETAILS(organization.id, action.id)} />
           </div>
 
           <div className="col-md-12">

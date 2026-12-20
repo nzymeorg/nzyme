@@ -17,11 +17,15 @@ public abstract class MonitoredNetworkImportDataResponse {
     @JsonProperty("security_suites")
     public abstract List<SecuritySuiteImportDataResponse> securitySuites();
 
-    public static MonitoredNetworkImportDataResponse create(List<BSSIDImportDataResponse> bssids, List<ChannelImportDataResponse> channels, List<SecuritySuiteImportDataResponse> securitySuites) {
+    @JsonProperty("country_codes")
+    public abstract List<CountryImportDataResponse> countryCodes();
+
+    public static MonitoredNetworkImportDataResponse create(List<BSSIDImportDataResponse> bssids, List<ChannelImportDataResponse> channels, List<SecuritySuiteImportDataResponse> securitySuites, List<CountryImportDataResponse> countryCodes) {
         return builder()
                 .bssids(bssids)
                 .channels(channels)
                 .securitySuites(securitySuites)
+                .countryCodes(countryCodes)
                 .build();
     }
 
@@ -36,6 +40,8 @@ public abstract class MonitoredNetworkImportDataResponse {
         public abstract Builder channels(List<ChannelImportDataResponse> channels);
 
         public abstract Builder securitySuites(List<SecuritySuiteImportDataResponse> securitySuites);
+
+        public abstract Builder countryCodes(List<CountryImportDataResponse> countryCodes);
 
         public abstract MonitoredNetworkImportDataResponse build();
     }

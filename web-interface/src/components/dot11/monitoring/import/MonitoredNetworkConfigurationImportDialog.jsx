@@ -4,8 +4,11 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import Dot11MacAddress from "../../../shared/context/macs/Dot11MacAddress";
 
 import numeral from "numeral";
+import {countryCodeToName, MAX_COUNTRY_CODES_OF_NETWORK} from "../CountryCodes";
 
 const dot11Service = new Dot11Service();
+
+const countryCodes = (importData) => importData.country_codes ? importData.country_codes : [];
 
 function MonitoredNetworkConfigurationImportDialog(props) {
 
@@ -18,10 +21,25 @@ function MonitoredNetworkConfigurationImportDialog(props) {
   const [selectedBSSIDs, setSelectedBSSIDs] = useState([]);
   const [selectedChannels, setSelectedChannels] = useState([]);
   const [selectedSecSuites, setSelectedSecSuites] = useState([]);
+  const [selectedCountryCodes, setSelectedCountryCodes] = useState([]);
+
+  const [network, setNetwork] = useState(null);
+  const [submitError, setSubmitError] = useState(null);
 
   useEffect(() => {
-    if (previewImport) {
-      dot11Service.getMonitoredNetworkImportData(uuid, setImportData)
+    if (!previewImport) {
+      return;
+    }
+
+    let active = true;
+
+    dot11Service.getMonitoredNetworkImportData(uuid, (data) => active && setImportData(data));
+
+    // Without the network, the node alone says if the selected country codes fit.
+    dot11Service.findMonitoredSSID(uuid, (loaded) => active && setNetwork(loaded), () => {}, () => {});
+
+    return () => {
+      active = false;
     }
   }, [uuid, previewImport]);
 
@@ -44,11 +62,30 @@ function MonitoredNetworkConfigurationImportDialog(props) {
           setSelectedSecSuites(prev => [...prev, ss.security_suite]);
         }
       });
+
+      countryCodes(importData).forEach((country) => {
+        if (!country.exists) {
+          setSelectedCountryCodes(prev => [...prev, country.country_code]);
+        }
+      });
     }
   }, [importData]);
 
+  const newCountryCodes = () => {
+    return countryCodes(importData).filter((c) => !c.exists && selectedCountryCodes.includes(c.country_code)).length;
+  }
+
+  const countryCodesLeft = () => {
+    return network && network.countries ? MAX_COUNTRY_CODES_OF_NETWORK - network.countries.length : null;
+  }
+
+  const tooManyCountryCodes = () => {
+    return countryCodesLeft() !== null && newCountryCodes() > countryCodesLeft();
+  }
+
   const formReady = () => {
-    return selectedBSSIDs.length > 0 || selectedChannels.length > 0 || selectedSecSuites.length > 0
+    return (selectedBSSIDs.length > 0 || selectedChannels.length > 0 || selectedSecSuites.length > 0
+        || selectedCountryCodes.length > 0) && !tooManyCountryCodes()
   }
 
   const submit = () => {
@@ -74,7 +111,13 @@ function MonitoredNetworkConfigurationImportDialog(props) {
       });
     });
 
-    dot11Service.writeMonitoredNetworkImportData(uuid, bssidsData, selectedChannels, selectedSecSuites, onSubmit);
+    setSubmitError(null);
+    dot11Service.writeMonitoredNetworkImportData(
+        uuid, bssidsData, selectedChannels, selectedSecSuites, selectedCountryCodes, onSubmit, (error) => {
+          setSubmitError(error.response && error.response.status === 422 && error.response.data
+              && error.response.data.message ? error.response.data.message : "The import failed.");
+        }
+    );
   }
 
   const currentlyMonitored = (state) => {
@@ -95,6 +138,14 @@ function MonitoredNetworkConfigurationImportDialog(props) {
 
   const secSuiteIsSelected = (ss) => {
     return selectedSecSuites.includes(ss);
+  }
+
+  const onCountryCodeSelection = (countryCode) => {
+    if (selectedCountryCodes.includes(countryCode)) {
+      setSelectedCountryCodes(selectedCountryCodes.filter(c => c !== countryCode));
+    } else {
+      setSelectedCountryCodes(prev => [...prev, countryCode]);
+    }
   }
 
   const onBSSIDSelection = (bssid) => {
@@ -141,6 +192,9 @@ function MonitoredNetworkConfigurationImportDialog(props) {
           setSelectedSecSuites(prev => [...prev, iss.security_suite])
         })
         break;
+      case "countrycodes":
+        setSelectedCountryCodes(countryCodes(importData).map((country) => country.country_code));
+        break;
     }
   }
 
@@ -154,6 +208,9 @@ function MonitoredNetworkConfigurationImportDialog(props) {
         break;
       case "secsuites":
         setSelectedSecSuites([]);
+        break;
+      case "countrycodes":
+        setSelectedCountryCodes([]);
         break;
     }
   }
@@ -307,6 +364,53 @@ function MonitoredNetworkConfigurationImportDialog(props) {
         <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => unselectAll("secsuites")}>
           Unselect All Security Suites
         </button>
+
+        <h4 className="mt-4">Country Codes</h4>
+
+        <table className="table table-sm table-hover table-striped">
+          <thead>
+          <tr>
+            <th style={{width: 55}}>Import</th>
+            <th style={{width: 145}}>Currently Monitored</th>
+            <th>Country Code</th>
+          </tr>
+          </thead>
+          <tbody>
+          {countryCodes(importData).map((country) => {
+            return (
+                <tr key={country.country_code}>
+                  <td style={{textAlign: "center"}}>
+                    <input className="form-check-input"
+                           type="checkbox"
+                           checked={selectedCountryCodes.includes(country.country_code)}
+                           onChange={() => onCountryCodeSelection(country.country_code)}/>
+                  </td>
+                  <td>{currentlyMonitored(country.exists)}</td>
+                  <td>{countryCodeToName(country.country_code)}</td>
+                </tr>
+            )
+          })}
+          </tbody>
+        </table>
+
+        {noDataWarning(countryCodes(importData))}
+
+        {tooManyCountryCodes() ?
+            <div className="alert alert-warning">
+              A network has at most {MAX_COUNTRY_CODES_OF_NETWORK} expected country codes.{" "}
+              {countryCodesLeft() > 0 ?
+                  "This network can take " + countryCodesLeft() + " more."
+                  : "This network can take no more."}
+            </div> : null}
+
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => selectAll("countrycodes")}>
+          Select All Country Codes
+        </button>{' '}
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => unselectAll("countrycodes")}>
+          Unselect All Country Codes
+        </button>
+
+        {submitError ? <div className="alert alert-danger mt-4 mb-0">{submitError}</div> : null}
 
         <div className="mt-4">
           <button type="button" className="btn btn-primary" onClick={submit} disabled={!formReady()}>

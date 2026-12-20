@@ -7,6 +7,7 @@ import LoadingSpinner from "../../misc/LoadingSpinner";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LocationsService from "../../../services/LocationsService";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
 import {askBeforeLeaving} from "../../../util/UnsavedChanges";
@@ -473,7 +474,7 @@ export default function BuildingPage() {
         </div>
         <div className="col-md-3">
           <span className="float-end">
-            <Link className="btn btn-secondary" to={ApiRoutes.LOCATIONS.DETAILS(location.id)}>Back</Link>
+            <PageActions back={ApiRoutes.LOCATIONS.DETAILS(location.id)} />
           </span>
         </div>
       </div>

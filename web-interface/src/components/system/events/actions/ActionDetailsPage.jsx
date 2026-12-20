@@ -9,6 +9,7 @@ import ApiRoutes from "../../../../util/ApiRoutes";
 import SystemSubscriptionsOfActionTable from "../shared/subscriptions/SystemSubscriptionsOfActionTable";
 import DetectionSubscriptionsOfActionTable from "../shared/subscriptions/DetectionSubscriptionsOfActionTable";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 
 const eventActionsService = new EventActionsService();
 
@@ -59,12 +60,11 @@ function ActionDetailsPage() {
 
           <div className="col-md-3">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={ApiRoutes.SYSTEM.EVENTS.INDEX}>
-                Back
-              </Link>{' '}
-              <Link className="btn btn-primary" to={ApiRoutes.SYSTEM.EVENTS.ACTIONS.EDIT(action.id)}>
-                Edit Action
-              </Link>
+              <PageActions back={ApiRoutes.SYSTEM.EVENTS.INDEX}>
+                <PageAction to={ApiRoutes.SYSTEM.EVENTS.ACTIONS.EDIT(action.id)}>
+                  Edit Action
+                </PageAction>
+              </PageActions>
             </span>
           </div>
         </div>

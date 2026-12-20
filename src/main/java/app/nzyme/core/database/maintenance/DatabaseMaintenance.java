@@ -12,6 +12,7 @@ import app.nzyme.core.database.maintenance.db.MaintenanceLogEntryMapper;
 import app.nzyme.core.database.usage.DatabaseUsage;
 import app.nzyme.core.distributed.NodeInformation;
 import app.nzyme.core.distributed.database.metrics.GaugeHistogramBucket;
+import app.nzyme.core.monitoring.health.HealthMonitor;
 import app.nzyme.plugin.RegistryKey;
 import app.nzyme.plugin.distributed.tasksqueue.TaskType;
 import tools.jackson.core.type.TypeReference;
@@ -44,6 +45,7 @@ public class DatabaseMaintenance {
     private static final int AUTO_VACUUM_MINIMUM_LAG_MINUTES = 30;
     private static final int VACUUM_COOLDOWN_MINUTES = 60;
     private static final int REINDEX_COOLDOWN_HOURS = 24;
+    private static final int WINDOWS_LOOKED_BACK = 7;
     private static final int USAGE_INTERVAL_MINUTES = 60;
     public static final int MANUAL_USAGE_COOLDOWN_MINUTES = 5;
     private static final int LOCK_WAIT_MINUTES = 10;
@@ -497,14 +499,71 @@ public class DatabaseMaintenance {
         });
     }
 
+    // A window in which no node ran for most of its time gave no chance to rebuild an index.
+    private Optional<DateTime> lastCompletedWindowWithNodes() {
+        int hours = maintenanceWindowHours();
+        DateTime start = lastCompletedWindowStart(DateTime.now(), maintenanceWindowStartHour(), hours);
+        List<HealthMonitor.Interruption> interruptions = nzyme.getHealthMonitor()
+                .findInterruptions(start.minusDays(WINDOWS_LOOKED_BACK));
+
+        for (int i = 0; i < WINDOWS_LOOKED_BACK; i++) {
+            DateTime windowStart = start.minusDays(i);
+            DateTime windowEnd = windowStart.plusHours(hours);
+            long seconds = interruptions.stream().mapToLong(x -> x.secondsWithin(windowStart, windowEnd)).sum();
+            if (seconds * 2 < hours * 3600L) {
+                return Optional.of(windowStart);
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    public record LastingDeadRows(boolean orange, boolean red) { }
+
+    public LastingDeadRows trackDeadRows(Set<String> orange, Set<String> red, int staleMinutes, int lastingMinutes) {
+        return nzyme.getDatabase().inTransaction(handle -> {
+            // Nodes that run at the same moment would otherwise wait for each other's rows in opposite order.
+            handle.execute("LOCK TABLE database_unvacuumed_tables IN SHARE ROW EXCLUSIVE MODE");
+
+            handle.createUpdate("DELETE FROM database_unvacuumed_tables " +
+                            "WHERE table_name <> ALL(CAST(:orange AS text[])) " +
+                            "OR last_seen_at < NOW() - :stale * INTERVAL '1 minute'")
+                    .bind("orange", orange.toArray(new String[0]))
+                    .bind("stale", staleMinutes)
+                    .execute();
+
+            if (!orange.isEmpty()) {
+                PreparedBatch batch = handle.prepareBatch("INSERT INTO database_unvacuumed_tables AS t (table_name, " +
+                        "orange_since, red_since, last_seen_at) VALUES(:table_name, NOW(), " +
+                        "CASE WHEN :red THEN NOW() END, NOW()) ON CONFLICT (table_name) DO UPDATE SET " +
+                        "red_since = CASE WHEN :red THEN COALESCE(t.red_since, NOW()) END, last_seen_at = NOW()");
+                for (String table : orange) {
+                    batch.bind("table_name", table).bind("red", red.contains(table)).add();
+                }
+                batch.execute();
+            }
+
+            return handle.createQuery("SELECT " +
+                            "COALESCE(BOOL_OR(orange_since <= NOW() - :lasting * INTERVAL '1 minute'), false) AS orange, " +
+                            "COALESCE(BOOL_OR(red_since <= NOW() - :lasting * INTERVAL '1 minute'), false) AS red " +
+                            "FROM database_unvacuumed_tables")
+                    .bind("lasting", lastingMinutes)
+                    .map((rs, ctx) -> new LastingDeadRows(rs.getBoolean("orange"), rs.getBoolean("red")))
+                    .one();
+        });
+    }
+
     public List<IndexStatistics> findOverdueRebuildCandidates(DatabaseStatistics stats) {
         List<IndexStatistics> candidates = rebuildCandidates(stats);
         if (candidates.isEmpty()) {
             return List.of();
         }
 
-        DateTime windowStart = lastCompletedWindowStart(
-                DateTime.now(), maintenanceWindowStartHour(), maintenanceWindowHours());
+        Optional<DateTime> window = lastCompletedWindowWithNodes();
+        if (window.isEmpty()) {
+            return List.of();
+        }
+        DateTime windowStart = window.get();
 
         Set<String> detectedBeforeWindow = nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT index_name FROM database_bloated_indexes WHERE detected_at <= :window_start")

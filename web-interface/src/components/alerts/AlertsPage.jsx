@@ -3,6 +3,7 @@ import AlertsTable from "./AlertsTable";
 
 import NumberCard from "../widgets/presentation/NumberCard";
 import usePageTitle from "../../util/UsePageTitle";
+import PageActions from "../shared/PageActions";
 import CardTitleWithControls from "../shared/CardTitleWithControls";
 import Filters from "../shared/filtering/Filters";
 import useUrlFilters from "../shared/filtering/useUrlFilters";
@@ -32,7 +33,9 @@ function AlertsPage() {
           </div>
 
           <div className="col-2">
-            <a href="https://go.nzyme.org/detection-alerts" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+            <span className="float-end">
+              <PageActions help="https://go.nzyme.org/detection-alerts" />
+            </span>
           </div>
         </div>
 

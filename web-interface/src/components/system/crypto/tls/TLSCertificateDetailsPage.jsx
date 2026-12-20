@@ -9,6 +9,7 @@ import TLSCertificateDetails from "./TLSCertificateDetails";
 import TLSCertificateHelp from "./TLSCertificateHelp";
 import TLSCertificateUploadForm from "./form/TLSCertificateUploadForm";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const clusterService = new ClusterService()
 const cryptoService = new CryptoService();
@@ -70,8 +71,8 @@ function TLSCertificateDetailsPage() {
             </nav>
           </div>
 
-          <div className="col-md-2">
-            <Link className="btn btn-primary float-end" to={Routes.SYSTEM.CRYPTO.INDEX}>Back</Link>
+          <div className="col-md-2 text-end">
+            <PageActions back={Routes.SYSTEM.CRYPTO.INDEX} />
           </div>
 
           <div className="col-md-12">

@@ -8,6 +8,7 @@ import SignalStrength from "../../../shared/SignalStrength";
 import InfrastructureTypes from "../../util/InfrastructureTypes";
 import WPSInformation from "../../util/WPSInformation";
 import SecuritySuites from "../../util/SecuritySuites";
+import SSIDCountryCodes from "./SSIDCountryCodes";
 import SSIDAdvertisementHistogram from "./SSIDAdvertisementHistogram";
 import SSIDSignalWaterfallChart from "./SSIDSignalWaterfallChart";
 import SSIDChannelUsageHistogram from "./SSIDChannelUsageHistogram";
@@ -103,7 +104,7 @@ function SSIDDetailsPage() {
           <nav aria-label="breadcrumb">
             <ol className="breadcrumb">
               <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.OVERVIEW}>WiFi</Link></li>
-              <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>Access Points</Link></li>
+              <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX}>BSSIDs</Link></li>
               <li className="breadcrumb-item">{ssid.bssid.address}</li>
               <li className="breadcrumb-item">SSIDs</li>
               <li className="breadcrumb-item active" aria-current="page">{ssid.ssid}</li>
@@ -152,6 +153,8 @@ function SSIDDetailsPage() {
                 <dd><InfrastructureTypes types={ssid.infrastructure_types} /></dd>
                 <dt>Rates</dt>
                 <dd>{ssid.rates ? ssid.rates.filter(n => n).join(", ") + " Mbps" : "N/A"}</dd>
+                <dt>Country Code</dt>
+                <dd><SSIDCountryCodes countryCodes={ssid.country_codes} /></dd>
               </dl>
             </div>
           </div>
@@ -236,8 +239,8 @@ function SSIDDetailsPage() {
                                      timeRange={discoActivityTimeRange}
                                      setTimeRange={setDiscoActivityTimeRange} />
               <p className="text-muted">
-                All deauthentication and disassociation frames indicating a disconnection from this access point. This
-                includes disconnections initiated by access point as well as clients.
+                All deauthentication and disassociation frames indicating a disconnection from this BSSID. This
+                includes disconnections initiated by the BSSID as well as by clients.
               </p>
 
               <DiscoHistogram timeRange={discoActivityTimeRange}
@@ -321,8 +324,8 @@ function SSIDDetailsPage() {
 
                       <p className="text-muted">
                         Please note that recording clients generally demands closer proximity, as
-                        well as more precise matching of transmission-related parameters compared to recording access
-                        points. Additionally, many modern devices will randomize their MAC addresses and hide vendor
+                        well as more precise matching of transmission-related parameters compared to recording
+                        BSSIDs. Additionally, many modern devices will randomize their MAC addresses and hide vendor
                         information.
                       </p>
 

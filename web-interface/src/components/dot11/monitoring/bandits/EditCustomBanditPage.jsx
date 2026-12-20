@@ -6,6 +6,7 @@ import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CustomBanditForm from "./CustomBanditForm";
 import {toast} from "react-toastify";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions from "../../../shared/PageActions";
 
 const dot11Service = new Dot11Service();
 
@@ -59,9 +60,7 @@ function EditCustomBanditPage() {
 
           <div className="col-md-5">
             <span className="float-end">
-              <Link className="btn btn-secondary" to={ApiRoutes.DOT11.MONITORING.BANDITS.CUSTOM_DETAILS(bandit.id)}>
-                Back
-              </Link>
+              <PageActions back={ApiRoutes.DOT11.MONITORING.BANDITS.CUSTOM_DETAILS(bandit.id)} />
             </span>
           </div>
         </div>

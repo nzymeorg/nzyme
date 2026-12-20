@@ -9,6 +9,7 @@ import EventSubscriptionActionSelector from "../../system/events/shared/subscrip
 import {toast} from "react-toastify";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const authenticationMgmtService = new AuthenticationManagementService();
 const eventActionsService = new EventActionsService();
@@ -80,7 +81,9 @@ function AlertSubscriptionDetailsPage() {
           </div>
 
           <div className="col-md-2">
-            <Link className="btn btn-primary float-end" to={ApiRoutes.ALERTS.SUBSCRIPTIONS.INDEX}>Back</Link>
+            <span className="float-end">
+              <PageActions back={ApiRoutes.ALERTS.SUBSCRIPTIONS.INDEX} />
+            </span>
           </div>
         </div>
 

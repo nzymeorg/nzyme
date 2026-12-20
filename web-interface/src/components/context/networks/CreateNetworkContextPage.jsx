@@ -4,6 +4,7 @@ import ContextService from "../../../services/ContextService";
 import {toast} from "react-toastify";
 import {Link, Navigate, useLocation} from "react-router-dom";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 import NetworkContextForm from "./NetworkContextForm";
 import NetworkContextSegmentsHint from "./NetworkContextSegmentsHint";
 
@@ -74,7 +75,7 @@ export default function CreateNetworkContextPage() {
 
           <div className="col-md-4">
             <span className="float-end">
-              <Link className="btn btn-primary" to={ApiRoutes.CONTEXT.NETWORKS.INDEX}>Back</Link>
+              <PageActions back={ApiRoutes.CONTEXT.NETWORKS.INDEX} />
             </span>
           </div>
         </div>

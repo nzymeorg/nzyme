@@ -15658,4 +15658,411 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="add_advertised_ssid_counts_to_dot11_bssids" author="lennartkoopmann">
+        <addColumn tableName="dot11_bssids">
+            <column name="recent_ssid_count" type="integer" />
+            <column name="dropped_ssid_frames" type="bigint" />
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_proberesp_destinations_to_dot11_ssids" author="lennartkoopmann">
+        <addColumn tableName="dot11_ssids">
+            <column name="proberesp_destinations" type="jsonb" />
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_dot11_bssids_several_ssids_idx" author="lennartkoopmann" runInTransaction="false">
+        <sql>
+            CREATE INDEX CONCURRENTLY dot11_bssids_tap_uuid_created_at_several_ssids_idx
+                ON dot11_bssids (tap_uuid, created_at) WHERE recent_ssid_count >= 2;
+        </sql>
+        <rollback>
+            DROP INDEX CONCURRENTLY dot11_bssids_tap_uuid_created_at_several_ssids_idx;
+        </rollback>
+    </changeSet>
+
+    <changeSet id="create_dot11_advertisement_anomalies" author="lennartkoopmann">
+        <createTable tableName="dot11_advertisement_anomalies">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid" defaultValueComputed="gen_random_uuid()">
+                <constraints nullable="false" unique="true"
+                             uniqueConstraintName="dot11_advertisement_anomalies_uuid_key" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="anomaly_type" type="varchar(48)">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="evaluated_until" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="ssid_count" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="requested_ssid_count" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="client_count" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="peak" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="threshold" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="beacon_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="proberesp_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="dropped_ssid_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="sample_ssids" type="text[]">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <createIndex tableName="dot11_advertisement_anomalies"
+                     indexName="dot11_advertisement_anomalies_tap_uuid_last_seen_idx">
+            <column name="tap_uuid" />
+            <column name="last_seen" />
+        </createIndex>
+        <createIndex tableName="dot11_advertisement_anomalies"
+                     indexName="dot11_advertisement_anomalies_bssid_last_seen_idx">
+            <column name="bssid" />
+            <column name="last_seen" />
+        </createIndex>
+
+        <createTable tableName="dot11_advertisement_anomaly_ssids">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="anomaly_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="ssid" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="beacon_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="proberesp_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_advertised" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="requested_by" type="text[]" />
+            <column name="requested_by_count" type="integer" />
+        </createTable>
+
+        <addUniqueConstraint tableName="dot11_advertisement_anomaly_ssids"
+                             columnNames="anomaly_id, ssid"
+                             constraintName="dot11_advertisement_anomaly_ssids_anomaly_id_ssid_key" />
+        <addForeignKeyConstraint baseTableName="dot11_advertisement_anomaly_ssids"
+                                 baseColumnNames="anomaly_id"
+                                 constraintName="dot11_advertisement_anomaly_ssids_anomaly_id_fkey"
+                                 referencedTableName="dot11_advertisement_anomalies"
+                                 referencedColumnNames="id"
+                                 onDelete="CASCADE" />
+
+        <createTable tableName="dot11_advertisement_anomaly_clients">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="anomaly_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="client_mac" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+            <column name="answered_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="answered_ssids" type="text[]">
+                <constraints nullable="false" />
+            </column>
+            <column name="tx_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="rx_frames" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="dot11_advertisement_anomaly_clients"
+                             columnNames="anomaly_id, client_mac"
+                             constraintName="dot11_advertisement_anomaly_clients_anomaly_id_client_mac_key" />
+        <addForeignKeyConstraint baseTableName="dot11_advertisement_anomaly_clients"
+                                 baseColumnNames="anomaly_id"
+                                 constraintName="dot11_advertisement_anomaly_clients_anomaly_id_fkey"
+                                 referencedTableName="dot11_advertisement_anomalies"
+                                 referencedColumnNames="id"
+                                 onDelete="CASCADE" />
+    </changeSet>
+
+    <changeSet id="create_health_monitor_state" author="lennartkoopmann">
+        <createTable tableName="health_monitor_state">
+            <column name="id" type="integer">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="last_run_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="interrupted_at" type="timestamptz" />
+            <column name="resumed_at" type="timestamptz" />
+        </createTable>
+    </changeSet>
+
+    <changeSet id="add_beacon_swarms_to_dot11_advertisement_anomalies" author="lennartkoopmann">
+        <dropNotNullConstraint tableName="dot11_advertisement_anomalies" columnName="bssid" />
+
+        <addColumn tableName="dot11_advertisement_anomalies">
+            <column name="bssid_count" type="integer" />
+            <column name="fingerprint_count" type="integer" />
+        </addColumn>
+
+        <addColumn tableName="dot11_advertisement_anomaly_ssids">
+            <column name="bssids" type="text[]" />
+            <column name="fingerprint" type="varchar(64)" />
+            <column name="signal_strength_min" type="integer" />
+            <column name="signal_strength_max" type="integer" />
+        </addColumn>
+
+        <addColumn tableName="dot11_advertisement_anomaly_clients">
+            <column name="connection_frames" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="connected_ssids" type="text[]" defaultValue="{}">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_detection_rule_to_dot11_advertisement_anomalies" author="lennartkoopmann">
+        <addColumn tableName="dot11_advertisement_anomalies">
+            <column name="detection_rule" type="varchar(64)" />
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="create_dot11_advertisement_exclusions" author="lennartkoopmann">
+        <createTable tableName="dot11_advertisement_exclusions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="description" type="text" />
+            <column name="enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="text" />
+            <column name="fingerprint" type="text" />
+            <column name="match_count" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_matched_at" type="timestamptz" />
+            <column name="created_by_user_id" type="uuid" />
+            <column name="created_by_name" type="text" />
+            <column name="created_by_email" type="text" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_advertisement_exclusions"
+                             constraintName="dot11_advertisement_exclusions_uuid_key"
+                             columnNames="uuid" />
+        <createIndex tableName="dot11_advertisement_exclusions"
+                     indexName="dot11_advertisement_exclusions_organization_id_tenant_id_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+        </createIndex>
+        <sql>
+            ALTER TABLE dot11_advertisement_exclusions ADD CONSTRAINT dot11_advertisement_exclusions_one_criterion
+                CHECK ((bssid IS NULL) &lt;&gt; (fingerprint IS NULL));
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_country_monitor_to_dot11_monitored_networks" author="lennartkoopmann">
+        <addColumn tableName="dot11_ssids">
+            <column name="country_codes" type="jsonb" />
+        </addColumn>
+
+        <addColumn tableName="dot11_monitored_networks">
+            <column name="enabled_unexpected_country" type="boolean" defaultValue="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+
+        <createTable tableName="dot11_monitored_networks_countries">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" unique="true" />
+            </column>
+            <column name="monitored_network_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="country_code" type="varchar(16)">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="dot11_monitored_networks_countries"
+                             constraintName="dot11_monitored_networks_countries_network_code_key"
+                             columnNames="monitored_network_id, country_code" />
+
+        <addForeignKeyConstraint constraintName="dot11_monitored_networks_countries_monitored_network_id_fkey"
+                                 baseTableName="dot11_monitored_networks_countries"
+                                 baseColumnNames="monitored_network_id"
+                                 referencedTableName="dot11_monitored_networks"
+                                 referencedColumnNames="id"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+    </changeSet>
+
+    <changeSet id="enable_country_monitor_for_new_dot11_monitored_networks" author="lennartkoopmann">
+        <addDefaultValue tableName="dot11_monitored_networks" columnName="enabled_unexpected_country"
+                         defaultValueBoolean="true" />
+    </changeSet>
+
+    <changeSet id="create_health_monitor_interruptions" author="lennartkoopmann">
+        <createTable tableName="health_monitor_interruptions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="interrupted_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="resumed_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="health_monitor_interruptions" indexName="health_monitor_interruptions_resumed_at_idx">
+            <column name="resumed_at" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_database_unvacuumed_tables" author="lennartkoopmann">
+        <createTable tableName="database_unvacuumed_tables">
+            <column name="table_name" type="text">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="orange_since" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="red_since" type="timestamptz" />
+            <column name="last_seen_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="add_last_joined_at_to_dot11_advertisement_anomalies" author="lennartkoopmann">
+        <addColumn tableName="dot11_advertisement_anomalies">
+            <column name="last_joined_at" type="timestamptz" />
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="create_dot11_advertisement_anomaly_bssids" author="lennartkoopmann">
+        <createTable tableName="dot11_advertisement_anomaly_bssids">
+            <column name="anomaly_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <addPrimaryKey tableName="dot11_advertisement_anomaly_bssids"
+                       constraintName="dot11_advertisement_anomaly_bssids_pkey"
+                       columnNames="anomaly_id, bssid" />
+
+        <createIndex tableName="dot11_advertisement_anomaly_bssids"
+                     indexName="dot11_advertisement_anomaly_bssids_tap_uuid_bssid_idx">
+            <column name="tap_uuid" />
+            <column name="bssid" />
+        </createIndex>
+
+        <addForeignKeyConstraint constraintName="dot11_advertisement_anomaly_bssids_anomaly_id_fkey"
+                                 baseTableName="dot11_advertisement_anomaly_bssids"
+                                 baseColumnNames="anomaly_id"
+                                 referencedTableName="dot11_advertisement_anomalies"
+                                 referencedColumnNames="id"
+                                 onUpdate="NO ACTION"
+                                 onDelete="CASCADE" />
+
+        <sql>
+            INSERT INTO dot11_advertisement_anomaly_bssids(anomaly_id, tap_uuid, bssid)
+            SELECT DISTINCT anomaly.id, anomaly.tap_uuid, member
+            FROM dot11_advertisement_anomalies AS anomaly
+            JOIN dot11_advertisement_anomaly_ssids AS network ON network.anomaly_id = anomaly.id
+            CROSS JOIN LATERAL unnest(network.bssids) AS member;
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_tenant_foreign_key_to_dot11_advertisement_exclusions" author="lennartkoopmann">
+        <!-- Exclusions of tenants that were deleted before exclusions went with their tenant. -->
+        <sql>DELETE FROM dot11_advertisement_exclusions WHERE tenant_id NOT IN (SELECT uuid FROM auth_tenants)</sql>
+        <addForeignKeyConstraint baseTableName="dot11_advertisement_exclusions"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="dot11_advertisement_exclusions_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+        <sql>
+            ALTER TABLE dot11_advertisement_exclusions RENAME CONSTRAINT dot11_advertisement_exclusions_one_criterion TO dot11_advertisement_exclusions_criterion_check;
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

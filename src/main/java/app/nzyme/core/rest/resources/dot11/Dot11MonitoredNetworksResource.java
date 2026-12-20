@@ -13,12 +13,14 @@ import app.nzyme.core.dot11.channelswitches.ChannelSwitchMonitorRule;
 import app.nzyme.core.dot11.db.Dot11KnownClient;
 import app.nzyme.core.dot11.db.Dot11SecuritySuiteJson;
 import app.nzyme.core.dot11.db.monitoring.*;
+import app.nzyme.core.dot11.monitoring.CountryCodes;
 import app.nzyme.core.dot11.tracks.TrackDetection;
 import app.nzyme.core.dot11.tracks.TrackDetector;
 import app.nzyme.core.dot11.tracks.db.TrackDetectorConfig;
 import app.nzyme.core.rest.TapDataHandlingResource;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.*;
+import app.nzyme.core.rest.responses.misc.ErrorResponse;
 import app.nzyme.core.rest.responses.dot11.Dot11MacAddressContextResponse;
 import app.nzyme.core.rest.responses.dot11.Dot11MacAddressResponse;
 import app.nzyme.core.rest.responses.dot11.SSIDSimilarityResponse;
@@ -170,6 +172,12 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                         }
                         isAlerted = true;
                         break;
+                    case DOT11_MONITOR_COUNTRY:
+                        if (!ssid.enabledUnexpectedCountry()) {
+                            continue;
+                        }
+                        isAlerted = true;
+                        break;
                     case DOT11_MONITOR_SIMILAR_LOOKING_SSID:
                         if (!ssid.enabledSimilarLookingSSID()) {
                             continue;
@@ -312,6 +320,11 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
             securitySuites.add(MonitoredSecuritySuiteResponse.create(suite.uuid(), suite.securitySuite()));
         }
 
+        List<MonitoredCountryResponse> countries = nzyme.getDot11().findMonitoredCountriesOfMonitoredNetwork(ssid.id())
+                .stream()
+                .map(country -> MonitoredCountryResponse.create(country.uuid(), country.countryCode()))
+                .toList();
+
         boolean isAlerted = false;
         boolean bssidAlerted = false;
         boolean channelAlerted = false;
@@ -321,6 +334,7 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
         boolean discoAnomaliesAlerted = false;
         boolean channelSwitchAnomaliesAlerted = false;
         boolean multipleChannelsAlerted = false;
+        boolean countryAlerted = false;
         boolean similarSSIDAlerted = false;
         boolean restrictedSSIDSubstringAlerted = false;
         boolean unapprovedClientAlerted = false;
@@ -382,6 +396,12 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                         continue;
                     }
                     multipleChannelsAlerted = true;
+                    break;
+                case DOT11_MONITOR_COUNTRY:
+                    if (!ssid.enabledUnexpectedCountry()) {
+                        continue;
+                    }
+                    countryAlerted = true;
                     break;
                 case DOT11_MONITOR_SIMILAR_LOOKING_SSID:
                     if (!ssid.enabledSimilarLookingSSID()) {
@@ -452,7 +472,10 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                 ssid.enabledMultipleChannels(),
                 ssid.enabledSimilarLookingSSID(),
                 ssid.enabledSSIDSubstring(),
-                (ssid.enabledClientMonitoring() && ssid.enabledClientEventing())
+                (ssid.enabledClientMonitoring() && ssid.enabledClientEventing()),
+                countries,
+                countryAlerted,
+                ssid.enabledUnexpectedCountry()
         )).build();
     }
 
@@ -818,6 +841,86 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
 
     @POST
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/ssids/show/{uuid}/countries")
+    @Operation(operationId = "createMonitoredNetworkCountry", summary = "Add an expected country code to a monitored network",
+            description = "Adds a country code that the access points of the monitored network send in their "
+                    + "beacons and probe responses, in the case they send it in. NONE stands for frames without a "
+                    + "country code and INVALID for frames whose country is not a code. With the unexpected "
+                    + "country alert enabled, Nzyme alerts when the network is advertised with a value that is "
+                    + "not listed. A network without expected country codes is not compared. "
+                    + "Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "201", description = "Country code added.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Not two letters or digits, NONE or INVALID, already expected for this network, or the network has 32 expected country codes.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Monitored network not found or not accessible by the calling user.", content = @Content)
+    public Response createMonitoredSSIDCountry(@Parameter(hidden = true) @Context SecurityContext sc,
+                                               @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID ssidUUID,
+                                               @RequestBody(description = "Country code to add.", required = true, content = @Content(mediaType = "application/json"))
+                                               @Valid CreateDot11MonitoredCountryRequest req) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(ssidUUID);
+
+        if (ssid.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!entityAccessible(authenticatedUser, ssid.get())){
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (req == null || req.countryCode() == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        String countryCode = req.countryCode().trim();
+        if (!CountryCodes.isValue(countryCode)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        List<String> existing = nzyme.getDot11().findMonitoredCountriesOfMonitoredNetwork(ssid.get().id())
+                .stream().map(Dot11.MonitoredCountry::countryCode).toList();
+        if (existing.contains(countryCode) || existing.size() >= CountryCodes.MAX_EXPECTED_OF_NETWORK) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        nzyme.getDot11().createMonitoredCountry(ssid.get().id(), countryCode);
+
+        nzyme.getDot11().bumpMonitoredSSIDUpdatedAt(ssid.get().id());
+
+        return Response.status(Response.Status.CREATED).build();
+    }
+
+    @DELETE
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+    @Path("/ssids/show/{ssid_uuid}/countries/show/{country_uuid}")
+    @Operation(operationId = "deleteMonitoredNetworkCountry", summary = "Remove an expected country code from a monitored network",
+            description = "Requires the dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Country code removed.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Monitored network not found or not accessible by the calling user.", content = @Content)
+    public Response deleteMonitoredSSIDCountry(@Parameter(hidden = true) @Context SecurityContext sc,
+                                               @Parameter(description = "Monitored network UUID.") @PathParam("ssid_uuid") UUID ssidUUID,
+                                               @Parameter(description = "Monitored country code UUID.") @PathParam("country_uuid") UUID countryUUID) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        Optional<MonitoredSSID> ssid = nzyme.getDot11().findMonitoredSSID(ssidUUID);
+
+        if (ssid.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!entityAccessible(authenticatedUser, ssid.get())){
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        nzyme.getDot11().deleteMonitoredCountry(ssid.get().id(), countryUUID);
+
+        nzyme.getDot11().bumpMonitoredSSIDUpdatedAt(ssid.get().id());
+
+        return Response.ok().build();
+    }
+
+    @POST
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/ssids/show/{uuid}/securitysuites")
     @Operation(operationId = "createMonitoredNetworkSecuritySuite", summary = "Add an expected security suite to a monitored network",
             description = "Adds a security suite identifier, for example WPA2-PSK-CCMP/CCMP or NONE, that the monitored "
@@ -962,7 +1065,7 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                                           @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID ssidUUID,
                                           @Parameter(description = "Monitor type. One of UNEXPECTED_BSSID, UNEXPECTED_CHANNEL, "
                                                   + "UNEXPECTED_SECURITY_SUITES, UNEXPECTED_FINGERPRINT, UNEXPECTED_SIGNAL_TRACKS, "
-                                                  + "DISCO_MONITOR, CHANNEL_SWITCH_MONITOR, MULTIPLE_CHANNELS, SIMILAR_SSIDS, RESTRICTED_SSID_SUBSTRINGS, CLIENT_MONITORING, "
+                                                  + "DISCO_MONITOR, CHANNEL_SWITCH_MONITOR, MULTIPLE_CHANNELS, UNEXPECTED_COUNTRY, SIMILAR_SSIDS, RESTRICTED_SSID_SUBSTRINGS, CLIENT_MONITORING, "
                                                   + "CLIENT_EVENTING. Case insensitive.") @PathParam("alert") @NotEmpty String alert,
                                           @Parameter(description = "New status: true to enable, false to disable.") @PathParam("status") boolean status) {
         AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
@@ -1000,9 +1103,10 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/ssids/show/{uuid}/import/data")
     @Operation(operationId = "findMonitoredNetworkImportData", summary = "Get observed data of a monitored network for import",
-            description = "Returns the BSSIDs, fingerprints, channels and security suites that taps the calling user can "
+            description = "Returns the BSSIDs, fingerprints, channels, security suites and country codes that taps the calling user can "
                     + "access observed for the SSID of the monitored network in the last 24 hours, each flagged with "
-                    + "whether it is already part of the monitored configuration. Use it to prefill an import. "
+                    + "whether it is already part of the monitored configuration. At most 32 country codes are "
+                    + "returned, those that were reported most often. Use it to prefill an import. "
                     + "Requires the dot11_monitoring_manage feature permission.")
     @ApiResponse(responseCode = "200", description = "Import data found.",
             content = @Content(schema = @Schema(implementation = MonitoredNetworkImportDataResponse.class)))
@@ -1120,8 +1224,18 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
             }
         }
 
+        List<String> monitoredCountries = nzyme.getDot11().findMonitoredCountriesOfMonitoredNetwork(ssid.get().id())
+                .stream().map(Dot11.MonitoredCountry::countryCode).toList();
+        List<CountryImportDataResponse> countriesResponse = Lists.newArrayList();
+        for (String code : nzyme.getDot11().findCountryCodesOfNetwork(ssid.get().ssid(), allAccessibleTapUUIDs,
+                CountryCodes.MAX_EXPECTED_OF_NETWORK)) {
+            if (CountryCodes.isValue(code)) {
+                countriesResponse.add(CountryImportDataResponse.create(code, monitoredCountries.contains(code)));
+            }
+        }
+
         return Response.ok(MonitoredNetworkImportDataResponse.create(
-                bssidsResponse, channelsResponse, securitySuitesResponse
+                bssidsResponse, channelsResponse, securitySuitesResponse, countriesResponse
         )).build();
     }
 
@@ -1129,11 +1243,14 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
     @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/ssids/show/{uuid}/import/data")
     @Operation(operationId = "importMonitoredNetworkData", summary = "Import observed data into a monitored network",
-            description = "Adds the passed BSSIDs with their fingerprints, channels and security suites to the monitored "
-                    + "network. Entries that are already monitored are skipped, nothing is removed. "
-                    + "Requires the dot11_monitoring_manage feature permission.")
+            description = "Adds the passed BSSIDs with their fingerprints, channels, security suites and country codes to the monitored "
+                    + "network. Entries that are already monitored are skipped, nothing is removed. A network holds "
+                    + "at most 32 expected country codes. An import that would take it over that is refused as a "
+                    + "whole. Requires the dot11_monitoring_manage feature permission.")
     @ApiResponse(responseCode = "201", description = "Data imported.", content = @Content)
-    @ApiResponse(responseCode = "400", description = "A BSSID is not a valid MAC address, a fingerprint does not have 64 characters, a frequency is not a WiFi channel, a security suite identifier is malformed or the request has more than 10,000 entries in total. Nothing was imported.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The network would have more than 32 expected country codes. Nothing was imported.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "400", description = "A BSSID is not a valid MAC address, a fingerprint does not have 64 characters, a frequency is not a WiFi channel, a security suite identifier is malformed, a country code is not two letters or digits, NONE or INVALID, or the request has more than 10,000 entries in total. Nothing was imported.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Monitored network not found or not accessible by the calling user.", content = @Content)
     public Response writeImportData(@Parameter(hidden = true) @Context SecurityContext sc,
                                     @Parameter(description = "Monitored network UUID.") @PathParam("uuid") UUID uuid,
@@ -1152,7 +1269,13 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        long entries = (long) req.bssids().size() + req.channels().size() + req.securitySuites().size();
+        List<String> countryCodes = req.countryCodes() == null ? List.of() : req.countryCodes();
+        if (countryCodes.stream().anyMatch(code -> !CountryCodes.isValue(code))) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        long entries = (long) req.bssids().size() + req.channels().size() + req.securitySuites().size()
+                + countryCodes.size();
         for (ImportMonitoredNetworkDataBSSIDRequest bssid : req.bssids()) {
             if (bssid == null || !Tools.isValidMacAddress(bssid.bssid())
                     || bssid.fingerprints().stream().anyMatch(f -> !FingerprintParameters.isFingerprint(f))
@@ -1188,12 +1311,26 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                 req.bssids().stream().flatMap(bssid -> bssid.fingerprints().stream()).toList(), tapsOfTenant(ssid.get())
         );
 
+        boolean[] tooManyCountryCodes = new boolean[]{false};
+
         // Two imports of the same network at the same time would both add what neither of them sees yet.
         nzyme.getDatabase().useTransaction(lock -> {
             lock.createQuery("SELECT pg_advisory_xact_lock(hashtext(:key))")
                     .bind("key", "dot11_monitored_network_import:" + ssid.get().id())
                     .mapToMap()
                     .list();
+
+            // Checked before anything is written, because what is written here is not part of this transaction.
+            List<String> currentCountries = Lists.newArrayList(nzyme.getDot11()
+                    .findMonitoredCountriesOfMonitoredNetwork(ssid.get().id())
+                    .stream()
+                    .map(Dot11.MonitoredCountry::countryCode)
+                    .toList());
+            long newCountries = countryCodes.stream().distinct().filter(code -> !currentCountries.contains(code)).count();
+            if (currentCountries.size() + newCountries > CountryCodes.MAX_EXPECTED_OF_NETWORK) {
+                tooManyCountryCodes[0] = true;
+                return;
+            }
 
             // Load currently monitored data.
             List<String> currentBSSIDs = nzyme.getDot11()
@@ -1268,7 +1405,19 @@ public class Dot11MonitoredNetworksResource extends TapDataHandlingResource {
                     currentSecSuites.add(securitySuite);
                 }
             }
+
+            for (String countryCode : countryCodes) {
+                if (!currentCountries.contains(countryCode)) {
+                    nzyme.getDot11().createMonitoredCountry(ssid.get().id(), countryCode);
+                    currentCountries.add(countryCode);
+                }
+            }
         });
+
+        if (tooManyCountryCodes[0]) {
+            return Response.status(422).entity(ErrorResponse.create("A network has at most "
+                    + CountryCodes.MAX_EXPECTED_OF_NETWORK + " expected country codes. Nothing was imported.")).build();
+        }
 
         nzyme.getDot11().bumpMonitoredSSIDUpdatedAt(ssid.get().id());
 

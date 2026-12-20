@@ -4,11 +4,12 @@ import {disableTapSelector, enableTapSelector} from "../../../misc/TapSelector";
 import SectionMenuBar from "../../../shared/SectionMenuBar";
 import {ASSETS_MENU_ITEMS} from "../AssetsMenuItems";
 import ApiRoutes from "../../../../util/ApiRoutes";
-import {Link, useLocation, useParams} from "react-router-dom";
+import {useLocation, useParams} from "react-router-dom";
 import AssetsService from "../../../../services/ethernet/AssetsService";
 import moment from "moment";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions from "../../../shared/PageActions";
 import DHCPTransactionSuccess from "./DHCPTransactionSuccess";
 import DHCPDuration from "./DHCPDuration";
 import DHCPNotes from "./DHCPNotes";
@@ -79,7 +80,7 @@ export default function DHCPTransactionDetailsPage() {
           </div>
 
           <div className="col-md-4 text-end">
-            <Link to={ApiRoutes.ETHERNET.ASSETS.DHCP.INDEX} className="btn btn-primary">Back to Transactions</Link>
+            <PageActions back={ApiRoutes.ETHERNET.ASSETS.DHCP.INDEX} />
           </div>
         </div>
 

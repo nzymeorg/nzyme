@@ -15,6 +15,7 @@ import TapJournalWarning from "./TapJournalWarning";
 import {byteAverageToMbit} from "../../../../util/Tools";
 import TapDot11CoverageMap from "./TapDot11CoverageMap";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import LatitudeLongitude from "../../../shared/LatitudeLongitude";
 import LatLonMap from "../../../shared/LatLonMap";
 import TapConfiguration from "./TapConfiguration";
@@ -63,11 +64,11 @@ function TapDetailsPage () {
 
         <div className="col-md-4">
           <span className="float-end">
-            <Link className="btn btn-secondary" to={Routes.SYSTEM.TAPS.INDEX}>Back</Link>
-            {' '}
-            <Link className="btn btn-primary" to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.DETAILS(tap.organization_id, tap.tenant_id, tap.uuid)}>
-              Tap Details &amp; Keys
-            </Link>
+            <PageActions back={Routes.SYSTEM.TAPS.INDEX}>
+              <PageAction to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.DETAILS(tap.organization_id, tap.tenant_id, tap.uuid)}>
+                Tap Details &amp; Keys
+              </PageAction>
+            </PageActions>
           </span>
         </div>
       </div>

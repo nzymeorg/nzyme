@@ -6,6 +6,7 @@ import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import usePageTitle from "../../../util/UsePageTitle";
 import {ICMP_MENU_ITEMS} from "./IcmpMenuItems";
 import IcmpConfiguration from "./IcmpConfiguration";
+import PageActions from "../../shared/PageActions";
 
 export default function IcmpSettingsPage() {
 
@@ -21,7 +22,7 @@ export default function IcmpSettingsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-icmp-config" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-icmp-config" /></span>
         </div>
       </div>
 

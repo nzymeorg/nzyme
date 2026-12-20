@@ -1,14 +1,18 @@
-import {Link} from "react-router-dom";
-import React, {useEffect, useState} from "react";
+import React, {useContext, useEffect, useState} from "react";
 import ApiRoutes from "../../../util/ApiRoutes";
-import WithPermission from "../../misc/WithPermission";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../shared/PageActions";
+import {UserContext} from "../../../App";
+import {userHasPermission} from "../../../util/Tools";
 import NetworkContextTable from "./NetworkContextTable";
 import NetworkContextSegmentsHint from "./NetworkContextSegmentsHint";
 
 export default function NetworksContextPage() {
 
   usePageTitle("Context: Networks");
+
+  const user = useContext(UserContext);
+  const canManage = userHasPermission(user, "network_context_manage");
 
   const [addressFilter, setAddressFilter] = useState("");
   const [addressFilterRevision, setAddressFilterRevision] = useState(0);
@@ -34,10 +38,10 @@ export default function NetworksContextPage() {
           </div>
 
           <div className="col-md-4 text-end">
-            <a href="https://go.nzyme.org/context" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>{' '}
-            <WithPermission permission="network_context_manage">
-              <Link className="btn btn-primary" to={ApiRoutes.CONTEXT.NETWORKS.CREATE}>Create Context</Link>
-            </WithPermission>
+            <PageActions help="https://go.nzyme.org/context">
+              {canManage ?
+                  <PageAction to={ApiRoutes.CONTEXT.NETWORKS.CREATE}>Create Context</PageAction> : null}
+            </PageActions>
           </div>
         </div>
 

@@ -6,6 +6,7 @@ import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import ApiRoutes from "../../../util/ApiRoutes";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import usePageTitle from "../../../util/UsePageTitle";
 import ReconService from "../../../services/ethernet/ReconService";
 import L4Address from "../shared/L4Address";
@@ -82,7 +83,7 @@ export default function ReconProbedHostDetailsPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.RECON.HOSTS.INDEX} className="btn btn-primary">Back to Probed Hosts</Link>
+          <PageActions back={ApiRoutes.ETHERNET.RECON.HOSTS.INDEX} />
         </div>
       </div>
 

@@ -4,6 +4,7 @@ import Dot11Service from "../../../services/Dot11Service";
 import ApiRoutes from "../../../util/ApiRoutes";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
+import PageActions from "../../shared/PageActions";
 import {Presets} from "../../shared/timerange/TimeRange";
 import {useUrlTimeRange} from "../../shared/timerange/TimeRangeUrl";
 import ChannelSwitchAnnouncements from "../channelswitches/ChannelSwitchAnnouncements";
@@ -100,7 +101,9 @@ function ChannelSwitchConfigurationPage() {
             </nav>
           </div>
           <div className="col-md-5">
-            <Link className="btn btn-primary float-end" to={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(uuid)}>Back</Link>
+            <span className="float-end">
+              <PageActions back={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(uuid)} />
+            </span>
           </div>
         </div>
 

@@ -4,6 +4,7 @@ import {toast} from "react-toastify";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import usePageTitle from "../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 import SegmentationService from "../../../../services/ethernet/SegmentationService";
 import {selectorOfDraft} from "./PolicyDefinition";
 import PolicyForm from "./PolicyForm";
@@ -62,10 +63,9 @@ export default function CreateSegmentationPolicyPage() {
         </div>
 
         <div className="col-6 text-end">
-          <button type="button" className="btn btn-secondary me-1" onClick={() => setTemplatesOpen(true)}>
-            Use a Template
-          </button>
-          <Link to={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.INDEX} className="btn btn-primary">Back to Policies</Link>
+          <PageActions back={ApiRoutes.ETHERNET.SEGMENTATION.POLICIES.INDEX}>
+            <PageAction onClick={() => setTemplatesOpen(true)}>Use a Template</PageAction>
+          </PageActions>
         </div>
       </div>
 

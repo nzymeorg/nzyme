@@ -7,6 +7,7 @@ import ApiRoutes from "../../../../../util/ApiRoutes";
 import usePageTitle from "../../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
+import PageActions from "../../../../shared/PageActions";
 import DeviceRecognitionService from "../../../../../services/ethernet/DeviceRecognitionService";
 import DeviceRecognitionExclusionForm, {EFFECTS} from "./DeviceRecognitionExclusionForm";
 
@@ -106,7 +107,7 @@ export default function CreateDeviceRecognitionExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.INDEX} className="btn btn-primary">Back to Exclusions</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.INDEX} />
         </div>
       </div>
 

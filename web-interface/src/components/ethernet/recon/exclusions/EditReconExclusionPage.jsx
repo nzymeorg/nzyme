@@ -7,6 +7,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import ReconService from "../../../../services/ethernet/ReconService";
 import ReconExclusionForm from "./ReconExclusionForm";
+import PageActions from "../../../shared/PageActions";
 
 const reconService = new ReconService();
 
@@ -69,7 +70,7 @@ export default function EditReconExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.RECON.SCANS.EXCLUSIONS.DETAILS(uuid)} className="btn btn-primary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.RECON.SCANS.EXCLUSIONS.DETAILS(uuid)} />
         </div>
       </div>
 

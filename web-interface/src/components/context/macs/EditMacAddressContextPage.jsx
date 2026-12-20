@@ -7,6 +7,7 @@ import MacAddressContextForm from "./MacAddressContextForm";
 import {toast} from "react-toastify";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const contextService = new ContextService();
 
@@ -71,10 +72,7 @@ function MacAddressContextDetailsPage() {
 
           <div className="col-md-4">
             <span className="float-end">
-              <Link className="btn btn-primary"
-                 to={ApiRoutes.CONTEXT.MAC_ADDRESSES.SHOW(context.uuid)}>
-                Back
-              </Link>
+              <PageActions back={ApiRoutes.CONTEXT.MAC_ADDRESSES.SHOW(context.uuid)} />
             </span>
           </div>
         </div>

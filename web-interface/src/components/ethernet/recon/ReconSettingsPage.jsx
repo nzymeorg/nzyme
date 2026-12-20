@@ -11,6 +11,7 @@ import ReconConfiguration from "./ReconConfiguration";
 import ReconService from "../../../services/ethernet/ReconService";
 import {UserContext} from "../../../App";
 import {userHasPermission} from "../../../util/Tools";
+import PageActions from "../../shared/PageActions";
 
 const reconService = new ReconService();
 
@@ -44,7 +45,7 @@ export default function ReconSettingsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-recon-config" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-recon-config" /></span>
         </div>
       </div>
 

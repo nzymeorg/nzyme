@@ -6,6 +6,7 @@ import LoadingSpinner from "../../misc/LoadingSpinner";
 import {toast} from "react-toastify";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 import NetworkContextForm from "./NetworkContextForm";
 
 const contextService = new ContextService();
@@ -71,10 +72,7 @@ export default function EditNetworkContextPage() {
 
           <div className="col-md-4">
             <span className="float-end">
-              <Link className="btn btn-primary"
-                 to={ApiRoutes.CONTEXT.NETWORKS.SHOW(context.uuid)}>
-                Back
-              </Link>
+              <PageActions back={ApiRoutes.CONTEXT.NETWORKS.SHOW(context.uuid)} />
             </span>
           </div>
         </div>

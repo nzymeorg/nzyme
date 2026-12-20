@@ -1,13 +1,17 @@
-import {Link} from "react-router-dom";
-import React, {useState} from "react";
+import React, {useContext, useState} from "react";
 import ApiRoutes from "../../../util/ApiRoutes";
 import MacAddressContextTable from "./MacAddressContextTable";
-import WithPermission from "../../misc/WithPermission";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../shared/PageActions";
+import {UserContext} from "../../../App";
+import {userHasPermission} from "../../../util/Tools";
 
 function MacAddressContextPage() {
 
   usePageTitle("Context: MAC Addresses");
+
+  const user = useContext(UserContext);
+  const canManage = userHasPermission(user, "mac_context_manage");
 
   const [addressFilter, setAddressFilter] = useState("");
   const [addressFilterRevision, setAddressFilterRevision] = useState(0);
@@ -33,10 +37,10 @@ function MacAddressContextPage() {
           </div>
 
           <div className="col-md-4 text-end">
-            <a href="https://go.nzyme.org/context" target="_blank" rel="noreferrer" className="btn btn-secondary">Help</a>{' '}
-            <WithPermission permission="mac_context_manage">
-              <Link className="btn btn-primary" to={ApiRoutes.CONTEXT.MAC_ADDRESSES.CREATE}>Create Context</Link>
-            </WithPermission>
+            <PageActions help="https://go.nzyme.org/context">
+              {canManage ?
+                  <PageAction to={ApiRoutes.CONTEXT.MAC_ADDRESSES.CREATE}>Create Context</PageAction> : null}
+            </PageActions>
           </div>
         </div>
 

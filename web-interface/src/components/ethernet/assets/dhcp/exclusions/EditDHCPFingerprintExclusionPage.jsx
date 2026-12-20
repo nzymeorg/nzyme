@@ -5,6 +5,7 @@ import ApiRoutes from "../../../../../util/ApiRoutes";
 import usePageTitle from "../../../../../util/UsePageTitle";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
+import PageActions from "../../../../shared/PageActions";
 import AssetsService from "../../../../../services/ethernet/AssetsService";
 import DHCPFingerprintExclusionForm from "./DHCPFingerprintExclusionForm";
 
@@ -70,7 +71,7 @@ export default function EditDHCPFingerprintExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.DETAILS(uuid)} className="btn btn-primary">Back</Link>
+          <PageActions back={ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.DETAILS(uuid)} />
         </div>
       </div>
 

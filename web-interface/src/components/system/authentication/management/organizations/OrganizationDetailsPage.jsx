@@ -12,6 +12,7 @@ import SectionMenuBar from "../../../../shared/SectionMenuBar";
 import {ORGANIZATION_MENU_ITEMS} from "./OrganizationMenuItems";
 import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 
 const authenticationManagementService = new AuthenticationManagementService();
 
@@ -66,15 +67,12 @@ function OrganizationDetailsPage() {
 
           <div className="col-md-3">
             <span className="float-end">
-              {user.is_superadmin ?
-                  <Link className="btn btn-secondary" to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX}>Back</Link>
-                  : null}{' '}
-
-              {user.is_superadmin ?
-                  <Link className="btn btn-primary"
-                     to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EDIT(organization.id)}>
-                    Edit Organization
-                  </Link> : null}
+              <PageActions back={user.is_superadmin ? Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.INDEX : null}>
+                {user.is_superadmin ?
+                    <PageAction to={Routes.SYSTEM.AUTHENTICATION.MANAGEMENT.ORGANIZATIONS.EDIT(organization.id)}>
+                      Edit Organization
+                    </PageAction> : null}
+              </PageActions>
             </span>
           </div>
         </div>

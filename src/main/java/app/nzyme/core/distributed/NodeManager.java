@@ -480,6 +480,8 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.PORTAL_INTEGRITY_MONITOR_RUN_TIMER));
             writeTimer(MetricExternalName.DOT11_DISCO_ANOMALY_DETECTION_RUN_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.DOT11_DISCO_ANOMALY_DETECTION_RUN_TIMER));
+            writeTimer(MetricExternalName.DOT11_ADVERTISEMENT_ANOMALY_DETECTION_RUN_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.DOT11_ADVERTISEMENT_ANOMALY_DETECTION_RUN_TIMER));
             writeTimer(MetricExternalName.RECON_DETECTION_RUN_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.RECON_DETECTION_RUN_TIMER));
             writeTimer(MetricExternalName.RECON_CANDIDATE_DISCOVERY_TIMER.database_label,

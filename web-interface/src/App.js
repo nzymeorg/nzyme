@@ -111,6 +111,12 @@ import DiscoPage from "./components/dot11/disco/DiscoPage";
 import DiscoAnomaliesPage from "./components/dot11/disco/anomalies/DiscoAnomaliesPage";
 import DiscoAnomalyDetailsPage from "./components/dot11/disco/anomalies/DiscoAnomalyDetailsPage";
 import DiscoSettingsPage from "./components/dot11/disco/DiscoSettingsPage";
+import AdvertisementAnomaliesPage from "./components/dot11/bssids/anomalies/AdvertisementAnomaliesPage";
+import AdvertisementAnomalyDetailsPage from "./components/dot11/bssids/anomalies/AdvertisementAnomalyDetailsPage";
+import CreateAdvertisementExclusionPage from "./components/dot11/bssids/anomalies/exclusions/CreateAdvertisementExclusionPage";
+import AdvertisementExclusionDetailsPage from "./components/dot11/bssids/anomalies/exclusions/AdvertisementExclusionDetailsPage";
+import EditAdvertisementExclusionPage from "./components/dot11/bssids/anomalies/exclusions/EditAdvertisementExclusionPage";
+import BSSIDsSettingsPage from "./components/dot11/bssids/BSSIDsSettingsPage";
 import DiscoSignalPage from "./components/dot11/disco/signal/DiscoSignalPage";
 import ChannelSwitchesPage from "./components/dot11/channelswitches/ChannelSwitchesPage";
 import ChannelSwitchAnomaliesPage from "./components/dot11/channelswitches/anomalies/ChannelSwitchAnomaliesPage";
@@ -942,6 +948,14 @@ function App() {
                                 <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX} element={<BSSIDsPage />}/>
                                 <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.DETAILS(':bssidParam')} element={<BSSIDDetailsPage />}/>
                                 <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.TIMELIME(':bssidParam')} element={<BSSIDTimelinePage />}/>
+                                <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.ANOMALIES.INDEX} element={<AdvertisementAnomaliesPage />}/>
+                                <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.ANOMALIES.DETAILS(':uuid')} element={<AdvertisementAnomalyDetailsPage />}/>
+                                <Route element={<ProtectedRoute execute={userHasPermission(userInformation, "dot11_monitoring_manage")} />}>
+                                  <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.SETTINGS} element={<BSSIDsSettingsPage />}/>
+                                  <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.EXCLUSIONS.CREATE} element={<CreateAdvertisementExclusionPage />}/>
+                                  <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.EXCLUSIONS.EDIT(':uuid')} element={<EditAdvertisementExclusionPage />}/>
+                                </Route>
+                                <Route path={ApiRoutes.DOT11.NETWORKS.BSSIDS.EXCLUSIONS.DETAILS(':uuid')} element={<AdvertisementExclusionDetailsPage />}/>
                                 <Route path={ApiRoutes.DOT11.NETWORKS.SSIDS.DETAILS(':bssidParam', ':ssidParam', ':frequencyParam')} element={<SSIDDetailsPage />} />
                                 <Route path={ApiRoutes.DOT11.NETWORKS.SSIDS.TIMELINE(':bssidParam', ':ssidParam', ':frequencyParam')} element={<SSIDTimelinePage />} />
 

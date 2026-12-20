@@ -10,6 +10,7 @@ import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
 import LatitudeLongitude from "../../../../shared/LatitudeLongitude";
 import LatLonMap from "../../../../shared/LatLonMap";
 import usePageTitle from "../../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../../shared/PageActions";
 import useSelectedTenant from "../../../tenantselector/useSelectedTenant";
 import BuildingPreview from "../../../../locations/building/BuildingPreview";
 
@@ -108,13 +109,11 @@ function TapPermissionDetailsPage() {
 
           <div className="col-md-3">
             <span className="float-end">
-              <Link className="btn btn-secondary"
-                 to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.TAPS_PAGE(organization.id, tenant.id)}>
-                Back
-              </Link>{' '}
-              <Link className="btn btn-primary" to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.EDIT(organization.id, tenant.id, tap.uuid)}>
-                Edit Tap
-              </Link>
+              <PageActions back={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TENANTS.TAPS_PAGE(organization.id, tenant.id)}>
+                <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.TAPS.EDIT(organization.id, tenant.id, tap.uuid)}>
+                  Edit Tap
+                </PageAction>
+              </PageActions>
             </span>
           </div>
         </div>

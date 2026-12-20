@@ -631,6 +631,30 @@ public class DatabaseImpl implements Database {
                 ));
 
                 tables.add(new DataTableInformation(
+                        "dot11_advertisement_anomalies",
+                        "SELECT COUNT(*) FROM dot11_advertisement_anomalies WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM dot11_advertisement_anomalies WHERE last_seen < :since AND tap_uuid IN (<taps>)"
+                ));
+
+                tables.add(new DataTableInformation(
+                        "dot11_advertisement_anomaly_ssids",
+                        "SELECT COUNT(*) FROM dot11_advertisement_anomaly_ssids LEFT JOIN dot11_advertisement_anomalies ON dot11_advertisement_anomalies.id = dot11_advertisement_anomaly_ssids.anomaly_id WHERE dot11_advertisement_anomalies.tap_uuid IN (<taps>)",
+                        null
+                ));
+
+                tables.add(new DataTableInformation(
+                        "dot11_advertisement_anomaly_clients",
+                        "SELECT COUNT(*) FROM dot11_advertisement_anomaly_clients LEFT JOIN dot11_advertisement_anomalies ON dot11_advertisement_anomalies.id = dot11_advertisement_anomaly_clients.anomaly_id WHERE dot11_advertisement_anomalies.tap_uuid IN (<taps>)",
+                        null
+                ));
+
+                tables.add(new DataTableInformation(
+                        "dot11_advertisement_anomaly_bssids",
+                        "SELECT COUNT(*) FROM dot11_advertisement_anomaly_bssids WHERE tap_uuid IN (<taps>)",
+                        null
+                ));
+
+                tables.add(new DataTableInformation(
                         "dot11_channel_switches",
                         "SELECT COUNT(*) FROM dot11_channel_switches WHERE tap_uuid IN (<taps>)",
                         "DELETE FROM dot11_channel_switches WHERE created_at < :since AND tap_uuid IN (<taps>)"

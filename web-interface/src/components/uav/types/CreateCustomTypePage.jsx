@@ -7,6 +7,7 @@ import {toast} from "react-toastify";
 import UavTypeForm from "./UavTypeForm";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
 
 const uavService = new UavService();
 
@@ -45,9 +46,9 @@ export default function CreateCustomTypePage() {
           </div>
 
           <div className="col-2">
-            <Link className="btn btn-secondary float-end" to={Routes.UAV.TYPES.INDEX}>
-              Back
-            </Link>
+            <span className="float-end">
+              <PageActions back={Routes.UAV.TYPES.INDEX} />
+            </span>
           </div>
         </div>
 

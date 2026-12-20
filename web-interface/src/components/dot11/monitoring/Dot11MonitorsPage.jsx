@@ -6,6 +6,7 @@ import ApiRoutes from "../../../util/ApiRoutes";
 import MonitorsTable from "../../monitors/shared/MonitorsTable";
 import MonitorsService from "../../../services/MonitorsService";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
+import PageActions from "../../shared/PageActions";
 
 const monitorsService = new MonitorsService();
 
@@ -78,7 +79,7 @@ export default function Dot11MonitorsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/wifi-monitors" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/wifi-monitors" /></span>
         </div>
       </div>
 

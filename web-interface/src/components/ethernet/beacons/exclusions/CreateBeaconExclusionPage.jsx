@@ -7,6 +7,7 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import BeaconsService from "../../../../services/ethernet/BeaconsService";
 import BeaconExclusionForm from "./BeaconExclusionForm";
+import PageActions from "../../../shared/PageActions";
 
 const beaconsService = new BeaconsService();
 
@@ -81,7 +82,7 @@ export default function CreateBeaconExclusionPage() {
         </div>
 
         <div className="col-4 text-end">
-          <Link to={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.INDEX} className="btn btn-primary">Back to Exclusions</Link>
+          <PageActions back={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.INDEX} />
         </div>
       </div>
 

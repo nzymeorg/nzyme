@@ -13,6 +13,7 @@ import {RECON_EXCLUSIONS_FILTER_FIELDS} from "./ReconExclusionsFilterFields";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
 import ReconExclusionsTable from "./ReconExclusionsTable";
+import PageActions from "../../../shared/PageActions";
 
 const reconService = new ReconService();
 
@@ -66,7 +67,7 @@ export default function ReconExclusionsPage() {
         </div>
 
         <div className="col-md-2">
-          <a href="https://go.nzyme.org/ethernet-recon-exclusions" target="_blank" rel="noreferrer" className="btn btn-secondary float-end">Help</a>
+          <span className="float-end"><PageActions help="https://go.nzyme.org/ethernet-recon-exclusions" /></span>
         </div>
       </div>
 

@@ -28,16 +28,7 @@ public class DeviceRecognitionBacklogIndicator extends Indicator {
             return IndicatorStatus.green(this);
         }
 
-        DateTime oldest = backlog.oldestDueSince();
-        if (oldest.isBefore(DateTime.now().minusMinutes(RED_AFTER_MINUTES))) {
-            return IndicatorStatus.red(this);
-        }
-
-        if (oldest.isBefore(DateTime.now().minusMinutes(ORANGE_AFTER_MINUTES))) {
-            return IndicatorStatus.orange(this);
-        }
-
-        return IndicatorStatus.green(this);
+        return judgeWaitingSince(backlog.oldestDueSince(), ORANGE_AFTER_MINUTES, RED_AFTER_MINUTES);
     }
 
     @Override

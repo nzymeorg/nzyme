@@ -7,6 +7,7 @@ import {Link, Navigate} from "react-router-dom";
 import Routes from "../../../../util/ApiRoutes";
 import {UserContext} from "../../../../App";
 import usePageTitle from "../../../../util/UsePageTitle";
+import PageActions, {PageAction} from "../../../shared/PageActions";
 
 function AuthenticationPage() {
 
@@ -26,10 +27,10 @@ function AuthenticationPage() {
             <h1>Authentication &amp; Authorization</h1>
           </div>
 
-          <div className="col-2">
-            <Link to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.SETTINGS} className="btn btn-primary float-end">
-              Settings
-            </Link>
+          <div className="col-2 text-end">
+            <PageActions>
+              <PageAction to={ApiRoutes.SYSTEM.AUTHENTICATION.MANAGEMENT.SETTINGS}>Settings</PageAction>
+            </PageActions>
           </div>
         </div>
 

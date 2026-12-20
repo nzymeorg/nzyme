@@ -3,6 +3,7 @@ package app.nzyme.core.rest.resources.taps.reports.tables.dot11;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import jakarta.annotation.Nullable;
 
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,12 @@ public abstract class Dot11AdvertisedNetworkReport {
     public abstract long beaconAdvertisements();
     public abstract long probeResponseAdvertisements();
     public abstract Map<Integer, Long> declaredFrequencies();
+    @Nullable
+    public abstract Map<String, Long> probeResponseDestinations();
+    @Nullable
+    public abstract Map<String, Long> countryCodes();
+    @Nullable
+    public abstract Long framesWithoutCountryCode();
 
     @JsonCreator
     public static Dot11AdvertisedNetworkReport create(@JsonProperty("security") List<Dot11SecurityInformationReport> security,
@@ -33,7 +40,10 @@ public abstract class Dot11AdvertisedNetworkReport {
                                                       @JsonProperty("channel_statistics") Map<Long, Map<String, Dot11ChannelStatisticsReport>> channelStatistics,
                                                       @JsonProperty("beacon_advertisements") long beaconAdvertisements,
                                                       @JsonProperty("proberesp_advertisements") long probeResponseAdvertisements,
-                                                      @JsonProperty("declared_frequencies") Map<Integer, Long> declaredFrequencies) {
+                                                      @JsonProperty("declared_frequencies") Map<Integer, Long> declaredFrequencies,
+                                                      @JsonProperty("proberesp_destinations") @Nullable Map<String, Long> probeResponseDestinations,
+                                                      @JsonProperty("country_codes") @Nullable Map<String, Long> countryCodes,
+                                                      @JsonProperty("frames_without_country_code") @Nullable Long framesWithoutCountryCode) {
         return builder()
                 .security(security)
                 .fingerprints(fingerprints)
@@ -46,6 +56,9 @@ public abstract class Dot11AdvertisedNetworkReport {
                 .beaconAdvertisements(beaconAdvertisements)
                 .probeResponseAdvertisements(probeResponseAdvertisements)
                 .declaredFrequencies(declaredFrequencies)
+                .probeResponseDestinations(probeResponseDestinations)
+                .countryCodes(countryCodes)
+                .framesWithoutCountryCode(framesWithoutCountryCode)
                 .build();
     }
 
@@ -76,6 +89,12 @@ public abstract class Dot11AdvertisedNetworkReport {
         public abstract Builder probeResponseAdvertisements(long probeResponseAdvertisements);
 
         public abstract Builder declaredFrequencies(Map<Integer, Long> declaredFrequencies);
+
+        public abstract Builder probeResponseDestinations(@Nullable Map<String, Long> probeResponseDestinations);
+
+        public abstract Builder countryCodes(@Nullable Map<String, Long> countryCodes);
+
+        public abstract Builder framesWithoutCountryCode(@Nullable Long framesWithoutCountryCode);
 
         public abstract Dot11AdvertisedNetworkReport build();
     }
