@@ -12555,7 +12555,7 @@
     },
     "/api/dot11/networks/bssids/show/{bssid}" : {
       "get" : {
-        "description" : "Looks the BSSID up over all time, not a selected time range. Includes the channels it declared, most frames first, the frequencies taps recorded it on, the clients that connected to it in the last 24 hours and the signal strength each tap recorded in the last 15 minutes.",
+        "description" : "Looks the BSSID up over all time, not a selected time range. Includes the channels it declared, most frames first, the frequencies taps recorded it on, the clients that connected to it in the last 24 hours and the signal strength each tap recorded in the last 15 minutes. The list of clients is limited to the 500 clients seen last: clients_total is the number of all clients in the last 24 hours, and so is client_count of the summary.",
         "operationId" : "findDot11Bssid",
         "parameters" : [ {
           "description" : "BSSID MAC address.",
@@ -12590,6 +12590,12 @@
               "application/json" : { }
             },
             "description" : "No tap the user can access recorded this BSSID."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The selected taps hold more reports of the BSSID than can be read in time."
           }
         },
         "summary" : "Get details of a BSSID",
@@ -12909,7 +12915,7 @@
     },
     "/api/dot11/networks/bssids/show/{bssid}/ssids/show/{ssid}" : {
       "get" : {
-        "description" : "Returns declared channels, tap frequencies, frame and byte counts, security suites, fingerprints and connected clients of one SSID as advertised by one BSSID. Channels are ordered by the number of frames that declared them, most first. Country codes are what the beacons and probe responses carried, with frame counts, most first: NONE stands for frames without a country code and INVALID for frames whose country is not a code. The signal strength per tap covers the last 15 minutes regardless of the time range.",
+        "description" : "Returns declared channels, tap frequencies, frame and byte counts, security suites, fingerprints and connected clients of one SSID as advertised by one BSSID. Channels are ordered by the number of frames that declared them, most first. Country codes are what the beacons and probe responses carried, with frame counts, most first: NONE stands for frames without a country code and INVALID for frames whose country is not a code. The signal strength per tap covers the last 15 minutes regardless of the time range. The list of clients is limited to the 500 clients seen last: access_point_clients_total is the number of all clients in the time range.",
         "operationId" : "findDot11Ssid",
         "parameters" : [ {
           "description" : "BSSID MAC address.",
@@ -12958,6 +12964,12 @@
               "application/json" : { }
             },
             "description" : "This BSSID did not advertise this SSID in the time range."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more reports than can be read in time."
           }
         },
         "summary" : "Get details of an SSID of a BSSID",
@@ -52626,6 +52638,7 @@
       },
       "BSSIDClientDetails" : {
         "type" : "object",
+        "description" : "Clients of the BSSID in the time range. Holds the clients seen last if more than access_point_clients_limit were recorded.",
         "properties" : {
           "mac" : {
             "$ref" : "#/components/schemas/Dot11MacAddressResponse"
@@ -52644,9 +52657,20 @@
           },
           "clients" : {
             "type" : "array",
+            "description" : "Clients of the BSSID in the last 24 hours. Holds the clients seen last if more than clients_limit were recorded.",
             "items" : {
               "$ref" : "#/components/schemas/BSSIDClientDetails"
             }
+          },
+          "clients_limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Largest number of clients that clients holds."
+          },
+          "clients_total" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of all clients of the BSSID in the last 24 hours."
           },
           "frequencies" : {
             "type" : "array",
@@ -66616,9 +66640,20 @@
         "properties" : {
           "access_point_clients" : {
             "type" : "array",
+            "description" : "Clients of the BSSID in the time range. Holds the clients seen last if more than access_point_clients_limit were recorded.",
             "items" : {
               "$ref" : "#/components/schemas/BSSIDClientDetails"
             }
+          },
+          "access_point_clients_limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Largest number of clients that access_point_clients holds."
+          },
+          "access_point_clients_total" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of all clients of the BSSID in the time range."
           },
           "bssid" : {
             "$ref" : "#/components/schemas/Dot11MacAddressResponse"

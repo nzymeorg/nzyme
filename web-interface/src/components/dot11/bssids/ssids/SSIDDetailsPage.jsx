@@ -29,6 +29,7 @@ import SectionMenuBar from "../../../shared/SectionMenuBar";
 import {BSSID_MENU_ITEMS} from "../BSSIDMenuItems";
 import {SSID_MENU_ITEMS} from "./SSIDMenuItems";
 import {useUrlTimeRange} from "../../../shared/timerange/TimeRangeUrl";
+import {toast} from "react-toastify";
 
 const dot11Service = new Dot11Service();
 
@@ -45,6 +46,8 @@ function SSIDDetailsPage() {
   const ssidTimeRange = Presets.ALL_TIME;
 
   const [ssid, setSSID] = useState(null);
+  const [notFound, setNotFound] = useState(false);
+  const [tookTooLong, setTookTooLong] = useState(false);
 
   const [advertisementHistogramType, setHistogramAdvertisementType] = useState("beacon_count");
   const [advertisementHistogramTimeRange, setAdvertisementHistogramTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "ssid_advertisements");
@@ -58,7 +61,17 @@ function SSIDDetailsPage() {
 
   useEffect(() => {
     setSSID(null);
-    dot11Service.findSSIDOfBSSID(bssidParam, ssidParam, ssidTimeRange, selectedTaps, (response) => setSSID(response.data));
+    setNotFound(false);
+    dot11Service.findSSIDOfBSSID(bssidParam, ssidParam, ssidTimeRange, selectedTaps,
+        (response) => setSSID(response.data), (error) => {
+          const status = error && error.response ? error.response.status : null;
+
+          setNotFound(true);
+          setTookTooLong(status === 422);
+          if (status !== 404 && status !== 422) {
+            toast.error("Could not fetch SSID.");
+          }
+        });
   }, [bssidParam, ssidParam, selectedTaps])
 
   useEffect(() => {
@@ -91,6 +104,16 @@ function SSIDDetailsPage() {
           ({numeral(selectedFrequency).format("0,0")} MHz)
         </span>
     );
+  }
+
+  if (notFound) {
+    return (
+        <div className="alert alert-warning">
+          {tookTooLong
+              ? "Loading the SSID took too long. Select fewer taps."
+              : "SSID not found. Make sure you have the correct taps selected."}
+        </div>
+    )
   }
 
   if (!ssid) {
@@ -133,6 +156,7 @@ function SSIDDetailsPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="SSID Information"
+                                     helpLink="https://go.nzyme.org/wifi-ssid-details"
                                      fixedAppliedTimeRange={ssidTimeRange} />
 
               <dl className="mb-0">
@@ -147,7 +171,8 @@ function SSIDDetailsPage() {
                 <dd>{ssid.ssid}</dd>
                 <dt>Signal Strength</dt>
                 <dd>
-                  <SignalStrength strength={ssid.signal_strength_average} selectedTapCount={selectedTaps.length} />
+                  <SignalStrength strength={ssid.signal_strength_average}
+                                  selectedTapCount={selectedTaps === "*" ? null : selectedTaps.length} />
                 </dd>
                 <dt>Type</dt>
                 <dd><InfrastructureTypes types={ssid.infrastructure_types} /></dd>
@@ -262,7 +287,7 @@ function SSIDDetailsPage() {
                     <div className="card-body">
                       <CardTitleWithControls title="Average Signal Strength"
                                              smallText="All SSIDs, All Channels"
-                                             fixedAppliedTimeRange={ssidTimeRange} />
+                                             fixedAppliedTimeRange={Presets.RELATIVE_MINUTES_15} />
 
                       <TapBasedSignalStrengthTable strengths={ssid.signal_strength}/>
                     </div>
@@ -320,16 +345,12 @@ function SSIDDetailsPage() {
                     <div className="card-body">
                       <CardTitleWithControls title="Clients connected to BSSID"
                                              smallText="All SSIDs"
+                                             helpLink="https://go.nzyme.org/wifi-bssid-clients"
                                              fixedAppliedTimeRange={ssidTimeRange} />
 
-                      <p className="text-muted">
-                        Please note that recording clients generally demands closer proximity, as
-                        well as more precise matching of transmission-related parameters compared to recording
-                        BSSIDs. Additionally, many modern devices will randomize their MAC addresses and hide vendor
-                        information.
-                      </p>
-
-                      <SSIDAccessPointClients clients={ssid.access_point_clients} />
+                      <SSIDAccessPointClients clients={ssid.access_point_clients}
+                                              total={ssid.access_point_clients_total}
+                                              limit={ssid.access_point_clients_limit} />
                     </div>
                   </div>
                 </div>

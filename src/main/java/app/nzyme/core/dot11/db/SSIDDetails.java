@@ -17,12 +17,13 @@ public abstract class SSIDDetails {
     public abstract List<String> infrastructureTypes();
     public abstract List<Dot11SecuritySuiteJson> securitySuites();
     public abstract List<String> accessPointClients();
+    public abstract long accessPointClientCount();
     public abstract float signalStrengthAverage();
     public abstract long totalBytes();
     public abstract long totalFrames();
     public abstract DateTime lastSeen();
 
-    public static SSIDDetails create(String ssid, List<String> securityProtocols, List<String> fingerprints, List<Integer> frequencies, List<Double> rates, List<Boolean> isWps, List<String> infrastructureTypes, List<Dot11SecuritySuiteJson> securitySuites, List<String> accessPointClients, float signalStrengthAverage, long totalBytes, long totalFrames, DateTime lastSeen) {
+    public static SSIDDetails create(String ssid, List<String> securityProtocols, List<String> fingerprints, List<Integer> frequencies, List<Double> rates, List<Boolean> isWps, List<String> infrastructureTypes, List<Dot11SecuritySuiteJson> securitySuites, List<String> accessPointClients, long accessPointClientCount, float signalStrengthAverage, long totalBytes, long totalFrames, DateTime lastSeen) {
         return builder()
                 .ssid(ssid)
                 .securityProtocols(securityProtocols)
@@ -33,6 +34,7 @@ public abstract class SSIDDetails {
                 .infrastructureTypes(infrastructureTypes)
                 .securitySuites(securitySuites)
                 .accessPointClients(accessPointClients)
+                .accessPointClientCount(accessPointClientCount)
                 .signalStrengthAverage(signalStrengthAverage)
                 .totalBytes(totalBytes)
                 .totalFrames(totalFrames)
@@ -63,6 +65,8 @@ public abstract class SSIDDetails {
         public abstract Builder securitySuites(List<Dot11SecuritySuiteJson> securitySuites);
 
         public abstract Builder accessPointClients(List<String> accessPointClients);
+
+        public abstract Builder accessPointClientCount(long accessPointClientCount);
 
         public abstract Builder signalStrengthAverage(float signalStrengthAverage);
 

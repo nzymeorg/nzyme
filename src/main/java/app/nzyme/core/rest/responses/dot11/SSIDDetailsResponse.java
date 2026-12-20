@@ -4,6 +4,7 @@ import app.nzyme.core.dot11.db.BSSIDClientDetails;
 import app.nzyme.core.rest.responses.shared.TapBasedSignalStrengthResponse;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.joda.time.DateTime;
 
 import java.util.List;
@@ -38,8 +39,17 @@ public abstract class SSIDDetailsResponse {
     @JsonProperty("fingerprints")
     public abstract List<String> fingerprints();
 
+    @Schema(description = "Clients of the BSSID in the time range. Holds the clients seen last if more than access_point_clients_limit were recorded.")
     @JsonProperty("access_point_clients")
     public abstract List<BSSIDClientDetails> accessPointClients();
+
+    @Schema(description = "Number of all clients of the BSSID in the time range.")
+    @JsonProperty("access_point_clients_total")
+    public abstract long accessPointClientsTotal();
+
+    @Schema(description = "Largest number of clients that access_point_clients holds.")
+    @JsonProperty("access_point_clients_limit")
+    public abstract int accessPointClientsLimit();
 
     @JsonProperty("rates")
     public abstract List<Double> rates();
@@ -62,7 +72,7 @@ public abstract class SSIDDetailsResponse {
     @JsonProperty("country_codes")
     public abstract List<SSIDCountryCodeResponse> countryCodes();
 
-    public static SSIDDetailsResponse create(Dot11MacAddressResponse bssid, String ssid, List<Integer> frequencies, List<Integer> channels, float signalStrengthAverage, long totalFrames, long totalBytes, List<String> securityProtocols, List<String> fingerprints, List<BSSIDClientDetails> accessPointClients, List<Double> rates, List<String> infrastructureTypes, List<SecuritySuitesResponse> securitySuites, List<Boolean> isWps, List<TapBasedSignalStrengthResponse> signalStrength, DateTime lastSeen, List<SSIDCountryCodeResponse> countryCodes) {
+    public static SSIDDetailsResponse create(Dot11MacAddressResponse bssid, String ssid, List<Integer> frequencies, List<Integer> channels, float signalStrengthAverage, long totalFrames, long totalBytes, List<String> securityProtocols, List<String> fingerprints, List<BSSIDClientDetails> accessPointClients, long accessPointClientsTotal, int accessPointClientsLimit, List<Double> rates, List<String> infrastructureTypes, List<SecuritySuitesResponse> securitySuites, List<Boolean> isWps, List<TapBasedSignalStrengthResponse> signalStrength, DateTime lastSeen, List<SSIDCountryCodeResponse> countryCodes) {
         return builder()
                 .bssid(bssid)
                 .ssid(ssid)
@@ -74,6 +84,8 @@ public abstract class SSIDDetailsResponse {
                 .securityProtocols(securityProtocols)
                 .fingerprints(fingerprints)
                 .accessPointClients(accessPointClients)
+                .accessPointClientsTotal(accessPointClientsTotal)
+                .accessPointClientsLimit(accessPointClientsLimit)
                 .rates(rates)
                 .infrastructureTypes(infrastructureTypes)
                 .securitySuites(securitySuites)
@@ -109,6 +121,10 @@ public abstract class SSIDDetailsResponse {
         public abstract Builder fingerprints(List<String> fingerprints);
 
         public abstract Builder accessPointClients(List<BSSIDClientDetails> accessPointClients);
+
+        public abstract Builder accessPointClientsTotal(long accessPointClientsTotal);
+
+        public abstract Builder accessPointClientsLimit(int accessPointClientsLimit);
 
         public abstract Builder rates(List<Double> rates);
 

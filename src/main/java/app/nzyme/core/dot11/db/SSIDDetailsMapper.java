@@ -35,6 +35,7 @@ public class SSIDDetailsMapper implements RowMapper<SSIDDetails> {
                 Lists.newArrayList((String[]) rs.getArray("infrastructure_types").getArray()),
                 securitySuites,
                 Lists.newArrayList((String[]) rs.getArray("access_point_clients").getArray()),
+                rs.getLong("access_point_client_count"),
                 rs.getFloat("signal_strength_average"),
                 rs.getLong("total_bytes"),
                 rs.getLong("total_frames"),

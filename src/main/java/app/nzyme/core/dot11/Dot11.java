@@ -8,6 +8,7 @@ import app.nzyme.core.taps.intake.TapBackfills;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.database.OrderDirection;
+import app.nzyme.core.database.StatementTimeLimit;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchAnomaly;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchMonitorRule;
 import app.nzyme.core.dot11.channelswitches.ChannelSwitchOutcome;
@@ -79,6 +80,9 @@ public class Dot11 {
     private static final List<String> noValuesBindList = new ArrayList<>(){{
         add("GYGzDTnSDLgJs9rMY8ZXj0EVwDBw2lZl");
     }};
+
+    public static final int BSSID_CLIENTS_LIMIT = 500;
+    private static final int DETAILS_TIMEOUT_MS = 30_000;
 
     private final NzymeNode nzyme;
     private final DiscoAnomalies discoAnomalies;
@@ -395,35 +399,63 @@ public class Dot11 {
     }
 
     public Optional<BSSIDSummary> findBSSID(String bssid, TimeRange timeRange, List<UUID> taps) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT b.bssid, AVG(b.signal_strength_average) AS signal_strength_average, " +
+        if (taps.isEmpty()) {
+            return Optional.empty();
+        }
+
+        // Each child table is aggregated on its own. Joined to each other, every report is multiplied by its SSIDs,
+        // security suites and fingerprints. The clients are read by findLatestClientsOfBSSID.
+        return StatementTimeLimit.run(nzyme.getDatabase(), DETAILS_TIMEOUT_MS, handle -> {
+            planForBoundValues(handle);
+
+            return handle.createQuery("WITH reports AS (" +
+                                "SELECT b.bssid, b.fingerprints, COUNT(*) AS reports, " +
+                                "SUM(b.signal_strength_average) AS signal_strength_sum, " +
                                 "MIN(b.created_at) AS first_seen, MAX(b.created_at) AS last_seen, " +
-                                "SUM(b.hidden_ssid_frames) as hidden_ssid_frames, " +
-                                "COALESCE(ARRAY_AGG(DISTINCT protocol_elem) FILTER (WHERE protocol_elem IS NOT NULL), " +
-                                "ARRAY[]::text[]) AS security_protocols, " +
-                                "COALESCE(ARRAY_AGG(DISTINCT fingerprints_elem) FILTER (WHERE fingerprints_elem IS NOT NULL), " +
-                                "ARRAY[]::text[]) AS fingerprints, " +
-                                "ARRAY_AGG(DISTINCT(s.ssid)) AS ssids, " +
-                                "ARRAY_AGG(DISTINCT infratypes_elem) AS infrastructure_types, " +
-                                "ARRAY_AGG(DISTINCT(ch.frequency)) AS frequencies, " +
-                                "COUNT(DISTINCT(c.client_mac)) AS client_count " +
+                                "SUM(b.hidden_ssid_frames) AS hidden_ssid_frames " +
                                 "FROM dot11_bssids AS b " +
-                                "LEFT JOIN dot11_ssids AS s ON b.id = s.bssid_id " +
-                                "LEFT JOIN dot11_channels AS ch ON s.id = ch.ssid_id " +
-                                "LEFT JOIN LATERAL UNNEST(b.fingerprints) AS fingerprints_elem ON TRUE " +
-                                "LEFT JOIN LATERAL UNNEST(s.infrastructure_types) AS infratypes_elem ON TRUE " +
-                                "LEFT JOIN LATERAL JSONB_ARRAY_ELEMENTS(s.security_settings) AS security_elem ON TRUE " +
-                                "LEFT JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(security_elem->'protocols') AS protocol_elem ON TRUE " +
-                                "LEFT JOIN dot11_bssid_clients AS c on b.id = c.bssid_id " +
                                 "WHERE b.bssid = :bssid AND b.created_at >= :tr_from AND b.created_at <= :tr_to " +
-                                "AND b.tap_uuid IN (<taps>) GROUP BY b.bssid")
+                                "AND b.tap_uuid IN (<taps>) " +
+                                "GROUP BY b.bssid, b.fingerprints" +
+                                "), attributes AS (" +
+                                "SELECT s.ssid, s.infrastructure_types, s.security_settings, ch.frequency " +
+                                "FROM dot11_ssids AS s " +
+                                "LEFT JOIN dot11_channels AS ch ON ch.ssid_id = s.id " +
+                                "WHERE s.bssid = :bssid AND s.created_at >= :tr_from AND s.created_at <= :tr_to " +
+                                "AND s.tap_uuid IN (<taps>) " +
+                                "GROUP BY s.ssid, s.infrastructure_types, s.security_settings, ch.frequency" +
+                                ") SELECT r.bssid, " +
+                                "SUM(r.signal_strength_sum) / SUM(r.reports) AS signal_strength_average, " +
+                                "MIN(r.first_seen) AS first_seen, MAX(r.last_seen) AS last_seen, " +
+                                "SUM(r.hidden_ssid_frames) AS hidden_ssid_frames, " +
+                                "ARRAY(SELECT DISTINCT protocol_elem FROM attributes " +
+                                "CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(security_settings) AS security_elem " +
+                                "CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(security_elem->'protocols') AS protocol_elem " +
+                                "WHERE protocol_elem IS NOT NULL ORDER BY protocol_elem) AS security_protocols, " +
+                                "ARRAY(SELECT DISTINCT fingerprints_elem FROM reports " +
+                                "CROSS JOIN LATERAL UNNEST(fingerprints) AS fingerprints_elem " +
+                                "WHERE fingerprints_elem IS NOT NULL ORDER BY fingerprints_elem) AS fingerprints, " +
+                                "ARRAY(SELECT DISTINCT ssid FROM attributes ORDER BY ssid) AS ssids, " +
+                                "ARRAY(SELECT DISTINCT infratypes_elem FROM attributes " +
+                                "CROSS JOIN LATERAL UNNEST(infrastructure_types) AS infratypes_elem " +
+                                "WHERE infratypes_elem IS NOT NULL ORDER BY infratypes_elem) AS infrastructure_types, " +
+                                "ARRAY(SELECT DISTINCT frequency FROM attributes WHERE frequency IS NOT NULL " +
+                                "ORDER BY frequency) AS frequencies, " +
+                                "0 AS client_count " +
+                                "FROM reports AS r GROUP BY r.bssid")
                         .bind("bssid", bssid)
                         .bind("tr_from", timeRange.from())
                         .bind("tr_to", timeRange.to())
                         .bindList("taps", taps)
                         .mapTo(BSSIDSummary.class)
-                        .findOne()
-        );
+                        .findOne();
+        });
+    }
+
+    // A statement that ran a few times is moved to a plan made without its values, which expects a handful of reports
+    // and sorts the millions of client rows of a busy BSSID.
+    private static void planForBoundValues(Handle handle) {
+        handle.execute("SET LOCAL plan_cache_mode = force_custom_plan");
     }
 
     public List<Dot11AdvertisementHistogramEntry> getBSSIDAdvertisementHistogram(String bssid,
@@ -786,42 +818,68 @@ public class Dot11 {
             return Optional.empty();
         }
 
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT s.ssid, MAX(s.created_at) AS last_seen, " +
-                                "COALESCE(ARRAY_AGG(DISTINCT protocol_elem) FILTER (WHERE protocol_elem IS NOT NULL), " +
-                                "ARRAY[]::text[]) AS security_protocols, " +
-                                "COALESCE(ARRAY_AGG(DISTINCT security_elem) FILTER (WHERE security_elem IS NOT NULL), " +
-                                "ARRAY[]::jsonb[]) AS security_settings, " +
-                                "ARRAY_AGG(DISTINCT rate_elem) AS rates, " +
-                                "ARRAY_AGG(DISTINCT infratypes_elem) AS infrastructure_types, " +
-                                "ARRAY_AGG(DISTINCT fingerprints_elem) AS fingerprints, " +
-                                "ARRAY_AGG(DISTINCT wps_elem) AS has_wps, " +
-                                "AVG(s.signal_strength_average) AS signal_strength_average, " +
-                                "ARRAY_AGG(DISTINCT(cl.client_mac)) AS access_point_clients, " +
-                                "ARRAY_AGG(DISTINCT(c.frequency)) AS frequencies, " +
-                                "SUM(c.stats_bytes) AS total_bytes, SUM(c.stats_frames) AS total_frames " +
+        return StatementTimeLimit.run(nzyme.getDatabase(), DETAILS_TIMEOUT_MS, handle -> {
+            planForBoundValues(handle);
+
+            return handle.createQuery("WITH reports AS (" +
+                                "SELECT s.ssid, s.rates, s.infrastructure_types, s.has_wps, s.security_settings, " +
+                                "s.fingerprints, COUNT(*) AS reports, " +
+                                "SUM(s.signal_strength_average) AS signal_strength_sum, " +
+                                "MAX(s.created_at) AS last_seen " +
                                 "FROM dot11_ssids AS s " +
-                                "LEFT JOIN dot11_bssids AS b on s.bssid_id = b.id " +
-                                "LEFT JOIN dot11_channels AS c on s.id = c.ssid_id " +
-                                "LEFT JOIN LATERAL UNNEST(s.rates) AS rate_elem ON TRUE " +
-                                "LEFT JOIN LATERAL UNNEST(s.infrastructure_types) AS infratypes_elem ON TRUE " +
-                                "LEFT JOIN LATERAL UNNEST(s.has_wps) AS wps_elem ON TRUE " +
-                                "LEFT JOIN LATERAL JSONB_ARRAY_ELEMENTS(s.security_settings) AS security_elem ON TRUE " +
-                                "LEFT JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(security_elem->'protocols') AS protocol_elem ON TRUE " +
-                                "LEFT JOIN LATERAL UNNEST(s.fingerprints) AS fingerprints_elem ON TRUE " +
-                                "LEFT JOIN dot11_bssid_clients cl on b.id = cl.bssid_id " +
                                 "WHERE s.created_at >= :tr_from AND s.created_at <= :tr_to " +
-                                "AND s.bssid = :bssid AND s.ssid = :ssid " +
-                                "AND s.tap_uuid IN (<taps>) " +
-                                "GROUP BY ssid")
+                                "AND s.bssid = :bssid AND s.ssid = :ssid AND s.tap_uuid IN (<taps>) " +
+                                "GROUP BY s.ssid, s.rates, s.infrastructure_types, s.has_wps, s.security_settings, " +
+                                "s.fingerprints" +
+                                "), channels AS (" +
+                                "SELECT c.frequency, SUM(c.stats_bytes) AS bytes, SUM(c.stats_frames) AS frames " +
+                                "FROM dot11_ssids AS s " +
+                                "LEFT JOIN dot11_channels AS c ON c.ssid_id = s.id " +
+                                "WHERE s.created_at >= :tr_from AND s.created_at <= :tr_to " +
+                                "AND s.bssid = :bssid AND s.ssid = :ssid AND s.tap_uuid IN (<taps>) " +
+                                "GROUP BY c.frequency" +
+                                "), clients AS (" +
+                                "SELECT cl.client_mac, MAX(s.created_at) AS last_seen FROM dot11_ssids AS s " +
+                                "JOIN dot11_bssid_clients AS cl ON cl.bssid_id = s.bssid_id " +
+                                "WHERE s.created_at >= :tr_from AND s.created_at <= :tr_to " +
+                                "AND s.bssid = :bssid AND s.ssid = :ssid AND s.tap_uuid IN (<taps>) " +
+                                "GROUP BY cl.client_mac" +
+                                ") SELECT r.ssid, MAX(r.last_seen) AS last_seen, " +
+                                "ARRAY(SELECT DISTINCT protocol_elem FROM reports " +
+                                "CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(security_settings) AS security_elem " +
+                                "CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS_TEXT(security_elem->'protocols') AS protocol_elem " +
+                                "WHERE protocol_elem IS NOT NULL ORDER BY protocol_elem) AS security_protocols, " +
+                                "ARRAY(SELECT DISTINCT security_elem FROM reports " +
+                                "CROSS JOIN LATERAL JSONB_ARRAY_ELEMENTS(security_settings) AS security_elem " +
+                                "ORDER BY security_elem) AS security_settings, " +
+                                "ARRAY(SELECT DISTINCT rate_elem FROM reports " +
+                                "LEFT JOIN LATERAL UNNEST(rates) AS rate_elem ON TRUE ORDER BY rate_elem) AS rates, " +
+                                "ARRAY(SELECT DISTINCT infratypes_elem FROM reports " +
+                                "LEFT JOIN LATERAL UNNEST(infrastructure_types) AS infratypes_elem ON TRUE " +
+                                "ORDER BY infratypes_elem) AS infrastructure_types, " +
+                                "ARRAY(SELECT DISTINCT fingerprints_elem FROM reports " +
+                                "LEFT JOIN LATERAL UNNEST(fingerprints) AS fingerprints_elem ON TRUE " +
+                                "ORDER BY fingerprints_elem) AS fingerprints, " +
+                                "ARRAY(SELECT DISTINCT wps_elem FROM reports " +
+                                "LEFT JOIN LATERAL UNNEST(has_wps) AS wps_elem ON TRUE ORDER BY wps_elem) AS has_wps, " +
+                                "SUM(r.signal_strength_sum) / SUM(r.reports) AS signal_strength_average, " +
+                                "ARRAY(SELECT client_mac FROM (SELECT client_mac FROM clients " +
+                                "ORDER BY last_seen DESC, client_mac LIMIT :clients_limit) AS latest " +
+                                "ORDER BY client_mac) AS access_point_clients, " +
+                                "(SELECT COUNT(*) FROM clients) AS access_point_client_count, " +
+                                "ARRAY(SELECT frequency FROM channels ORDER BY frequency) AS frequencies, " +
+                                "(SELECT SUM(bytes) FROM channels) AS total_bytes, " +
+                                "(SELECT SUM(frames) FROM channels) AS total_frames " +
+                                "FROM reports AS r GROUP BY r.ssid")
                         .bind("tr_from", timeRange.from())
                         .bind("tr_to", timeRange.to())
                         .bind("bssid", bssid)
                         .bind("ssid", ssid)
+                        .bind("clients_limit", BSSID_CLIENTS_LIMIT)
                         .bindList("taps", taps)
                         .mapTo(SSIDDetails.class)
-                        .findOne()
-        );
+                        .findOne();
+        });
     }
 
     public Set<Double> getRatesOfSSID(TimeRange timeRange, String bssid, String ssid, List<UUID> taps) {
@@ -1210,11 +1268,6 @@ public class Dot11 {
         );
     }
 
-    public List<ConnectedClientDetails> findClientsOfBSSID(Handle handle, String bssid, int minutes, List<UUID> taps) {
-        DateTime now = DateTime.now();
-        return findClientsOfBSSID(handle, bssid, now.minusMinutes(minutes), now, taps);
-    }
-
     public List<ConnectedClientDetails> findClientsOfBSSID(Handle handle,
                                                            String bssid,
                                                            DateTime since,
@@ -1266,8 +1319,37 @@ public class Dot11 {
         return result;
     }
 
-    public List<ConnectedClientDetails> findClientsOfBSSID(String bssid, int minutes, List<UUID> taps) {
-        return nzyme.getDatabase().withHandle(handle -> findClientsOfBSSID(handle, bssid, minutes, taps));
+    public record LatestClients(List<String> clients, long total) {}
+
+    public LatestClients findLatestClientsOfBSSID(String bssid, TimeRange timeRange, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return new LatestClients(List.of(), 0);
+        }
+
+        return StatementTimeLimit.run(nzyme.getDatabase(), DETAILS_TIMEOUT_MS, handle -> {
+            planForBoundValues(handle);
+
+            List<Map.Entry<String, Long>> rows = handle.createQuery("SELECT client_mac, total FROM (" +
+                            "SELECT c.client_mac, COUNT(*) OVER () AS total FROM dot11_bssids AS b " +
+                            "JOIN dot11_bssid_clients AS c ON c.bssid_id = b.id " +
+                            "WHERE b.bssid = :bssid AND b.created_at >= :tr_from AND b.created_at <= :tr_to " +
+                            "AND b.tap_uuid IN (<taps>) " +
+                            "GROUP BY c.client_mac " +
+                            "ORDER BY MAX(b.created_at) DESC, c.client_mac LIMIT :limit" +
+                            ") AS latest ORDER BY client_mac")
+                    .bind("bssid", bssid)
+                    .bind("tr_from", timeRange.from())
+                    .bind("tr_to", timeRange.to())
+                    .bind("limit", BSSID_CLIENTS_LIMIT)
+                    .bindList("taps", taps)
+                    .map((rs, ctx) -> Map.entry(rs.getString("client_mac"), rs.getLong("total")))
+                    .list();
+
+            return new LatestClients(
+                    rows.stream().map(Map.Entry::getKey).toList(),
+                    rows.isEmpty() ? 0 : rows.get(0).getValue()
+            );
+        });
     }
 
     public List<ClientHistogramEntry> getDisconnectedClientHistogram(TimeRange timeRange,

@@ -258,21 +258,35 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
     @Operation(operationId = "findDot11Bssid", summary = "Get details of a BSSID",
             description = "Looks the BSSID up over all time, not a selected time range. Includes the channels it "
                     + "declared, most frames first, the frequencies taps recorded it on, the clients that connected "
-                    + "to it in the last 24 hours and the signal strength each tap recorded in the last 15 minutes.")
+                    + "to it in the last 24 hours and the signal strength each tap recorded in the last 15 minutes. "
+                    + "The list of clients is limited to the 500 clients seen last: clients_total is the number of "
+                    + "all clients in the last 24 hours, and so is client_count of the summary.")
     @ApiResponse(responseCode = "200", description = "BSSID found.",
             content = @Content(schema = @Schema(implementation = BSSIDDetailsResponse.class)))
     @ApiResponse(responseCode = "404", description = "No tap the user can access recorded this BSSID.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The selected taps hold more reports of the BSSID than can be read in time.", content = @Content)
     public Response bssid(@Parameter(hidden = true) @Context SecurityContext sc,
                           @Parameter(description = "BSSID MAC address.") @PathParam("bssid") @NotEmpty String bssidParam,
                           @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps) {
         AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
         List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
 
-        Optional<BSSIDSummary> bssidResult = nzyme.getDot11()
-                .findBSSID(bssidParam, TimeRangeFactory.allTime(), tapUuids);
+        Optional<BSSIDSummary> bssidResult;
+        Dot11.LatestClients latestClients;
+        try {
+            bssidResult = nzyme.getDot11().findBSSID(bssidParam, TimeRangeFactory.allTime(), tapUuids);
 
-        if (bssidResult.isEmpty()) {
-            return Response.status(Response.Status.NOT_FOUND).build();
+            if (bssidResult.isEmpty()) {
+                return Response.status(Response.Status.NOT_FOUND).build();
+            }
+
+            latestClients = nzyme.getDot11().findLatestClientsOfBSSID(
+                    bssidResult.get().bssid(),
+                    TimeRange.create(DateTime.now().minusHours(24), DateTime.now(), false),
+                    tapUuids
+            );
+        } catch (TooMuchDataException e) {
+            return Response.status(422).build();
         }
 
         BSSIDSummary bssid = bssidResult.get();
@@ -300,7 +314,7 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                 bssid.signalStrengthAverage(),
                 bssid.firstSeen(),
                 bssid.lastSeen(),
-                bssid.clientCount(),
+                latestClients.total(),
                 bssid.fingerprints(),
                 bssid.ssids(),
                 bssid.hiddenSSIDFrames() > 0,
@@ -308,18 +322,20 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                 List.of()
         );
 
+        Map<String, Optional<MacAddressContextEntry>> clientContexts = nzyme.getContextService().findMacAddressContexts(
+                latestClients.clients(),
+                authenticatedUser.getOrganizationId(),
+                authenticatedUser.getTenantId()
+        );
+
         List<BSSIDClientDetails> clients = Lists.newArrayList();
-        for (ConnectedClientDetails client : nzyme.getDot11().findClientsOfBSSID(bssid.bssid(), 24*60, tapUuids)) {
-            Optional<MacAddressContextEntry> clientContext = nzyme.getContextService().findMacAddressContext(
-                    client.clientMac(),
-                    authenticatedUser.getOrganizationId(),
-                    authenticatedUser.getTenantId()
-            );
+        for (String mac : latestClients.clients()) {
+            Optional<MacAddressContextEntry> clientContext = clientContexts.getOrDefault(mac, Optional.empty());
 
             clients.add(BSSIDClientDetails.create(Dot11MacAddressResponse.create(
-                    client.clientMac(),
-                    nzyme.getOuiService().lookup(client.clientMac()).orElse(null),
-                    Tools.macAddressIsRandomized(bssid.bssid()),
+                    mac,
+                    nzyme.getOuiService().lookup(mac).orElse(null),
+                    Tools.macAddressIsRandomized(mac),
                     clientContext.map(macAddressContextEntry ->
                                     Dot11MacAddressContextResponse.create(
                                             macAddressContextEntry.name(),
@@ -344,6 +360,8 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
         return Response.ok(BSSIDDetailsResponse.create(
                 summary,
                 clients,
+                latestClients.total(),
+                Dot11.BSSID_CLIENTS_LIMIT,
                 signalStrength,
                 Lists.newArrayList(frequencies),
                 nzyme.getDot11().findDeclaredChannelsOfBSSID(bssidParam, TimeRangeFactory.allTime(), tapUuids)
@@ -799,10 +817,13 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                     + "ordered by the number of frames that declared them, most first. Country codes are what the "
                     + "beacons and probe responses carried, with frame counts, most first: NONE stands for "
                     + "frames without a country code and INVALID for frames whose country is not a code. The "
-                    + "signal strength per tap covers the last 15 minutes regardless of the time range.")
+                    + "signal strength per tap covers the last 15 minutes regardless of the time range. The list "
+                    + "of clients is limited to the 500 clients seen last: access_point_clients_total is the "
+                    + "number of all clients in the time range.")
     @ApiResponse(responseCode = "200", description = "SSID found.",
             content = @Content(schema = @Schema(implementation = SSIDDetailsResponse.class)))
     @ApiResponse(responseCode = "404", description = "This BSSID did not advertise this SSID in the time range.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The time range holds more reports than can be read in time.", content = @Content)
     public Response ssidOfBSSID(@Parameter(hidden = true) @Context SecurityContext sc,
                                 @Parameter(description = "BSSID MAC address.") @PathParam("bssid") String bssid,
                                 @Parameter(description = "SSID name.") @PathParam("ssid") String ssid,
@@ -812,7 +833,12 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
         List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
 
-        Optional<SSIDDetails> dbResult = nzyme.getDot11().findSSIDDetails(timeRange, bssid, ssid, tapUuids);
+        Optional<SSIDDetails> dbResult;
+        try {
+            dbResult = nzyme.getDot11().findSSIDDetails(timeRange, bssid, ssid, tapUuids);
+        } catch (TooMuchDataException e) {
+            return Response.status(422).build();
+        }
 
         if (dbResult.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
@@ -837,28 +863,28 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
             ));
         }
 
+        Map<String, Optional<MacAddressContextEntry>> clientContexts = nzyme.getContextService().findMacAddressContexts(
+                ssidDetails.accessPointClients(),
+                authenticatedUser.getOrganizationId(),
+                authenticatedUser.getTenantId()
+        );
+
         List<BSSIDClientDetails> accessPointClients = Lists.newArrayList();
         for (String mac : ssidDetails.accessPointClients()) {
-            if (mac != null) {
-                Optional<MacAddressContextEntry> clientContext = nzyme.getContextService().findMacAddressContext(
-                        mac,
-                        authenticatedUser.getOrganizationId(),
-                        authenticatedUser.getTenantId()
-                );
+            Optional<MacAddressContextEntry> clientContext = clientContexts.getOrDefault(mac, Optional.empty());
 
-                accessPointClients.add(BSSIDClientDetails.create(Dot11MacAddressResponse.create(
-                        mac,
-                        nzyme.getOuiService().lookup(mac).orElse(null),
-                        Tools.macAddressIsRandomized(mac),
-                        clientContext.map(macAddressContextEntry ->
-                                        Dot11MacAddressContextResponse.create(
-                                                macAddressContextEntry.name(),
-                                                macAddressContextEntry.description(),
-                                                macAddressContextEntry.notes()
-                                        ))
-                                .orElse(null)
-                )));
-            }
+            accessPointClients.add(BSSIDClientDetails.create(Dot11MacAddressResponse.create(
+                    mac,
+                    nzyme.getOuiService().lookup(mac).orElse(null),
+                    Tools.macAddressIsRandomized(mac),
+                    clientContext.map(macAddressContextEntry ->
+                                    Dot11MacAddressContextResponse.create(
+                                            macAddressContextEntry.name(),
+                                            macAddressContextEntry.description(),
+                                            macAddressContextEntry.notes()
+                                    ))
+                            .orElse(null)
+            )));
         }
 
         List<TapBasedSignalStrengthResponse> signalStrength = Lists.newArrayList();
@@ -898,6 +924,8 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                 ssidDetails.securityProtocols(),
                 ssidDetails.fingerprints(),
                 accessPointClients,
+                ssidDetails.accessPointClientCount(),
+                Dot11.BSSID_CLIENTS_LIMIT,
                 ssidDetails.rates(),
                 ssidDetails.infrastructureTypes(),
                 securitySuites,

@@ -68,6 +68,7 @@ function BSSIDDetailsPage() {
   const [trilaterationRevision, setTrilaterationRevision] = useState(0);
 
   const [notFound, setNotFound] = useState(false);
+  const [tookTooLong, setTookTooLong] = useState(false);
 
   const [revision, setRevision] = useState(new Date());
 
@@ -79,9 +80,11 @@ function BSSIDDetailsPage() {
       setNotFound(false);
       setBSSID(response.data)
     }, (error) => {
+      const status = error && error.response ? error.response.status : null;
+
       setNotFound(true);
-      if (error && (error.response.status === 404 || error.response.status === 400)) {
-      } else {
+      setTookTooLong(status === 422);
+      if (status !== 404 && status !== 400 && status !== 422) {
         toast.error("Could not fetch BSSID.")
       }
     });
@@ -147,7 +150,11 @@ function BSSIDDetailsPage() {
 
   if (notFound) {
     return (
-      <div className="alert alert-warning">BSSID not found. Make sure you have the correct taps selected.</div>
+      <div className="alert alert-warning">
+        {tookTooLong
+            ? "Loading the BSSID took too long. Select fewer taps."
+            : "BSSID not found. Make sure you have the correct taps selected."}
+      </div>
     )
   }
 
@@ -192,6 +199,7 @@ function BSSIDDetailsPage() {
             <div className="card">
               <div className="card-body">
                 <CardTitleWithControls title="BSSID Information"
+                                       helpLink="https://go.nzyme.org/wifi-bssid-details"
                                        fixedAppliedTimeRange={Presets.ALL_TIME} />
 
                 <dl className="mb-0">
@@ -396,16 +404,12 @@ function BSSIDDetailsPage() {
                 <div className="card">
                   <div className="card-body">
                     <CardTitleWithControls title="Clients connected to BSSID"
+                                           helpLink="https://go.nzyme.org/wifi-bssid-clients"
                                            fixedAppliedTimeRange={Presets.RELATIVE_HOURS_24} />
 
-                    <p className="text-muted">
-                      Please note that recording clients generally demands closer proximity, as
-                      well as more precise matching of transmission-related parameters compared to recording
-                      BSSIDs. Additionally, many modern devices will randomize their MAC addresses and hide vendor
-                      information.
-                    </p>
-
-                    <SSIDAccessPointClients clients={bssid.clients} />
+                    <SSIDAccessPointClients clients={bssid.clients}
+                                            total={bssid.clients_total}
+                                            limit={bssid.clients_limit} />
                   </div>
                 </div>
               </div>

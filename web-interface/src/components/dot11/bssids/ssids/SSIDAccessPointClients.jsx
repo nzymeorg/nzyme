@@ -1,10 +1,13 @@
 import React from "react";
+import numeral from "numeral";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import Dot11MacAddress from "../../../shared/context/macs/Dot11MacAddress";
 
 function SSIDAccessPointClients(props) {
 
   const clients = props.clients.filter(c => c);
+  const total = props.total;
+  const limit = props.limit;
 
   if (!clients || clients.length === 0) {
     return (
@@ -14,9 +17,21 @@ function SSIDAccessPointClients(props) {
     )
   }
 
+  const limitNote = (className) => {
+    if (total <= clients.length) {
+      return null;
+    }
+
+    return (
+        <p className={"text-muted " + className}>
+          The list is limited to the {numeral(limit).format("0,0")} clients seen last.
+        </p>
+    )
+  }
+
   return (
       <React.Fragment>
-        <p className="mb-1">Total Clients: {clients.length}</p>
+        <p className="mb-1">Total Clients: {numeral(total).format("0,0")}</p>
 
         <table className="table table-sm table-hover table-striped mb-0">
           <thead>
@@ -41,6 +56,8 @@ function SSIDAccessPointClients(props) {
           </tbody>
         </table>
 
+        {limitNote("mt-2 mb-0")}
+
         <div className="modal configuration-dialog" id="ssid-bssid-clients"
              data-bs-keyboard="true" data-bs-backdrop="static" tabIndex="-1"
              aria-labelledby="staticBackdropLabel" aria-hidden="true">
@@ -52,6 +69,8 @@ function SSIDAccessPointClients(props) {
               </div>
 
               <div className="modal-body">
+                {limitNote("mb-2")}
+
                 <table className="table table-sm table-hover table-striped mb-0">
                   <thead>
                   <tr>
