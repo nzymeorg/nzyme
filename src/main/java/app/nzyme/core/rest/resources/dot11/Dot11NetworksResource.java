@@ -496,7 +496,8 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                     resolution.name(),
                     resolution.title(),
                     parameters.fingerprint(resolution),
-                    resolution.excluded().stream().map(Dot11NetworksResource::fingerprintParameterReference).toList()
+                    resolution.excluded().stream().map(Dot11NetworksResource::fingerprintParameterReference).toList(),
+                    FingerprintExcludedFieldsResponse.of(resolution)
             ));
         }
 

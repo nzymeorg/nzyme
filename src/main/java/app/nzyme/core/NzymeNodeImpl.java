@@ -438,6 +438,9 @@ public class NzymeNodeImpl implements NzymeNode {
             LOG.info("Versionchecks are disabled.");
         }
 
+        Thread.ofPlatform().daemon().name("dot11-fingerprint-resolutions")
+                .start(() -> dot11.fingerprints().calculateMissingResolutions());
+
         healthMonitor.initialize();
 
         // Load plugins.

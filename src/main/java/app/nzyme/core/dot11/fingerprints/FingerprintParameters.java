@@ -5,6 +5,7 @@ import com.google.common.collect.Maps;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import com.google.common.io.BaseEncoding;
+import jakarta.annotation.Nullable;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -91,8 +92,8 @@ public class FingerprintParameters {
         Hasher hasher = Hashing.sha256().newHasher();
 
         for (FingerprintParameter parameter : FingerprintParameter.values()) {
-            if (resolution.includes(parameter)) {
-                byte[] value = values.get(parameter);
+            byte[] value = value(parameter, resolution);
+            if (value != null) {
                 hasher.putBytes(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(value.length).array());
                 hasher.putBytes(value);
             }
@@ -103,6 +104,11 @@ public class FingerprintParameters {
 
     public byte[] value(FingerprintParameter parameter) {
         return values.get(parameter);
+    }
+
+    @Nullable
+    public byte[] value(FingerprintParameter parameter, FingerprintResolution resolution) {
+        return resolution.valueOf(parameter, values.get(parameter));
     }
 
     public String hexValue(FingerprintParameter parameter) {
@@ -119,9 +125,13 @@ public class FingerprintParameters {
     }
 
     public List<FingerprintParameter> differences(FingerprintParameters other) {
+        return differences(other, FingerprintResolution.HIGH);
+    }
+
+    public List<FingerprintParameter> differences(FingerprintParameters other, FingerprintResolution resolution) {
         List<FingerprintParameter> differences = Lists.newArrayList();
         for (FingerprintParameter parameter : FingerprintParameter.values()) {
-            if (!Arrays.equals(values.get(parameter), other.values.get(parameter))) {
+            if (!Arrays.equals(value(parameter, resolution), other.value(parameter, resolution))) {
                 differences.add(parameter);
             }
         }

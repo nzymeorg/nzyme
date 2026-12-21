@@ -47,6 +47,7 @@ public class Fingerprints {
     // Anyone in range of a tap can make up fingerprints. Far more than any site has access point models.
     public static final int MAX_PARAMETER_SETS_PER_TAP = 25_000;
     private static final int STATEMENT_TIMEOUT_MS = 30_000;
+    private static final int RESOLUTION_BATCH_SIZE = 1000;
 
     // Without a closest fingerprint, nothing is known that the observed one could be compared to.
     public record ExpectedComparison(boolean matches, @Nullable String closest, List<FingerprintParameter> differences) {}
@@ -59,6 +60,8 @@ public class Fingerprints {
 
     public record Observation(String fingerprint, DateTime firstSeen, DateTime lastSeen, long reports,
                               boolean inBeacons, boolean inProbeResponses) {}
+
+    private record StoredParameters(long id, String fingerprint, String parameters) {}
 
     public record FingerprintAccessPoints(String fingerprint, long accessPoints, long ssids) {}
 
@@ -210,6 +213,59 @@ public class Fingerprints {
         return stored;
     }
 
+    // One row per statement: a transaction that held several would lock them in another order than reports do.
+    public void calculateMissingResolutions() {
+        try {
+            long cursor = 0;
+            long calculated = 0;
+
+            while (true) {
+                long after = cursor;
+                List<StoredParameters> rows = nzyme.getDatabase().withHandle(handle ->
+                        handle.createQuery("SELECT id, fingerprint, parameters::text AS parameters " +
+                                        "FROM dot11_fingerprints WHERE id > :after " +
+                                        "AND (fingerprint_medium IS NULL OR fingerprint_low IS NULL) " +
+                                        "ORDER BY id LIMIT :limit")
+                                .bind("after", after)
+                                .bind("limit", RESOLUTION_BATCH_SIZE)
+                                .map((rs, ctx) -> new StoredParameters(
+                                        rs.getLong("id"), rs.getString("fingerprint"), rs.getString("parameters")))
+                                .list()
+                );
+
+                for (StoredParameters row : rows) {
+                    cursor = row.id();
+
+                    Optional<FingerprintParameters> parameters = parse(row.fingerprint(), row.parameters());
+                    if (parameters.isEmpty()) {
+                        continue;
+                    }
+
+                    nzyme.getDatabase().useHandle(handle ->
+                            handle.createUpdate("UPDATE dot11_fingerprints SET fingerprint_medium = :fingerprint_medium, " +
+                                            "fingerprint_low = :fingerprint_low WHERE id = :id")
+                                    .bind("fingerprint_medium", parameters.get().fingerprint(FingerprintResolution.MEDIUM))
+                                    .bind("fingerprint_low", parameters.get().fingerprint(FingerprintResolution.LOW))
+                                    .bind("id", row.id())
+                                    .execute()
+                    );
+                    calculated++;
+                }
+
+                if (rows.size() < RESOLUTION_BATCH_SIZE) {
+                    break;
+                }
+            }
+
+            if (calculated > 0) {
+                LOG.info("Calculated the lower resolutions of <{}> access point fingerprints.", calculated);
+            }
+        } catch (Exception e) {
+            LOG.error("Could not calculate the lower resolutions of access point fingerprints. Fingerprints that " +
+                    "taps do not report again are not found at lower resolutions until the node is restarted.", e);
+        }
+    }
+
     public void markStored(List<String> keys) {
         keys.forEach(key -> recentlyStored.put(key, true));
     }
@@ -293,7 +349,7 @@ public class Fingerprints {
                     continue;
                 }
 
-                List<FingerprintParameter> candidateDifferences = observedParameters.differences(candidateParameters);
+                List<FingerprintParameter> candidateDifferences = observedParameters.differences(candidateParameters, resolution);
                 if (closestOfType == null || candidateDifferences.size() < differencesOfType.size()) {
                     closestOfType = candidate.fingerprint();
                     differencesOfType = candidateDifferences;

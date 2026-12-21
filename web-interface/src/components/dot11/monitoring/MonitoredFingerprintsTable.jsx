@@ -1,6 +1,7 @@
 import React from "react";
 import {sourceFrames} from "../fingerprints/FingerprintResolutions";
 import AccessPointFingerprint from "../fingerprints/AccessPointFingerprint";
+import HelpBubble from "../../misc/HelpBubble";
 
 function MonitoredFingerprintsTable(props) {
   const fingerprints = props.fingerprints;
@@ -20,7 +21,6 @@ function MonitoredFingerprintsTable(props) {
         <tr>
           <th>Fingerprint</th>
           <th>Expected In</th>
-          <th>Resolutions</th>
           <th>&nbsp;</th>
         </tr>
         </thead>
@@ -28,12 +28,15 @@ function MonitoredFingerprintsTable(props) {
         {fingerprints.map(function(fingerprint) {
           return (
               <tr key={fingerprint.uuid}>
-                <td><AccessPointFingerprint fingerprint={fingerprint.fingerprint} newTabOnly={true} /></td>
-                <td>{sourceFrames(fingerprint.in_beacons, fingerprint.in_probe_responses)}</td>
                 <td>
-                  {fingerprint.parameters_known ? "High, Medium, Low"
-                      : <span title="The parameters of this fingerprint are not known.">High</span>}
+                  <AccessPointFingerprint fingerprint={fingerprint.fingerprint} newTabOnly={true} />
+                  {fingerprint.parameters_known ? null :
+                      <div className="text-muted small">
+                        The parameters of this fingerprint are not known.{' '}
+                        <HelpBubble link="https://go.nzyme.org/wifi-network-monitoring-fingerprints" />
+                      </div>}
                 </td>
+                <td>{sourceFrames(fingerprint.in_beacons, fingerprint.in_probe_responses)}</td>
                 <td><a href="#" onClick={(e) => { e.preventDefault(); onDelete(fingerprint.uuid); }}>Delete</a></td>
               </tr>
           )

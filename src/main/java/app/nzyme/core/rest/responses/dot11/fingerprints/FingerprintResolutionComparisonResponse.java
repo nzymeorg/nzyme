@@ -29,7 +29,11 @@ public abstract class FingerprintResolutionComparisonResponse {
     @JsonProperty("excluded_parameters")
     public abstract List<FingerprintParameterReferenceResponse> excludedParameters();
 
-    public static FingerprintResolutionComparisonResponse create(String resolution, String title, String left, String right, boolean matches, List<FingerprintParameterReferenceResponse> excludedParameters) {
+    @Schema(description = "Fields this resolution leaves out of parameters that it does not leave out as a whole.")
+    @JsonProperty("excluded_fields")
+    public abstract List<FingerprintExcludedFieldsResponse> excludedFields();
+
+    public static FingerprintResolutionComparisonResponse create(String resolution, String title, String left, String right, boolean matches, List<FingerprintParameterReferenceResponse> excludedParameters, List<FingerprintExcludedFieldsResponse> excludedFields) {
         return builder()
                 .resolution(resolution)
                 .title(title)
@@ -37,6 +41,7 @@ public abstract class FingerprintResolutionComparisonResponse {
                 .right(right)
                 .matches(matches)
                 .excludedParameters(excludedParameters)
+                .excludedFields(excludedFields)
                 .build();
     }
 
@@ -57,6 +62,8 @@ public abstract class FingerprintResolutionComparisonResponse {
         public abstract Builder matches(boolean matches);
 
         public abstract Builder excludedParameters(List<FingerprintParameterReferenceResponse> excludedParameters);
+
+        public abstract Builder excludedFields(List<FingerprintExcludedFieldsResponse> excludedFields);
 
         public abstract FingerprintResolutionComparisonResponse build();
     }

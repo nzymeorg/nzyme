@@ -44,15 +44,135 @@ public class FingerprintParametersTest {
 
     /*
      * Fingerprints at the lower resolutions are stored with every parameter set (dot11_fingerprints) and are what
-     * BSSID filters and saved monitors hold. If this fails because a resolution was changed on purpose, the stored
-     * ones have to be calculated again before the expected values here are replaced.
+     * BSSID filters and saved monitors hold. If this fails because a resolution was changed on purpose, a change set
+     * has to clear the stored ones of that resolution before the expected values here are replaced.
      */
     @Test
     public void testLowerResolutionsAreTheStoredOnes() {
         FingerprintParameters parameters = FingerprintParameters.parse(values()).orElseThrow();
 
-        assertEquals(parameters.fingerprint(FingerprintResolution.MEDIUM), "213932ea919f40e6082c1e399a2dd6151a64480b5bd2c10c40cf1899b34655c2");
+        assertEquals(parameters.fingerprint(FingerprintResolution.MEDIUM), "383ef5653e2480abce2f08e77d8de0a7dbd46aa86bd0f8fe7774cce4e87fffaf");
         assertEquals(parameters.fingerprint(FingerprintResolution.LOW), "4ced8e78e5b066e992071baa489508b9858f6729448f4992b9af767d4a6faad7");
+    }
+
+    private static FingerprintParameters with(String parameter, String value) {
+        Map<String, String> values = values();
+        values.put(parameter, value);
+
+        return FingerprintParameters.parse(values).orElseThrow();
+    }
+
+    private static String htCapabilities(int first, int second, int mcs32) {
+        return String.format("%02x%02x03ffff0000%02x", first, second, mcs32) + "00".repeat(18);
+    }
+
+    @Test
+    public void testMediumLeavesOutFieldsOfElements() {
+        FingerprintParameters parameters = with("ht_capabilities", htCapabilities(0xad, 0x09, 0x00));
+
+        List<Map.Entry<String, String>> sameAtMedium = List.of(
+                // Supported channel width, SM power save, short guard interval for 40 MHz, DSSS/CCK in 40 MHz, MCS 32.
+                Map.entry("ht_capabilities", htCapabilities(0xe3, 0x19, 0x01)),
+                Map.entry("short_slot_time", "00"),
+                Map.entry("short_preamble", "01"),
+                Map.entry("wps", "00"),
+                Map.entry("vht_capabilities", "b2e18033eaff0000eaff0000"),
+                Map.entry("extended_capabilities", "0500080000000040")
+        );
+
+        for (Map.Entry<String, String> change : sameAtMedium) {
+            FingerprintParameters changed = changed(parameters, change.getKey(), change.getValue());
+
+            assertFalse(parameters.matches(changed, FingerprintResolution.HIGH), change.getValue());
+            assertTrue(parameters.matches(changed, FingerprintResolution.MEDIUM), change.getValue());
+            assertTrue(parameters.matches(changed, FingerprintResolution.LOW), change.getValue());
+            assertEquals(parameters.differences(changed, FingerprintResolution.MEDIUM), List.of(), change.getValue());
+            assertEquals(parameters.differences(changed).size(), 1, change.getValue());
+        }
+
+        List<Map.Entry<String, String>> differentAtMedium = List.of(
+                // LDPC coding, 40 MHz intolerant, MCS 33.
+                Map.entry("ht_capabilities", htCapabilities(0xac, 0x09, 0x00)),
+                Map.entry("ht_capabilities", htCapabilities(0xad, 0x49, 0x00)),
+                Map.entry("ht_capabilities", htCapabilities(0xad, 0x09, 0x02)),
+                Map.entry("vht_capabilities", "b2118033eaff0000eaff0000"),
+                Map.entry("extended_capabilities", "0600080000000040"),
+                Map.entry("he_capabilities", "23090203")
+        );
+
+        for (Map.Entry<String, String> change : differentAtMedium) {
+            FingerprintParameters changed = changed(parameters, change.getKey(), change.getValue());
+
+            assertFalse(parameters.matches(changed, FingerprintResolution.MEDIUM), change.getValue());
+            assertEquals(parameters.differences(changed, FingerprintResolution.MEDIUM),
+                    List.of(FingerprintParameter.ofId(change.getKey()).orElseThrow()), change.getValue());
+            assertTrue(parameters.matches(changed, FingerprintResolution.LOW), change.getValue());
+        }
+    }
+
+    private static FingerprintParameters changed(FingerprintParameters parameters, String parameter, String value) {
+        Map<String, String> values = Maps.newHashMap(parameters.hexValues());
+        values.put(parameter, value);
+
+        return FingerprintParameters.parse(values).orElseThrow();
+    }
+
+    @Test
+    public void testMediumLeavesOutHeFieldsBehindTheExtensionNumber() {
+        FingerprintParameters parameters = with("he_capabilities", "230d01081a400000604c881fc1839c010800fafffaff191cc771");
+
+        // TWT responder support and 40 MHz channel width in 2.4 GHz.
+        FingerprintParameters same = with("he_capabilities", "230901081a400002604c881fc1839c010800fafffaff191cc771");
+        assertFalse(parameters.matches(same, FingerprintResolution.HIGH));
+        assertTrue(parameters.matches(same, FingerprintResolution.MEDIUM));
+
+        FingerprintParameters other = with("he_capabilities", "230d01081a400004604c881fc1839c010800fafffaff191cc771");
+        assertFalse(parameters.matches(other, FingerprintResolution.MEDIUM));
+        assertTrue(parameters.matches(other, FingerprintResolution.LOW));
+    }
+
+    @Test
+    public void testExtendedCapabilitiesThatSetNothingAreNoElementAtMedium() {
+        FingerprintParameters none = with("extended_capabilities", "");
+        FingerprintParameters zero = with("extended_capabilities", "0000000000000000");
+        FingerprintParameters coexistenceOnly = with("extended_capabilities", "0100000000000000");
+        FingerprintParameters other = with("extended_capabilities", "0000000000000040");
+
+        assertFalse(none.matches(zero, FingerprintResolution.HIGH));
+        assertTrue(none.matches(zero, FingerprintResolution.MEDIUM));
+        assertTrue(none.matches(coexistenceOnly, FingerprintResolution.MEDIUM));
+        assertFalse(none.matches(other, FingerprintResolution.MEDIUM));
+        assertEquals(none.value(FingerprintParameter.EXTENDED_CAPABILITIES, FingerprintResolution.MEDIUM).length, 0);
+        assertEquals(zero.value(FingerprintParameter.EXTENDED_CAPABILITIES, FingerprintResolution.MEDIUM).length, 0);
+
+        assertFalse(with("ht_capabilities", "").matches(with("ht_capabilities", "00".repeat(26)), FingerprintResolution.MEDIUM));
+    }
+
+    @Test
+    public void testResolutionDoesNotChangeTheStoredValue() {
+        FingerprintParameters parameters = FingerprintParameters.parse(values()).orElseThrow();
+        String before = parameters.hexValue(FingerprintParameter.HT_CAPABILITIES);
+
+        parameters.fingerprint(FingerprintResolution.MEDIUM);
+        parameters.value(FingerprintParameter.HT_CAPABILITIES, FingerprintResolution.MEDIUM)[0] = 0;
+
+        assertEquals(parameters.hexValue(FingerprintParameter.HT_CAPABILITIES), before);
+        assertEquals(parameters.fingerprint(FingerprintResolution.HIGH), FINGERPRINT);
+    }
+
+    @Test
+    public void testEveryLowerResolutionLeavesOutWhatTheHigherOneDoes() {
+        FingerprintResolution[] resolutions = FingerprintResolution.values();
+        for (int i = 1; i < resolutions.length; i++) {
+            FingerprintResolution higher = resolutions[i - 1];
+            FingerprintResolution lower = resolutions[i];
+
+            assertTrue(lower.excluded().containsAll(higher.excluded()), lower.name());
+            assertTrue(lower.excluded().containsAll(higher.noneIfZero()) || lower.noneIfZero().containsAll(higher.noneIfZero()), lower.name());
+            for (FingerprintResolution.ExcludedField field : higher.excludedFields()) {
+                assertTrue(lower.excluded().contains(field.parameter()) || lower.excludedFields().contains(field), field.title());
+            }
+        }
     }
 
     @Test

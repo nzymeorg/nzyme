@@ -223,6 +223,7 @@ export default function FingerprintDetails({fingerprint, taps, timeRange, onShar
               <th>Resolution</th>
               <th>Fingerprint</th>
               <th>Parameters Left Out</th>
+              <th>Fields Left Out</th>
             </tr>
             </thead>
             <tbody>
@@ -235,6 +236,11 @@ export default function FingerprintDetails({fingerprint, taps, timeRange, onShar
                                             timeRange={timeRange} />
                   </td>
                   <td>{resolution.excluded_parameters.length === 0 ? none : parameterTitles(resolution.excluded_parameters)}</td>
+                  <td>
+                    {resolution.excluded_fields.length === 0 ? none : resolution.excluded_fields.map((excluded) => (
+                        <div key={excluded.parameter}>{excluded.title}: {excluded.fields.join(", ")}</div>
+                    ))}
+                  </td>
                 </tr>
             ))}
             </tbody>

@@ -16065,4 +16065,8 @@
         </sql>
     </changeSet>
 
+    <changeSet id="clear_dot11_fingerprints_medium_resolution_20261220" author="lennartkoopmann">
+        <sql>UPDATE dot11_fingerprints SET fingerprint_medium = NULL;</sql>
+    </changeSet>
+
 </databaseChangeLog>

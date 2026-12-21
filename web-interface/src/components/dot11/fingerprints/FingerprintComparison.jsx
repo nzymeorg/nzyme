@@ -76,12 +76,12 @@ export default function FingerprintComparison({left, right, alertUuid, leftTitle
     return <div className="alert alert-info mb-0">The fingerprints are built from the same parameters.</div>
   }
 
-  const leftOutAt = (parameter) => {
-    const resolutions = comparison.resolutions
-        .filter((resolution) => resolution.excluded_parameters.some((excluded) => excluded.parameter === parameter.parameter))
+  const leftOutAt = (resolutions) => {
+    const titles = comparison.resolutions
+        .filter((resolution) => resolutions.includes(resolution.resolution))
         .map((resolution) => resolution.title);
 
-    return resolutions.length === 0 ? <span className="text-muted">No resolution</span> : resolutions.join(", ");
+    return titles.length === 0 ? <span className="text-muted">No resolution</span> : titles.join(", ");
   }
 
   const matching = comparison.resolutions.filter((resolution) => resolution.matches).map((resolution) => resolution.title);
@@ -107,7 +107,7 @@ export default function FingerprintComparison({left, right, alertUuid, leftTitle
               {summarized ? parameter.right_summary
                   : <span className="machine-data">{value(parameter.right_value)}</span>}
             </td>
-            <td>{leftOutAt(parameter)}</td>
+            <td>{leftOutAt(parameter.left_out_at)}</td>
           </tr>
       )
     }
@@ -118,7 +118,7 @@ export default function FingerprintComparison({left, right, alertUuid, leftTitle
           <td>{fieldTitle(field.name)}</td>
           <td className="text-break">{value(field.left)}</td>
           <td className="text-break">{value(field.right)}</td>
-          <td>{i === 0 ? leftOutAt(parameter) : null}</td>
+          <td>{leftOutAt(field.left_out_at)}</td>
         </tr>
     ))
   }

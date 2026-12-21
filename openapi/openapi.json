@@ -60072,6 +60072,26 @@
           }
         }
       },
+      "FingerprintExcludedFieldsResponse" : {
+        "type" : "object",
+        "description" : "Fields this resolution leaves out of parameters that it does not leave out as a whole.",
+        "properties" : {
+          "fields" : {
+            "type" : "array",
+            "description" : "The names of the fields.",
+            "items" : {
+              "type" : "string",
+              "description" : "The names of the fields."
+            }
+          },
+          "parameter" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
       "FingerprintFieldComparisonResponse" : {
         "type" : "object",
         "description" : "The decoded fields whose values differ. Empty for a parameter that has no fields.",
@@ -60079,6 +60099,14 @@
           "left" : {
             "type" : "string",
             "description" : "Null if the left fingerprint does not have this field."
+          },
+          "left_out_at" : {
+            "type" : "array",
+            "description" : "The resolutions at which the two fingerprints do not differ in this field.",
+            "items" : {
+              "type" : "string",
+              "description" : "The resolutions at which the two fingerprints do not differ in this field."
+            }
           },
           "name" : {
             "type" : "string"
@@ -60137,6 +60165,14 @@
           },
           "differs" : {
             "type" : "boolean"
+          },
+          "left_out_at" : {
+            "type" : "array",
+            "description" : "The resolutions at which the two fingerprints do not differ in this parameter.",
+            "items" : {
+              "type" : "string",
+              "description" : "The resolutions at which the two fingerprints do not differ in this parameter."
+            }
           },
           "left_summary" : {
             "type" : "string"
@@ -60202,6 +60238,13 @@
         "type" : "object",
         "description" : "Empty unless the parameters of both fingerprints are known.",
         "properties" : {
+          "excluded_fields" : {
+            "type" : "array",
+            "description" : "Fields this resolution leaves out of parameters that it does not leave out as a whole.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintExcludedFieldsResponse"
+            }
+          },
           "excluded_parameters" : {
             "type" : "array",
             "description" : "Parameters this resolution leaves out.",
@@ -60231,6 +60274,13 @@
       "FingerprintResolutionResponse" : {
         "type" : "object",
         "properties" : {
+          "excluded_fields" : {
+            "type" : "array",
+            "description" : "Fields this resolution leaves out of parameters that it does not leave out as a whole.",
+            "items" : {
+              "$ref" : "#/components/schemas/FingerprintExcludedFieldsResponse"
+            }
+          },
           "excluded_parameters" : {
             "type" : "array",
             "description" : "Parameters this resolution leaves out.",

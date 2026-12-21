@@ -38,7 +38,11 @@ public abstract class FingerprintParameterComparisonResponse {
     @JsonProperty("differing_fields")
     public abstract List<FingerprintFieldComparisonResponse> differingFields();
 
-    public static FingerprintParameterComparisonResponse create(String parameter, String title, boolean differs, String leftValue, String rightValue, @Nullable String leftSummary, @Nullable String rightSummary, List<FingerprintFieldComparisonResponse> differingFields) {
+    @Schema(description = "The resolutions at which the two fingerprints do not differ in this parameter.")
+    @JsonProperty("left_out_at")
+    public abstract List<String> leftOutAt();
+
+    public static FingerprintParameterComparisonResponse create(String parameter, String title, boolean differs, String leftValue, String rightValue, @Nullable String leftSummary, @Nullable String rightSummary, List<FingerprintFieldComparisonResponse> differingFields, List<String> leftOutAt) {
         return builder()
                 .parameter(parameter)
                 .title(title)
@@ -48,6 +52,7 @@ public abstract class FingerprintParameterComparisonResponse {
                 .leftSummary(leftSummary)
                 .rightSummary(rightSummary)
                 .differingFields(differingFields)
+                .leftOutAt(leftOutAt)
                 .build();
     }
 
@@ -72,6 +77,8 @@ public abstract class FingerprintParameterComparisonResponse {
         public abstract Builder rightSummary(@Nullable String rightSummary);
 
         public abstract Builder differingFields(List<FingerprintFieldComparisonResponse> differingFields);
+
+        public abstract Builder leftOutAt(List<String> leftOutAt);
 
         public abstract FingerprintParameterComparisonResponse build();
     }

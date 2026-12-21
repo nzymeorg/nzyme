@@ -29,16 +29,38 @@ public class FingerprintComparisons {
             boolean differs = !Arrays.equals(leftValue, rightValue);
 
             List<FingerprintFieldComparisonResponse> differingFields = Lists.newArrayList();
+            List<String> leftOutAt = Lists.newArrayList();
             if (differs) {
                 Map<String, String> leftFields = fingerprintFields(parameter, leftValue);
                 Map<String, String> rightFields = fingerprintFields(parameter, rightValue);
+
+                Map<FingerprintResolution, Map<String, String>> leftFieldsAt = Maps.newEnumMap(FingerprintResolution.class);
+                Map<FingerprintResolution, Map<String, String>> rightFieldsAt = Maps.newEnumMap(FingerprintResolution.class);
+                for (FingerprintResolution resolution : FingerprintResolution.values()) {
+                    byte[] leftAt = leftParameters.value(parameter, resolution);
+                    byte[] rightAt = rightParameters.value(parameter, resolution);
+                    if (Arrays.equals(leftAt, rightAt)) {
+                        leftOutAt.add(resolution.name());
+                    }
+
+                    if (leftAt != null && rightAt != null) {
+                        leftFieldsAt.put(resolution, fingerprintFields(parameter, leftAt));
+                        rightFieldsAt.put(resolution, fingerprintFields(parameter, rightAt));
+                    }
+                }
 
                 Set<String> names = Sets.newLinkedHashSet(leftFields.keySet());
                 names.addAll(rightFields.keySet());
                 for (String name : names) {
                     if (!Objects.equals(leftFields.get(name), rightFields.get(name))) {
+                        List<String> fieldLeftOutAt = Arrays.stream(FingerprintResolution.values())
+                                .filter(resolution -> !leftFieldsAt.containsKey(resolution) || Objects.equals(
+                                        leftFieldsAt.get(resolution).get(name), rightFieldsAt.get(resolution).get(name)))
+                                .map(Enum::name)
+                                .toList();
+
                         differingFields.add(FingerprintFieldComparisonResponse.create(
-                                name, leftFields.get(name), rightFields.get(name)
+                                name, leftFields.get(name), rightFields.get(name), fieldLeftOutAt
                         ));
                     }
                 }
@@ -52,7 +74,8 @@ public class FingerprintComparisons {
                     rightParameters.hexValue(parameter),
                     FingerprintParameterDecoder.summary(parameter, leftValue),
                     FingerprintParameterDecoder.summary(parameter, rightValue),
-                    differingFields
+                    differingFields,
+                    leftOutAt
             ));
         }
 
@@ -64,7 +87,8 @@ public class FingerprintComparisons {
                     leftParameters.fingerprint(resolution),
                     rightParameters.fingerprint(resolution),
                     leftParameters.matches(rightParameters, resolution),
-                    resolution.excluded().stream().map(FingerprintComparisons::reference).toList()
+                    resolution.excluded().stream().map(FingerprintComparisons::reference).toList(),
+                    FingerprintExcludedFieldsResponse.of(resolution)
             ));
         }
 
