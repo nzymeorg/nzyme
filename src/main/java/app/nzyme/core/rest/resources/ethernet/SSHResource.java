@@ -3,7 +3,6 @@ package app.nzyme.core.rest.resources.ethernet;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.generic.L4AddressDataAddressNumberNumberAggregationResult;
-import app.nzyme.core.database.generic.StringNumberNumberAggregationResult;
 import app.nzyme.core.database.generic.ThreeColumnWithKeyHistogramOrderColumn;
 import app.nzyme.core.ethernet.L4Type;
 import app.nzyme.core.ethernet.ssh.SSH;
@@ -69,6 +68,7 @@ public class SSHResource extends TapDataHandlingResource {
             content = @Content(schema = @Schema(implementation = SSHSessionsListResponse.class)))
     @ApiResponse(responseCode = "400", description = "The sorting column or direction is not valid.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The data of the time range took too long to read. Select a shorter time range or fewer taps.", content = @Content)
     public Response sessions(@Parameter(hidden = true) @Context SecurityContext sc,
                              @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                              @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
@@ -76,7 +76,7 @@ public class SSHResource extends TapDataHandlingResource {
                              @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
                              @Parameter(description = "Sorting column. Must be passed together with the sorting direction.") @QueryParam("order_column") @Nullable String orderColumnParam,
                              @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
-                             @Parameter(description = "Page size.") @QueryParam("limit") int limit,
+                             @Parameter(description = "Page size. 25 if not set, 250 at most.") @QueryParam("limit") int limit,
                              @Parameter(description = "Page offset.") @QueryParam("offset") int offset,
                              @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String tapIds) {
         List<UUID> taps = parseAndValidateTapIds(getAuthenticatedUser(sc), nzyme, tapIds);
@@ -102,7 +102,8 @@ public class SSHResource extends TapDataHandlingResource {
 
         List<SSHSessionDetailsResponse> sessions = Lists.newArrayList();
         for (SSHSessionEntry s : nzyme.getEthernet().ssh()
-                .findAllSessions(timeRange, filters, orderColumn, orderDirection, limit, offset, taps)) {
+                .findAllSessions(timeRange, filters, orderColumn, orderDirection, RestHelpers.pageSize(limit),
+                        Math.max(offset, 0), taps)) {
             sessions.add(buildSessionDetails(s, organizationId, tenantId, taps));
         }
 
@@ -117,6 +118,7 @@ public class SSHResource extends TapDataHandlingResource {
     @ApiResponse(responseCode = "200", description = "Session found.",
             content = @Content(schema = @Schema(implementation = SSHSessionDetailsResponse.class)))
     @ApiResponse(responseCode = "404", description = "Session not found, or organization or tenant not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The data of the time range took too long to read. Select a shorter time range or fewer taps.", content = @Content)
     public Response session(@Parameter(hidden = true) @Context SecurityContext sc,
                             @Parameter(description = "Session key of the underlying TCP session.") @PathParam("session_key") String sessionKey,
                             @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
@@ -144,6 +146,7 @@ public class SSHResource extends TapDataHandlingResource {
                     + "The bucket size is chosen automatically based on the length of the time range.")
     @ApiResponse(responseCode = "200", description = "Histogram found.",
             content = @Content(schema = @Schema(implementation = NumericHistogramResponse.class)))
+    @ApiResponse(responseCode = "422", description = "The data of the time range took too long to read. Select a shorter time range or fewer taps.", content = @Content)
     public Response activeSessionsHistogram(@Parameter(hidden = true) @Context SecurityContext sc,
                                             @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
                                             @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder.") @QueryParam("filters") String filtersParameter,
@@ -171,6 +174,7 @@ public class SSHResource extends TapDataHandlingResource {
             content = @Content(schema = @Schema(implementation = ThreeColumnTableHistogramResponse.class)))
     @ApiResponse(responseCode = "400", description = "The sorting column or direction is not valid.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The data of the time range took too long to read. Select a shorter time range or fewer taps.", content = @Content)
     public Response topClientsHistogram(@Parameter(hidden = true) @Context SecurityContext sc,
                                         @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                         @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
@@ -179,7 +183,7 @@ public class SSHResource extends TapDataHandlingResource {
                                         @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps,
                                         @Parameter(description = "Sorting column. Must be passed together with the sorting direction.") @QueryParam("order_column") @Nullable String orderColumnParam,
                                         @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
-                                        @Parameter(description = "Page size.") @QueryParam("limit") int limit,
+                                        @Parameter(description = "Page size. 25 if not set, 250 at most.") @QueryParam("limit") int limit,
                                         @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
         List<UUID> tapUUIDs = parseAndValidateTapIds(getAuthenticatedUser(sc), nzyme, taps);
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
@@ -204,7 +208,7 @@ public class SSHResource extends TapDataHandlingResource {
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
         for (L4AddressDataAddressNumberNumberAggregationResult x : nzyme.getEthernet().ssh()
-                .getTopClients(timeRange, filters, limit, offset, orderColumn, orderDirection, tapUUIDs)) {
+                .getTopClients(timeRange, filters, RestHelpers.pageSize(limit), Math.max(offset, 0), orderColumn, orderDirection, tapUUIDs)) {
             values.add(ThreeColumnTableHistogramValueResponse.create(
                     HistogramValueStructureResponse.create(
                             RestHelpers.L4AddressDataToResponse(nzyme, organizationId, tenantId, L4Type.UDP, x.key()),
@@ -228,6 +232,7 @@ public class SSHResource extends TapDataHandlingResource {
             content = @Content(schema = @Schema(implementation = ThreeColumnTableHistogramResponse.class)))
     @ApiResponse(responseCode = "400", description = "The sorting column or direction is not valid.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The data of the time range took too long to read. Select a shorter time range or fewer taps.", content = @Content)
     public Response topServersHistogram(@Parameter(hidden = true) @Context SecurityContext sc,
                                         @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                         @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
@@ -236,7 +241,7 @@ public class SSHResource extends TapDataHandlingResource {
                                         @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps,
                                         @Parameter(description = "Sorting column. Must be passed together with the sorting direction.") @QueryParam("order_column") @Nullable String orderColumnParam,
                                         @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
-                                        @Parameter(description = "Page size.") @QueryParam("limit") int limit,
+                                        @Parameter(description = "Page size. 25 if not set, 250 at most.") @QueryParam("limit") int limit,
                                         @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
         List<UUID> tapUUIDs = parseAndValidateTapIds(getAuthenticatedUser(sc), nzyme, taps);
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
@@ -261,7 +266,7 @@ public class SSHResource extends TapDataHandlingResource {
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
         for (L4AddressDataAddressNumberNumberAggregationResult x : nzyme.getEthernet().ssh()
-                .getTopServers(timeRange, filters, limit, offset, orderColumn, orderDirection, tapUUIDs)) {
+                .getTopServers(timeRange, filters, RestHelpers.pageSize(limit), Math.max(offset, 0), orderColumn, orderDirection, tapUUIDs)) {
             values.add(ThreeColumnTableHistogramValueResponse.create(
                     HistogramValueStructureResponse.create(
                             RestHelpers.L4AddressDataToResponse(nzyme, organizationId, tenantId, L4Type.UDP, x.key()),
@@ -285,6 +290,7 @@ public class SSHResource extends TapDataHandlingResource {
             content = @Content(schema = @Schema(implementation = ThreeColumnTableHistogramResponse.class)))
     @ApiResponse(responseCode = "400", description = "The sorting column or direction is not valid.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The data of the time range took too long to read. Select a shorter time range or fewer taps.", content = @Content)
     public Response topClientTypesHistogram(@Parameter(hidden = true) @Context SecurityContext sc,
                                             @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                             @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
@@ -293,7 +299,7 @@ public class SSHResource extends TapDataHandlingResource {
                                             @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps,
                                             @Parameter(description = "Sorting column. Must be passed together with the sorting direction.") @QueryParam("order_column") @Nullable String orderColumnParam,
                                             @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
-                                            @Parameter(description = "Page size.") @QueryParam("limit") int limit,
+                                            @Parameter(description = "Page size. 25 if not set, 250 at most.") @QueryParam("limit") int limit,
                                             @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
         List<UUID> tapUUIDs = parseAndValidateTapIds(getAuthenticatedUser(sc), nzyme, taps);
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
@@ -317,13 +323,14 @@ public class SSHResource extends TapDataHandlingResource {
         long count = nzyme.getEthernet().ssh().getTopClientTypesCount(timeRange, filters, tapUUIDs);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
-        for (StringNumberNumberAggregationResult x : nzyme.getEthernet().ssh()
-                .getTopClientTypes(timeRange, filters, limit, offset, orderColumn, orderDirection, tapUUIDs)) {
+        for (SSH.TopType x : nzyme.getEthernet().ssh()
+                .getTopClientTypes(timeRange, filters, RestHelpers.pageSize(limit), Math.max(offset, 0), orderColumn,
+                        orderDirection, tapUUIDs)) {
             values.add(ThreeColumnTableHistogramValueResponse.create(
                     HistogramValueStructureResponse.create(
                             x.key(),
                             HistogramValueType.GENERIC,
-                            null),
+                            Map.of("software", x.software())),
                     HistogramValueStructureResponse.create(x.value1(), HistogramValueType.INTEGER, null),
                     HistogramValueStructureResponse.create(x.value2(), HistogramValueType.BYTES, null),
                     x.key()
@@ -342,6 +349,7 @@ public class SSHResource extends TapDataHandlingResource {
             content = @Content(schema = @Schema(implementation = ThreeColumnTableHistogramResponse.class)))
     @ApiResponse(responseCode = "400", description = "The sorting column or direction is not valid.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The data of the time range took too long to read. Select a shorter time range or fewer taps.", content = @Content)
     public Response topServerTypesHistogram(@Parameter(hidden = true) @Context SecurityContext sc,
                                             @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                             @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
@@ -350,7 +358,7 @@ public class SSHResource extends TapDataHandlingResource {
                                             @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps,
                                             @Parameter(description = "Sorting column. Must be passed together with the sorting direction.") @QueryParam("order_column") @Nullable String orderColumnParam,
                                             @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
-                                            @Parameter(description = "Page size.") @QueryParam("limit") int limit,
+                                            @Parameter(description = "Page size. 25 if not set, 250 at most.") @QueryParam("limit") int limit,
                                             @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
         List<UUID> tapUUIDs = parseAndValidateTapIds(getAuthenticatedUser(sc), nzyme, taps);
         TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
@@ -374,13 +382,14 @@ public class SSHResource extends TapDataHandlingResource {
         long count = nzyme.getEthernet().ssh().getTopServerTypesCount(timeRange, filters, tapUUIDs);
 
         List<ThreeColumnTableHistogramValueResponse> values = Lists.newArrayList();
-        for (StringNumberNumberAggregationResult x : nzyme.getEthernet().ssh()
-                .getTopServerTypes(timeRange, filters, limit, offset, orderColumn, orderDirection, tapUUIDs)) {
+        for (SSH.TopType x : nzyme.getEthernet().ssh()
+                .getTopServerTypes(timeRange, filters, RestHelpers.pageSize(limit), Math.max(offset, 0), orderColumn,
+                        orderDirection, tapUUIDs)) {
             values.add(ThreeColumnTableHistogramValueResponse.create(
                     HistogramValueStructureResponse.create(
                             x.key(),
                             HistogramValueType.GENERIC,
-                            null),
+                            Map.of("software", x.software())),
                     HistogramValueStructureResponse.create(x.value1(), HistogramValueType.INTEGER, null),
                     HistogramValueStructureResponse.create(x.value2(), HistogramValueType.BYTES, null),
                     x.key()

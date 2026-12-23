@@ -271,6 +271,14 @@ public class NodesResource {
                     node.uuid(), MetricExternalName.REPORT_PROCESSING_VPN_TIMER.database_label, handle)));
             timers.put("report_processing_ipv6_transition", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
                     node.uuid(), MetricExternalName.REPORT_PROCESSING_IPV6_TRANSITION_TIMER.database_label, handle)));
+            timers.put("report_processing_vnc", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
+                    node.uuid(), MetricExternalName.REPORT_PROCESSING_VNC_TIMER.database_label, handle)));
+            timers.put("report_processing_rdp", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
+                    node.uuid(), MetricExternalName.REPORT_PROCESSING_RDP_TIMER.database_label, handle)));
+            timers.put("report_processing_remote_access", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
+                    node.uuid(), MetricExternalName.REPORT_PROCESSING_REMOTE_ACCESS_TIMER.database_label, handle)));
+            timers.put("report_processing_snmp", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
+                    node.uuid(), MetricExternalName.REPORT_PROCESSING_SNMP_TIMER.database_label, handle)));
 
             // Beacon detection timers.
             timers.put("beacon_detection_run", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(

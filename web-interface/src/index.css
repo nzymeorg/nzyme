@@ -1799,6 +1799,10 @@ select.applied-filter-connector--select option {
     min-width: 0;
 }
 
+.recorded-values dd {
+    overflow-wrap: anywhere;
+}
+
 .applied-filter-value {
     min-width: 0;
     overflow-wrap: anywhere;

@@ -7,5 +7,8 @@ pub mod teredo_tagger;
 pub mod vpn_handshake_observer;
 pub mod vpn_tagger_tools;
 pub mod ssh_tagger;
+pub mod vnc_tagger;
+pub mod rdp_tagger;
+pub mod rdp_udp_tagger;
 pub mod rtsp_tagger;
 pub mod tls_tagger;

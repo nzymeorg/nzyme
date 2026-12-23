@@ -26,6 +26,10 @@ function NodeTimers(props) {
           <TimerRow title="Report Processing: TCP" timer={timers.report_processing_tcp} />
           <TimerRow title="Report Processing: DNS" timer={timers.report_processing_dns} />
           <TimerRow title="Report Processing: SSH" timer={timers.report_processing_ssh} />
+          <TimerRow title="Report Processing: VNC" timer={timers.report_processing_vnc} />
+          <TimerRow title="Report Processing: RDP" timer={timers.report_processing_rdp} />
+          <TimerRow title="Report Processing: Telnet, rlogin, WinRM, IPMI" timer={timers.report_processing_remote_access} />
+          <TimerRow title="Report Processing: SNMP" timer={timers.report_processing_snmp} />
           <TimerRow title="Report Processing: mDNS Services" timer={timers.report_processing_mdns} />
           <TimerRow title="Report Processing: SOCKS" timer={timers.report_processing_socks} />
           <TimerRow title="Report Processing: VPN" timer={timers.report_processing_vpn} />

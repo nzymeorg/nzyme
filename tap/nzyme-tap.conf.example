@@ -79,8 +79,8 @@ processors = 3
 [protocols.dns]
 pipeline_size = 4096
 
-[protocols.ssh]
-pipeline_size = 256
+[protocols.remote_access]
+pipeline_size = 1024
 
 [protocols.tls]
 pipeline_size = 512

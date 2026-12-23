@@ -15,6 +15,9 @@ const FILTERED_LISTS = {
   ARP_PACKETS: ApiRoutes.ETHERNET.ASSETS.ARP.INDEX,
   NDP_MESSAGES: ApiRoutes.ETHERNET.ASSETS.NDP.INDEX,
   SSH_SESSIONS: ApiRoutes.ETHERNET.REMOTE.SSH.INDEX,
+  VNC_SESSIONS: ApiRoutes.ETHERNET.REMOTE.VNC.INDEX,
+  RDP_SESSIONS: ApiRoutes.ETHERNET.REMOTE.RDP.INDEX,
+  SNMP_PAIRS: ApiRoutes.ETHERNET.REMOTE.SNMP.INDEX,
   VPN_TUNNELS: ApiRoutes.ETHERNET.TUNNELS.VPN.INDEX,
   IPV6_TRANSITION_TUNNELS: ApiRoutes.ETHERNET.TUNNELS.IPV6_TRANSITION.INDEX,
   SOCKS_TUNNELS: ApiRoutes.ETHERNET.TUNNELS.SOCKS.INDEX,
@@ -104,6 +107,9 @@ export function resolveSearchLink(link, timeRange = null) {
     case "DHCP_FINGERPRINT_EXCLUSION": return ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.DETAILS(p.uuid);
     case "ASSET_IDENTITY_EXCLUSION": return ApiRoutes.ETHERNET.ASSETS.IDENTITY.EXCLUSIONS.DETAILS(p.uuid);
     case "DEVICE_RECOGNITION_EXCLUSION": return ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.DETAILS(p.uuid);
+    case "REMOTE_ACCESS_SESSIONS":
+      return filteredPath(ApiRoutes.ETHERNET.REMOTE.PROTOCOL.INDEX(p.protocol),
+          {client_address: p.client_address, server_address: p.server_address}, timeRange);
     case "L4_SESSION":
       if (!p.key || !p.start) {
         return null;

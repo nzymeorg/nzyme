@@ -208,7 +208,7 @@ export default function AssetExportPage() {
                     <li>The names it looked up by DNS, mDNS and LLMNR, and the names it answered for.</li>
                     <li>The devices and servers it communicated with, with addresses, networks, countries, ports, session counts and bytes.</li>
                     <li>Its activity per hour and the destinations it contacts at regular intervals.</li>
-                    <li>DHCP transactions, TLS handshakes with server names, SSH software, NTP, VPN connections, IPv6 transition tunnels and TCP handshake details.</li>
+                    <li>DHCP transactions, TLS handshakes with server names, SSH software, VNC, RDP and other remote access sessions, SNMP, NTP, VPN connections, IPv6 transition tunnels and TCP handshake details.</li>
                     <li>How it uses ARP, NDP and ICMP, and the router advertisements and DHCP answers it sent.</li>
                     <li>What the asset is and was recognized as, with the evidence.</li>
                     <li>Identity findings and the MAC addresses the device used before and after this one.</li>

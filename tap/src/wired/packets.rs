@@ -433,6 +433,249 @@ impl SocksTunnel {
 
 }
 
+#[derive(Debug, Clone, Display, PartialEq, Eq)]
+pub enum VncAuthentication {
+    NotObserved,
+    Succeeded,
+    Failed,
+    Refused
+}
+
+#[derive(Debug, Clone)]
+pub struct VncSession {
+    pub client_version: String,
+    pub server_version: String,
+    pub security_types_offered: Vec<String>,
+    pub security_type: Option<String>,
+    pub authentication: VncAuthentication,
+    pub failure_reason: Option<String>,
+    pub desktop_name: Option<String>,
+    pub framebuffer_width: Option<u16>,
+    pub framebuffer_height: Option<u16>,
+    // The side that shows its desktop opened the connection.
+    pub reverse_connection: bool,
+    pub connection_status: GenericConnectionStatus,
+    pub bytes_count: u64,
+    pub tcp_session_key: L4Key,
+    pub source_mac: Option<String>,
+    pub destination_mac: Option<String>,
+    pub source_address: IpAddr,
+    pub destination_address: IpAddr,
+    pub source_port: u16,
+    pub destination_port: u16,
+    pub established_at: DateTime<Utc>,
+    pub terminated_at: Option<DateTime<Utc>>,
+    pub most_recent_segment_time: DateTime<Utc>
+}
+
+impl VncSession {
+
+    pub fn estimate_struct_size(&self) -> u32 {
+        (mem::size_of::<Self>()
+            + self.client_version.len()
+            + self.server_version.len()
+            + self.security_types_offered.iter().map(|t| t.len()).sum::<usize>()
+            + optional_len(&self.security_type)
+            + optional_len(&self.failure_reason)
+            + optional_len(&self.desktop_name)
+            + optional_len(&self.source_mac)
+            + optional_len(&self.destination_mac)) as u32
+    }
+
+}
+
+#[derive(Debug, Clone, Display, PartialEq, Eq)]
+pub enum RdpNegotiation {
+    Succeeded,
+    Failed
+}
+
+#[derive(Debug, Clone)]
+pub struct RdpSession {
+    pub cookie: Option<String>,
+    pub routing_token: Option<String>,
+    pub requested_protocols: Vec<String>,
+    pub client_flags: Vec<String>,
+    pub negotiation: RdpNegotiation,
+    pub security_protocol: Option<String>,
+    pub negotiation_failure: Option<String>,
+    pub client_name: Option<String>,
+    pub client_build: Option<u32>,
+    pub keyboard_layout: Option<u32>,
+    pub desktop_width: Option<u16>,
+    pub desktop_height: Option<u16>,
+    pub correlation_id: Option<String>,
+    pub connection_status: GenericConnectionStatus,
+    pub bytes_count: u64,
+    pub tcp_session_key: L4Key,
+    pub source_mac: Option<String>,
+    pub destination_mac: Option<String>,
+    pub source_address: IpAddr,
+    pub destination_address: IpAddr,
+    pub source_port: u16,
+    pub destination_port: u16,
+    pub established_at: DateTime<Utc>,
+    pub terminated_at: Option<DateTime<Utc>>,
+    pub most_recent_segment_time: DateTime<Utc>
+}
+
+impl RdpSession {
+
+    pub fn estimate_struct_size(&self) -> u32 {
+        (mem::size_of::<Self>()
+            + optional_len(&self.cookie)
+            + optional_len(&self.routing_token)
+            + self.requested_protocols.iter().map(|p| p.len()).sum::<usize>()
+            + self.client_flags.iter().map(|f| f.len()).sum::<usize>()
+            + optional_len(&self.security_protocol)
+            + optional_len(&self.negotiation_failure)
+            + optional_len(&self.client_name)
+            + optional_len(&self.correlation_id)
+            + optional_len(&self.source_mac)
+            + optional_len(&self.destination_mac)) as u32
+    }
+
+}
+
+#[derive(Debug, Clone, Copy, Display, PartialEq, Eq)]
+pub enum RdpUdpMode {
+    Reliable,
+    Lossy
+}
+
+#[derive(Debug, Clone, Copy, Display, PartialEq, Eq)]
+pub enum RdpUdpHandshake {
+    Completed,
+    Unanswered,
+    NotObserved
+}
+
+#[derive(Debug, Clone)]
+pub struct RdpUdpTransport {
+    pub mode: Option<RdpUdpMode>,
+    pub handshake: RdpUdpHandshake,
+    pub requested_version: Option<u8>,
+    pub version: Option<u8>,
+    pub upstream_mtu: u16,
+    pub downstream_mtu: u16,
+    pub correlation_id: Option<String>,
+    pub connection_status: GenericConnectionStatus,
+    pub bytes_count: u64,
+    // Without a time: a transport outlives the conversation it started in.
+    pub sockets: L4Key,
+    pub source_mac: Option<String>,
+    pub destination_mac: Option<String>,
+    pub source_address: IpAddr,
+    pub destination_address: IpAddr,
+    pub source_port: u16,
+    pub destination_port: u16,
+    pub established_at: DateTime<Utc>,
+    pub terminated_at: Option<DateTime<Utc>>,
+    pub most_recent_segment_time: DateTime<Utc>
+}
+
+#[derive(Debug, Clone)]
+pub enum RemoteAccessObservation {
+    Ssh(SshSession),
+    Vnc(VncSession),
+    Rdp(RdpSession),
+    // All transports of one tagging run, so that their number does not take the pipeline from the sessions.
+    RdpUdpTransports(Vec<RdpUdpTransport>),
+    Session(RemoteAccessSession)
+}
+
+impl RemoteAccessObservation {
+
+    pub fn estimate_struct_size(&self) -> u32 {
+        match self {
+            RemoteAccessObservation::Ssh(session) => session.estimate_struct_size(),
+            RemoteAccessObservation::Vnc(session) => session.estimate_struct_size(),
+            RemoteAccessObservation::Rdp(session) => session.estimate_struct_size(),
+            RemoteAccessObservation::RdpUdpTransports(transports) => transports.iter()
+                .map(|transport| mem::size_of::<RdpUdpTransport>()
+                    + optional_len(&transport.correlation_id)
+                    + optional_len(&transport.source_mac)
+                    + optional_len(&transport.destination_mac))
+                .sum::<usize>() as u32,
+            RemoteAccessObservation::Session(session) => session.estimate_struct_size()
+        }
+    }
+
+}
+
+fn optional_len(value: &Option<String>) -> usize {
+    value.as_ref().map(|v| v.len()).unwrap_or(0)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RemoteAccessProtocol {
+    Telnet,
+    Rlogin,
+    WinRm,
+    Ipmi
+}
+
+impl RemoteAccessProtocol {
+
+    // The name the node knows the protocol by.
+    pub fn name(&self) -> &'static str {
+        match self {
+            RemoteAccessProtocol::Telnet => "telnet",
+            RemoteAccessProtocol::Rlogin => "rlogin",
+            RemoteAccessProtocol::WinRm => "winrm",
+            RemoteAccessProtocol::Ipmi => "ipmi"
+        }
+    }
+
+}
+
+#[derive(Debug, Clone, Copy, Display, PartialEq, Eq, Hash)]
+pub enum RemoteAccessTransport {
+    #[strum(serialize = "TCP")]
+    Tcp,
+    #[strum(serialize = "UDP")]
+    Udp
+}
+
+// A session of one of the remote access protocols that have no table of their own. What was read from it is in
+// the attributes, under names that the node knows for the protocol.
+#[derive(Debug, Clone)]
+pub struct RemoteAccessSession {
+    pub protocol: RemoteAccessProtocol,
+    pub transport: RemoteAccessTransport,
+    pub attributes: serde_json::Map<String, serde_json::Value>,
+    pub connection_status: GenericConnectionStatus,
+    pub bytes_count: u64,
+    pub session_key: L4Key,
+    pub source_mac: Option<String>,
+    pub destination_mac: Option<String>,
+    pub source_address: IpAddr,
+    pub destination_address: IpAddr,
+    pub source_port: u16,
+    pub destination_port: u16,
+    pub established_at: DateTime<Utc>,
+    pub terminated_at: Option<DateTime<Utc>>,
+    pub most_recent_segment_time: DateTime<Utc>
+}
+
+impl RemoteAccessSession {
+
+    pub fn estimate_struct_size(&self) -> u32 {
+        let attributes: usize = self.attributes.iter()
+            .map(|(name, value)| name.len() + match value {
+                serde_json::Value::String(text) => text.len(),
+                _ => mem::size_of::<serde_json::Value>()
+            })
+            .sum();
+
+        (mem::size_of::<Self>()
+            + attributes
+            + optional_len(&self.source_mac)
+            + optional_len(&self.destination_mac)) as u32
+    }
+
+}
+
 #[derive(Debug, Clone)]
 pub struct SshVersion {
     pub version: String,

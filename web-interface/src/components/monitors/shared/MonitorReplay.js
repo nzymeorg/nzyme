@@ -1,10 +1,15 @@
 import ApiRoutes from "../../../util/ApiRoutes";
+import {REMOTE_ACCESS_MONITOR_TYPES} from "../../ethernet/remote/protocols/RemoteAccessMonitorTypes";
 
 export default function monitorTypeToSearchLink(monitor) {
   return monitorTypeToSearchPage(monitor.type) + "?monitor=" + monitor.uuid;
 }
 
 export function monitorTypeToSearchPage(type) {
+  if (REMOTE_ACCESS_MONITOR_TYPES[type]) {
+    return ApiRoutes.ETHERNET.REMOTE.PROTOCOL.INDEX(REMOTE_ACCESS_MONITOR_TYPES[type].protocol);
+  }
+
   switch (type) {
     case "DOT11_BSSID":
       return ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX;
@@ -32,6 +37,12 @@ export function monitorTypeToSearchPage(type) {
       return ApiRoutes.ETHERNET.ASSETS.NDP.INDEX;
     case "ETHERNET_SSH_SESSION":
       return ApiRoutes.ETHERNET.REMOTE.SSH.INDEX;
+    case "ETHERNET_VNC_SESSION":
+      return ApiRoutes.ETHERNET.REMOTE.VNC.INDEX;
+    case "ETHERNET_RDP_SESSION":
+      return ApiRoutes.ETHERNET.REMOTE.RDP.INDEX;
+    case "ETHERNET_SNMP_PAIR":
+      return ApiRoutes.ETHERNET.REMOTE.SNMP.INDEX;
     case "ETHERNET_SOCKS_TUNNEL":
       return ApiRoutes.ETHERNET.TUNNELS.SOCKS.INDEX;
     case "ETHERNET_VPN_TUNNEL":

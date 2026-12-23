@@ -1,4 +1,6 @@
 import React, {useContext, useEffect, useState} from "react";
+import RemoteTooMuchData from "../shared/RemoteTooMuchData";
+import {TOO_MUCH_DATA} from "../../../../services/ethernet/RemoteSessionService";
 import {DEFAULT_LIMIT} from "../../../widgets/LimitSelector";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import {TapContext} from "../../../../App";
@@ -32,6 +34,10 @@ export default function SSHTopServersHistogram({timeRange, filters, setFilters, 
 
   if (!histogram) {
     return <LoadingSpinner />
+  }
+
+  if (histogram === TOO_MUCH_DATA) {
+    return <RemoteTooMuchData />
   }
 
   if (histogram.total === 0) {

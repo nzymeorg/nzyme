@@ -66,6 +66,10 @@ public class TablesService {
                 .put("nameres", new NameResolutionTable(this))
                 .put("mdns", new MdnsServicesTable(this))
                 .put("ssh", new SSHTable(this))
+                .put("vnc", new VNCTable(this))
+                .put("snmp", new SNMPTable(this))
+                .put("rdp", new RDPTable(this))
+                .put("remote_access", new RemoteAccessTable(this))
                 .put("tls", new TLSTable(this))
                 .put("socks", new SOCKSTable(this))
                 .put("vpn", new VPNTable(this))
@@ -170,6 +174,22 @@ public class TablesService {
 
     public SSHTable ssh() {
         return (SSHTable) tables.get("ssh");
+    }
+
+    public VNCTable vnc() {
+        return (VNCTable) tables.get("vnc");
+    }
+
+    public SNMPTable snmp() {
+        return (SNMPTable) tables.get("snmp");
+    }
+
+    public RDPTable rdp() {
+        return (RDPTable) tables.get("rdp");
+    }
+
+    public RemoteAccessTable remoteAccess() {
+        return (RemoteAccessTable) tables.get("remote_access");
     }
 
     public TLSTable tls() {

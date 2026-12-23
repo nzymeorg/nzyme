@@ -182,6 +182,9 @@
     "description" : "Portal integrity reports record what a tap received when it probed a control URL, including every redirect hop. Use them to detect captive portals, redirects and tampered responses on a network. Every control URL a probe requests is kept with what its last report showed and can be given an expectation: a captive portal, a certain captive portal, or none. A last report that does not meet the expectation raises an alert.",
     "name" : "Portal Integrity"
   }, {
+    "description" : "RDP sessions that Nzyme taps observed on the network, read from the connection request and its answer: the cookie or routing token of the client, the security protocols it requested and the one the server selected or the reason it refused. Clients that use Standard RDP Security also reveal their name, build and desktop size. Each session is keyed by its underlying TCP session. Transports a client opened over UDP for a session are recognized by their handshake and listed with the session.",
+    "name" : "RDP"
+  }, {
     "description" : "RTSP streams that Nzyme taps observed on the network. RTSP is what cameras, network video recorders and streaming appliances use to negotiate live audio and video. Nzyme reads the clear text control connection and links the media flow back to it, so a stream reports its negotiation state, its authentication posture and the devices on both ends.",
     "name" : "RTSP"
   }, {
@@ -193,6 +196,12 @@
   }, {
     "description" : "A scan is a device probing the network: a port scan tries many ports of one host, a host sweep tries many hosts, an ARP or NDP sweep asks for many addresses on the local segment. Nzyme detects scans passively from the TCP, UDP and ARP traffic the taps report, merges observations of several taps and keeps a scan open while the device continues probing. Each scan carries the targets it probed and whether they answered. Scans are retention cleaned.",
     "name" : "Recon Scans"
+  }, {
+    "description" : "Sessions of the remote access protocols Telnet, rlogin, WinRM and IPMI that Nzyme taps observed on the network. All of them share these endpoints and differ in the fields that are read from a session, which the protocols endpoint lists. Each session is keyed by its underlying TCP session or UDP conversation.",
+    "name" : "Remote Access"
+  }, {
+    "description" : "SNMP communication that Nzyme taps observed on the network. SNMP has no sessions: a manager asks an agent again and again. The unit here is a pair, one manager and one agent with the version and the community or user name they use, together with counts of what was sent between them in the time range. Of versions 1 and 2c only well-known default communities are stored by name. Every other community is reported as Custom.",
+    "name" : "SNMP"
   }, {
     "description" : "SSH sessions that Nzyme taps observed on the network, including the client and server software versions exchanged during the initial unencrypted handshake. Each session is tracked over its lifetime and keyed by its underlying TCP session.",
     "externalDocs" : {
@@ -241,6 +250,9 @@
   }, {
     "description" : "Who talks to whom on the Ethernet network, aggregated from TCP and UDP sessions at request time. Session endpoints are grouped into nodes: internal ones (site-local addresses) by address, network or tap, external ones by address, autonomous system or country. Sessions to multicast, broadcast and loopback addresses are not part of the topology. All endpoints take the filters of the TCP/UDP sessions list, a scope, optional nodes to narrow the selection to and nodes to exclude. Traffic that several of the selected taps recorded is counted once: per pair of addresses and port, the tap that saw the most is used. Grouped by tap and in geo flows, every tap keeps what it recorded.",
     "name" : "Topology"
+  }, {
+    "description" : "VNC sessions that Nzyme taps observed on the network, read from the RFB handshake: the protocol versions, the security types the server offered, the one that was used and, where the handshake is not encrypted, the outcome of the authentication and the name and size of the shared desktop. Each session is keyed by its underlying TCP session.",
+    "name" : "VNC"
   }, {
     "description" : "WireGuard and OpenVPN tunnels that Nzyme taps observed on the network, including the tunnel endpoints, the transport, whether the handshake was observed and the tunneled bytes. Each tunnel is tracked over its lifetime across all underlying TCP sessions or UDP conversations between the same endpoints.",
     "externalDocs" : {
@@ -17275,7 +17287,7 @@
     },
     "/api/ethernet/assets/show/{asset_id}/export" : {
       "get" : {
-        "description" : "Returns everything Nzyme recorded of the asset in the time range that can tell what kind of device it is: MAC and IP addresses, hostnames, name and notes, all recorded attributes, mDNS services, what it is and was recognized as, the peers it exchanged traffic with, its activity per hour and its beacons, and from the taps the calling user may read its DHCP transactions, the names it looked up and answered for, TLS, SSH, NTP and VPN sessions, TCP handshake details, its ARP, NDP and ICMP behavior and the router advertisements and DHCP answers it sent. It holds no contents of connections and names no tap, location, organization or user. The response is written while the data is read and can have a size of gigabytes. Every part holds up to 1,000,000 rows and every attribute up to 100,000 values. Where several taps recorded the same traffic, a count is that of the tap that counted the most. Sessions and logs are read from the taps the calling user may read, and not from deleted taps. The export names what was cut or not read (limited). There is no time limit. A response that does not end with the closing brace of the JSON document, the end of the OpenPGP armor or the last frame was cut off. The format plain returns the export as a JSON document. The format encrypted returns the same document as an OpenPGP message in ASCII armor: compressed, encrypted with AES-256 and an integrity check, with a session key that is encrypted to the public key of the Nzyme team that the release includes. The format bundle returns both from one reading of the data, as a sequence of frames of one type byte, a length of four bytes in network byte order and that many bytes: one M frame with a JSON object (file_name, key_fingerprint, key_user), P frames with the plain document, E frames with the encrypted message, and one D frame with a JSON object that names what the export does not hold (limited) at the end. A node creates two exports at a time and one per user. Nothing is sent anywhere. Requires the ethernet_assets_manage feature permission.",
+        "description" : "Returns everything Nzyme recorded of the asset in the time range that can tell what kind of device it is: MAC and IP addresses, hostnames, name and notes, all recorded attributes, mDNS services, what it is and was recognized as, the peers it exchanged traffic with, its activity per hour and its beacons, and from the taps the calling user may read its DHCP transactions, the names it looked up and answered for, TLS, SSH, VNC, RDP, other remote access, NTP and VPN sessions, TCP handshake details, its ARP, NDP and ICMP behavior and the router advertisements and DHCP answers it sent. It holds no contents of connections and names no tap, location, organization or user. The response is written while the data is read and can have a size of gigabytes. Every part holds up to 1,000,000 rows and every attribute up to 100,000 values. Where several taps recorded the same traffic, a count is that of the tap that counted the most. Sessions and logs are read from the taps the calling user may read, and not from deleted taps. The export names what was cut or not read (limited). There is no time limit. A response that does not end with the closing brace of the JSON document, the end of the OpenPGP armor or the last frame was cut off. The format plain returns the export as a JSON document. The format encrypted returns the same document as an OpenPGP message in ASCII armor: compressed, encrypted with AES-256 and an integrity check, with a session key that is encrypted to the public key of the Nzyme team that the release includes. The format bundle returns both from one reading of the data, as a sequence of frames of one type byte, a length of four bytes in network byte order and that many bytes: one M frame with a JSON object (file_name, key_fingerprint, key_user), P frames with the plain document, E frames with the encrypted message, and one D frame with a JSON object that names what the export does not hold (limited) at the end. A node creates two exports at a time and one per user. Nothing is sent anywhere. Requires the ethernet_assets_manage feature permission.",
         "operationId" : "exportAssetData",
         "parameters" : [ {
           "description" : "Asset UUID.",
@@ -29533,6 +29545,898 @@
         "tags" : [ "Portal Integrity" ]
       }
     },
+    "/api/ethernet/rdp/sessions" : {
+      "get" : {
+        "description" : "Returns all RDP sessions observed in the time range, newest established first by default. Each session carries what was read from its negotiation and the number of bytes transferred, over its TCP connection and its UDP transports together.",
+        "operationId" : "findRdpSessions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RDPSessionsListResponse"
+                }
+              }
+            },
+            "description" : "Sessions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List RDP sessions",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/active/histogram" : {
+      "get" : {
+        "description" : "Returns the number of RDP sessions that were active in each bucket of the time range. The bucket size is chosen automatically based on the length of the time range.",
+        "operationId" : "findRdpActiveSessionsHistogram",
+        "parameters" : [ {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NumericHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get histogram of active RDP sessions",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/clients/top/histogram" : {
+      "get" : {
+        "description" : "Returns the client addresses with the most RDP sessions in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findRdpTopClients",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top RDP clients",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/cookies/top/histogram" : {
+      "get" : {
+        "description" : "Returns the cookies that clients sent in the most RDP sessions in the time range, together with the session count and the number of bytes. The cookie usually is the start of the user name.",
+        "operationId" : "findRdpTopCookies",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top RDP cookies",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/securityprotocols/top/histogram" : {
+      "get" : {
+        "description" : "Returns the security protocols that servers selected in the most RDP sessions in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findRdpTopSecurityProtocols",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top RDP security protocols",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/servers/top/histogram" : {
+      "get" : {
+        "description" : "Returns the server addresses with the most RDP sessions in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findRdpTopServers",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top RDP servers",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/show/{session_key}" : {
+      "get" : {
+        "description" : "Returns a single RDP session by the session key of the underlying TCP session.",
+        "operationId" : "findRdpSession",
+        "parameters" : [ {
+          "description" : "Session key of the underlying TCP session.",
+          "in" : "path",
+          "name" : "session_key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RDPSessionDetailsResponse"
+                }
+              }
+            },
+            "description" : "Session found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Session not found, or organization or tenant not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get an RDP session",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/show/{session_key}/udptransports" : {
+      "get" : {
+        "description" : "Returns the transports the client opened over UDP for the session, newest first. A transport belongs to the session a tap recorded for the same client and server with the same correlation identifier, or, for clients that send none, to the session that was in use when the transport started.",
+        "operationId" : "findRdpSessionUdpTransports",
+        "parameters" : [ {
+          "description" : "Session key of the underlying TCP session.",
+          "in" : "path",
+          "name" : "session_key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RDPUdpTransportsListResponse"
+                }
+              }
+            },
+            "description" : "Transports found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List the UDP transports of an RDP session",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/sessions/udptransports/top/histogram" : {
+      "get" : {
+        "description" : "Returns the kinds of UDP transport, reliable, lossy or both, that the most RDP sessions in the time range used, together with the session count and the number of bytes. Sessions that stayed on TCP are not counted.",
+        "operationId" : "findRdpTopUdpTransports",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top RDP UDP transports",
+        "tags" : [ "RDP" ]
+      }
+    },
+    "/api/ethernet/rdp/udptransports/conversation/{session_key}" : {
+      "get" : {
+        "description" : "Returns the RDP transport that ran on a UDP conversation, by the session key of the conversation. A transport spans several conversations when it pauses, and each of them leads to it.",
+        "operationId" : "findRdpUdpTransportOfConversation",
+        "parameters" : [ {
+          "description" : "Session key of the UDP conversation.",
+          "in" : "path",
+          "name" : "session_key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RDPUdpTransportResponse"
+                }
+              }
+            },
+            "description" : "Transport found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "No transport on this conversation, or organization or tenant not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get the RDP transport of a UDP conversation",
+        "tags" : [ "RDP" ]
+      }
+    },
     "/api/ethernet/recon/hosts" : {
       "get" : {
         "description" : "Returns the hosts that received connection attempts within the time range, with the number of distinct probing devices and probed and unanswered ports. Every host with any probe qualifies, so callers usually filter by probing devices and unanswered ports, as the web interface does by default. Results are paginated.",
@@ -30937,6 +31841,624 @@
         },
         "summary" : "List the targets of a scan",
         "tags" : [ "Recon Scans" ]
+      }
+    },
+    "/api/ethernet/remoteaccess/protocols" : {
+      "get" : {
+        "description" : "Returns the protocols these endpoints serve, each with the fields that are read from its sessions. The fields are the attributes of a session, and their names are valid in filters and as sorting column.",
+        "operationId" : "findRemoteAccessProtocols",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemoteAccessProtocolsListResponse"
+                }
+              }
+            },
+            "description" : "Protocols found."
+          }
+        },
+        "summary" : "List remote access protocols",
+        "tags" : [ "Remote Access" ]
+      }
+    },
+    "/api/ethernet/remoteaccess/{protocol}/sessions" : {
+      "get" : {
+        "description" : "Returns all sessions of the protocol observed in the time range, newest established first by default. Each session carries what was read from it and the number of bytes transferred.",
+        "operationId" : "findRemoteAccessSessions",
+        "parameters" : [ {
+          "description" : "Protocol, as listed by the protocols endpoint.",
+          "in" : "path",
+          "name" : "protocol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: session_id, client_address, client_mac, server_address, server_mac, connection_status, bytes_count, established_at, duration or the name of a field of the protocol. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemoteAccessSessionsListResponse"
+                }
+              }
+            },
+            "description" : "Sessions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Protocol, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List sessions of a remote access protocol",
+        "tags" : [ "Remote Access" ]
+      }
+    },
+    "/api/ethernet/remoteaccess/{protocol}/sessions/active/histogram" : {
+      "get" : {
+        "description" : "Returns the number of sessions of the protocol that were active in each bucket of the time range. The bucket size is chosen automatically based on the length of the time range.",
+        "operationId" : "findRemoteAccessActiveSessionsHistogram",
+        "parameters" : [ {
+          "description" : "Protocol, as listed by the protocols endpoint.",
+          "in" : "path",
+          "name" : "protocol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NumericHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Protocol not found."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get histogram of active sessions of a remote access protocol",
+        "tags" : [ "Remote Access" ]
+      }
+    },
+    "/api/ethernet/remoteaccess/{protocol}/sessions/clients/top/histogram" : {
+      "get" : {
+        "description" : "Returns the client addresses with the most sessions of the protocol in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findRemoteAccessTopClients",
+        "parameters" : [ {
+          "description" : "Protocol, as listed by the protocols endpoint.",
+          "in" : "path",
+          "name" : "protocol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Protocol, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top clients of a remote access protocol",
+        "tags" : [ "Remote Access" ]
+      }
+    },
+    "/api/ethernet/remoteaccess/{protocol}/sessions/fields/{field}/top/histogram" : {
+      "get" : {
+        "description" : "Returns the values of the field that the most sessions of the protocol had in the time range, together with the session count and the number of bytes. Sessions without a value of the field are not counted.",
+        "operationId" : "findRemoteAccessTopFieldValues",
+        "parameters" : [ {
+          "description" : "Protocol, as listed by the protocols endpoint.",
+          "in" : "path",
+          "name" : "protocol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Name of a field of the protocol.",
+          "in" : "path",
+          "name" : "field",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Protocol, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top values of a field of a remote access protocol",
+        "tags" : [ "Remote Access" ]
+      }
+    },
+    "/api/ethernet/remoteaccess/{protocol}/sessions/servers/top/histogram" : {
+      "get" : {
+        "description" : "Returns the server addresses with the most sessions of the protocol in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findRemoteAccessTopServers",
+        "parameters" : [ {
+          "description" : "Protocol, as listed by the protocols endpoint.",
+          "in" : "path",
+          "name" : "protocol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Protocol, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top servers of a remote access protocol",
+        "tags" : [ "Remote Access" ]
+      }
+    },
+    "/api/ethernet/remoteaccess/{protocol}/sessions/show/{session_key}" : {
+      "get" : {
+        "description" : "Returns a single session by the session key of the underlying TCP session or UDP conversation.",
+        "operationId" : "findRemoteAccessSession",
+        "parameters" : [ {
+          "description" : "Protocol, as listed by the protocols endpoint.",
+          "in" : "path",
+          "name" : "protocol",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Session key of the underlying TCP session or UDP conversation.",
+          "in" : "path",
+          "name" : "session_key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RemoteAccessSessionDetailsResponse"
+                }
+              }
+            },
+            "description" : "Session found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Session or protocol not found, or organization or tenant not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get a session of a remote access protocol",
+        "tags" : [ "Remote Access" ]
       }
     },
     "/api/ethernet/rtsp/streams" : {
@@ -33810,6 +35332,867 @@
         },
         "summary" : "Get the state of the segmentation engine of a tenant",
         "tags" : [ "Segmentation" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs" : {
+      "get" : {
+        "description" : "Returns all pairs of a manager and an agent that exchanged SNMP messages in the time range, the one seen last first by default. All counts are those of the time range. Engine ID probes of version 3 are pairs of their own, marked by their type.",
+        "operationId" : "findSnmpPairs",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SNMPPairsListResponse"
+                }
+              }
+            },
+            "description" : "Pairs found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List SNMP pairs",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/agents/top/histogram" : {
+      "get" : {
+        "description" : "Returns the agents that talk with the most managers in the time range, together with the number of managers and the number of messages.",
+        "operationId" : "findSnmpTopAgents",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top SNMP agents",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/communities/top/histogram" : {
+      "get" : {
+        "description" : "Returns the communities used by the most pairs in the time range, together with the number of pairs and the number of messages. Communities that are no well-known default are one value, Custom.",
+        "operationId" : "findSnmpTopCommunities",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top SNMP communities",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/managers/top/histogram" : {
+      "get" : {
+        "description" : "Returns the managers that talk with the most agents in the time range, together with the number of agents and the number of messages.",
+        "operationId" : "findSnmpTopManagers",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top SNMP managers",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/messages/histogram" : {
+      "get" : {
+        "description" : "Returns the number of SNMP messages in each bucket of the time range. The bucket size is chosen automatically based on the length of the time range.",
+        "operationId" : "findSnmpMessagesHistogram",
+        "parameters" : [ {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NumericHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get histogram of SNMP messages",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/securitylevels/top/histogram" : {
+      "get" : {
+        "description" : "Returns the security levels of SNMP version 3 used by the most pairs in the time range, together with the number of pairs and the number of messages.",
+        "operationId" : "findSnmpTopSecurityLevels",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top SNMP security levels",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/show/{pair_key}" : {
+      "get" : {
+        "description" : "Returns a single pair by its key, with the counts of the time range.",
+        "operationId" : "findSnmpPair",
+        "parameters" : [ {
+          "description" : "Key of the pair.",
+          "in" : "path",
+          "name" : "pair_key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SNMPPairDetailsResponse"
+                }
+              }
+            },
+            "description" : "Pair found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Pair not found in the time range, or organization or tenant not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get an SNMP pair",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/usernames/top/histogram" : {
+      "get" : {
+        "description" : "Returns the user names of SNMP version 3 used by the most pairs in the time range, together with the number of pairs and the number of messages.",
+        "operationId" : "findSnmpTopUserNames",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top SNMP user names",
+        "tags" : [ "SNMP" ]
+      }
+    },
+    "/api/ethernet/snmp/pairs/versions/top/histogram" : {
+      "get" : {
+        "description" : "Returns the SNMP versions used by the most pairs in the time range, together with the number of pairs and the number of messages.",
+        "operationId" : "findSnmpTopVersions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top SNMP versions",
+        "tags" : [ "SNMP" ]
       }
     },
     "/api/ethernet/socks/tunnels" : {
@@ -37069,7 +39452,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Page size.",
+          "description" : "Page size. 25 if not set, 250 at most.",
           "in" : "query",
           "name" : "limit",
           "schema" : {
@@ -37114,6 +39497,12 @@
               "application/json" : { }
             },
             "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
           }
         },
         "summary" : "List SSH sessions",
@@ -37156,6 +39545,12 @@
               }
             },
             "description" : "Histogram found."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
           }
         },
         "summary" : "Get histogram of active SSH sessions",
@@ -37218,7 +39613,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Page size.",
+          "description" : "Page size. 25 if not set, 250 at most.",
           "in" : "query",
           "name" : "limit",
           "schema" : {
@@ -37256,6 +39651,12 @@
               "application/json" : { }
             },
             "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
           }
         },
         "summary" : "List top SSH clients",
@@ -37318,7 +39719,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Page size.",
+          "description" : "Page size. 25 if not set, 250 at most.",
           "in" : "query",
           "name" : "limit",
           "schema" : {
@@ -37356,6 +39757,12 @@
               "application/json" : { }
             },
             "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
           }
         },
         "summary" : "List top SSH client software",
@@ -37418,7 +39825,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Page size.",
+          "description" : "Page size. 25 if not set, 250 at most.",
           "in" : "query",
           "name" : "limit",
           "schema" : {
@@ -37456,6 +39863,12 @@
               "application/json" : { }
             },
             "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
           }
         },
         "summary" : "List top SSH servers",
@@ -37518,7 +39931,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "Page size.",
+          "description" : "Page size. 25 if not set, 250 at most.",
           "in" : "query",
           "name" : "limit",
           "schema" : {
@@ -37556,6 +39969,12 @@
               "application/json" : { }
             },
             "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
           }
         },
         "summary" : "List top SSH server software",
@@ -37614,6 +40033,12 @@
               "application/json" : { }
             },
             "description" : "Session not found, or organization or tenant not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
           }
         },
         "summary" : "Get an SSH session",
@@ -40038,6 +42463,648 @@
         "tags" : [ "Topology" ]
       }
     },
+    "/api/ethernet/vnc/sessions" : {
+      "get" : {
+        "description" : "Returns all VNC sessions observed in the time range, newest established first by default. Each session carries what was read from its handshake and the number of bytes transferred.",
+        "operationId" : "findVncSessions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VNCSessionsListResponse"
+                }
+              }
+            },
+            "description" : "Sessions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List VNC sessions",
+        "tags" : [ "VNC" ]
+      }
+    },
+    "/api/ethernet/vnc/sessions/active/histogram" : {
+      "get" : {
+        "description" : "Returns the number of VNC sessions that were active in each bucket of the time range. The bucket size is chosen automatically based on the length of the time range.",
+        "operationId" : "findVncActiveSessionsHistogram",
+        "parameters" : [ {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NumericHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get histogram of active VNC sessions",
+        "tags" : [ "VNC" ]
+      }
+    },
+    "/api/ethernet/vnc/sessions/clients/top/histogram" : {
+      "get" : {
+        "description" : "Returns the client addresses with the most VNC sessions in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findVncTopClients",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top VNC clients",
+        "tags" : [ "VNC" ]
+      }
+    },
+    "/api/ethernet/vnc/sessions/desktopnames/top/histogram" : {
+      "get" : {
+        "description" : "Returns the desktop names that servers announced in the most VNC sessions in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findVncTopDesktopNames",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top VNC desktop names",
+        "tags" : [ "VNC" ]
+      }
+    },
+    "/api/ethernet/vnc/sessions/securitytypes/top/histogram" : {
+      "get" : {
+        "description" : "Returns the security types that were used by the most VNC sessions in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findVncTopSecurityTypes",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top VNC security types",
+        "tags" : [ "VNC" ]
+      }
+    },
+    "/api/ethernet/vnc/sessions/servers/top/histogram" : {
+      "get" : {
+        "description" : "Returns the server addresses with the most VNC sessions in the time range, together with the session count and the number of bytes.",
+        "operationId" : "findVncTopServers",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column. Must be passed together with the sorting direction.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. 25 if not set, 250 at most.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ThreeColumnTableHistogramResponse"
+                }
+              }
+            },
+            "description" : "Histogram found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The sorting column or direction is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "List top VNC servers",
+        "tags" : [ "VNC" ]
+      }
+    },
+    "/api/ethernet/vnc/sessions/show/{session_key}" : {
+      "get" : {
+        "description" : "Returns a single VNC session by the session key of the underlying TCP session.",
+        "operationId" : "findVncSession",
+        "parameters" : [ {
+          "description" : "Session key of the underlying TCP session.",
+          "in" : "path",
+          "name" : "session_key",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VNCSessionDetailsResponse"
+                }
+              }
+            },
+            "description" : "Session found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Session not found, or organization or tenant not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The data of the time range took too long to read. Select a shorter time range or fewer taps."
+          }
+        },
+        "summary" : "Get a VNC session",
+        "tags" : [ "VNC" ]
+      }
+    },
     "/api/ethernet/vpn/organization/{organization_id}/tenant/{tenant_id}/configuration" : {
       "get" : {
         "description" : "Returns the VPN connection settings of the tenant. Requires the ethernet_monitoring_manage feature permission.",
@@ -42007,7 +45074,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "DOT11_BSSID", "DOT11_CLIENT_CONNECTED", "DOT11_CLIENT_DISCONNECTED", "DOT11_DISCO_FRAME", "DOT11_CHANNEL_SWITCH", "BLUETOOTH_DEVICE", "ETHERNET_ASSET", "ETHERNET_L4_SESSION", "ETHERNET_DNS_TRANSACTION", "ETHERNET_DHCP_TRANSACTION", "ETHERNET_ARP_PACKET", "ETHERNET_NDP_MESSAGE", "ETHERNET_SSH_SESSION", "ETHERNET_SOCKS_TUNNEL", "ETHERNET_VPN_TUNNEL", "ETHERNET_IPV6_TRANSITION_TUNNEL", "ETHERNET_TLS_SESSION", "ETHERNET_TLS_CERTIFICATE", "ETHERNET_RTSP_STREAM", "ETHERNET_WEBRTC_SESSION", "ETHERNET_NTP_TRANSACTION", "ETHERNET_STUN_DISCOVERY", "ETHERNET_STUN_CONNECTION", "ETHERNET_PORTAL_INTEGRITY_REPORT" ]
+            "enum" : [ "DOT11_BSSID", "DOT11_CLIENT_CONNECTED", "DOT11_CLIENT_DISCONNECTED", "DOT11_DISCO_FRAME", "DOT11_CHANNEL_SWITCH", "BLUETOOTH_DEVICE", "ETHERNET_ASSET", "ETHERNET_L4_SESSION", "ETHERNET_DNS_TRANSACTION", "ETHERNET_DHCP_TRANSACTION", "ETHERNET_ARP_PACKET", "ETHERNET_NDP_MESSAGE", "ETHERNET_SSH_SESSION", "ETHERNET_VNC_SESSION", "ETHERNET_RDP_SESSION", "ETHERNET_TELNET_SESSION", "ETHERNET_RLOGIN_SESSION", "ETHERNET_WINRM_SESSION", "ETHERNET_IPMI_SESSION", "ETHERNET_SNMP_PAIR", "ETHERNET_SOCKS_TUNNEL", "ETHERNET_VPN_TUNNEL", "ETHERNET_IPV6_TRANSITION_TUNNEL", "ETHERNET_TLS_SESSION", "ETHERNET_TLS_CERTIFICATE", "ETHERNET_RTSP_STREAM", "ETHERNET_WEBRTC_SESSION", "ETHERNET_NTP_TRANSACTION", "ETHERNET_STUN_DISCOVERY", "ETHERNET_STUN_CONNECTION", "ETHERNET_PORTAL_INTEGRITY_REPORT" ]
           }
         }, {
           "description" : "Organization UUID.",
@@ -42072,7 +45139,7 @@
         "tags" : [ "Monitors" ]
       },
       "post" : {
-        "description" : "Creates an enabled monitor for the organization and tenant in the request body. Interval and lookback are in minutes, and the monitor triggers when the result count is larger than the trigger condition. Omit the tap list to monitor all taps of the tenant. The alerts of the monitor are raised at the location in the request body, or without a location if it is omitted. Requires the manage permission of the subsystem the monitor type belongs to, for example dot11_monitoring_manage or bluetooth_monitoring_manage.",
+        "description" : "Creates an enabled monitor for the organization and tenant in the request body. Interval and lookback are in minutes, and the monitor triggers when the result count is larger than the trigger condition. Omit the tap list to monitor all taps of the tenant, or, as a user who cannot read all of them, the taps the user can read. The alerts of the monitor are raised at the location in the request body, or without a location if it is omitted. Requires the manage permission of the subsystem the monitor type belongs to, for example dot11_monitoring_manage or bluetooth_monitoring_manage.",
         "operationId" : "createMonitor",
         "parameters" : [ {
           "description" : "Type of monitor to create.",
@@ -42081,7 +45148,7 @@
           "required" : true,
           "schema" : {
             "type" : "string",
-            "enum" : [ "DOT11_BSSID", "DOT11_CLIENT_CONNECTED", "DOT11_CLIENT_DISCONNECTED", "DOT11_DISCO_FRAME", "DOT11_CHANNEL_SWITCH", "BLUETOOTH_DEVICE", "ETHERNET_ASSET", "ETHERNET_L4_SESSION", "ETHERNET_DNS_TRANSACTION", "ETHERNET_DHCP_TRANSACTION", "ETHERNET_ARP_PACKET", "ETHERNET_NDP_MESSAGE", "ETHERNET_SSH_SESSION", "ETHERNET_SOCKS_TUNNEL", "ETHERNET_VPN_TUNNEL", "ETHERNET_IPV6_TRANSITION_TUNNEL", "ETHERNET_TLS_SESSION", "ETHERNET_TLS_CERTIFICATE", "ETHERNET_RTSP_STREAM", "ETHERNET_WEBRTC_SESSION", "ETHERNET_NTP_TRANSACTION", "ETHERNET_STUN_DISCOVERY", "ETHERNET_STUN_CONNECTION", "ETHERNET_PORTAL_INTEGRITY_REPORT" ]
+            "enum" : [ "DOT11_BSSID", "DOT11_CLIENT_CONNECTED", "DOT11_CLIENT_DISCONNECTED", "DOT11_DISCO_FRAME", "DOT11_CHANNEL_SWITCH", "BLUETOOTH_DEVICE", "ETHERNET_ASSET", "ETHERNET_L4_SESSION", "ETHERNET_DNS_TRANSACTION", "ETHERNET_DHCP_TRANSACTION", "ETHERNET_ARP_PACKET", "ETHERNET_NDP_MESSAGE", "ETHERNET_SSH_SESSION", "ETHERNET_VNC_SESSION", "ETHERNET_RDP_SESSION", "ETHERNET_TELNET_SESSION", "ETHERNET_RLOGIN_SESSION", "ETHERNET_WINRM_SESSION", "ETHERNET_IPMI_SESSION", "ETHERNET_SNMP_PAIR", "ETHERNET_SOCKS_TUNNEL", "ETHERNET_VPN_TUNNEL", "ETHERNET_IPV6_TRANSITION_TUNNEL", "ETHERNET_TLS_SESSION", "ETHERNET_TLS_CERTIFICATE", "ETHERNET_RTSP_STREAM", "ETHERNET_WEBRTC_SESSION", "ETHERNET_NTP_TRANSACTION", "ETHERNET_STUN_DISCOVERY", "ETHERNET_STUN_CONNECTION", "ETHERNET_PORTAL_INTEGRITY_REPORT" ]
           }
         } ],
         "requestBody" : {
@@ -65648,6 +68715,210 @@
           }
         }
       },
+      "RDPSessionDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bytes_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "client" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "client_build" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "client_flags" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "client_name" : {
+            "type" : "string"
+          },
+          "connection_status" : {
+            "type" : "string"
+          },
+          "cookie" : {
+            "type" : "string"
+          },
+          "correlation_id" : {
+            "type" : "string"
+          },
+          "desktop_height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "desktop_width" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "duration_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "established_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "keyboard_layout" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "most_recent_segment_time" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "negotiation" : {
+            "type" : "string"
+          },
+          "negotiation_failure" : {
+            "type" : "string"
+          },
+          "requested_protocols" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "routing_token" : {
+            "type" : "string"
+          },
+          "security_protocol" : {
+            "type" : "string"
+          },
+          "server" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "tcp_session_key" : {
+            "type" : "string"
+          },
+          "terminated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "udp_bytes_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "udp_transport" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RDPSessionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "sessions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RDPSessionDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "RDPUdpTransportResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bytes_count" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Bytes of all datagrams of the transport, in both directions."
+          },
+          "client_address" : {
+            "type" : "string"
+          },
+          "client_port" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "correlation_id" : {
+            "type" : "string"
+          },
+          "downstream_mtu" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "duration_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "established_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "handshake" : {
+            "type" : "string",
+            "description" : "Completed, Unanswered when the server never answered the request of the client, or NotObserved when only the answer of the server was captured."
+          },
+          "link_method" : {
+            "type" : "string",
+            "description" : "How the RDP session was found: CorrelationId when the client sent the same correlation identifier in both, Addresses when only the addresses and the time tie them together."
+          },
+          "mode" : {
+            "type" : "string",
+            "description" : "Reliable or Lossy. Missing when the request of the client was not captured."
+          },
+          "most_recent_segment_time" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "requested_version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Highest protocol version the client offered."
+          },
+          "server_address" : {
+            "type" : "string"
+          },
+          "server_port" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tcp_session_key" : {
+            "type" : "string",
+            "description" : "Session key of the RDP session the transport belongs to, if a tap recorded one."
+          },
+          "terminated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "udp_session_key" : {
+            "type" : "string",
+            "description" : "Session key of the UDP conversation the transport started in."
+          },
+          "upstream_mtu" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Protocol version in use, as the server answered."
+          }
+        }
+      },
+      "RDPUdpTransportsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "transports" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RDPUdpTransportResponse"
+            }
+          }
+        }
+      },
       "RTSPStreamDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -66525,6 +69796,126 @@
           }
         }
       },
+      "RemoteAccessFieldResponse" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the field in the attributes of a session, in filters and as sorting column."
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "TEXT, NUMBER, FLAG or ENUM."
+          },
+          "values" : {
+            "type" : "array",
+            "description" : "The values of an ENUM field.",
+            "items" : {
+              "type" : "string",
+              "description" : "The values of an ENUM field."
+            }
+          }
+        }
+      },
+      "RemoteAccessProtocolResponse" : {
+        "type" : "object",
+        "properties" : {
+          "fields" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RemoteAccessFieldResponse"
+            }
+          },
+          "id" : {
+            "type" : "string",
+            "description" : "Name of the protocol in the paths of this API."
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "transport" : {
+            "type" : "string",
+            "description" : "TCP or UDP."
+          }
+        }
+      },
+      "RemoteAccessProtocolsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "protocols" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RemoteAccessProtocolResponse"
+            }
+          }
+        }
+      },
+      "RemoteAccessSessionDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "attributes" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object",
+              "description" : "What was read from the session, by the name of the field of the protocol. A field that was not read is not included. Text fields are strings, number fields are integers and flag fields are booleans."
+            },
+            "description" : "What was read from the session, by the name of the field of the protocol. A field that was not read is not included. Text fields are strings, number fields are integers and flag fields are booleans."
+          },
+          "bytes_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "client" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "connection_status" : {
+            "type" : "string"
+          },
+          "duration_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "established_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "most_recent_segment_time" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "protocol" : {
+            "type" : "string"
+          },
+          "server" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "session_key" : {
+            "type" : "string"
+          },
+          "terminated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "RemoteAccessSessionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "sessions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RemoteAccessSessionDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "RestrictedSSIDSubstringDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -66538,6 +69929,106 @@
           "uuid" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }
+      },
+      "SNMPPairDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "agent" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "bytes_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "community" : {
+            "type" : "string",
+            "description" : "The community if it is a well-known default, and Custom for every other community. Communities that somebody chose are not stored. Not set for version 3."
+          },
+          "community_type" : {
+            "type" : "string",
+            "description" : "Default or Custom. Not set for version 3."
+          },
+          "engine_id" : {
+            "type" : "string"
+          },
+          "error_responses" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "manager" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "messages" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "All messages of the pair, including encrypted ones that are in no other count."
+          },
+          "notifications" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "pair_key" : {
+            "type" : "string"
+          },
+          "read_requests" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "responses" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "security_level" : {
+            "type" : "string",
+            "description" : "noAuthNoPriv, authNoPriv or authPriv. Only set for version 3."
+          },
+          "system_description" : {
+            "type" : "string",
+            "description" : "The description the agent gave for itself in an answer that could be read."
+          },
+          "system_name" : {
+            "type" : "string",
+            "description" : "The name the agent gave for itself in an answer that could be read."
+          },
+          "type" : {
+            "type" : "string",
+            "description" : "Communication, or Engine ID Probe for messages of version 3 that ask an agent for its engine ID without a user name. Managers send these before their first request, and scanners send them to learn what a device is."
+          },
+          "user_name" : {
+            "type" : "string"
+          },
+          "version" : {
+            "type" : "string",
+            "description" : "SNMP version: 1, 2c or 3."
+          },
+          "write_requests" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SNMPPairsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "pairs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SNMPPairDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
           }
         }
       },
@@ -72352,6 +75843,93 @@
           }
         }
       },
+      "VNCSessionDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "authentication" : {
+            "type" : "string"
+          },
+          "bytes_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "client" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "client_version" : {
+            "type" : "string"
+          },
+          "connection_status" : {
+            "type" : "string"
+          },
+          "desktop_name" : {
+            "type" : "string"
+          },
+          "duration_ms" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "established_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "failure_reason" : {
+            "type" : "string"
+          },
+          "framebuffer_height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "framebuffer_width" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "most_recent_segment_time" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "reverse_connection" : {
+            "type" : "boolean"
+          },
+          "security_type" : {
+            "type" : "string"
+          },
+          "security_types_offered" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "server" : {
+            "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "server_version" : {
+            "type" : "string"
+          },
+          "tcp_session_key" : {
+            "type" : "string"
+          },
+          "terminated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "VNCSessionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "sessions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VNCSessionDetailsResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
       "VersionResponse" : {
         "type" : "object",
         "properties" : {
@@ -72638,7 +76216,7 @@
     "tags" : [ "Assets", "Asset Tags", "Asset Identity", "Asset Identity Exclusions", "Device Recognition", "Device Recognition Exclusions", "ARP", "NDP", "DHCP", "DHCP Fingerprint Exclusions" ]
   }, {
     "name" : "Ethernet: Protocols",
-    "tags" : [ "DNS", "TLS", "SSH", "SOCKS", "VPN", "IPv6 Transition Tunnels", "NAT", "RTSP", "WebRTC", "Time" ]
+    "tags" : [ "DNS", "TLS", "SSH", "VNC", "RDP", "Remote Access", "SNMP", "SOCKS", "VPN", "IPv6 Transition Tunnels", "NAT", "RTSP", "WebRTC", "Time" ]
   }, {
     "name" : "Ethernet: Detections",
     "tags" : [ "Beacons", "Beacon Exclusions", "DNS Tunnels", "DNS Tunnel Exclusions", "Recon Scans", "Recon Probed Hosts", "Recon Exclusions", "Spoofing: ARP", "Spoofing: DHCP", "Spoofing: Name Resolution", "Spoofing: DNS", "Spoofing", "Spoofing Exclusions", "Portal Integrity" ]

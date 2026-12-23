@@ -20,7 +20,11 @@ import app.nzyme.core.rest.resources.taps.reports.tables.rtsp.RtspStreamsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.socks.SocksTunnelsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.vpn.VpnTunnelsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.ipv6transition.Ipv6TransitionTunnelsReport;
+import app.nzyme.core.rest.resources.taps.reports.tables.rdp.RdpSessionsReport;
+import app.nzyme.core.rest.resources.taps.reports.tables.remoteaccess.RemoteAccessSessionsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.ssh.SshSessionsReport;
+import app.nzyme.core.rest.resources.taps.reports.tables.snmp.SnmpReport;
+import app.nzyme.core.rest.resources.taps.reports.tables.vnc.VncSessionsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.tcp.TcpProbesReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.tcp.TcpSessionsReport;
 import app.nzyme.core.rest.resources.taps.reports.tables.tls.TlsSessionsReport;
@@ -113,6 +117,27 @@ public class TablesResource {
     }
 
     @POST
+    @Path("/vnc/sessions")
+    public Response vncSessions(@Context SecurityContext sc, @Context HttpHeaders headers, VncSessionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "VNC sessions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().vnc().handleReport(tap.getUuid(), generatedAt, report));
+    }
+
+    @POST
+    @Path("/rdp/sessions")
+    public Response rdpSessions(@Context SecurityContext sc, @Context HttpHeaders headers, RdpSessionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "RDP sessions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().rdp().handleReport(tap.getUuid(), generatedAt, report));
+    }
+
+    @POST
+    @Path("/remoteaccess/sessions")
+    public Response remoteAccessSessions(@Context SecurityContext sc, @Context HttpHeaders headers, RemoteAccessSessionsReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "Remote access sessions report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().remoteAccess().handleReport(tap.getUuid(), generatedAt, report));
+    }
+
+    @POST
     @Path("/tls/sessions")
     public Response tlsSessions(@Context SecurityContext sc, @Context HttpHeaders headers, TlsSessionsReport report) {
         return store(sc, headers, Subsystem.ETHERNET, "TLS sessions report", report, (tap, generatedAt) ->
@@ -166,6 +191,13 @@ public class TablesResource {
     public Response nameResolutionResponses(@Context SecurityContext sc, @Context HttpHeaders headers, NameResolutionResponsesReport report) {
         return store(sc, headers, Subsystem.ETHERNET, "name resolution responses report", report, (tap, generatedAt) ->
                 nzyme.getTablesService().nameres().handleReport(tap.getUuid(), generatedAt, report));
+    }
+
+    @POST
+    @Path("/snmp/pairs")
+    public Response snmpPairs(@Context SecurityContext sc, @Context HttpHeaders headers, SnmpReport report) {
+        return store(sc, headers, Subsystem.ETHERNET, "SNMP report", report, (tap, generatedAt) ->
+                nzyme.getTablesService().snmp().handleReport(tap.getUuid(), generatedAt, report));
     }
 
     @POST

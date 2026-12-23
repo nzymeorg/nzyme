@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use byteorder::{BigEndian, ByteOrder};
+use crate::helpers::encoding::printable;
 use crate::wired::packets::{Datagram, MdnsServiceRecord};
 
 const TYPE_PTR: u16 = 12;
@@ -298,19 +299,6 @@ fn read_txt(data: &[u8]) -> Vec<String> {
     }
 
     strings
-}
-
-// Names and TXT strings come from the network and are stored and shown as text. A byte that is no text becomes one
-// character of one byte, so that text never gets longer than it was sent.
-fn printable(raw: &[u8]) -> String {
-    String::from_utf8_lossy(raw).chars()
-        .filter(|c| !c.is_control() && !changes_how_text_is_shown(*c))
-        .map(|c| if c == char::REPLACEMENT_CHARACTER { '?' } else { c })
-        .collect()
-}
-
-fn changes_how_text_is_shown(c: char) -> bool {
-    matches!(c, '\u{061C}' | '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 
 #[cfg(test)]

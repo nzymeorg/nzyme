@@ -8,6 +8,9 @@ use crate::state::tables::dot11_table::Dot11Table;
 use crate::state::tables::dns_table::DnsTable;
 use crate::state::tables::socks_table::SocksTable;
 use crate::state::tables::ssh_table::SshTable;
+use crate::state::tables::vnc_table::VncTable;
+use crate::state::tables::rdp_table::RdpTable;
+use crate::state::tables::remote_access_table::RemoteAccessTable;
 use crate::state::tables::tls_table::TlsTable;
 use crate::state::tables::tcp_table::{TcpTable, DEFAULT_HANDSHAKE_TIMEOUT_SECONDS};
 use crate::state::tables::udp_table::UdpTable;
@@ -21,6 +24,7 @@ use crate::state::tables::ndp_table::NdpTable;
 use crate::state::tables::dhcp_table::DhcpTable;
 use crate::state::tables::name_resolution_table::NameResolutionTable;
 use crate::state::tables::mdns_services_table::MdnsServicesTable;
+use crate::state::tables::snmp_table::SnmpTable;
 use crate::state::tables::ntp_table::NtpTable;
 use crate::state::tables::rtsp_table::RtspTable;
 use crate::state::tables::stun_table::StunTable;
@@ -42,7 +46,11 @@ pub struct Tables {
     pub dns: Arc<Mutex<DnsTable>>,
     pub nameres: Arc<Mutex<NameResolutionTable>>,
     pub mdns_services: Arc<Mutex<MdnsServicesTable>>,
+    pub snmp: Arc<Mutex<SnmpTable>>,
     pub ssh: Arc<Mutex<SshTable>>,
+    pub vnc: Arc<Mutex<VncTable>>,
+    pub rdp: Arc<Mutex<RdpTable>>,
+    pub remote_access: Arc<Mutex<RemoteAccessTable>>,
     pub tls: Arc<Mutex<TlsTable>>,
     pub socks: Arc<Mutex<SocksTable>>,
     pub ntp: Arc<Mutex<NtpTable>>,
@@ -86,6 +94,7 @@ impl Tables {
             dns: Arc::new(Mutex::new(DnsTable::new(reports.clone(), metrics.clone()))),
             nameres: Arc::new(Mutex::new(NameResolutionTable::new(reports.clone(), metrics.clone()))),
             mdns_services: Arc::new(Mutex::new(MdnsServicesTable::new(reports.clone(), metrics.clone()))),
+            snmp: Arc::new(Mutex::new(SnmpTable::new(reports.clone(), metrics.clone()))),
             tcp: Arc::new(Mutex::new(TcpTable::new(
                 reports.clone(),
                 ethernet_bus.clone(),
@@ -97,6 +106,9 @@ impl Tables {
             ))),
             udp: Arc::new(Mutex::new(UdpTable::new(reports.clone(), ethernet_bus.clone(), metrics.clone()))),
             ssh: Arc::new(Mutex::new(SshTable::new(reports.clone(), metrics.clone()))),
+            vnc: Arc::new(Mutex::new(VncTable::new(reports.clone(), metrics.clone()))),
+            rdp: Arc::new(Mutex::new(RdpTable::new(reports.clone(), metrics.clone()))),
+            remote_access: Arc::new(Mutex::new(RemoteAccessTable::new(reports.clone(), metrics.clone()))),
             tls: Arc::new(Mutex::new(TlsTable::new(reports.clone(), metrics.clone()))),
             socks: Arc::new(Mutex::new(SocksTable::new(reports.clone(), metrics.clone()))),
             ntp: Arc::new(Mutex::new(NtpTable::new(reports.clone(), metrics.clone()))),
@@ -210,12 +222,44 @@ impl Tables {
                     Err(e) => error!("Could not acquire mDNS services table lock for report processing: {}", e)
                 });
 
+                timed(&mut cycle, "snmp", || match self.snmp.lock() {
+                    Ok(snmp) => {
+                        snmp.calculate_metrics();
+                        snmp.process_report();
+                    },
+                    Err(e) => error!("Could not acquire SNMP table lock for report processing: {}", e)
+                });
+
                 timed(&mut cycle, "ssh", || match self.ssh.lock() {
                     Ok(ssh) => {
                         ssh.calculate_metrics();
                         ssh.process_report();
                     },
                     Err(e) => error!("Could not acquire SSH table lock for report processing: {}", e)
+                });
+
+                timed(&mut cycle, "vnc", || match self.vnc.lock() {
+                    Ok(vnc) => {
+                        vnc.calculate_metrics();
+                        vnc.process_report();
+                    },
+                    Err(e) => error!("Could not acquire VNC table lock for report processing: {}", e)
+                });
+
+                timed(&mut cycle, "rdp", || match self.rdp.lock() {
+                    Ok(rdp) => {
+                        rdp.calculate_metrics();
+                        rdp.process_report();
+                    },
+                    Err(e) => error!("Could not acquire RDP table lock for report processing: {}", e)
+                });
+
+                timed(&mut cycle, "remote_access", || match self.remote_access.lock() {
+                    Ok(remote_access) => {
+                        remote_access.calculate_metrics();
+                        remote_access.process_report();
+                    },
+                    Err(e) => error!("Could not acquire remote access table lock for report processing: {}", e)
                 });
 
                 timed(&mut cycle, "tls", || match self.tls.lock() {

@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::panic;
 use std::sync::{Arc, Mutex, MutexGuard};
-use log::{debug, error};
+use log::{debug, error, warn};
 use strum_macros::Display;
-use crate::protocols::detection::l7_tagger::L7Tag::{HTTP, Unencrypted, SOCKS, SSH, RTSP, STUN, TURN, RTP, DTLS, TLS, OpenVPN, WireGuard, DERP};
+use crate::protocols::detection::l7_tagger::L7Tag::{HTTP, Unencrypted, SOCKS, SSH, VNC, RDP, RTSP, STUN, TURN, RTP, DTLS, TLS, OpenVPN, WireGuard, DERP};
 use chrono::{DateTime, Utc};
 use crate::state::tables::tcp_table::{TcpSession, TcpSessionState};
 use crate::protocols::parsers::l4_key::L4Key;
@@ -11,7 +11,8 @@ use crate::helpers::timer::{record_timer, Timer};
 use crate::messagebus::bus::Bus;
 use crate::messagebus::channel_names::WiredChannelName;
 use crate::metrics::Metrics;
-use crate::protocols::detection::taggers::network_protocols::{derp_tagger, http_tagger, openvpn_tagger, rtsp_tagger, socks_tagger, ssh_tagger, teredo_tagger, tls_tagger, vpn_tagger_tools, wireguard_tagger};
+use crate::protocols::detection::taggers::network_protocols::{derp_tagger, http_tagger, openvpn_tagger, rdp_tagger, rdp_udp_tagger, rtsp_tagger, socks_tagger, ssh_tagger, teredo_tagger, tls_tagger, vnc_tagger, vpn_tagger_tools, wireguard_tagger};
+use crate::protocols::detection::taggers::remote_access::{ipmi_tagger, rlogin_tagger, telnet_tagger, winrm_tagger};
 use crate::protocols::detection::taggers::tunnel_payload::TunnelPayload;
 use crate::protocols::detection::taggers::tagger_command::TaggerCommand;
 use crate::protocols::parsers::{dtls_tagger, rtp_tagger, stun_tagger};
@@ -19,6 +20,8 @@ use crate::protocols::parsers::rtp_tagger::RtpStream;
 use crate::state::tables::udp_table::UdpConversation;
 use crate::to_pipeline;
 use crate::wired::ethernet::types::tls_session::TlsSession;
+use crate::wired::packets::{RdpUdpTransport, RemoteAccessObservation, RemoteAccessSession};
+use crate::protocols::detection::taggers::network_protocols::rdp_udp_tagger::ChangedRdpUdpTransports;
 use crate::wired::ethernet::types::webrtc_conversation::WebRtcConversation;
 use crate::wired::packets::{Ipv6TransitionObservation, VpnType};
 
@@ -48,7 +51,13 @@ pub enum L7Tag {
     WireGuard,
     OpenVPN,
     DERP,
-    Teredo
+    Teredo,
+    VNC,
+    RDP,
+    Rlogin,
+    WinRM,
+    IPMI,
+    SNMP
 }
 
 /*
@@ -143,9 +152,16 @@ pub fn tag_tcp_sessions(sessions: &mut MutexGuard<HashMap<L4Key, TcpSession>>,
 }
 
 
+/*
+ * A sender that forges addresses makes a transport with every datagram. One report holds this many, and few of them
+ * without a completed handshake, because that takes a single datagram.
+ */
+
 pub fn tag_udp_sessions(conversations: &mut MutexGuard<HashMap<L4Key, UdpConversation>>,
                         bus: Arc<Bus>,
                         metrics: Arc<Mutex<Metrics>>) {
+    let mut rdp_udp_transports = ChangedRdpUdpTransports::default();
+
     for conversation in conversations.values_mut() {
         let mut client_to_server_data: Vec<u8> = vec![];
         let mut server_to_client_data: Vec<u8> = vec![];
@@ -172,13 +188,17 @@ pub fn tag_udp_sessions(conversations: &mut MutexGuard<HashMap<L4Key, UdpConvers
         ));
 
         match result {
-            Ok((tags, commands)) => {
+            Ok((tags, commands, rdp_udp_transport)) => {
                 // UDP tags are extended because there is tagging already fed by initial datagrams.
                 conversation.tags.extend(tags);
 
                 // Apply any commands issued by the taggers.
                 for command in commands {
                     command.apply(conversation);
+                }
+
+                if let (Some(transport), Some(state)) = (rdp_udp_transport, conversation.rdp_udp.as_mut()) {
+                    rdp_udp_transports.offer(transport, state);
                 }
 
                 if conversation.tags.contains(&STUN)
@@ -197,6 +217,21 @@ pub fn tag_udp_sessions(conversations: &mut MutexGuard<HashMap<L4Key, UdpConvers
                 }}}}
             }
         }
+    }
+
+    let dropped_rdp_udp_transports = rdp_udp_transports.left_out;
+
+    if !rdp_udp_transports.transports.is_empty() {
+        remote_access_observation(RemoteAccessObservation::RdpUdpTransports(rdp_udp_transports.transports), &bus);
+    }
+
+    if dropped_rdp_udp_transports > 0 {
+        warn!("More RDP UDP transports changed than fit into a report. Left out <{}>.", dropped_rdp_udp_transports);
+    }
+
+    match metrics.lock() {
+        Ok(mut metrics) => metrics.set_gauge("tables.rdp.udp_transports.dropped", dropped_rdp_udp_transports as i128),
+        Err(e) => error!("Could not acquire metrics mutex: {}", e)
     }
 }
 
@@ -230,8 +265,13 @@ const TCP_TUNNEL_TAGGERS: &[TaggerEntry<TunnelTagger>] = &[
 const TCP_APPLICATION_TAGGERS: &[TaggerEntry<ApplicationTagger>] = &[
     TaggerEntry { name: "tls",  tag: tag_tls },
     TaggerEntry { name: "ssh",  tag: tag_ssh },
+    TaggerEntry { name: "vnc",  tag: tag_vnc },
+    TaggerEntry { name: "rdp",  tag: tag_rdp },
+    TaggerEntry { name: "rlogin", tag: tag_rlogin },
     TaggerEntry { name: "stun", tag: tag_stun },
     TaggerEntry { name: "openvpn", tag: tag_openvpn },
+    TaggerEntry { name: "telnet", tag: tag_telnet },
+    TaggerEntry { name: "winrm", tag: tag_winrm },
     TaggerEntry { name: "http", tag: tag_http },
     TaggerEntry { name: "rtsp", tag: tag_rtsp },
 ];
@@ -340,15 +380,82 @@ fn tag_tls(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7T
 fn tag_ssh(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7Tag>> {
     let ssh = ssh_tagger::tag(cts, stc, context.session)?;
 
-    let len = ssh.estimate_struct_size();
-    to_pipeline!(
-        WiredChannelName::SshPipeline,
-        context.bus.ssh_pipeline.sender,
-        Arc::new(ssh),
-        len
-    );
+    remote_access_observation(RemoteAccessObservation::Ssh(ssh), context.bus);
 
     Some(vec![SSH])
+}
+
+fn tag_vnc(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7Tag>> {
+    let (vnc, tls_payload) = vnc_tagger::tag(cts, stc, context.session)?;
+
+    remote_access_observation(RemoteAccessObservation::Vnc(vnc), context.bus);
+
+    Some(with_tls_inside(VNC, tls_payload, cts, stc, context))
+}
+
+fn tag_rdp(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7Tag>> {
+    let (rdp, tls_payload) = rdp_tagger::tag(cts, stc, context.session)?;
+
+    remote_access_observation(RemoteAccessObservation::Rdp(rdp), context.bus);
+
+    Some(with_tls_inside(RDP, tls_payload, cts, stc, context))
+}
+
+fn tag_rlogin(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7Tag>> {
+    remote_access_session(rlogin_tagger::tag(cts, stc, context.session)?, context.bus);
+
+    Some(vec![L7Tag::Rlogin, Unencrypted])
+}
+
+fn tag_telnet(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7Tag>> {
+    remote_access_session(telnet_tagger::tag(cts, stc, context.session)?, context.bus);
+
+    Some(vec![L7Tag::Telnet, Unencrypted])
+}
+
+fn tag_winrm(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7Tag>> {
+    let (session, unencrypted) = winrm_tagger::tag(cts, stc, context.session)?;
+    remote_access_session(session, context.bus);
+
+    // The messages are encrypted inside of HTTP unless the server allows otherwise.
+    let mut tags = vec![L7Tag::WinRM, HTTP];
+    if unencrypted {
+        tags.push(Unencrypted);
+    }
+
+    Some(tags)
+}
+
+fn remote_access_session(session: RemoteAccessSession, bus: &Arc<Bus>) {
+    remote_access_observation(RemoteAccessObservation::Session(session), bus);
+}
+
+fn remote_access_observation(observation: RemoteAccessObservation, bus: &Arc<Bus>) {
+    let len = observation.estimate_struct_size();
+    to_pipeline!(
+        WiredChannelName::RemoteAccessPipeline,
+        bus.remote_access_pipeline.sender,
+        Arc::new(observation),
+        len
+    );
+}
+
+// For protocols that switch to TLS after a handshake of their own in the clear.
+fn with_tls_inside(tag: L7Tag,
+                   tls_payload: Option<TunnelPayload>,
+                   cts: &[u8],
+                   stc: &[u8],
+                   context: &TcpTaggerContext) -> Vec<L7Tag> {
+    let mut tags = vec![tag];
+
+    if let Some(payload) = tls_payload {
+        let (tls_cts, tls_stc) = payload.slice(cts, stc);
+        if let Some(tls_tags) = tag_tls(tls_cts, tls_stc, context) {
+            tags.extend(tls_tags);
+        }
+    }
+
+    tags
 }
 
 fn tag_stun(cts: &[u8], stc: &[u8], context: &TcpTaggerContext) -> Option<Vec<L7Tag>> {
@@ -406,9 +513,10 @@ fn tag_all_udp(client_to_server: &[u8],
                server_to_client: &[u8],
                conversation: &UdpConversation,
                bus: &Arc<Bus>,
-               metrics: &Arc<Mutex<Metrics>>) -> (HashSet<L7Tag>, Vec<TaggerCommand>) {
+               metrics: &Arc<Mutex<Metrics>>) -> (HashSet<L7Tag>, Vec<TaggerCommand>, Option<RdpUdpTransport>) {
     let mut tags = HashSet::new();
     let mut commands = Vec::new();
+    let mut rdp_udp_transport = None;
 
     let mut stun_timer_untagged = Timer::new();
     let mut stun_timer_tagged = Timer::new();
@@ -433,8 +541,13 @@ fn tag_all_udp(client_to_server: &[u8],
         record_timer(stun_timer_untagged.elapsed_microseconds(),
                      "tables.udp.timer.sessions.tagging.stun.untagged", metrics);
 
-        tag_vpn_udp(conversation, bus, metrics, &mut tags, &mut commands);
-        tag_teredo(conversation, bus, &mut tags);
+        // A handshake that was read in full comes before what the first bytes of later datagrams look like.
+        rdp_udp_transport = tag_rdp_udp(conversation, &mut tags, &mut commands);
+        if rdp_udp_transport.is_none() {
+            tag_vpn_udp(conversation, bus, metrics, &mut tags, &mut commands);
+            tag_teredo(conversation, bus, &mut tags);
+            tag_ipmi(conversation, bus, &mut tags);
+        }
     }
 
     // Taggers on conversations with recent buffer enabled.
@@ -509,7 +622,7 @@ fn tag_all_udp(client_to_server: &[u8],
         }
     }
 
-    (tags, commands)
+    (tags, commands, rdp_udp_transport)
 }
 
 fn tag_teredo(conversation: &UdpConversation, bus: &Arc<Bus>, tags: &mut HashSet<L7Tag>) {
@@ -529,6 +642,38 @@ fn tag_teredo(conversation: &UdpConversation, bus: &Arc<Bus>, tags: &mut HashSet
             len
         );
     }
+}
+
+fn tag_ipmi(conversation: &UdpConversation, bus: &Arc<Bus>, tags: &mut HashSet<L7Tag>) {
+    if !tags.is_empty() || conversation.tags.iter().any(|t| *t != L7Tag::IPMI) {
+        return;
+    }
+
+    if let Some(session) = ipmi_tagger::tag(conversation) {
+        tags.insert(L7Tag::IPMI);
+
+        if let Some(session) = session {
+            remote_access_session(session, bus);
+        }
+    }
+}
+
+fn tag_rdp_udp(conversation: &UdpConversation,
+               tags: &mut HashSet<L7Tag>,
+               commands: &mut Vec<TaggerCommand>) -> Option<RdpUdpTransport> {
+    if !tags.is_empty() || conversation.tags.iter().any(|t| *t != RDP) {
+        return None;
+    }
+
+    let transport = rdp_udp_tagger::tag(conversation)?;
+
+    tags.insert(RDP);
+    commands.push(TaggerCommand::OrientClientTo {
+        address: transport.source_address,
+        port: transport.source_port
+    });
+
+    Some(transport)
 }
 
 fn tag_vpn_udp(conversation: &UdpConversation,

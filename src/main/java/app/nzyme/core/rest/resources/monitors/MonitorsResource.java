@@ -329,7 +329,8 @@ public class MonitorsResource extends TapDataHandlingResource {
     @Operation(operationId = "createMonitor", summary = "Create a monitor",
             description = "Creates an enabled monitor for the organization and tenant in the request body. Interval "
                     + "and lookback are in minutes, and the monitor triggers when the result count is larger than "
-                    + "the trigger condition. Omit the tap list to monitor all taps of the tenant. The alerts of "
+                    + "the trigger condition. Omit the tap list to monitor all taps of the tenant, or, as a user "
+                    + "who cannot read all of them, the taps the user can read. The alerts of "
                     + "the monitor are raised at the location in the request body, or without a location if it is "
                     + "omitted. Requires the "
                     + "manage permission of the subsystem the monitor type belongs to, for example "
@@ -346,22 +347,11 @@ public class MonitorsResource extends TapDataHandlingResource {
             return Response.status(Response.Status.FORBIDDEN).build();
         }
 
-        List<UUID> tapUuids;
-        if (req.taps() == null) {
-            // All taps selected.
-            tapUuids = null;
-        } else {
-            tapUuids = Lists.newArrayList();
-            List<UUID> userAccessibleTaps = nzyme.getTapManager().allTapUUIDsAccessibleByUser(user);
-            for (String tapId : req.taps()) {
-                UUID tapUuid = UUID.fromString(tapId);
-                if (!userAccessibleTaps.contains(tapUuid)) {
-                    return Response.status(Response.Status.FORBIDDEN).build();
-                } else {
-                    tapUuids.add(tapUuid);
-                }
-            }
+        Optional<MonitoredTaps> taps = monitoredTaps(user, req.organizationId(), req.tenantId(), req.taps());
+        if (taps.isEmpty()) {
+            return Response.status(Response.Status.FORBIDDEN).build();
         }
+        List<UUID> tapUuids = taps.get().uuids();
 
         // Check permissions.
         if (!userHasWritePermissionsForMonitorType(user, req.organizationId(), monitorType)) {
@@ -452,22 +442,12 @@ public class MonitorsResource extends TapDataHandlingResource {
         }
 
         if (filters != null) {
-            List<UUID> tapUuids;
-            if (req.taps() == null) {
-                // All taps selected.
-                tapUuids = null;
-            } else {
-                tapUuids = Lists.newArrayList();
-                List<UUID> userAccessibleTaps = nzyme.getTapManager().allTapUUIDsAccessibleByUser(user);
-                for (String tapId : req.taps()) {
-                    UUID tapUuid = UUID.fromString(tapId);
-                    if (!userAccessibleTaps.contains(tapUuid)) {
-                        return Response.status(Response.Status.FORBIDDEN).build();
-                    } else {
-                        tapUuids.add(tapUuid);
-                    }
-                }
+            Optional<MonitoredTaps> taps = monitoredTaps(
+                    user, monitor.get().organizationId(), monitor.get().tenantId(), req.taps());
+            if (taps.isEmpty()) {
+                return Response.status(Response.Status.FORBIDDEN).build();
             }
+            List<UUID> tapUuids = taps.get().uuids();
 
             nzyme.getMonitors().updateMonitorFilterInformation(
                     monitor.get().uuid(), tapUuids, filters
@@ -475,6 +455,41 @@ public class MonitorsResource extends TapDataHandlingResource {
         }
 
         return Response.ok().build();
+    }
+
+    // Without a list, a monitor counts over all taps of its tenant.
+    private record MonitoredTaps(@Nullable List<UUID> uuids) { }
+
+    /*
+     * A monitor counts over its taps for everybody who reads its alerts, so it only takes taps of its own tenant
+     * that the user can read. For a user who cannot read all of them, "all taps" are the taps the user can read.
+     * Empty if a tap was named that is none of these.
+     */
+    private Optional<MonitoredTaps> monitoredTaps(AuthenticatedUser user,
+                                                  UUID organizationId,
+                                                  UUID tenantId,
+                                                  @Nullable List<String> requested) {
+        List<UUID> readable = nzyme.getTapManager().allTapUUIDsAccessibleByUser(user, organizationId, tenantId);
+
+        if (requested == null) {
+            boolean readsAllTaps = user.isSuperAdministrator() || user.isOrganizationAdministrator()
+                    || (user.accessAllTenantTaps && nzyme.getAuthenticationService()
+                    .findTapPermissionsOfUser(user.getUserId()).isEmpty());
+
+            return Optional.of(new MonitoredTaps(readsAllTaps ? null : readable));
+        }
+
+        List<UUID> taps = Lists.newArrayList();
+        for (String tapId : requested) {
+            UUID tapUuid = UUID.fromString(tapId);
+            if (!readable.contains(tapUuid)) {
+                return Optional.empty();
+            }
+
+            taps.add(tapUuid);
+        }
+
+        return Optional.of(new MonitoredTaps(taps));
     }
 
     @DELETE

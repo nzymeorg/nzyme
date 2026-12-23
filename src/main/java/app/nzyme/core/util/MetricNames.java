@@ -142,6 +142,10 @@ public class MetricNames {
     public static final String VPN_TOTAL_REPORT_PROCESSING_TIMER = name(VPNTable.class, "total-report-processing-timing");
     public static final String IPV6_TRANSITION_TOTAL_REPORT_PROCESSING_TIMER = name(Ipv6TransitionTable.class, "total-report-processing-timing");
     public static final String SSH_TOTAL_REPORT_PROCESSING_TIMER = name(SSHTable.class, "total-report-processing-timing");
+    public static final String VNC_TOTAL_REPORT_PROCESSING_TIMER = name(VNCTable.class, "total-report-processing-timing");
+    public static final String SNMP_TOTAL_REPORT_PROCESSING_TIMER = name(SNMPTable.class, "total-report-processing-timing");
+    public static final String RDP_TOTAL_REPORT_PROCESSING_TIMER = name(RDPTable.class, "total-report-processing-timing");
+    public static final String REMOTE_ACCESS_TOTAL_REPORT_PROCESSING_TIMER = name(RemoteAccessTable.class, "total-report-processing-timing");
     public static final String TLS_TOTAL_REPORT_PROCESSING_TIMER = name(TLSTable.class, "total-report-processing-timing");
     public static final String DHCP_TOTAL_REPORT_PROCESSING_TIMER = name(DHCPTable.class, "total-report-processing-timing");
     public static final String DHCP_TRANSACTIONS_FOUR_REPORT_PROCESSING_TIMER = name(DHCPTable.class, "txs-four-report-processing-timing");

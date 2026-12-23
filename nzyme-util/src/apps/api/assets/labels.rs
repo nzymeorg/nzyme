@@ -41,11 +41,17 @@ pub fn role_title(role: &str) -> &str {
         "NTP_SERVER" => "NTP Server",
         "NAME_RESOLUTION_RESPONDER" => "Name Resolution Responder",
         "SSH_SERVER" => "SSH Server",
+        "VNC_SERVER" => "VNC Server",
+        "RDP_SERVER" => "RDP Server",
         "TLS_SERVER" => "TLS Server",
         "HTTP_SERVER" => "HTTP Server",
         "SOCKS_SERVER" => "SOCKS Server",
         "RTSP_SERVER" => "RTSP Server",
         "VPN_SERVER" => "VPN Server",
+        "TELNET_SERVER" => "Telnet Server",
+        "RLOGIN_SERVER" => "rlogin Server",
+        "WINRM_SERVER" => "WinRM Server",
+        "IPMI_CONTROLLER" => "IPMI Controller",
         other => other,
     }
 }

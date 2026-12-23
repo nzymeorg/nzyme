@@ -1,5 +1,8 @@
 package app.nzyme.core.assets;
 
+import app.nzyme.core.ethernet.remote.RemoteAccess;
+import app.nzyme.core.ethernet.remote.RemoteAccessField;
+import app.nzyme.core.ethernet.remote.RemoteAccessProtocol;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.assets.db.AssetEntry;
 import app.nzyme.core.assets.recognition.DeviceRecognition;
@@ -348,6 +351,16 @@ public class AssetExport {
             section("sessions_as_server", handle -> sessions(handle, asset, timeRange, taps, false));
             section("ssh_as_client", handle -> ssh(handle, asset, timeRange, taps, true));
             section("ssh_as_server", handle -> ssh(handle, asset, timeRange, taps, false));
+            section("vnc_as_client", handle -> vnc(handle, asset, timeRange, taps, true));
+            section("vnc_as_server", handle -> vnc(handle, asset, timeRange, taps, false));
+            section("rdp_as_client", handle -> rdp(handle, asset, timeRange, taps, true));
+            section("rdp_as_server", handle -> rdp(handle, asset, timeRange, taps, false));
+            for (RemoteAccessProtocol protocol : RemoteAccessProtocol.values()) {
+                section(protocol.id() + "_as_client", handle -> remoteAccess(handle, protocol, asset, timeRange, taps, true));
+                section(protocol.id() + "_as_server", handle -> remoteAccess(handle, protocol, asset, timeRange, taps, false));
+            }
+            section("snmp_as_manager", handle -> snmp(handle, asset, timeRange, taps, true));
+            section("snmp_as_agent", handle -> snmp(handle, asset, timeRange, taps, false));
             section("vpn_tunnels", handle -> vpnTunnels(handle, asset, timeRange, taps));
             section("ipv6_transition_tunnels", handle -> transitionTunnels(handle, asset, timeRange, taps));
             section("arp", handle -> arp(handle, asset, timeRange, taps));
@@ -914,6 +927,101 @@ public class AssetExport {
                 "s.most_recent_segment_time >= :from AND s.most_recent_segment_time <= :to AND l."
                         + (asClient ? "source_mac" : "destination_mac") + " = :mac",
                 "version", "software", "comments", "port");
+    }
+
+    private ResultIterable<Map<String, Object>> vnc(Handle handle, AssetEntry asset, TimeRange timeRange, List<UUID> taps,
+                                                    boolean asClient) {
+        return perTap(handle, asset, timeRange, taps,
+                "s." + (asClient ? "client" : "server") + "_version AS version, "
+                        + "array_to_string(s.security_types_offered, ', ') AS security_types_offered, "
+                        + "s.security_type, s.desktop_name, s.framebuffer_width, s.framebuffer_height, "
+                        + "s.reverse_connection, l.destination_port AS port",
+                List.of(),
+                "COUNT(*)", "sessions", "s.most_recent_segment_time",
+                "vnc_sessions AS s JOIN l4_sessions AS l ON l.tap_uuid = s.tap_uuid AND l.l4_type = 'TCP' "
+                        + "AND l.session_key = s.tcp_session_key",
+                "s.tap_uuid",
+                "s.most_recent_segment_time >= :from AND s.most_recent_segment_time <= :to AND l."
+                        + (asClient ? "source_mac" : "destination_mac") + " = :mac",
+                "version", "security_types_offered", "security_type", "desktop_name", "framebuffer_width",
+                "framebuffer_height", "reverse_connection", "port");
+    }
+
+    private ResultIterable<Map<String, Object>> rdp(Handle handle, AssetEntry asset, TimeRange timeRange, List<UUID> taps,
+                                                    boolean asClient) {
+        return perTap(handle, asset, timeRange, taps,
+                "s.cookie, array_to_string(s.requested_protocols, ', ') AS requested_protocols, "
+                        + "array_to_string(s.client_flags, ', ') AS client_flags, s.security_protocol, "
+                        + "s.negotiation_failure, s.client_name, s.client_build, s.keyboard_layout, "
+                        + "s.desktop_width, s.desktop_height, s.udp_transport, l.destination_port AS port",
+                List.of(),
+                "COUNT(*)", "sessions", "s.most_recent_segment_time",
+                "rdp_sessions AS s JOIN l4_sessions AS l ON l.tap_uuid = s.tap_uuid AND l.l4_type = 'TCP' "
+                        + "AND l.session_key = s.tcp_session_key",
+                "s.tap_uuid",
+                "s.most_recent_segment_time >= :from AND s.most_recent_segment_time <= :to AND l."
+                        + (asClient ? "source_mac" : "destination_mac") + " = :mac",
+                "cookie", "requested_protocols", "client_flags", "security_protocol", "negotiation_failure",
+                "client_name", "client_build", "keyboard_layout", "desktop_width", "desktop_height", "udp_transport",
+                "port");
+    }
+
+    private ResultIterable<Map<String, Object>> remoteAccess(Handle handle, RemoteAccessProtocol protocol, AssetEntry asset,
+                                                             TimeRange timeRange, List<UUID> taps, boolean asClient) {
+        List<String> names = new ArrayList<>();
+        StringBuilder columns = new StringBuilder();
+        for (RemoteAccessField field : protocol.fields()) {
+            columns.append(field.expression()).append(" AS ").append(field.name()).append(", ");
+            names.add(field.name());
+        }
+        names.add("port");
+
+        return perTap(handle, asset, timeRange, taps,
+                columns + "l.destination_port AS port",
+                List.of(),
+                "COUNT(*)", "sessions", "s.most_recent_segment_time",
+                RemoteAccess.TABLE + " AS s JOIN l4_sessions AS l ON l.tap_uuid = s.tap_uuid "
+                        + "AND l.l4_type = s.l4_type AND l.session_key = s.session_key",
+                "s.tap_uuid",
+                "s.protocol = '" + protocol.id() + "' AND s.most_recent_segment_time >= :from "
+                        + "AND s.most_recent_segment_time <= :to AND l."
+                        + (asClient ? "source_mac" : "destination_mac") + " = :mac",
+                names.toArray(new String[0]));
+    }
+
+    /*
+     * What the asset speaks as a manager, and what it speaks and says about itself as an agent. A community that
+     * somebody chose is not stored, so there is none to export. Counts are those of the tap that counted the most.
+     */
+    private ResultIterable<Map<String, Object>> snmp(Handle handle, AssetEntry asset, TimeRange timeRange, List<UUID> taps,
+                                                     boolean asManager) {
+        String spoken = "version, community_type, community, user_name, security_level";
+        List<String> names = new ArrayList<>(List.of("version", "community_type", "community", "user_name",
+                "security_level"));
+
+        String said = "";
+        if (!asManager) {
+            for (String detail : List.of("engine_id", "system_name", "system_description")) {
+                said += ", MAX(" + detail + ") AS " + detail;
+                names.add(detail);
+            }
+        }
+        names.add("messages");
+        names.add("last_seen");
+
+        return handle.createQuery("SELECT " + spoken + said + ", MAX(n) AS messages, MAX(last_seen) AS last_seen " +
+                        "FROM (SELECT " + spoken + said + ", SUM(messages) AS n, MAX(last_seen) AS last_seen " +
+                        "FROM snmp_pairs WHERE tap_uuid IN (<taps>) AND " +
+                        (asManager ? "manager_mac" : "agent_mac") + " = :mac AND bucket >= :from AND bucket <= :to " +
+                        "GROUP BY " + spoken + ", tap_uuid) AS per_tap " +
+                        "GROUP BY " + spoken + " ORDER BY MAX(n) DESC, " + spoken + " LIMIT :limit")
+                .bindList("taps", taps)
+                .bind("mac", asset.mac())
+                .bind("from", timeRange.from())
+                .bind("to", timeRange.to())
+                .bind("limit", MAX_ROWS + 1)
+                .setFetchSize(FETCH_SIZE)
+                .map((rs, ctx) -> row(rs, names.toArray(new String[0])));
     }
 
     private ResultIterable<Map<String, Object>> vpnTunnels(Handle handle, AssetEntry asset, TimeRange timeRange, List<UUID> taps) {

@@ -8,7 +8,7 @@ pub mod dns_processor;
 pub mod socks_processor;
 pub mod vpn_processor;
 pub mod ipv6_transition_processor;
-pub mod ssh_processor;
+pub mod remote_access_processor;
 pub mod dhcpv4_processor;
 pub mod dhcpv6_processor;
 pub mod uav_remote_id_processor;

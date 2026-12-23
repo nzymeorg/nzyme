@@ -17,6 +17,7 @@
 
 package app.nzyme.core.rest;
 
+import app.nzyme.core.database.TooMuchDataException;
 import app.nzyme.core.taps.intake.StorageErrors;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
@@ -41,9 +42,12 @@ public class NzymeExceptionMapper implements ExceptionMapper<Throwable> {
 
     private static final Logger LOG = LogManager.getLogger(NzymeExceptionMapper.class);
 
-    // What PostgreSQL reports for a value it cannot read as a regular expression, or as the type it is cast to.
-    // Such values come from the request, like the regular expression or the address of a filter.
-    private static final Set<String> INVALID_VALUE_SQL_STATES = Set.of("2201B", "22P02");
+    // What PostgreSQL reports for a value it cannot read as a regular expression, or as the type it is cast to, for
+    // a time it cannot hold, and for text with a zero byte. Such values come from the request, like the regular
+    // expression or the address of a filter, the time range, or a key in the path.
+    private static final Set<String> INVALID_VALUE_SQL_STATES = Set.of("2201B", "22P02", "22008", "22021");
+
+    private static final int TOO_MUCH_DATA = 422;
 
     private static final int DATABASE_RETRY_AFTER_SECONDS = 10;
     private static final int DATABASE_RETRY_AFTER_SPREAD_SECONDS = 10;
@@ -68,6 +72,10 @@ public class NzymeExceptionMapper implements ExceptionMapper<Throwable> {
         if (causedByInvalidValue(t)) {
             LOG.debug(t);
             return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        if (t instanceof TooMuchDataException) {
+            return Response.status(TOO_MUCH_DATA).build();
         }
 
         // AutoValue JSON creation error. Swallow but also log because this is likely a programming problem.

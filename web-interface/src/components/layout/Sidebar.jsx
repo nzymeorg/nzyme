@@ -94,6 +94,7 @@ function Sidebar(props) {
                 icon={<i className="sidebar-icon fa-solid fa-signs-post"/>}/>
             <NavigationLink
                 href={ApiRoutes.ETHERNET.REMOTE.SSH.INDEX}
+                pathMatch="/ethernet/remoteaccess/"
                 title="Remote Access"
                 icon={<i className="sidebar-icon fa-solid fa-plug"/>}/>
             <NavigationLink

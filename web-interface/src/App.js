@@ -159,6 +159,15 @@ import CreateDnsTunnelExclusionPage from "./components/ethernet/dns/tunnels/excl
 import DnsTunnelExclusionDetailsPage from "./components/ethernet/dns/tunnels/exclusions/DnsTunnelExclusionDetailsPage";
 import EditDnsTunnelExclusionPage from "./components/ethernet/dns/tunnels/exclusions/EditDnsTunnelExclusionPage";
 import SSHSessionDetailsPage from "./components/ethernet/remote/ssh/SSHSessionDetailsPage";
+import VNCSessionsPage from "./components/ethernet/remote/vnc/VNCSessionsPage";
+import SNMPPage from "./components/ethernet/remote/snmp/SNMPPage";
+import SNMPPairDetailsPage from "./components/ethernet/remote/snmp/SNMPPairDetailsPage";
+import VNCSessionDetailsPage from "./components/ethernet/remote/vnc/VNCSessionDetailsPage";
+import RDPSessionsPage from "./components/ethernet/remote/rdp/RDPSessionsPage";
+import RemoteAccessSessionsPage from "./components/ethernet/remote/protocols/RemoteAccessSessionsPage";
+import RemoteAccessSessionDetailsPage from "./components/ethernet/remote/protocols/RemoteAccessSessionDetailsPage";
+import {REMOTE_ACCESS_PROTOCOLS} from "./components/ethernet/remote/protocols/RemoteAccessProtocols";
+import RDPSessionDetailsPage from "./components/ethernet/remote/rdp/RDPSessionDetailsPage";
 import L4OverviewPage from "./components/ethernet/l4/L4OverviewPage";
 import BluetoothDeviceDetailsPage from "./components/bluetooth/devices/BluetoothDeviceDetailsPage";
 import BanditsPage from "./components/dot11/monitoring/bandits/BanditsPage";
@@ -817,6 +826,18 @@ function App() {
                                 { /* Ethernet/Remote. */}
                                 <Route path={ApiRoutes.ETHERNET.REMOTE.SSH.INDEX} element={<SSHSessionsPage />}/>
                                 <Route path={ApiRoutes.ETHERNET.REMOTE.SSH.SESSION_DETAILS(':sessionId')} element={<SSHSessionDetailsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.REMOTE.VNC.INDEX} element={<VNCSessionsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.REMOTE.SNMP.INDEX} element={<SNMPPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.REMOTE.SNMP.PAIR_DETAILS(':pairKey')} element={<SNMPPairDetailsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.REMOTE.VNC.SESSION_DETAILS(':sessionId')} element={<VNCSessionDetailsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.REMOTE.RDP.INDEX} element={<RDPSessionsPage />}/>
+                                <Route path={ApiRoutes.ETHERNET.REMOTE.RDP.SESSION_DETAILS(':sessionId')} element={<RDPSessionDetailsPage />}/>
+                                {REMOTE_ACCESS_PROTOCOLS.map((protocol) => (
+                                    <React.Fragment key={protocol.id}>
+                                      <Route path={ApiRoutes.ETHERNET.REMOTE.PROTOCOL.INDEX(protocol.id)} element={<RemoteAccessSessionsPage protocol={protocol} key={protocol.id} />}/>
+                                      <Route path={ApiRoutes.ETHERNET.REMOTE.PROTOCOL.SESSION_DETAILS(protocol.id, ':sessionId')} element={<RemoteAccessSessionDetailsPage protocol={protocol} key={protocol.id} />}/>
+                                    </React.Fragment>
+                                ))}
 
                                 { /* Ethernet/TLS. */}
                                 <Route path={ApiRoutes.ETHERNET.TLS.SESSIONS.INDEX} element={<TLSSessionsPage />}/>

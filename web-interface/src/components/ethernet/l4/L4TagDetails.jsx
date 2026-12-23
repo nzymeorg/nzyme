@@ -1,7 +1,14 @@
 import React from "react";
+import {Link} from "react-router-dom";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import SSHSessionDetails from "../remote/ssh/SSHSessionDetails";
+import VNCSessionDetails from "../remote/vnc/VNCSessionDetails";
+import RDPSessionDetails from "../remote/rdp/RDPSessionDetails";
+import RDPUdpTransportDetails from "../remote/rdp/RDPUdpTransportDetails";
+import RemoteAccessSessionDetails from "../remote/protocols/RemoteAccessSessionDetails";
+import {REMOTE_ACCESS_PROTOCOLS} from "../remote/protocols/RemoteAccessProtocols";
 import ApiRoutes from "../../../util/ApiRoutes";
+import {filteredLink} from "../assets/details/AssetProfileHelpers";
 import SOCKSTunnelDetails from "../tunnels/socks/SOCKSTunnelDetails";
 import VPNTunnelDetails from "../tunnels/vpn/VPNTunnelDetails";
 import Ipv6TransitionTunnelDetails from "../tunnels/ipv6transition/Ipv6TransitionTunnelDetails";
@@ -33,6 +40,115 @@ export default function L4TagDetails({session, type}) {
           </div>
       )
     }
+  }
+
+  const vnc = () => {
+    if (session.tags.includes("VNC")) {
+      return (
+          <div className="row mt-3">
+            <div className="col-12">
+              <div className="card">
+                <div className="card-body card-container">
+                  <CardTitleWithControls title="Encapsulated VNC Session"
+                                         internalLink={ApiRoutes.ETHERNET.REMOTE.VNC.SESSION_DETAILS(session.session_key)} />
+
+                  <VNCSessionDetails sessionId={session.session_key} />
+                </div>
+              </div>
+            </div>
+          </div>
+      )
+    }
+  }
+
+  const rdp = () => {
+    if (session.tags.includes("RDP") && type === "UDP") {
+      return (
+          <div className="row mt-3">
+            <div className="col-12">
+              <div className="card">
+                <div className="card-body card-container">
+                  <CardTitleWithControls title="Encapsulated RDP UDP Transport" />
+
+                  <RDPUdpTransportDetails udpSessionKey={session.session_key} />
+                </div>
+              </div>
+            </div>
+          </div>
+      )
+    }
+
+    if (session.tags.includes("RDP")) {
+      return (
+          <div className="row mt-3">
+            <div className="col-12">
+              <div className="card">
+                <div className="card-body card-container">
+                  <CardTitleWithControls title="Encapsulated RDP Session"
+                                         internalLink={ApiRoutes.ETHERNET.REMOTE.RDP.SESSION_DETAILS(session.session_key)} />
+
+                  <RDPSessionDetails sessionId={session.session_key} />
+                </div>
+              </div>
+            </div>
+          </div>
+      )
+    }
+  }
+
+  const remoteAccess = () => {
+    return REMOTE_ACCESS_PROTOCOLS
+        .filter((protocol) => protocol.transport === type && session.tags.includes(protocol.tag))
+        .map((protocol) => (
+            <div className="row mt-3" key={protocol.id}>
+              <div className="col-12">
+                <div className="card">
+                  <div className="card-body card-container">
+                    <CardTitleWithControls title={"Encapsulated " + protocol.title + " Session"}
+                                           internalLink={ApiRoutes.ETHERNET.REMOTE.PROTOCOL.SESSION_DETAILS(protocol.id, session.session_key)} />
+
+                    <RemoteAccessSessionDetails protocol={protocol} sessionId={session.session_key} />
+                  </div>
+                </div>
+              </div>
+            </div>
+        ));
+  }
+
+  const snmp = () => {
+    if (!session.tags.includes("SNMP") || type !== "UDP") {
+      return null;
+    }
+
+    // Agents listen on port 161. A notification goes from an agent to port 162 of a manager.
+    const sourceIsAgent = session.source.port === 161
+        || (session.destination.port === 162 && session.destination.port !== session.source.port);
+    const agent = sourceIsAgent ? session.source : session.destination;
+    const manager = sourceIsAgent ? session.destination : session.source;
+
+    const filters = {
+      manager_address: [{ field: "manager_address", operator: "equals", value: manager.address }],
+      agent_address: [{ field: "agent_address", operator: "equals", value: agent.address }]
+    };
+
+    return (
+        <div className="row mt-3">
+          <div className="col-12">
+            <div className="card">
+              <div className="card-body card-container">
+                <CardTitleWithControls title="Encapsulated SNMP Messages" />
+
+                <p className="mb-0">
+                  SNMP messages are counted per manager and agent.{' '}
+                  <Link to={filteredLink(ApiRoutes.ETHERNET.REMOTE.SNMP.INDEX, filters)}>
+                    Show the SNMP messages between {manager.address} and {agent.address}
+                  </Link>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+    )
   }
 
   const socks = () => {
@@ -152,6 +268,10 @@ export default function L4TagDetails({session, type}) {
   return (
       <React.Fragment>
         {ssh()}
+        {vnc()}
+        {rdp()}
+        {remoteAccess()}
+        {snmp()}
         {socks()}
         {vpn()}
         {ipv6Transition()}

@@ -52,7 +52,10 @@ import app.nzyme.core.ethernet.rtsp.db.RTSPStreamEntryMapper;
 import app.nzyme.core.ethernet.socks.db.SocksTunnelEntryMapper;
 import app.nzyme.core.ethernet.vpn.db.VpnTunnelEntryMapper;
 import app.nzyme.core.ethernet.ipv6transition.db.Ipv6TransitionTunnelEntryMapper;
+import app.nzyme.core.ethernet.rdp.db.RDPSessionEntryMapper;
+import app.nzyme.core.ethernet.rdp.db.RDPUdpTransportEntryMapper;
 import app.nzyme.core.ethernet.ssh.db.SSHSessionEntryMapper;
+import app.nzyme.core.ethernet.vnc.db.VNCSessionEntryMapper;
 import app.nzyme.core.ethernet.tls.db.TLSCertificateEntryMapper;
 import app.nzyme.core.ethernet.tls.db.TLSSessionEntryMapper;
 import app.nzyme.core.ethernet.tls.db.TLSSessionTapEntryMapper;
@@ -289,6 +292,9 @@ public class DatabaseImpl implements Database {
                 .registerRowMapper(new VpnTunnelEntryMapper())
                 .registerRowMapper(new Ipv6TransitionTunnelEntryMapper())
                 .registerRowMapper(new SSHSessionEntryMapper())
+                .registerRowMapper(new VNCSessionEntryMapper())
+                .registerRowMapper(new RDPSessionEntryMapper())
+                .registerRowMapper(new RDPUdpTransportEntryMapper())
                 .registerRowMapper(new TLSSessionEntryMapper())
                 .registerRowMapper(new TLSCertificateEntryMapper())
                 .registerRowMapper(new TLSSessionTapEntryMapper())
@@ -730,6 +736,31 @@ public class DatabaseImpl implements Database {
                         "ssh_sessions",
                         "SELECT COUNT(*) FROM ssh_sessions WHERE tap_uuid IN (<taps>)",
                         "DELETE FROM ssh_sessions WHERE most_recent_segment_time < :since AND tap_uuid IN (<taps>)"
+                ));
+                tables.add(new DataTableInformation(
+                        "snmp_pairs",
+                        "SELECT COUNT(*) FROM snmp_pairs WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM snmp_pairs WHERE bucket < :since AND tap_uuid IN (<taps>)"
+                ));
+                tables.add(new DataTableInformation(
+                        "vnc_sessions",
+                        "SELECT COUNT(*) FROM vnc_sessions WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM vnc_sessions WHERE most_recent_segment_time < :since AND tap_uuid IN (<taps>)"
+                ));
+                tables.add(new DataTableInformation(
+                        "rdp_sessions",
+                        "SELECT COUNT(*) FROM rdp_sessions WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM rdp_sessions WHERE most_recent_segment_time < :since AND tap_uuid IN (<taps>)"
+                ));
+                tables.add(new DataTableInformation(
+                        "rdp_udp_transports",
+                        "SELECT COUNT(*) FROM rdp_udp_transports WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM rdp_udp_transports WHERE most_recent_segment_time < :since AND tap_uuid IN (<taps>)"
+                ));
+                tables.add(new DataTableInformation(
+                        "remote_access_sessions",
+                        "SELECT COUNT(*) FROM remote_access_sessions WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM remote_access_sessions WHERE most_recent_segment_time < :since AND tap_uuid IN (<taps>)"
                 ));
                 tables.add(new DataTableInformation(
                         "socks_tunnels",

@@ -10,7 +10,7 @@ pub enum WiredChannelName {
     UdpPipeline,
     DnsPipeline,
     SocksPipeline,
-    SshPipeline,
+    RemoteAccessPipeline,
     TlsPipeline,
     RtspPipeline,
     StunPipeline,

@@ -1,13 +1,14 @@
 package app.nzyme.core.ethernet.ssh;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.database.StatementTimeLimit;
 import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.generic.L4AddressDataAddressNumberNumberAggregationResult;
-import app.nzyme.core.database.generic.StringNumberNumberAggregationResult;
 import app.nzyme.core.database.generic.ThreeColumnWithKeyHistogramOrderColumn;
 import app.nzyme.core.ethernet.Ethernet;
 import app.nzyme.core.ethernet.ssh.db.SSHSessionEntry;
 import app.nzyme.core.shared.db.GenericIntegerHistogramEntry;
+import app.nzyme.core.util.BucketSeries;
 import app.nzyme.core.util.Bucketing;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.FilterSql;
@@ -47,6 +48,8 @@ public class SSH {
         }
 
     }
+
+    public record TopType(String key, String software, long value1, long value2) {}
 
     private enum Side {
 
@@ -95,6 +98,8 @@ public class SSH {
 
     private static final String BYTES_VALUE = "COALESCE(SUM(sess.tunneled_bytes), 0)::bigint";
 
+    private static final int TIME_LIMIT_MS = 30_000;
+
     private final NzymeNode nzyme;
 
     public SSH(Ethernet ethernet) {
@@ -108,7 +113,7 @@ public class SSH {
 
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
-        return nzyme.getDatabase().withHandle(handle ->
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
                 handle.createQuery("SELECT COUNT(*) FROM (" +
                                 "SELECT ssh.tcp_session_key " +
                                 FROM_SSH_WITH_TCP +
@@ -138,7 +143,7 @@ public class SSH {
 
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
-        return nzyme.getDatabase().withHandle(handle ->
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
                 handle.createQuery(SESSION_ENTRY_COLUMNS +
                                 FROM_SSH_WITH_TCP +
                                 "WHERE " + TIME_RANGE_WITHIN +
@@ -164,7 +169,7 @@ public class SSH {
             return Optional.empty();
         }
 
-        return nzyme.getDatabase().withHandle(handle ->
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
                 handle.createQuery(SESSION_ENTRY_COLUMNS +
                                 FROM_SSH_WITH_TCP +
                                 "WHERE ssh.tcp_session_key = :tcp_session_key AND ssh.tap_uuid IN (<taps>) " +
@@ -186,25 +191,28 @@ public class SSH {
 
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("WITH buckets AS (" +
-                                "SELECT generate_series(" +
-                                "date_trunc(:date_trunc, :tr_from::timestamptz), " +
-                                "date_trunc(:date_trunc, :tr_to::timestamptz), " +
-                                "make_interval(secs => :bucket_size_s)" +
-                                ") AS bucket" +
-                                "), " +
-                                "sess AS (" + sessionAggregateSelect(filterFragment, TIME_RANGE_OVERLAPS) + ") " +
-                                "SELECT b.bucket AS bucket, COUNT(sess.tcp_session_key) AS value " +
+        // Sessions that started up to a bucket, less those that ended before it. Reads every session once.
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
+                BucketSeries.bind(handle.createQuery("WITH sess AS (" +
+                                "SELECT x.established_at, x.most_recent_segment_time " +
+                                "FROM (" + sessionAggregateSelect(filterFragment, TIME_RANGE_OVERLAPS) + ") AS x), " +
+                                BucketSeries.of("(SELECT MIN(established_at) FROM sess)",
+                                        "(SELECT MAX(most_recent_segment_time) FROM sess)") +
+                                ", spans AS (" +
+                                "SELECT GREATEST(" + BucketSeries.numberOf("sess.established_at") + ", 0) AS first, " +
+                                BucketSeries.numberOf("sess.most_recent_segment_time") + " AS last " +
+                                "FROM sess CROSS JOIN series), " +
+                                "starts AS (SELECT first AS i, COUNT(*) AS n FROM spans WHERE last >= 0 GROUP BY first), " +
+                                "ends AS (SELECT last AS i, COUNT(*) AS n FROM spans WHERE last >= 0 GROUP BY last) " +
+                                "SELECT b.bucket AS bucket, (SUM(COALESCE(st.n, 0)) OVER (ORDER BY b.i) - " +
+                                "COALESCE(SUM(COALESCE(en.n, 0)) OVER (ORDER BY b.i " +
+                                "ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0))::int AS value " +
                                 "FROM buckets AS b " +
-                                "LEFT JOIN sess " +
-                                "ON sess.established_at <= b.bucket + make_interval(secs => :bucket_size_s) " +
-                                "AND sess.most_recent_segment_time >= b.bucket " +
-                                "GROUP BY b.bucket ORDER BY b.bucket DESC")
+                                "LEFT JOIN starts AS st ON st.i = b.i " +
+                                "LEFT JOIN ends AS en ON en.i = b.i " +
+                                "ORDER BY b.bucket DESC"), timeRange, bucketing)
                         .bind("tr_from", timeRange.from())
                         .bind("tr_to", timeRange.to())
-                        .bind("date_trunc", bucketing.type().getDateTruncName())
-                        .bind("bucket_size_s", bucketing.bucketSizeMs() / 1000.0)
                         .bindList("taps", taps)
                         .bindMap(filterFragment.bindings())
                         .mapTo(GenericIntegerHistogramEntry.class)
@@ -247,7 +255,7 @@ public class SSH {
         return countDistinctTypes(Side.CLIENT, timeRange, filters, taps);
     }
 
-    public List<StringNumberNumberAggregationResult> getTopClientTypes(TimeRange timeRange,
+    public List<TopType> getTopClientTypes(TimeRange timeRange,
                                                                        Filters filters,
                                                                        int limit,
                                                                        int offset,
@@ -261,7 +269,7 @@ public class SSH {
         return countDistinctTypes(Side.SERVER, timeRange, filters, taps);
     }
 
-    public List<StringNumberNumberAggregationResult> getTopServerTypes(TimeRange timeRange,
+    public List<TopType> getTopServerTypes(TimeRange timeRange,
                                                                        Filters filters,
                                                                        int limit,
                                                                        int offset,
@@ -278,7 +286,7 @@ public class SSH {
 
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
-        return nzyme.getDatabase().withHandle(handle ->
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
                 handle.createQuery("SELECT COUNT(DISTINCT sess." + side.alias + "_address) FROM (" +
                                 sessionAggregateSelect(filterFragment, TIME_RANGE_WITHIN) +
                                 ") AS sess")
@@ -306,7 +314,7 @@ public class SSH {
 
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
-        return nzyme.getDatabase().withHandle(handle ->
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
                 handle.createQuery("WITH sess AS (" +
                                 sessionAggregateSelect(filterFragment, TIME_RANGE_WITHIN) + ") " +
                                 "SELECT " + keyAddressColumns(side) +
@@ -337,7 +345,7 @@ public class SSH {
 
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
-        return nzyme.getDatabase().withHandle(handle ->
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
                 handle.createQuery("SELECT COUNT(DISTINCT " + typeKeyExpression(side) + ") FROM (" +
                                 sessionAggregateSelect(filterFragment, TIME_RANGE_WITHIN) +
                                 ") AS sess")
@@ -350,7 +358,7 @@ public class SSH {
         );
     }
 
-    private List<StringNumberNumberAggregationResult> findTopTypes(Side side,
+    private List<TopType> findTopTypes(Side side,
                                                                    TimeRange timeRange,
                                                                    Filters filters,
                                                                    int limit,
@@ -364,13 +372,14 @@ public class SSH {
 
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
-        return nzyme.getDatabase().withHandle(handle ->
+        return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
                 handle.createQuery("WITH sess AS (" +
                                 sessionAggregateSelect(filterFragment, TIME_RANGE_WITHIN) + ") " +
-                                "SELECT t.type_key AS key, " +
+                                "SELECT t.type_key AS key, MIN(t.software) AS software, " +
                                 "COUNT(*) AS value1, " +
                                 "COALESCE(SUM(t.tunneled_bytes), 0)::bigint AS value2 " +
                                 "FROM (SELECT " + typeKeyExpression(side) + " AS type_key, " +
+                                "sess." + side.alias + "_version_software AS software, " +
                                 "sess.tunneled_bytes FROM sess) AS t " +
                                 "WHERE t.type_key IS NOT NULL " +
                                 "GROUP BY t.type_key " +
@@ -384,7 +393,9 @@ public class SSH {
                         .bind("offset", offset)
                         .define("order_column", orderColumn.getColumnName())
                         .define("order_direction", orderDirection)
-                        .mapTo(StringNumberNumberAggregationResult.class)
+                        .map((rs, ctx) -> new TopType(
+                                rs.getString("key"), rs.getString("software"), rs.getLong("value1"), rs.getLong("value2")
+                        ))
                         .list()
         );
     }

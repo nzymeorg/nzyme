@@ -156,7 +156,7 @@ x-tagGroups:
            Device Recognition Exclusions,
            ARP, NDP, DHCP, DHCP Fingerprint Exclusions]
   - name: "Ethernet: Protocols"
-    tags: [DNS, TLS, SSH, SOCKS, VPN, IPv6 Transition Tunnels, NAT, RTSP, WebRTC, Time]
+    tags: [DNS, TLS, SSH, VNC, RDP, Remote Access, SNMP, SOCKS, VPN, IPv6 Transition Tunnels, NAT, RTSP, WebRTC, Time]
   - name: "Ethernet: Detections"
     tags: [Beacons, Beacon Exclusions, DNS Tunnels, DNS Tunnel Exclusions, Recon Scans, Recon Probed Hosts,
            Recon Exclusions, "Spoofing: ARP", "Spoofing: DHCP", "Spoofing: Name Resolution", "Spoofing: DNS",

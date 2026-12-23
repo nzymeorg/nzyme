@@ -492,7 +492,7 @@ fn channel_capacity(name: &str, c: &Configuration) -> u64 {
         "UdpPipeline" => c.protocols.udp.pipeline_size as i64,
         "DnsPipeline" => c.protocols.dns.pipeline_size as i64,
         "SocksPipeline" => c.protocols.socks.pipeline_size as i64,
-        "SshPipeline" => c.protocols.ssh.pipeline_size as i64,
+        "RemoteAccessPipeline" => c.protocols.remote_access.pipeline_size as i64,
         "TlsPipeline" => c.protocols.tls.pipeline_size as i64,
         "Dhcpv4Pipeline" => c.protocols.dhcpv4.pipeline_size as i64,
         "Dhcpv6Pipeline" => c.protocols.dhcpv6.pipeline_size as i64,

@@ -51,7 +51,7 @@ export default function SSHSessionDetails({ sessionId }) {
               <div className="card-body">
                 <CardTitleWithControls title="Details" />
 
-                <dl className="mb-0">
+                <dl className="mb-0 recorded-values">
                   <dt>Connection Status</dt>
                   <dd><GenericConnectionStatus status={session.connection_status}/></dd>
                   <dt>Client SSH Version</dt>
@@ -68,7 +68,7 @@ export default function SSHSessionDetails({ sessionId }) {
               <div className="card-body">
                 <CardTitleWithControls title="Session Source &amp; Destination" />
 
-                <dl className="mb-0">
+                <dl className="mb-0 recorded-values">
                   <dt>Client Address</dt>
                   <dd><L4Address full={true} address={session.client} hidePort={true}/></dd>
                   <dt>Client Asset</dt>
@@ -99,7 +99,7 @@ export default function SSHSessionDetails({ sessionId }) {
               <div className="card-body">
                 <CardTitleWithControls title="Metadata" />
 
-                <dl className="mb-0">
+                <dl className="mb-0 recorded-values">
                   <dt>Tunneled Bytes</dt>
                   <dd>{numeral(session.tunneled_bytes).format("0,0b")}</dd>
                   <dt>Duration</dt>

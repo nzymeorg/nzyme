@@ -283,6 +283,22 @@ const ApiRoutes = {
       SSH: {
         INDEX: '/ethernet/remoteaccess/ssh',
         SESSION_DETAILS: sessionId => `/ethernet/remoteaccess/ssh/sessions/show/${sessionId}`
+      },
+      SNMP: {
+        INDEX: '/ethernet/remoteaccess/snmp',
+        PAIR_DETAILS: pairKey => `/ethernet/remoteaccess/snmp/pairs/show/${pairKey}`
+      },
+      VNC: {
+        INDEX: '/ethernet/remoteaccess/vnc',
+        SESSION_DETAILS: sessionId => `/ethernet/remoteaccess/vnc/sessions/show/${sessionId}`
+      },
+      RDP: {
+        INDEX: '/ethernet/remoteaccess/rdp',
+        SESSION_DETAILS: sessionId => `/ethernet/remoteaccess/rdp/sessions/show/${sessionId}`
+      },
+      PROTOCOL: {
+        INDEX: protocol => `/ethernet/remoteaccess/${protocol}`,
+        SESSION_DETAILS: (protocol, sessionId) => `/ethernet/remoteaccess/${protocol}/sessions/show/${sessionId}`
       }
     },
     TLS: {

@@ -78,6 +78,15 @@ import {ALLOWED_TRACEROUTE_PROTOCOL_VALUES, TRACEROUTE_PROTOCOL_SELECT_OPTIONS} 
 import {ALLOWED_ASSET_CHANGE_TYPE_VALUES, ASSET_CHANGE_TYPE_SELECT_OPTIONS} from "./validators/AssetChangeTypeValidator";
 import {ALLOWED_SEGMENT_KIND_VALUES, SEGMENT_KIND_SELECT_OPTIONS} from "./validators/SegmentKindValidator";
 import {ALLOWED_VPN_TYPE_VALUES, VPN_TYPE_SELECT_OPTIONS} from "./validators/VpnTypeValidator";
+import {
+  ALLOWED_VNC_AUTHENTICATION_VALUES,
+  VNC_AUTHENTICATION_SELECT_OPTIONS
+} from "./validators/VncAuthenticationValidator";
+import {ALLOWED_RDP_NEGOTIATION_VALUES, RDP_NEGOTIATION_SELECT_OPTIONS} from "./validators/RdpNegotiationValidator";
+import {
+  ALLOWED_REMOTE_ACCESS_AUTHENTICATION_VALUES,
+  REMOTE_ACCESS_AUTHENTICATION_SELECT_OPTIONS
+} from "./validators/RemoteAccessAuthenticationValidator";
 import {isValidUUID} from "../../../util/Tools";
 import {
   ALLOWED_SEGMENTATION_POLICY_STATUS_VALUES,
@@ -354,6 +363,27 @@ export const FILTER_TYPE = {
       (value) => validateEnum(ALLOWED_VPN_TYPE_VALUES, value)
     ],
     placeholder: "WireGuard"
+  },
+  VNC_AUTHENTICATION: {
+    name: "vnc_authentication",
+    validators: [
+      (value) => validateEnum(ALLOWED_VNC_AUTHENTICATION_VALUES, value)
+    ],
+    placeholder: "Failed"
+  },
+  RDP_NEGOTIATION: {
+    name: "rdp_negotiation",
+    validators: [
+      (value) => validateEnum(ALLOWED_RDP_NEGOTIATION_VALUES, value)
+    ],
+    placeholder: "Failed"
+  },
+  REMOTE_ACCESS_AUTHENTICATION: {
+    name: "remote_access_authentication",
+    validators: [
+      (value) => validateEnum(ALLOWED_REMOTE_ACCESS_AUTHENTICATION_VALUES, value)
+    ],
+    placeholder: "Failed"
   },
   ASSET_TAG: {
     name: "asset_tag",
@@ -1188,6 +1218,60 @@ export const OPERATORS = {
     options: VPN_TYPE_SELECT_OPTIONS,
     field_type: FIELD_TYPE.SELECT
   },
+  VNC_AUTHENTICATION_EQUALS: {
+    name: "vnc_authentication_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: VNC_AUTHENTICATION_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  VNC_AUTHENTICATION_NOT_EQUALS: {
+    name: "vnc_authentication_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: VNC_AUTHENTICATION_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  RDP_NEGOTIATION_EQUALS: {
+    name: "rdp_negotiation_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: RDP_NEGOTIATION_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  RDP_NEGOTIATION_NOT_EQUALS: {
+    name: "rdp_negotiation_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: RDP_NEGOTIATION_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  REMOTE_ACCESS_AUTHENTICATION_EQUALS: {
+    name: "remote_access_authentication_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: REMOTE_ACCESS_AUTHENTICATION_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  REMOTE_ACCESS_AUTHENTICATION_NOT_EQUALS: {
+    name: "remote_access_authentication_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: REMOTE_ACCESS_AUTHENTICATION_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
   SEGMENTATION_POLICY_STATUS_EQUALS: {
     name: "segmentation_policy_status_equals",
     sign: "==",
@@ -1535,6 +1619,21 @@ export const operatorsOfType = (type) => {
       return [
         OPERATORS.VPN_TYPE_EQUALS,
         OPERATORS.VPN_TYPE_NOT_EQUALS
+      ];
+    case FILTER_TYPE.VNC_AUTHENTICATION:
+      return [
+        OPERATORS.VNC_AUTHENTICATION_EQUALS,
+        OPERATORS.VNC_AUTHENTICATION_NOT_EQUALS
+      ];
+    case FILTER_TYPE.RDP_NEGOTIATION:
+      return [
+        OPERATORS.RDP_NEGOTIATION_EQUALS,
+        OPERATORS.RDP_NEGOTIATION_NOT_EQUALS
+      ];
+    case FILTER_TYPE.REMOTE_ACCESS_AUTHENTICATION:
+      return [
+        OPERATORS.REMOTE_ACCESS_AUTHENTICATION_EQUALS,
+        OPERATORS.REMOTE_ACCESS_AUTHENTICATION_NOT_EQUALS
       ];
     case FILTER_TYPE.SEGMENTATION_POLICY_STATUS:
       return [

@@ -13,12 +13,14 @@ import AssetHostnames from "../../ethernet/assets/AssetHostnames";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import {MODE_TABLE} from "./HistogramModes";
 import InternalAddressOnlyWrapper from "../../ethernet/shared/InternalAddressOnlyWrapper";
+import {truncate} from "../../../util/Tools";
 
 function HistogramValue(props) {
 
   const highlightValue = props.highlightValue;
   const value = props.value;
   const filterElement = props.filterElement;
+  const maxLength = props.maxLength;
 
   switch (value.type) {
     case "DOT11_MAC":
@@ -65,6 +67,12 @@ function HistogramValue(props) {
     case "MACHINE_DATA":
       return <><span className="machine-data">{value.value}</span> {filterElement}</>
     case "GENERIC":
+      if (maxLength && typeof value.value === "string" && value.value.length > maxLength) {
+        return <span className={value.value === highlightValue ? "highlighted" : null}>
+          <span title={value.value}>{truncate(value.value, maxLength, false)}</span> {filterElement}
+        </span>
+      }
+
       return <span className={value.value === highlightValue ? "highlighted" : null}>{value.value} {filterElement}</span>
     case "DATETIME":
       return <span className={value.value === highlightValue ? "highlighted" : null} title={moment(value.value).format()}>

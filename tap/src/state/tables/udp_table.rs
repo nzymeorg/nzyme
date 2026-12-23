@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::IpAddr;
 use std::sync::{Arc, LockResult, Mutex, MutexGuard};
 use chrono::{DateTime, Duration, Utc};
-use log::{error, info};
+use log::{error, info, warn};
 use strum_macros::Display;
 use crate::helpers::timer::{record_timer, Timer};
 use crate::wired::packets::Datagram;
@@ -12,6 +12,10 @@ use crate::messagebus::bus::Bus;
 use crate::metrics::Metrics;
 use crate::protocols::detection::l7_tagger::{tag_udp_sessions, L7Tag};
 use crate::protocols::detection::taggers::tagger_command::TaggerCommand;
+use crate::protocols::detection::taggers::network_protocols::rdp_udp_tagger;
+use crate::protocols::detection::taggers::remote_access::ipmi_tagger;
+use crate::protocols::detection::taggers::remote_access::ipmi_tagger::IpmiSetupState;
+use crate::protocols::detection::taggers::network_protocols::rdp_udp_tagger::{PausedRdpUdpTransports, RdpUdpTransportState};
 use crate::protocols::detection::taggers::network_protocols::vpn_handshake_observer::VpnObservations;
 use crate::protocols::parsers::l4_key::L4Key;
 use crate::protocols::tools::ip_tools::is_site_local;
@@ -45,6 +49,8 @@ pub struct UdpTable {
     conversations: Mutex<HashMap<L4Key, UdpConversation>>,
     // Always locked after the conversations.
     tunnel_orientations: Mutex<TunnelOrientations>,
+    // Always locked after the conversations.
+    rdp_udp_paused: Mutex<PausedRdpUdpTransports>
 }
 
 /*
@@ -196,6 +202,8 @@ fn add_datagram(c: &mut UdpConversation, datagram: &Datagram, tags: HashSet<L7Ta
     }
 
     c.vpn.observe(&datagram.payload, datagram.source_address, datagram.source_port);
+    rdp_udp_tagger::observe(&mut c.rdp_udp, datagram, c.start_time);
+    ipmi_tagger::observe(&mut c.ipmi_setup, datagram);
 
     c.tags.extend(tags);
 }
@@ -229,6 +237,12 @@ pub(crate) fn new_conversation(datagram: &Datagram,
     let mut vpn = VpnObservations::default();
     vpn.observe(&datagram.payload, datagram.source_address, datagram.source_port);
 
+    let mut rdp_udp = None;
+    rdp_udp_tagger::observe(&mut rdp_udp, datagram, datagram.timestamp);
+
+    let mut ipmi_setup = None;
+    ipmi_tagger::observe(&mut ipmi_setup, datagram);
+
     UdpConversation {
         state: UdpConversationState::Active,
         source_mac,
@@ -252,6 +266,8 @@ pub(crate) fn new_conversation(datagram: &Datagram,
         recent_client_to_server: VecDeque::new(),
         recent_server_to_client: VecDeque::new(),
         vpn,
+        rdp_udp,
+        ipmi_setup,
         orientation_confirmed,
         tags
     }
@@ -282,6 +298,8 @@ pub struct UdpConversation {
     pub recent_server_to_client: VecDeque<Vec<u8>>,
     // VPN handshake and transport facts seen on any datagram, independent of the bounded buffers above.
     pub vpn: VpnObservations,
+    pub rdp_udp: Option<Box<RdpUdpTransportState>>,
+    pub ipmi_setup: Option<Box<IpmiSetupState>>,
     // A handshake identified the client of this tunnel. Taggers must not turn the conversation around again.
     pub orientation_confirmed: bool,
     pub tags: HashSet<L7Tag>
@@ -303,7 +321,8 @@ impl UdpTable {
             ethernet_bus,
             metrics,
             conversations: Mutex::new(HashMap::new()),
-            tunnel_orientations: Mutex::new(TunnelOrientations::default())
+            tunnel_orientations: Mutex::new(TunnelOrientations::default()),
+            rdp_udp_paused: Mutex::new(PausedRdpUdpTransports::default())
         }
     }
 
@@ -316,6 +335,7 @@ impl UdpTable {
                 HashSet::new()
             }
         };
+        let identified = !tags.is_empty();
 
         match self.conversations.lock() {
             Ok(mut conversations) => {
@@ -335,6 +355,8 @@ impl UdpTable {
                             }
 
                             let mut replacement = self.start_conversation(&datagram, tags, direction, Some(c));
+
+                            continue_rdp_udp_transport(c, &mut replacement, &datagram, identified);
 
                             // A handshake in a conversation that no report cycle has seen would be lost with it.
                             if c.datagrams_count == c.datagrams_count_incremental {
@@ -357,7 +379,19 @@ impl UdpTable {
                         }
                     },
                     None => {
-                        let conversation = self.start_conversation(&datagram, tags, direction, None);
+                        let mut conversation = self.start_conversation(&datagram, tags, direction, None);
+
+                        if !identified {
+                            match self.rdp_udp_paused.lock() {
+                                Ok(mut paused) => {
+                                    if let Some(transport) = paused.resume(&datagram.session_key, datagram.timestamp) {
+                                        resume_rdp_udp_transport(transport, &mut conversation, &datagram);
+                                    }
+                                },
+                                Err(e) => error!("Could not acquire paused RDP UDP transports mutex: {}", e)
+                            }
+                        }
+
                         conversations.insert(datagram.session_key.clone(), conversation);
                     }
                 }
@@ -453,6 +487,24 @@ impl UdpTable {
                 // Send report.
                 self.reports.submit("udp/conversations", report);
 
+                match self.rdp_udp_paused.lock() {
+                    Ok(mut paused) => {
+                        for (sockets, c) in conversations.iter_mut() {
+                            if c.state == UdpConversationState::Closed && let Some(transport) = c.rdp_udp.take() {
+                                paused.pause(sockets.clone(), transport, c.most_recent_segment_time);
+                            }
+                        }
+
+                        paused.expire(Utc::now());
+
+                        let dropped = paused.take_dropped();
+                        if dropped > 0 {
+                            warn!("Table of paused RDP UDP transports was full. Did not keep <{}>.", dropped);
+                        }
+                    },
+                    Err(e) => error!("Could not acquire paused RDP UDP transports mutex: {}", e)
+                }
+
                 // Delete all closed conversations.
                 conversations.retain(|_key, c| c.state != UdpConversationState::Closed);
                 // Reset all incremental counters.
@@ -475,6 +527,15 @@ impl UdpTable {
             }
         };
 
+        let rdp_udp_paused_size: i128 = match self.rdp_udp_paused.lock() {
+            Ok(p) => p.len() as i128,
+            Err(e) => {
+                error!("Could not acquire mutex to calculate paused RDP UDP transports size: {}", e);
+
+                -1
+            }
+        };
+
         let conversations_size: i128 = match self.conversations.lock() {
             Ok(c) => c.len() as i128,
             Err(e) => {
@@ -488,11 +549,36 @@ impl UdpTable {
             Ok(mut metrics) => {
                 metrics.set_gauge("tables.udp.conversations.size", conversations_size);
                 metrics.set_gauge("tables.udp.tunnel_orientations.size", tunnel_orientations_size);
+                metrics.set_gauge("tables.udp.rdp_udp_paused.size", rdp_udp_paused_size);
             },
             Err(e) => error!("Could not acquire metrics mutex: {}", e)
         }
     }
 
+}
+
+/*
+ * An idle RDP UDP transport pauses for longer than a conversation lasts, so it goes on in the conversation that
+ * replaces its own. Not when the datagram starts another transport or was identified as another protocol.
+ */
+fn continue_rdp_udp_transport(stale: &mut UdpConversation,
+                              replacement: &mut UdpConversation,
+                              datagram: &Datagram,
+                              identified: bool) {
+    if identified {
+        return;
+    }
+
+    if let Some(transport) = stale.rdp_udp.take() {
+        resume_rdp_udp_transport(transport, replacement, datagram);
+    }
+}
+
+// The datagram decides: it can start another transport on the same sockets.
+fn resume_rdp_udp_transport(transport: Box<RdpUdpTransportState>, conversation: &mut UdpConversation, datagram: &Datagram) {
+    let mut state = Some(transport);
+    rdp_udp_tagger::observe(&mut state, datagram, conversation.start_time);
+    conversation.rdp_udp = state;
 }
 
 fn is_tunnel_tag(tag: &L7Tag) -> bool {
@@ -624,6 +710,129 @@ mod tests {
             timestamp: at,
             tags: Mutex::new(HashSet::new())
         }
+    }
+
+    fn rdp_udp_syn() -> Vec<u8> {
+        let mut m = vec![0u8; 1232];
+        m[..16].copy_from_slice(&[0xff, 0xff, 0xff, 0xff, 0x00, 0x40, 0x00, 0x01, 0, 0, 0, 0x42, 0x04, 0xd0, 0x04, 0xd0]);
+        m
+    }
+
+    fn rdp_udp_syn_ack() -> Vec<u8> {
+        let mut m = vec![0u8; 1232];
+        m[..16].copy_from_slice(&[0, 0, 0, 0x42, 0x00, 0x40, 0x00, 0x05, 0, 0, 0, 0x07, 0x04, 0xd0, 0x04, 0xd0]);
+        m
+    }
+
+    #[test]
+    fn rdp_udp_transport_continues_in_the_next_conversation() {
+        let (client, server) = (("10.0.0.5", 50123), ("10.0.0.9", 3389));
+        let start = Utc::now();
+
+        let syn = datagram_with(client, server, start, rdp_udp_syn());
+        let mut c = new_conversation(&syn, HashSet::new(), TrafficDirection::ClientToServer, false);
+        add_datagram(&mut c, &datagram_with(server, client, start, rdp_udp_syn_ack()), HashSet::new());
+        add_datagram(&mut c, &datagram_with(client, server, start, vec![1; 60]), HashSet::new());
+
+        // A keepalive of the server after a pause.
+        let later = start + Duration::seconds(16);
+        let keepalive = datagram_with(server, client, later, vec![2; 20]);
+        let mut replacement = new_conversation(&keepalive, HashSet::new(), keepalive.determine_direction(&c), false);
+        assert!(replacement.rdp_udp.is_none());
+
+        continue_rdp_udp_transport(&mut c, &mut replacement, &keepalive, false);
+
+        let transport = rdp_udp_tagger::tag(&replacement).unwrap();
+        assert_eq!(transport.established_at, start);
+        assert_eq!(transport.most_recent_segment_time, later);
+        assert_eq!(transport.bytes_count, 4 * 82);
+        assert_eq!(transport.handshake.to_string(), "Completed");
+        assert_eq!(transport.mode.unwrap().to_string(), "Reliable");
+        assert_eq!((transport.source_address.to_string(), transport.source_port), ("10.0.0.5".to_string(), 50123));
+        assert_eq!((transport.destination_address.to_string(), transport.destination_port), ("10.0.0.9".to_string(), 3389));
+    }
+
+    #[test]
+    fn rdp_udp_transport_ends_with_another_protocol_or_another_handshake() {
+        let (client, server) = (("10.0.0.5", 50123), ("10.0.0.9", 3389));
+        let start = Utc::now();
+        let later = start + Duration::seconds(16);
+
+        let syn = datagram_with(client, server, start, rdp_udp_syn());
+
+        let mut c = new_conversation(&syn, HashSet::new(), TrafficDirection::ClientToServer, false);
+        let other = datagram_with(client, server, later, vec![3; 40]);
+        let mut replacement = new_conversation(&other, HashSet::new(), TrafficDirection::ClientToServer, false);
+        continue_rdp_udp_transport(&mut c, &mut replacement, &other, true);
+        assert!(replacement.rdp_udp.is_none());
+
+        let mut c = new_conversation(&syn, HashSet::new(), TrafficDirection::ClientToServer, false);
+        let mut next_syn = rdp_udp_syn();
+        next_syn[11] = 0x43;
+        let next_syn = datagram_with(client, server, later, next_syn);
+        let mut replacement = new_conversation(&next_syn, HashSet::new(), TrafficDirection::ClientToServer, false);
+        continue_rdp_udp_transport(&mut c, &mut replacement, &next_syn, false);
+        let transport = rdp_udp_tagger::tag(&replacement).unwrap();
+        assert_eq!(transport.established_at, later);
+        assert_eq!(transport.bytes_count, 82);
+        assert_eq!(transport.handshake.to_string(), "Unanswered");
+
+        // The same request again after a pause is still the first transport.
+        let mut c = new_conversation(&syn, HashSet::new(), TrafficDirection::ClientToServer, false);
+        let again = datagram_with(client, server, later, rdp_udp_syn());
+        let mut replacement = new_conversation(&again, HashSet::new(), TrafficDirection::ClientToServer, false);
+        continue_rdp_udp_transport(&mut c, &mut replacement, &again, false);
+        let transport = rdp_udp_tagger::tag(&replacement).unwrap();
+        assert_eq!(transport.established_at, start);
+        assert_eq!(transport.bytes_count, 2 * 82);
+    }
+
+    #[test]
+    fn rdp_udp_transport_resumes_in_a_conversation_the_server_starts() {
+        let (client, server) = (("10.0.0.5", 50123), ("10.0.0.9", 3389));
+        let start = Utc::now();
+
+        let syn = datagram_with(client, server, start, rdp_udp_syn());
+        let mut c = new_conversation(&syn, HashSet::new(), TrafficDirection::ClientToServer, false);
+        add_datagram(&mut c, &datagram_with(server, client, start, rdp_udp_syn_ack()), HashSet::new());
+
+        let mut paused = PausedRdpUdpTransports::default();
+        paused.pause(syn.session_key.clone(), c.rdp_udp.take().unwrap(), c.most_recent_segment_time);
+
+        let later = start + Duration::seconds(64);
+        let keepalive = datagram_with(server, client, later, vec![2; 20]);
+        assert_eq!(keepalive.session_key, syn.session_key);
+
+        let mut next = new_conversation(&keepalive, HashSet::new(), TrafficDirection::ClientToServer, false);
+        resume_rdp_udp_transport(paused.resume(&keepalive.session_key, later).unwrap(), &mut next, &keepalive);
+
+        let transport = rdp_udp_tagger::tag(&next).unwrap();
+        assert_eq!(transport.established_at, start);
+        assert_eq!(transport.bytes_count, 3 * 82);
+        assert_eq!(transport.handshake.to_string(), "Completed");
+        assert_eq!((transport.source_port, transport.destination_port), (50123, 3389));
+        assert_eq!(transport.terminated_at, None);
+    }
+
+    #[test]
+    fn rdp_udp_transport_of_a_conversation_the_server_started() {
+        let (client, server) = (("10.0.0.5", 50123), ("10.0.0.9", 3389));
+        let start = Utc::now();
+
+        // The request was not captured, so the server looks like the client of the conversation.
+        let syn_ack = datagram_with(server, client, start, rdp_udp_syn_ack());
+        let mut c = new_conversation(&syn_ack, HashSet::new(), TrafficDirection::ClientToServer, false);
+        assert_eq!(c.source_port, 3389);
+
+        let transport = rdp_udp_tagger::tag(&c).unwrap();
+        assert_eq!((transport.source_port, transport.destination_port), (50123, 3389));
+        assert_eq!(transport.source_mac.as_deref(), Some("AA:AA:AA:AA:AA:23"));
+        assert_eq!(transport.handshake.to_string(), "NotObserved");
+        assert!(transport.mode.is_none());
+
+        TaggerCommand::OrientClientTo { address: transport.source_address, port: transport.source_port }.apply(&mut c);
+        assert_eq!(c.source_port, 50123);
+        assert_eq!(rdp_udp_tagger::tag(&c).unwrap().source_port, 50123);
     }
 
     fn initiation(sender_index: u32) -> Vec<u8> {

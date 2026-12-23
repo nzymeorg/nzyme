@@ -16069,4 +16069,334 @@
         <sql>UPDATE dot11_fingerprints SET fingerprint_medium = NULL;</sql>
     </changeSet>
 
+    <changeSet id="create_vnc_sessions" author="lennartkoopmann">
+        <createTable tableName="vnc_sessions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tcp_session_key" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="client_version" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="server_version" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="security_types_offered" type="text[]">
+                <constraints nullable="false" />
+            </column>
+            <column name="security_type" type="text" />
+            <column name="authentication" type="varchar(24)">
+                <constraints nullable="false" />
+            </column>
+            <column name="failure_reason" type="text" />
+            <column name="desktop_name" type="text" />
+            <column name="framebuffer_width" type="integer" />
+            <column name="framebuffer_height" type="integer" />
+            <column name="connection_status" type="varchar(24)">
+                <constraints nullable="false" />
+            </column>
+            <column name="bytes_count" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="established_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="terminated_at" type="timestamptz" />
+            <column name="most_recent_segment_time" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="vnc_sessions"
+                             constraintName="vnc_sessions_tap_uuid_tcp_session_key_key"
+                             columnNames="tap_uuid, tcp_session_key" />
+        <createIndex tableName="vnc_sessions" indexName="vnc_sessions_most_recent_segment_time_idx">
+            <column name="most_recent_segment_time" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_rdp_sessions" author="lennartkoopmann">
+        <createTable tableName="rdp_sessions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tcp_session_key" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="cookie" type="text" />
+            <column name="routing_token" type="text" />
+            <column name="requested_protocols" type="text[]">
+                <constraints nullable="false" />
+            </column>
+            <column name="client_flags" type="text[]">
+                <constraints nullable="false" />
+            </column>
+            <column name="negotiation" type="varchar(24)">
+                <constraints nullable="false" />
+            </column>
+            <column name="security_protocol" type="text" />
+            <column name="negotiation_failure" type="text" />
+            <column name="client_name" type="text" />
+            <column name="client_build" type="bigint" />
+            <column name="keyboard_layout" type="bigint" />
+            <column name="desktop_width" type="integer" />
+            <column name="desktop_height" type="integer" />
+            <column name="connection_status" type="varchar(24)">
+                <constraints nullable="false" />
+            </column>
+            <column name="bytes_count" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="established_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="terminated_at" type="timestamptz" />
+            <column name="most_recent_segment_time" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="rdp_sessions"
+                             constraintName="rdp_sessions_tap_uuid_tcp_session_key_key"
+                             columnNames="tap_uuid, tcp_session_key" />
+        <createIndex tableName="rdp_sessions" indexName="rdp_sessions_most_recent_segment_time_idx">
+            <column name="most_recent_segment_time" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_remote_access_sessions" author="lennartkoopmann">
+        <createTable tableName="remote_access_sessions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="protocol" type="varchar(32)">
+                <constraints nullable="false" />
+            </column>
+            <column name="l4_type" type="varchar(8)">
+                <constraints nullable="false" />
+            </column>
+            <column name="session_key" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="attributes" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="connection_status" type="varchar(24)">
+                <constraints nullable="false" />
+            </column>
+            <column name="bytes_count" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="established_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="terminated_at" type="timestamptz" />
+            <column name="most_recent_segment_time" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="remote_access_sessions"
+                             constraintName="remote_access_sessions_tap_uuid_protocol_session_key_key"
+                             columnNames="tap_uuid, protocol, session_key" />
+        <createIndex tableName="remote_access_sessions" indexName="remote_access_sessions_most_recent_segment_time_idx">
+            <column name="most_recent_segment_time" />
+        </createIndex>
+        <createIndex tableName="remote_access_sessions" indexName="remote_access_sessions_protocol_most_recent_segment_time_idx">
+            <column name="protocol" />
+            <column name="most_recent_segment_time" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_rdp_udp_transports" author="lennartkoopmann">
+        <createTable tableName="rdp_udp_transports">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="udp_session_key" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="tcp_session_key" type="varchar(64)" />
+            <column name="link_method" type="varchar(24)" />
+            <column name="mode" type="varchar(16)" />
+            <column name="handshake" type="varchar(16)">
+                <constraints nullable="false" />
+            </column>
+            <column name="requested_version" type="integer" />
+            <column name="version" type="integer" />
+            <column name="upstream_mtu" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="downstream_mtu" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="correlation_id" type="varchar(32)" />
+            <column name="client_address" type="inet">
+                <constraints nullable="false" />
+            </column>
+            <column name="client_port" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="server_address" type="inet">
+                <constraints nullable="false" />
+            </column>
+            <column name="server_port" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="bytes_count" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="established_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="terminated_at" type="timestamptz" />
+            <column name="most_recent_segment_time" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="rdp_udp_transports"
+                             constraintName="rdp_udp_transports_tap_uuid_udp_session_key_key"
+                             columnNames="tap_uuid, udp_session_key" />
+        <createIndex tableName="rdp_udp_transports" indexName="rdp_udp_transports_most_recent_segment_time_idx">
+            <column name="most_recent_segment_time" />
+        </createIndex>
+        <createIndex tableName="rdp_udp_transports" indexName="rdp_udp_transports_tap_uuid_tcp_session_key_idx">
+            <column name="tap_uuid" />
+            <column name="tcp_session_key" />
+        </createIndex>
+        <createIndex tableName="rdp_udp_transports" indexName="rdp_udp_transports_tap_uuid_client_idx">
+            <column name="tap_uuid" />
+            <column name="client_address" />
+            <column name="client_port" />
+        </createIndex>
+
+        <addColumn tableName="rdp_sessions">
+            <column name="correlation_id" type="varchar(32)" />
+            <column name="client_address" type="inet" />
+            <column name="server_address" type="inet" />
+            <column name="udp_transport" type="varchar(24)" />
+            <column name="udp_bytes_count" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+        <createIndex tableName="rdp_sessions" indexName="rdp_sessions_tap_uuid_addresses_established_at_idx">
+            <column name="tap_uuid" />
+            <column name="client_address" />
+            <column name="server_address" />
+            <column name="established_at" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_snmp_pairs" author="lennartkoopmann">
+        <createTable tableName="snmp_pairs">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="pair_key" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="bucket" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="manager_address" type="inet">
+                <constraints nullable="false" />
+            </column>
+            <column name="manager_mac" type="varchar(17)" />
+            <column name="agent_address" type="inet">
+                <constraints nullable="false" />
+            </column>
+            <column name="agent_mac" type="varchar(17)" />
+            <column name="version" type="varchar(2)">
+                <constraints nullable="false" />
+            </column>
+            <column name="community_type" type="varchar(8)" />
+            <column name="community" type="text" />
+            <column name="user_name" type="text" />
+            <column name="security_level" type="varchar(12)" />
+            <column name="engine_id" type="varchar(64)" />
+            <column name="system_name" type="text" />
+            <column name="system_description" type="text" />
+            <column name="read_requests" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="write_requests" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="responses" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="error_responses" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="notifications" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="messages" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="bytes_count" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="snmp_pairs"
+                             constraintName="snmp_pairs_tap_uuid_pair_key_bucket_key"
+                             columnNames="tap_uuid, pair_key, bucket" />
+        <createIndex tableName="snmp_pairs" indexName="snmp_pairs_tap_uuid_bucket_idx">
+            <column name="tap_uuid" />
+            <column name="bucket" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="add_vnc_sessions_reverse_connection" author="lennartkoopmann">
+        <addColumn tableName="vnc_sessions">
+            <column name="reverse_connection" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

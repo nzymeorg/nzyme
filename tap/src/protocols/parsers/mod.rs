@@ -12,6 +12,7 @@ pub mod udp_parser;
 pub mod icmp_parser;
 pub mod icmpv6_parser;
 pub mod ntp_parser;
+pub mod snmp_parser;
 pub mod stun_tagger;
 pub mod rtp_tagger;
 pub mod dtls_tagger;

@@ -10,6 +10,7 @@ import {toast} from "react-toastify";
 import PivotLink from "../../../shared/PivotLink";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import {filteredLink, formatBytes, formatCount, macFilter, roleTitle} from "./AssetProfileHelpers";
+import {REMOTE_ACCESS_PROTOCOLS, remoteAccessProtocolOfTag} from "../../remote/protocols/RemoteAccessProtocols";
 
 const tagFilter = (tag) => ({ tags: [{ field: "tags", operator: "contains", value: tag }] });
 
@@ -18,7 +19,19 @@ const l4Pivot = (mac, tag, served) => ({
   to: filteredLink(ApiRoutes.ETHERNET.L4.SESSIONS, {...macFilter(served ? "destination_mac" : "source_mac", mac), ...tagFilter(tag)})
 });
 
+const remoteAccessPivot = (protocol, served, mac) => {
+  return {
+    title: (served ? "Inbound " : "Outbound ") + protocol.title + " sessions",
+    to: filteredLink(ApiRoutes.ETHERNET.REMOTE.PROTOCOL.INDEX(protocol.id), macFilter(served ? "server_mac" : "client_mac", mac))
+  };
+}
+
 const rolePivot = (role, mac) => {
+  const remoteAccess = REMOTE_ACCESS_PROTOCOLS.find((protocol) => protocol.role === role);
+  if (remoteAccess) {
+    return remoteAccessPivot(remoteAccess, true, mac);
+  }
+
   switch (role) {
     case "GATEWAY":
       return { title: "Sessions via this gateway", to: filteredLink(ApiRoutes.ETHERNET.L4.SESSIONS, macFilter("destination_mac", mac)) };
@@ -30,6 +43,10 @@ const rolePivot = (role, mac) => {
       return { title: "NTP responses served", to: filteredLink(ApiRoutes.ETHERNET.TIME.NTP.INDEX, macFilter("server_mac", mac)) };
     case "SSH_SERVER":
       return { title: "Inbound SSH sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.SSH.INDEX, macFilter("server_mac", mac)) };
+    case "VNC_SERVER":
+      return { title: "Inbound VNC sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.VNC.INDEX, macFilter("server_mac", mac)) };
+    case "RDP_SERVER":
+      return { title: "Inbound RDP sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.RDP.INDEX, macFilter("server_mac", mac)) };
     case "TLS_SERVER":
       return { title: "TLS sessions as server", to: filteredLink(ApiRoutes.ETHERNET.TLS.SESSIONS.INDEX, macFilter("server_mac", mac)) };
     case "SOCKS_SERVER":
@@ -47,6 +64,11 @@ const rolePivot = (role, mac) => {
 }
 
 const protocolPivot = (tag, served, mac) => {
+  const remoteAccess = remoteAccessProtocolOfTag(tag);
+  if (remoteAccess) {
+    return remoteAccessPivot(remoteAccess, served, mac);
+  }
+
   const side = served ? "server_mac" : "client_mac";
   switch (tag) {
     case "DNS":
@@ -58,6 +80,12 @@ const protocolPivot = (tag, served, mac) => {
       return { title: served ? "NTP responses served" : "NTP requests", to: filteredLink(ApiRoutes.ETHERNET.TIME.NTP.INDEX, macFilter(side, mac)) };
     case "SSH":
       return { title: (served ? "Inbound" : "Outbound") + " SSH sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.SSH.INDEX, macFilter(side, mac)) };
+    case "VNC":
+      return { title: (served ? "Inbound" : "Outbound") + " VNC sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.VNC.INDEX, macFilter(side, mac)) };
+    case "RDP":
+      return { title: (served ? "Inbound" : "Outbound") + " RDP sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.RDP.INDEX, macFilter(side, mac)) };
+    case "SNMP":
+      return { title: served ? "SNMP as agent" : "SNMP as manager", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.SNMP.INDEX, macFilter(served ? "agent_mac" : "manager_mac", mac)) };
     case "TLS":
       return { title: "TLS sessions as " + (served ? "server" : "client"), to: filteredLink(ApiRoutes.ETHERNET.TLS.SESSIONS.INDEX, macFilter(side, mac)) };
     case "SOCKS":

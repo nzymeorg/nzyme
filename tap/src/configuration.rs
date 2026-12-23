@@ -171,7 +171,7 @@ pub struct Protocols {
     pub arp: ProtocolsArp,
     pub icmp: ProtocolsIcmp,
     pub ndp: ProtocolsNdp,
-    pub ssh: ProtocolsSsh,
+    pub remote_access: ProtocolsRemoteAccess,
     pub tls: ProtocolsTls,
     pub socks: ProtocolsSocks,
     pub dhcpv4: ProtocolsDhcpv4,
@@ -227,7 +227,7 @@ pub struct ProtocolsNdp {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub struct ProtocolsSsh {
+pub struct ProtocolsRemoteAccess {
     pub pipeline_size: i32
 }
 
@@ -301,6 +301,16 @@ pub fn load(path: String) -> Result<Configuration, Error> {
     if toml::from_str::<toml::Table>(&substituted_config_str).is_ok_and(|table| !table.contains_key("journal")) {
         bail!("Configuration section `[journal]` is missing. It is required and holds `directory` and \
             `max_size_bytes`. Copy it from the example configuration file. See https://go.nzyme.org/taps-journal-config");
+    }
+
+    let has_remote_access_section = toml::from_str::<toml::Table>(&substituted_config_str).ok()
+        .map(|table| table.get("protocols")
+            .and_then(|protocols| protocols.as_table())
+            .is_some_and(|protocols| protocols.contains_key("remote_access")));
+    if has_remote_access_section == Some(false) {
+        bail!("Configuration section `[protocols.remote_access]` is missing. It is required, holds `pipeline_size` \
+            and replaces `[protocols.ssh]`. Copy it from the example configuration file. \
+            See https://go.nzyme.org/ethernet-remote-access-config");
     }
 
     let doc: Configuration = match toml::from_str(&substituted_config_str) {
@@ -497,9 +507,9 @@ pub fn load(path: String) -> Result<Configuration, Error> {
             greater than 0.");
     }
 
-    // SSH.
-    if doc.protocols.ssh.pipeline_size <= 0 {
-        bail!("Configuration variable `protocols.ssh.pipeline_size` must be set to a value \
+    // SSH, VNC, RDP, Telnet, rlogin, WinRM and IPMI.
+    if doc.protocols.remote_access.pipeline_size <= 0 {
+        bail!("Configuration variable `protocols.remote_access.pipeline_size` must be set to a value \
             greater than 0.");
     }
 

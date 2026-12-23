@@ -6,7 +6,7 @@ use log::{debug, error};
 use crate::metrics::Metrics;
 use crate::wireless::bluetooth::bluetooth_device_advertisement::BluetoothDeviceAdvertisement;
 use crate::configuration::Configuration;
-use crate::wired::packets::{Dhcpv4Packet, Dhcpv6Packet, NtpPacket, RtspStream, SocksTunnel, SshSession, IcmpPacket, Ipv6TransitionObservation, NdpPacket, VpnTunnel};
+use crate::wired::packets::{Dhcpv4Packet, Dhcpv6Packet, NtpPacket, RemoteAccessObservation, RtspStream, SocksTunnel, IcmpPacket, Ipv6TransitionObservation, NdpPacket, VpnTunnel};
 use crate::messagebus::channel_names::{BluetoothChannelName, Dot11ChannelName, GenericChannelName, WiredChannelName};
 use crate::protocols::detection::taggers::remoteid::messages::UavRemoteIdMessage;
 use crate::protocols::parsers::stun_tagger::StunFlow;
@@ -38,7 +38,7 @@ pub struct Bus {
     pub tcp_pipeline: NzymeChannel<TcpSegment>,
     pub udp_pipeline: NzymeChannel<Datagram>,
     pub dns_pipeline: NzymeChannel<DNSPacket>,
-    pub ssh_pipeline: NzymeChannel<SshSession>,
+    pub remote_access_pipeline: NzymeChannel<RemoteAccessObservation>,
     pub tls_pipeline: NzymeChannel<TlsSession>,
     pub socks_pipeline: NzymeChannel<SocksTunnel>,
     pub dhcpv4_pipeline: NzymeChannel<Dhcpv4Packet>,
@@ -121,8 +121,8 @@ impl Bus<> {
             bounded(configuration.protocols.dns.pipeline_size as usize);
         let (socks_pipeline_sender, socks_pipeline_receiver) =
             bounded(configuration.protocols.socks.pipeline_size as usize);
-        let (ssh_pipeline_sender, ssh_pipeline_receiver) =
-            bounded(configuration.protocols.ssh.pipeline_size as usize);
+        let (remote_access_pipeline_sender, remote_access_pipeline_receiver) =
+            bounded(configuration.protocols.remote_access.pipeline_size as usize);
         let (tls_pipeline_sender, tls_pipeline_receiver) =
             bounded(configuration.protocols.tls.pipeline_size as usize);
         let (dhcpv4_pipeline_sender, dhcpv4_pipeline_receiver) =
@@ -235,13 +235,13 @@ impl Bus<> {
                 }),
                 receiver: Arc::new(socks_pipeline_receiver),
             },
-            ssh_pipeline: NzymeChannel {
+            remote_access_pipeline: NzymeChannel {
                 sender: Mutex::new(NzymeChannelSender {
                     metrics: metrics.clone(),
-                    sender: ssh_pipeline_sender,
-                    name: WiredChannelName::SshPipeline.to_string()
+                    sender: remote_access_pipeline_sender,
+                    name: WiredChannelName::RemoteAccessPipeline.to_string()
                 }),
-                receiver: Arc::new(ssh_pipeline_receiver),
+                receiver: Arc::new(remote_access_pipeline_receiver),
             },
             tls_pipeline: NzymeChannel {
                 sender: Mutex::new(NzymeChannelSender {

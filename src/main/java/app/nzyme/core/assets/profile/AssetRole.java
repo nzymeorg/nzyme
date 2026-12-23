@@ -10,6 +10,12 @@ public enum AssetRole {
     NTP_SERVER,
     NAME_RESOLUTION_RESPONDER,
     SSH_SERVER,
+    VNC_SERVER,
+    RDP_SERVER,
+    TELNET_SERVER,
+    RLOGIN_SERVER,
+    WINRM_SERVER,
+    IPMI_CONTROLLER,
     TLS_SERVER,
     HTTP_SERVER,
     SOCKS_SERVER,
@@ -29,6 +35,11 @@ public enum AssetRole {
 
         switch (tag) {
             case "SSH": return SSH_SERVER;
+            case "VNC": return VNC_SERVER;
+            case "RDP": return RDP_SERVER;
+            case "Telnet": return TELNET_SERVER;
+            case "Rlogin": return RLOGIN_SERVER;
+            case "WinRM": return WINRM_SERVER;
             case "TLS": return TLS_SERVER;
             case "HTTP": return HTTP_SERVER;
             case "SOCKS": return SOCKS_SERVER;

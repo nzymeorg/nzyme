@@ -5,10 +5,11 @@ use crate::context::context_engine::ContextEngine;
 use crate::context::context_source::ContextSource;
 use crate::to_pipeline;
 use crate::protocols::detection::l7_tagger::L7Tag;
-use crate::protocols::detection::l7_tagger::L7Tag::{Unencrypted, DHCP4, DHCP6, DNS, NTP};
-use crate::protocols::parsers::{dhcpv4_parser, dhcpv6_parser, dns_parser, mdns_service_parser, nbtns_parser, ntp_parser};
+use crate::protocols::detection::l7_tagger::L7Tag::{Unencrypted, DHCP4, DHCP6, DNS, NTP, SNMP};
+use crate::protocols::parsers::{dhcpv4_parser, dhcpv6_parser, dns_parser, mdns_service_parser, nbtns_parser, ntp_parser, snmp_parser};
 use crate::state::tables::name_resolution_table::NameResolutionTable;
 use crate::state::tables::mdns_services_table::MdnsServicesTable;
+use crate::state::tables::snmp_table::{readable_data, sent_by_manager, SnmpTable, SNMP_NOTIFICATION_PORT, SNMP_PORT};
 use crate::state::tables::udp_table::UdpTable;
 use crate::helpers::timer::{record_timer, Timer};
 use crate::messagebus::bus::Bus;
@@ -32,6 +33,7 @@ pub struct UDPProcessor {
     udp_table: Arc<Mutex<UdpTable>>,
     nameres_table: Arc<Mutex<NameResolutionTable>>,
     mdns_services_table: Arc<Mutex<MdnsServicesTable>>,
+    snmp_table: Arc<Mutex<SnmpTable>>,
     context: Arc<ContextEngine>
 }
 
@@ -42,8 +44,9 @@ impl UDPProcessor {
                udp_table: Arc<Mutex<UdpTable>>, 
                nameres_table: Arc<Mutex<NameResolutionTable>>,
                mdns_services_table: Arc<Mutex<MdnsServicesTable>>,
+               snmp_table: Arc<Mutex<SnmpTable>>,
                context: Arc<ContextEngine>) -> Self {
-        Self { bus, metrics, udp_table, nameres_table, mdns_services_table, context }
+        Self { bus, metrics, udp_table, nameres_table, mdns_services_table, snmp_table, context }
     }
 
     pub fn process(&mut self, datagram: Arc<Datagram>) {
@@ -177,6 +180,24 @@ impl UDPProcessor {
                 Arc::new(ntp),
                 size
             );
+        }
+
+        if let Some(snmp) = snmp_parser::parse(&datagram.payload) {
+            tags.push(SNMP);
+            if readable_data(&snmp) {
+                tags.push(Unencrypted);
+            }
+
+            // Agents are servers on their port, managers on the port that notifications go to.
+            let from_manager = sent_by_manager(datagram, &snmp);
+            direction = direction
+                .or(direction_on_port(datagram, &[SNMP_PORT], !from_manager))
+                .or(direction_on_port(datagram, &[SNMP_NOTIFICATION_PORT], from_manager));
+
+            match self.snmp_table.lock() {
+                Ok(table) => table.register(datagram, snmp),
+                Err(e) => error!("Could not acquire SNMP table mutex: {}", e)
+            }
         }
 
         (tags, direction)

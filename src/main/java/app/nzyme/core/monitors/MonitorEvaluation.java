@@ -19,7 +19,12 @@ import app.nzyme.core.ethernet.ndp.NdpFilters;
 import app.nzyme.core.ethernet.portalintegrity.PortalIntegrityReportFilters;
 import app.nzyme.core.ethernet.rtsp.RTSPFilters;
 import app.nzyme.core.ethernet.socks.SOCKSFilters;
+import app.nzyme.core.ethernet.rdp.RDPFilters;
+import app.nzyme.core.ethernet.remote.RemoteAccessFilters;
+import app.nzyme.core.ethernet.remote.RemoteAccessProtocol;
 import app.nzyme.core.ethernet.ssh.SSHFilters;
+import app.nzyme.core.ethernet.snmp.SNMPFilters;
+import app.nzyme.core.ethernet.vnc.VNCFilters;
 import app.nzyme.core.ethernet.time.ntp.NTPFilters;
 import app.nzyme.core.ethernet.tls.TLSCertificateFilters;
 import app.nzyme.core.ethernet.tls.TLSSessionFilters;
@@ -68,6 +73,11 @@ public class MonitorEvaluation {
             case ETHERNET_ARP_PACKET -> new ARPFilters();
             case ETHERNET_NDP_MESSAGE -> new NdpFilters();
             case ETHERNET_SSH_SESSION -> new SSHFilters();
+            case ETHERNET_VNC_SESSION -> new VNCFilters();
+            case ETHERNET_SNMP_PAIR -> new SNMPFilters();
+            case ETHERNET_RDP_SESSION -> new RDPFilters();
+            case ETHERNET_TELNET_SESSION, ETHERNET_RLOGIN_SESSION, ETHERNET_WINRM_SESSION,
+                 ETHERNET_IPMI_SESSION -> new RemoteAccessFilters(RemoteAccessProtocol.ofMonitorType(type).orElseThrow());
             case ETHERNET_SOCKS_TUNNEL -> new SOCKSFilters();
             case ETHERNET_VPN_TUNNEL -> new VPNFilters();
             case ETHERNET_IPV6_TRANSITION_TUNNEL -> new Ipv6TransitionFilters();
@@ -122,6 +132,16 @@ public class MonitorEvaluation {
                     .countAllMessages(lookback, filters, taps);
             case ETHERNET_SSH_SESSION -> nzyme.getEthernet().ssh()
                     .countAllSessions(lookback, filters, taps);
+            case ETHERNET_VNC_SESSION -> nzyme.getEthernet().vnc().sessions()
+                    .count(lookback, filters, taps);
+            case ETHERNET_SNMP_PAIR -> nzyme.getEthernet().snmp()
+                    .count(lookback, filters, taps);
+            case ETHERNET_RDP_SESSION -> nzyme.getEthernet().rdp().sessions()
+                    .count(lookback, filters, taps);
+            case ETHERNET_TELNET_SESSION, ETHERNET_RLOGIN_SESSION, ETHERNET_WINRM_SESSION,
+                 ETHERNET_IPMI_SESSION -> nzyme.getEthernet().remoteAccess()
+                    .sessions(RemoteAccessProtocol.ofMonitorType(type).orElseThrow())
+                    .count(lookback, filters, taps);
             case ETHERNET_SOCKS_TUNNEL -> nzyme.getEthernet().socks()
                     .countAllTunnels(lookback, filters, taps);
             case ETHERNET_VPN_TUNNEL -> nzyme.getEthernet().vpn()

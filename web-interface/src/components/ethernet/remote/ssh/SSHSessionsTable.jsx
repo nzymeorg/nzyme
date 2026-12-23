@@ -1,4 +1,6 @@
 import React, {useContext, useEffect, useState} from "react";
+import RemoteTooMuchData from "../shared/RemoteTooMuchData";
+import {TOO_MUCH_DATA} from "../../../../services/ethernet/RemoteSessionService";
 import {TapContext} from "../../../../App";
 import SSHService from "../../../../services/ethernet/SSHService";
 import GenericWidgetLoadingSpinner from "../../../widgets/GenericWidgetLoadingSpinner";
@@ -45,6 +47,10 @@ export default function SSHSessionsTable(props) {
 
   if (!data) {
     return <GenericWidgetLoadingSpinner height={150} />
+  }
+
+  if (data === TOO_MUCH_DATA) {
+    return <RemoteTooMuchData />
   }
 
   if (data.sessions.length === 0) {

@@ -7,7 +7,7 @@ use crate::helpers::timer::{record_timer, Timer};
 use crate::link::report_queue::ReportQueue;
 use crate::link::reports::ssh_sessions_report;
 use crate::metrics::Metrics;
-use crate::state::tables::table_helpers::clear_mutex_hashmap;
+use crate::state::tables::table_helpers::take_mutex_hashmap;
 
 pub struct SshTable {
     reports: Arc<ReportQueue>,
@@ -25,8 +25,8 @@ impl SshTable {
         }
     }
 
-    pub fn register_session(&self, session_ref: Arc<SshSession>) {
-        let session = (*session_ref).clone(); // Escape Arc.
+    pub fn register_session(&self, session: &SshSession) {
+        let session = session.clone();
 
         match self.sessions.lock() {
             Ok(mut sessions) => {
@@ -41,34 +41,23 @@ impl SshTable {
     }
 
     pub fn process_report(&self) {
-        match self.sessions.lock() {
-            Ok(sessions) => {
-                // Generate JSON.
-                let mut timer = Timer::new();
-                let report = match serde_json::to_string(&ssh_sessions_report::generate(&sessions)) {
-                    Ok(report) => report,
-                    Err(e) => {
-                        error!("Could not serialize SSH sessions report: {}", e);
-                        return;
-                    }
-                };
-                timer.stop();
-                record_timer(
-                    timer.elapsed_microseconds(),
-                    "tables.ssh.timer.report_generation",
-                    &self.metrics
-                );
-
-                // Send report.
-                self.reports.submit("ssh/sessions", report);
-            },
-            Err(e) => {
-                error!("Could not acquire SSH sessions table mutex for report generation: {}", e);
-            }
+        let sessions = take_mutex_hashmap(&self.sessions);
+        if sessions.is_empty() {
+            return;
         }
 
-        // Clean up.
-        clear_mutex_hashmap(&self.sessions);
+        let mut timer = Timer::new();
+        let report = match serde_json::to_string(&ssh_sessions_report::generate(&sessions)) {
+            Ok(report) => report,
+            Err(e) => {
+                error!("Could not serialize SSH sessions report: {}", e);
+                return;
+            }
+        };
+        timer.stop();
+        record_timer(timer.elapsed_microseconds(), "tables.ssh.timer.report_generation", &self.metrics);
+
+        self.reports.submit("ssh/sessions", report);
     }
 
     pub fn calculate_metrics(&self) {

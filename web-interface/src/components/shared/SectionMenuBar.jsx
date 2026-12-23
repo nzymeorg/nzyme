@@ -19,13 +19,14 @@ export default function SectionMenuBar({items, activeRoute}) {
 
           if (item.children) {
             const children = item.children.filter(visible);
-            const active = children.some((child) => child.href === activeRoute);
+            const activeChild = children.find((child) => child.href === activeRoute);
+            const active = activeChild !== undefined;
 
             return (
                 <li key={i} className="nav-item dropdown">
                   <a className={"nav-link dropdown-toggle " + (active ? "active" : "")} href="#" role="button"
                      data-bs-toggle="dropdown" aria-expanded="false" onClick={(e) => e.preventDefault()}>
-                    {item.name}
+                    {active ? item.name + ": " + activeChild.name : item.name}
                   </a>
                   <ul className="dropdown-menu">
                     {children.map((child, j) => (

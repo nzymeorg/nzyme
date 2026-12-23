@@ -9,6 +9,17 @@ pub fn clear_mutex_hashmap<X, T>(table: &Mutex<HashMap<X, T>>) {
     };
 }
 
+// Empties the table in the same lock that reads it, so that nothing registered while a report is written is lost.
+pub fn take_mutex_hashmap<X, T>(table: &Mutex<HashMap<X, T>>) -> HashMap<X, T> {
+    match table.lock() {
+        Ok(mut table) => std::mem::take(&mut *table),
+        Err(e) => {
+            error!("Could not acquire mutex to take HashMap: {}", e);
+            HashMap::new()
+        }
+    }
+}
+
 pub fn clear_mutex_vector<T>(vec: &Mutex<Vec<T>>) {
     match vec.lock() {
         Ok(mut vec) => vec.clear(),

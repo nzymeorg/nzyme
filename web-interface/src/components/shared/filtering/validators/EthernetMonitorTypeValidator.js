@@ -1,4 +1,5 @@
 import {monitorTypeToName} from "../../../monitors/shared/MonitorType";
+import {REMOTE_ACCESS_MONITOR_TYPES} from "../../../ethernet/remote/protocols/RemoteAccessMonitorTypes";
 
 export const ALLOWED_ETHERNET_MONITOR_TYPE_VALUES = [
   "ETHERNET_ASSET",
@@ -8,6 +9,10 @@ export const ALLOWED_ETHERNET_MONITOR_TYPE_VALUES = [
   "ETHERNET_ARP_PACKET",
   "ETHERNET_NDP_MESSAGE",
   "ETHERNET_SSH_SESSION",
+  "ETHERNET_VNC_SESSION",
+  "ETHERNET_RDP_SESSION",
+  "ETHERNET_SNMP_PAIR",
+  ...Object.keys(REMOTE_ACCESS_MONITOR_TYPES),
   "ETHERNET_SOCKS_TUNNEL",
   "ETHERNET_VPN_TUNNEL",
   "ETHERNET_IPV6_TRANSITION_TUNNEL",

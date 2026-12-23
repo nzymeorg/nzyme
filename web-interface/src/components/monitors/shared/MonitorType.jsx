@@ -1,8 +1,14 @@
+import {REMOTE_ACCESS_MONITOR_TYPES} from "../../ethernet/remote/protocols/RemoteAccessMonitorTypes";
+
 export default function MonitorType({type}) {
   return monitorTypeToName(type);
 }
 
 export function monitorTypeToName(type) {
+  if (REMOTE_ACCESS_MONITOR_TYPES[type]) {
+    return "Ethernet " + REMOTE_ACCESS_MONITOR_TYPES[type].title + " Session";
+  }
+
   switch (type) {
     case "DOT11_BSSID":
       return "802.11/WiFi BSSID"
@@ -30,6 +36,12 @@ export function monitorTypeToName(type) {
       return "Ethernet NDP Message"
     case "ETHERNET_SSH_SESSION":
       return "Ethernet SSH Session"
+    case "ETHERNET_VNC_SESSION":
+      return "Ethernet VNC Session"
+    case "ETHERNET_RDP_SESSION":
+      return "Ethernet RDP Session"
+    case "ETHERNET_SNMP_PAIR":
+      return "Ethernet SNMP Manager and Agent"
     case "ETHERNET_SOCKS_TUNNEL":
       return "Ethernet SOCKS Tunnel"
     case "ETHERNET_VPN_TUNNEL":

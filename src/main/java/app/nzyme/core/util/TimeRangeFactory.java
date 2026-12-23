@@ -8,6 +8,10 @@ import org.joda.time.LocalTime;
 public class TimeRangeFactory {
 
     public static TimeRange fromRestQuery(TimeRangeParameter tr) {
+        if (tr == null || tr.type() == null) {
+            throw new IllegalArgumentException("No time range provided.");
+        }
+
         DateTime now = DateTime.now();
 
         switch (tr.type()) {

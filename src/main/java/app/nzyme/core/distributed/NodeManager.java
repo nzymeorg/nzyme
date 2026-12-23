@@ -454,6 +454,14 @@ public class NodeManager {
                     metrics.getTimers().get(MetricNames.DNS_TOTAL_REPORT_PROCESSING_TIMER));
             writeTimer(MetricExternalName.REPORT_PROCESSING_SSH_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.SSH_TOTAL_REPORT_PROCESSING_TIMER));
+            writeTimer(MetricExternalName.REPORT_PROCESSING_VNC_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.VNC_TOTAL_REPORT_PROCESSING_TIMER));
+            writeTimer(MetricExternalName.REPORT_PROCESSING_SNMP_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.SNMP_TOTAL_REPORT_PROCESSING_TIMER));
+            writeTimer(MetricExternalName.REPORT_PROCESSING_RDP_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.RDP_TOTAL_REPORT_PROCESSING_TIMER));
+            writeTimer(MetricExternalName.REPORT_PROCESSING_REMOTE_ACCESS_TIMER.database_label,
+                    metrics.getTimers().get(MetricNames.REMOTE_ACCESS_TOTAL_REPORT_PROCESSING_TIMER));
             writeTimer(MetricExternalName.REPORT_PROCESSING_MDNS_TIMER.database_label,
                     metrics.getTimers().get(MetricNames.MDNS_TOTAL_REPORT_PROCESSING_TIMER));
             writeTimer(MetricExternalName.REPORT_PROCESSING_SOCKS_TIMER.database_label,

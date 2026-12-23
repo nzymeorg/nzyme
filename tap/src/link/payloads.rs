@@ -99,7 +99,7 @@ pub struct ConfigurationReportProtocols {
     pub udp: ConfigurationReportProtocolsUdp,
     pub dns: ConfigurationReportProtocolsDns,
     pub arp: ConfigurationReportProtocolsArp,
-    pub ssh: ConfigurationReportProtocolsSsh,
+    pub remote_access: ConfigurationReportProtocolsRemoteAccess,
     pub socks: ConfigurationReportProtocolsSocks,
     pub dhcpv4: ConfigurationReportProtocolsDhcpv4,
     pub uav_remote_id: ConfigurationReportProtocolsUavRemoteId,
@@ -136,7 +136,7 @@ pub struct ConfigurationReportProtocolsArp {
 }
 
 #[derive(Serialize)]
-pub struct ConfigurationReportProtocolsSsh {
+pub struct ConfigurationReportProtocolsRemoteAccess {
     pub pipeline_size: i32
 }
 
@@ -208,8 +208,8 @@ impl TryFrom<Configuration> for ConfigurationReport {
                 arp: ConfigurationReportProtocolsArp {
                     pipeline_size: c.protocols.arp.pipeline_size
                 },
-                ssh: ConfigurationReportProtocolsSsh {
-                    pipeline_size: c.protocols.ssh.pipeline_size
+                remote_access: ConfigurationReportProtocolsRemoteAccess {
+                    pipeline_size: c.protocols.remote_access.pipeline_size
                 },
                 socks: ConfigurationReportProtocolsSocks {
                     pipeline_size: c.protocols.socks.pipeline_size

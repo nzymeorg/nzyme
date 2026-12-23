@@ -1,4 +1,6 @@
 import React, {useContext, useEffect, useState} from "react";
+import RemoteTooMuchData from "../shared/RemoteTooMuchData";
+import {TOO_MUCH_DATA} from "../../../../services/ethernet/RemoteSessionService";
 import {disableTapSelector, enableTapSelector} from "../../../misc/TapSelector";
 import {TapContext} from "../../../../App";
 import GenericWidgetLoadingSpinner from "../../../widgets/GenericWidgetLoadingSpinner";
@@ -30,6 +32,10 @@ export default function SSHActiveSessionsHistogram({timeRange, setTimeRange, fil
 
   if (histogram === null) {
     return <GenericWidgetLoadingSpinner height={200} />
+  }
+
+  if (histogram === TOO_MUCH_DATA) {
+    return <RemoteTooMuchData />
   }
 
   function formatData (data) {

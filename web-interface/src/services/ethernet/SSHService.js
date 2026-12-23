@@ -1,4 +1,5 @@
 import RESTClient from '../../util/RESTClient'
+import {orTooMuchData} from "./RemoteSessionService";
 
 export default class SSHService {
 
@@ -6,7 +7,7 @@ export default class SSHService {
     const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
 
     RESTClient.get("/ethernet/ssh/sessions", { organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, order_column: orderColumn, order_direction: orderDirection, taps: tapsList, limit: limit, offset: offset },
-        (response) => setSessions(response.data)
+        (response) => setSessions(response.data), orTooMuchData(setSessions)
     )
   }
 
@@ -25,7 +26,7 @@ export default class SSHService {
         filters: filters,
         time_range: timeRange,
         taps: tapsList,
-      }, (response) => setHistogram(response.data)
+      }, (response) => setHistogram(response.data), orTooMuchData(setHistogram)
     )
   }
 
@@ -42,7 +43,7 @@ export default class SSHService {
         order_direction: orderDirection,
         limit: limit,
         offset: offset
-      }, (response) => setHistogram(response.data)
+      }, (response) => setHistogram(response.data), orTooMuchData(setHistogram)
     )
   }
 
@@ -59,7 +60,7 @@ export default class SSHService {
         order_direction: orderDirection,
         limit: limit,
         offset: offset
-      }, (response) => setHistogram(response.data)
+      }, (response) => setHistogram(response.data), orTooMuchData(setHistogram)
     )
   }
 
@@ -76,7 +77,7 @@ export default class SSHService {
         order_direction: orderDirection,
         limit: limit,
         offset: offset
-      }, (response) => setHistogram(response.data)
+      }, (response) => setHistogram(response.data), orTooMuchData(setHistogram)
     )
   }
 
@@ -93,7 +94,7 @@ export default class SSHService {
         order_direction: orderDirection,
         limit: limit,
         offset: offset
-      }, (response) => setHistogram(response.data)
+      }, (response) => setHistogram(response.data), orTooMuchData(setHistogram)
     )
   }
 

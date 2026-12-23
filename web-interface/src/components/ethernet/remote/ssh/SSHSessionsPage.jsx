@@ -13,8 +13,6 @@ import SectionMenuBar from "../../../shared/SectionMenuBar";
 import usePageTitle from "../../../../util/UsePageTitle";
 import {useUrlTimeRange} from "../../../shared/timerange/TimeRangeSelector";
 import SSHActiveSessionsHistogram from "./SSHActiveSessionsHistogram";
-import RTSPTopServersHistogram from "../../streams/rtsp/RTSPTopServersHistogram";
-import RTSPTopClientsHistogram from "../../streams/rtsp/RTSPTopClientsHistogram";
 import SSHTopClientsHistogram from "./SSHTopClientsHistogram";
 import SSHTopServersHistogram from "./SSHTopServersHistogram";
 import SSHTopClientTypesHistogram from "./SSHTopClientTypesHistogram";

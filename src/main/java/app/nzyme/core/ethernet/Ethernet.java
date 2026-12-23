@@ -17,7 +17,11 @@ import app.nzyme.core.ethernet.rtsp.RTSP;
 import app.nzyme.core.ethernet.socks.SOCKS;
 import app.nzyme.core.ethernet.vpn.VPN;
 import app.nzyme.core.ethernet.ipv6transition.Ipv6Transition;
+import app.nzyme.core.ethernet.rdp.RDP;
+import app.nzyme.core.ethernet.remote.RemoteAccess;
 import app.nzyme.core.ethernet.ssh.SSH;
+import app.nzyme.core.ethernet.snmp.SNMP;
+import app.nzyme.core.ethernet.vnc.VNC;
 import app.nzyme.core.ethernet.tls.TLS;
 import app.nzyme.core.ethernet.l4.tcp.TCP;
 import app.nzyme.core.ethernet.time.ntp.NTP;
@@ -37,6 +41,10 @@ public class Ethernet {
     private final DNS dns;
     private final DnsTunnels dnsTunnels;
     private final SSH ssh;
+    private final VNC vnc;
+    private final SNMP snmp;
+    private final RDP rdp;
+    private final RemoteAccess remoteAccess;
     private final TLS tls;
     private final SOCKS socks;
     private final VPN vpn;
@@ -66,6 +74,10 @@ public class Ethernet {
         this.dns = new DNS(this);
         this.dnsTunnels = new DnsTunnels(nzyme);
         this.ssh = new SSH(this);
+        this.vnc = new VNC(this);
+        this.snmp = new SNMP(this);
+        this.rdp = new RDP(this);
+        this.remoteAccess = new RemoteAccess(nzyme);
         this.tls = new TLS(this);
         this.socks = new SOCKS(this);
         this.vpn = new VPN(this);
@@ -115,6 +127,22 @@ public class Ethernet {
 
     public SSH ssh() {
         return ssh;
+    }
+
+    public VNC vnc() {
+        return vnc;
+    }
+
+    public SNMP snmp() {
+        return snmp;
+    }
+
+    public RDP rdp() {
+        return rdp;
+    }
+
+    public RemoteAccess remoteAccess() {
+        return remoteAccess;
     }
 
     public TLS tls() {

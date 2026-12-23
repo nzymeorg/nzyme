@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::MutexGuard;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use crate::wired::packets::SshSession;
@@ -34,7 +33,7 @@ pub struct SshVersionReport {
     pub comments: Option<String>
 }
 
-pub fn generate(s: &MutexGuard<HashMap<L4Key, SshSession>>) -> SshSessionsReport {
+pub fn generate(s: &HashMap<L4Key, SshSession>) -> SshSessionsReport {
     let mut sessions: Vec<SshSessionReport> = Vec::new();
 
     for session in s.values() {

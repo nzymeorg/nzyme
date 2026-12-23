@@ -1,5 +1,8 @@
 package app.nzyme.core.search.sources;
 
+import app.nzyme.core.ethernet.remote.RemoteAccess;
+import app.nzyme.core.ethernet.remote.RemoteAccessField;
+import app.nzyme.core.ethernet.remote.RemoteAccessProtocol;
 import app.nzyme.core.rest.responses.briefing.BriefingLinkResponse;
 import app.nzyme.core.rest.responses.search.SearchHitResponse;
 import app.nzyme.core.search.SearchConditions;
@@ -15,8 +18,10 @@ import jakarta.annotation.Nullable;
 import org.jdbi.v3.core.Handle;
 import org.joda.time.DateTime;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /*
  * Network data the taps recorded on the Ethernet side. All of it is read by tap, like the pages of it do.
@@ -29,7 +34,7 @@ public class TrafficSearch {
 
     public static List<SearchSource> sources() {
         return List.of(new Sessions(), new DnsNames(), new TlsServers(), new Certificates(), new Dhcp(), new Arp(),
-                new Ndp(), new Ssh(), new Vpn(), new Ipv6TransitionTunnels(), new Socks(), new Ntp(), new Rtsp(), new WebRtc(), new Stun(),
+                new Ndp(), new Ssh(), new Vnc(), new Rdp(), new RemoteAccessSessions(), new Snmp(), new Vpn(), new Ipv6TransitionTunnels(), new Socks(), new Ntp(), new Rtsp(), new WebRtc(), new Stun(),
                 new PortalIntegrity());
     }
 
@@ -682,6 +687,273 @@ public class TrafficSearch {
                         term.isIdentifier() ? SCORE_EXACT : SCORE_CONTAINS,
                         link("SSH_SESSIONS", "client_address", text(row, "client"),
                                 "server_address", text(row, "server"))
+                ));
+            }
+
+            return Result.of(hits, request, window, null);
+        }
+
+    }
+
+    private static class Vnc extends TrafficSource {
+
+        @Override
+        public String id() {
+            return "vnc";
+        }
+
+        @Override
+        public String title() {
+            return "VNC";
+        }
+
+        @Override
+        protected boolean accepts(SearchTerm term) {
+            return addressed(term) || term.isRecordedText();
+        }
+
+        @Override
+        public Result search(Handle handle, Request request) {
+            SearchTerm term = request.term();
+            SearchWindow window = window(request);
+
+            SearchConditions conditions = new SearchConditions(term)
+                    .address("tcp.source_address", "tcp.destination_address")
+                    .mac("tcp.source_mac", "tcp.destination_mac");
+            if (term.isRecordedText() && !term.is(SearchTerm.Kind.MAC_PREFIX)) {
+                conditions.contains("x.desktop_name");
+            }
+
+            String sql = "SELECT host(tcp.source_address) AS client, host(tcp.destination_address) AS server, "
+                    + "tcp.destination_port, max(x.desktop_name) AS desktop_name, max(x.security_type) AS security_type, "
+                    + "max(x.most_recent_segment_time) AS last_seen FROM vnc_sessions x "
+                    + TCP_OF + "tcp_session_key AND tcp.l4_type = 'TCP' "
+                    + "WHERE x.tap_uuid IN (<taps>) AND x.most_recent_segment_time >= :w_from "
+                    + "AND x.most_recent_segment_time <= :w_to AND " + conditions.sql() + " "
+                    + "GROUP BY tcp.source_address, tcp.destination_address, tcp.destination_port "
+                    + "ORDER BY last_seen DESC, tcp.source_address, tcp.destination_address, tcp.destination_port "
+                    + "LIMIT :limit OFFSET :offset";
+
+            List<SearchHitResponse> hits = Lists.newArrayList();
+            for (Map<String, Object> row : rows(handle, sql, conditions, request, window)) {
+                hits.add(hit(
+                        "VNC_CONNECTION",
+                        text(row, "client") + " to " + endpoint(text(row, "server"), row.get("destination_port")),
+                        "VNC sessions",
+                        facts(term)
+                                .add("Desktop", row.get("desktop_name"))
+                                .add("Security", row.get("security_type"))
+                                .build(),
+                        time(row, "last_seen"),
+                        term.isIdentifier() ? SCORE_EXACT : SCORE_CONTAINS,
+                        link("VNC_SESSIONS", "client_address", text(row, "client"),
+                                "server_address", text(row, "server"))
+                ));
+            }
+
+            return Result.of(hits, request, window, null);
+        }
+
+    }
+
+    private static class Rdp extends TrafficSource {
+
+        @Override
+        public String id() {
+            return "rdp";
+        }
+
+        @Override
+        public String title() {
+            return "RDP";
+        }
+
+        @Override
+        protected boolean accepts(SearchTerm term) {
+            return addressed(term) || term.isRecordedText();
+        }
+
+        @Override
+        public Result search(Handle handle, Request request) {
+            SearchTerm term = request.term();
+            SearchWindow window = window(request);
+
+            SearchConditions conditions = new SearchConditions(term)
+                    .address("tcp.source_address", "tcp.destination_address")
+                    .mac("tcp.source_mac", "tcp.destination_mac");
+            if (term.isRecordedText() && !term.is(SearchTerm.Kind.MAC_PREFIX)) {
+                conditions.contains("x.cookie", "x.client_name");
+            }
+
+            String sql = "SELECT host(tcp.source_address) AS client, host(tcp.destination_address) AS server, "
+                    + "tcp.destination_port, max(x.cookie) AS cookie, max(x.client_name) AS client_name, max(x.security_protocol) AS security_protocol, "
+                    + "max(x.most_recent_segment_time) AS last_seen FROM rdp_sessions x "
+                    + TCP_OF + "tcp_session_key AND tcp.l4_type = 'TCP' "
+                    + "WHERE x.tap_uuid IN (<taps>) AND x.most_recent_segment_time >= :w_from "
+                    + "AND x.most_recent_segment_time <= :w_to AND " + conditions.sql() + " "
+                    + "GROUP BY tcp.source_address, tcp.destination_address, tcp.destination_port "
+                    + "ORDER BY last_seen DESC, tcp.source_address, tcp.destination_address, tcp.destination_port "
+                    + "LIMIT :limit OFFSET :offset";
+
+            List<SearchHitResponse> hits = Lists.newArrayList();
+            for (Map<String, Object> row : rows(handle, sql, conditions, request, window)) {
+                hits.add(hit(
+                        "RDP_CONNECTION",
+                        text(row, "client") + " to " + endpoint(text(row, "server"), row.get("destination_port")),
+                        "RDP sessions",
+                        facts(term)
+                                .add("Cookie", row.get("cookie"))
+                                .add("Client", row.get("client_name"))
+                                .add("Security", row.get("security_protocol"))
+                                .build(),
+                        time(row, "last_seen"),
+                        term.isIdentifier() ? SCORE_EXACT : SCORE_CONTAINS,
+                        link("RDP_SESSIONS", "client_address", text(row, "client"),
+                                "server_address", text(row, "server"))
+                ));
+            }
+
+            return Result.of(hits, request, window, null);
+        }
+
+    }
+
+    private static class Snmp extends TrafficSource {
+
+        @Override
+        public String id() {
+            return "snmp";
+        }
+
+        @Override
+        public String title() {
+            return "SNMP";
+        }
+
+        @Override
+        protected boolean accepts(SearchTerm term) {
+            return addressed(term) || term.isRecordedText();
+        }
+
+        @Override
+        public Result search(Handle handle, Request request) {
+            SearchTerm term = request.term();
+            SearchWindow window = window(request);
+
+            SearchConditions conditions = new SearchConditions(term)
+                    .address("x.manager_address", "x.agent_address")
+                    .mac("x.manager_mac", "x.agent_mac");
+            if (term.isRecordedText() && !term.is(SearchTerm.Kind.MAC_PREFIX)) {
+                conditions.contains("x.system_name", "x.user_name", "x.community");
+            }
+
+            String sql = "SELECT host(x.manager_address) AS manager, host(x.agent_address) AS agent, "
+                    + "string_agg(DISTINCT x.version, ', ' ORDER BY x.version) AS versions, "
+                    + "max(x.system_name) AS system_name, max(x.last_seen) AS last_seen FROM snmp_pairs x "
+                    + "WHERE x.tap_uuid IN (<taps>) AND x.bucket >= date_trunc('minute', :w_from::timestamptz) "
+                    + "AND x.bucket <= :w_to AND " + conditions.sql() + " "
+                    + "GROUP BY x.manager_address, x.agent_address "
+                    + "ORDER BY last_seen DESC, x.manager_address, x.agent_address "
+                    + "LIMIT :limit OFFSET :offset";
+
+            List<SearchHitResponse> hits = Lists.newArrayList();
+            for (Map<String, Object> row : rows(handle, sql, conditions, request, window)) {
+                hits.add(hit(
+                        "SNMP_PAIR",
+                        text(row, "manager") + " to " + text(row, "agent"),
+                        "SNMP manager and agent",
+                        facts(term)
+                                .add("Version", row.get("versions"))
+                                .add("System Name", row.get("system_name"))
+                                .build(),
+                        time(row, "last_seen"),
+                        term.isIdentifier() ? SCORE_EXACT : SCORE_CONTAINS,
+                        link("SNMP_PAIRS", "manager_address", text(row, "manager"),
+                                "agent_address", text(row, "agent"))
+                ));
+            }
+
+            return Result.of(hits, request, window, null);
+        }
+
+    }
+
+    // One source for all protocols of the table, so that a search scans it once.
+    private static class RemoteAccessSessions extends TrafficSource {
+
+        private static final List<String> SEARCHED = Arrays.stream(RemoteAccessProtocol.values())
+                .flatMap(protocol -> protocol.fields().stream())
+                .filter(RemoteAccessField::searchable)
+                .map(RemoteAccessField::name)
+                .distinct()
+                .toList();
+
+        @Override
+        public String id() {
+            return "remote_access";
+        }
+
+        @Override
+        public String title() {
+            return "Remote Access";
+        }
+
+        @Override
+        protected boolean accepts(SearchTerm term) {
+            return addressed(term) || term.isRecordedText();
+        }
+
+        @Override
+        public Result search(Handle handle, Request request) {
+            SearchTerm term = request.term();
+            SearchWindow window = window(request);
+
+            SearchConditions conditions = new SearchConditions(term)
+                    .address("tcp.source_address", "tcp.destination_address")
+                    .mac("tcp.source_mac", "tcp.destination_mac");
+            if (term.isRecordedText() && !term.is(SearchTerm.Kind.MAC_PREFIX)) {
+                conditions.contains(SEARCHED.stream().map(name -> "(x.attributes->>'" + name + "')")
+                        .toArray(String[]::new));
+            }
+
+            StringBuilder values = new StringBuilder();
+            for (String name : SEARCHED) {
+                values.append("max(x.attributes->>'").append(name).append("') AS ").append(name).append(", ");
+            }
+
+            String sql = "SELECT x.protocol, host(tcp.source_address) AS client, "
+                    + "host(tcp.destination_address) AS server, tcp.destination_port, " + values
+                    + "max(x.most_recent_segment_time) AS last_seen FROM " + RemoteAccess.TABLE + " x "
+                    + TCP_OF + "session_key AND tcp.l4_type = x.l4_type "
+                    + "WHERE x.tap_uuid IN (<taps>) AND x.most_recent_segment_time >= :w_from "
+                    + "AND x.most_recent_segment_time <= :w_to AND " + conditions.sql() + " "
+                    + "GROUP BY x.protocol, tcp.source_address, tcp.destination_address, tcp.destination_port "
+                    + "ORDER BY last_seen DESC, x.protocol, tcp.source_address, tcp.destination_address, "
+                    + "tcp.destination_port LIMIT :limit OFFSET :offset";
+
+            List<SearchHitResponse> hits = Lists.newArrayList();
+            for (Map<String, Object> row : rows(handle, sql, conditions, request, window)) {
+                Optional<RemoteAccessProtocol> protocol = RemoteAccessProtocol.ofId(text(row, "protocol"));
+                if (protocol.isEmpty()) {
+                    continue;
+                }
+
+                Facts facts = facts(term);
+                for (RemoteAccessField field : protocol.get().fields()) {
+                    if (field.searchable()) {
+                        facts.add(field.title(), row.get(field.name()));
+                    }
+                }
+
+                hits.add(hit(
+                        "REMOTE_ACCESS_CONNECTION",
+                        text(row, "client") + " to " + endpoint(text(row, "server"), row.get("destination_port")),
+                        protocol.get().title() + " sessions",
+                        facts.build(),
+                        time(row, "last_seen"),
+                        term.isIdentifier() ? SCORE_EXACT : SCORE_CONTAINS,
+                        link("REMOTE_ACCESS_SESSIONS", "protocol", protocol.get().id(), "client_address",
+                                text(row, "client"), "server_address", text(row, "server"))
                 ));
             }
 

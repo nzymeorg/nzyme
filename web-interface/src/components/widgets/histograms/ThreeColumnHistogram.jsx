@@ -11,7 +11,9 @@ import HistogramValue from "./HistogramValue";
 import Store from "../../../util/Store";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import ColumnSorting from "../../shared/ColumnSorting";
-import {escapePlotlyText} from "../../../util/Tools";
+import {escapePlotlyText, truncate} from "../../../util/Tools";
+
+const HOVER_LINE_LENGTH = 80;
 
 function ThreeColumnHistogram(props) {
 
@@ -25,6 +27,7 @@ function ThreeColumnHistogram(props) {
   const chartColumnValueField = props.customChartColumnValueField;
   const chartAxisTitle = props.chartAxisTitle;
   const chartAutoMarginLeft = props.chartAutoMarginLeft;
+  const columnOneMaxLength = props.columnOneMaxLength;
 
   const columnFilterElements = props.columnFilterElements ? props.columnFilterElements : [];
 
@@ -52,16 +55,36 @@ function ThreeColumnHistogram(props) {
   const formatBarChartData = function() {
     const x = [];
     const y = [];
+    const hovertext = [];
+    const labels = {};
 
-    data.values.toReversed().forEach((d) => {
-      y.push(escapePlotlyText(d.key_summary));
+    data.values.forEach((d) => {
       x.push(chartColumnValueField ? d[chartColumnValue].value[chartColumnValueField] : d[chartColumnValue].value);
+
+      if (!columnOneMaxLength || typeof d.key_summary !== "string") {
+        y.push(escapePlotlyText(d.key_summary));
+        hovertext.push(escapePlotlyText(d.key_summary));
+        return;
+      }
+
+      // Plotly draws equal labels as one bar.
+      let label = truncate(d.key_summary, columnOneMaxLength, false) || "";
+      labels[label] = (labels[label] || 0) + 1;
+      if (labels[label] > 1) {
+        label += " (" + labels[label] + ")";
+      }
+
+      y.push(escapePlotlyText(label));
+      hovertext.push((d.key_summary.match(new RegExp(".{1," + HOVER_LINE_LENGTH + "}", "g")) || [])
+          .map(escapePlotlyText).join("<br>"));
     });
 
     return [
       {
-        x: x,
-        y: y,
+        x: x.reverse(),
+        y: y.reverse(),
+        hovertext: columnOneMaxLength ? hovertext.reverse() : undefined,
+        hovertemplate: columnOneMaxLength ? "%{x}<br>%{hovertext}<extra></extra>" : undefined,
         type: 'bar',
         marker: { color: Store.get('dark_mode') ? '#e6e6e6' : '#1d30d7' },
         orientation: "h"
@@ -196,7 +219,8 @@ function ThreeColumnHistogram(props) {
                     <td>
                       <HistogramValue value={d.column_one}
                                       filterElement={withPivot(filterElement(columnFilterElements[0], d.column_one), 0, d)}
-                                      highlightValue={highlightValue} />
+                                      highlightValue={highlightValue}
+                                      maxLength={columnOneMaxLength} />
                     </td>
                     <td>
                       <HistogramValue value={d.column_two}

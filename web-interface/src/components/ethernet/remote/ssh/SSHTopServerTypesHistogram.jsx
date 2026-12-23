@@ -1,4 +1,6 @@
 import React, {useContext, useEffect, useState} from "react";
+import RemoteTooMuchData from "../shared/RemoteTooMuchData";
+import {TOO_MUCH_DATA} from "../../../../services/ethernet/RemoteSessionService";
 import {DEFAULT_LIMIT} from "../../../widgets/LimitSelector";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import {TapContext} from "../../../../App";
@@ -34,6 +36,10 @@ export default function SSHTopServerTypesHistogram({timeRange, filters, setFilte
     return <LoadingSpinner />
   }
 
+  if (histogram === TOO_MUCH_DATA) {
+    return <RemoteTooMuchData />
+  }
+
   if (histogram.total === 0) {
     return (
       <div className="alert alert-info mb-0 mt-2">
@@ -43,9 +49,9 @@ export default function SSHTopServerTypesHistogram({timeRange, filters, setFilte
   }
 
   return <ThreeColumnHistogram data={histogram}
-                               columnTitles={["Server", "Sessions", "Bytes Exchanged"]}
+                               columnTitles={["Server Type", "Sessions", "Bytes Exchanged"]}
                                columnFilterElements={[
-                                 {field: "client_address", valueSubField: "address", fields: SSH_FILTER_FIELDS, setFilters: setFilters},
+                                 {field: "server_version_software", metadataField: "software", fields: SSH_FILTER_FIELDS, setFilters: setFilters},
                                  null, null
                                ]}
                                orderColumn={orderColumn}

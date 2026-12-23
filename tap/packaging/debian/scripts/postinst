@@ -38,6 +38,11 @@ case "$1" in
         echo "nzyme-tap: $CONFIG_FILE has no [journal] section. The tap does not start without it." >&2
         echo "nzyme-tap: See https://go.nzyme.org/taps-journal-config" >&2
       fi
+
+      if ! grep -q '^[[:space:]]*\[protocols\.remote_access\]' "$CONFIG_FILE"; then
+        echo "nzyme-tap: $CONFIG_FILE has no [protocols.remote_access] section. The tap does not start without it." >&2
+        echo "nzyme-tap: It replaces [protocols.ssh]. See https://go.nzyme.org/ethernet-remote-access-config" >&2
+      fi
     fi
 
     # Outside of its own log directory, the tap can only append to a panic log that already exists and belongs to it.

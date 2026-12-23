@@ -219,6 +219,10 @@ public class NzymeHttpServer {
         resourceConfig.register(VpnResource.class);
         resourceConfig.register(Ipv6TransitionResource.class);
         resourceConfig.register(SSHResource.class);
+        resourceConfig.register(VNCResource.class);
+        resourceConfig.register(SNMPResource.class);
+        resourceConfig.register(RDPResource.class);
+        resourceConfig.register(RemoteAccessResource.class);
         resourceConfig.register(TLSResource.class);
         resourceConfig.register(ConnectResource.class);
         resourceConfig.register(BluetoothDevicesResource.class);

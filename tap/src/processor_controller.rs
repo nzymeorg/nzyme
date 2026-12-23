@@ -14,7 +14,7 @@ use crate::protocols::processors::dhcpv6_processor::Dhcpv6Processor;
 use crate::protocols::processors::dns_processor::DnsProcessor;
 use crate::protocols::processors::dot11::dot11_frame_processor::Dot11FrameProcessor;
 use crate::protocols::processors::socks_processor::SocksProcessor;
-use crate::protocols::processors::ssh_processor::SshProcessor;
+use crate::protocols::processors::remote_access_processor::RemoteAccessProcessor;
 use crate::protocols::processors::tls_processor::TlsProcessor;
 use crate::protocols::processors::tcp_processor::TcpProcessor;
 use crate::protocols::processors::uav_remote_id_processor::UavRemoteIdProcessor;
@@ -139,6 +139,7 @@ impl ProcessorController {
                 self.tables.udp.clone(),
                 self.tables.nameres.clone(),
                 self.tables.mdns_services.clone(),
+                self.tables.snmp.clone(),
                 self.context.clone()
             );
 
@@ -178,7 +179,12 @@ impl ProcessorController {
                 self.tables.dns.clone(),
                 &self.configuration
             );
-            let mut ssh_processor = SshProcessor::new(self.tables.ssh.clone());
+            let mut remote_access_processor = RemoteAccessProcessor::new(
+                self.tables.ssh.clone(),
+                self.tables.vnc.clone(),
+                self.tables.rdp.clone(),
+                self.tables.remote_access.clone()
+            );
             let mut tls_processor = TlsProcessor::new(self.tables.tls.clone());
             let mut socks_processor = SocksProcessor::new(self.tables.socks.clone());
             let mut ntp_processor = NtpProcessor::new(self.tables.ntp.clone());
@@ -271,16 +277,16 @@ impl ProcessorController {
                             }
                         }
                         
-                        recv(ethernet_bus.ssh_pipeline.receiver) -> msg => {
+                        recv(ethernet_bus.remote_access_pipeline.receiver) -> msg => {
                             match msg {
-                                Ok(session) => ssh_processor.process(session),
+                                Ok(observation) => remote_access_processor.process(observation),
                                 Err(e) => {
-                                    error!("SSH receiver disconnected: {}", e);
+                                    error!("Remote access receiver disconnected: {}", e);
                                     break;
                                 }
                             }
                         }
-                        
+
                         recv(ethernet_bus.tls_pipeline.receiver) -> msg => {
                             match msg {
                                 Ok(session) => tls_processor.process(session),

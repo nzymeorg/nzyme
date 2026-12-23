@@ -2,6 +2,7 @@ import React, {useEffect, useState} from "react";
 import PivotLink from "../../../shared/PivotLink";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import {filteredLink, macFilter} from "./AssetProfileHelpers";
+import {REMOTE_ACCESS_PROTOCOLS} from "../../remote/protocols/RemoteAccessProtocols";
 
 const HIDE_DURATION_MS = 300;
 
@@ -30,10 +31,25 @@ const pivotGroups = (mac) => [
     ]
   },
   {
-    title: "Remote Access, Tunnels and Streams",
+    title: "Remote Access",
     links: [
       {title: "Outbound SSH Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.SSH.INDEX, macFilter("client_mac", mac))},
       {title: "Inbound SSH Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.SSH.INDEX, macFilter("server_mac", mac))},
+      {title: "Outbound VNC Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.VNC.INDEX, macFilter("client_mac", mac))},
+      {title: "Inbound VNC Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.VNC.INDEX, macFilter("server_mac", mac))},
+      {title: "Outbound RDP Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.RDP.INDEX, macFilter("client_mac", mac))},
+      {title: "Inbound RDP Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.RDP.INDEX, macFilter("server_mac", mac))},
+      ...REMOTE_ACCESS_PROTOCOLS.flatMap((protocol) => [
+        {title: "Outbound " + protocol.title + " Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.PROTOCOL.INDEX(protocol.id), macFilter("client_mac", mac))},
+        {title: "Inbound " + protocol.title + " Sessions", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.PROTOCOL.INDEX(protocol.id), macFilter("server_mac", mac))}
+      ]),
+      {title: "SNMP as Manager", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.SNMP.INDEX, macFilter("manager_mac", mac))},
+      {title: "SNMP as Agent", to: filteredLink(ApiRoutes.ETHERNET.REMOTE.SNMP.INDEX, macFilter("agent_mac", mac))}
+    ]
+  },
+  {
+    title: "Tunnels and Streams",
+    links: [
       {title: "Outbound SOCKS Tunnels", to: filteredLink(ApiRoutes.ETHERNET.TUNNELS.SOCKS.INDEX, macFilter("client_mac", mac))},
       {title: "Inbound SOCKS Tunnels", to: filteredLink(ApiRoutes.ETHERNET.TUNNELS.SOCKS.INDEX, macFilter("server_mac", mac))},
       {title: "Outbound VPN Connections", to: filteredLink(ApiRoutes.ETHERNET.TUNNELS.VPN.INDEX, macFilter("client_mac", mac))},

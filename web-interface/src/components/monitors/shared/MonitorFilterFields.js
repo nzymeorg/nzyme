@@ -11,6 +11,10 @@ import {DHCP_FILTER_FIELDS} from "../../ethernet/assets/dhcp/DHCPFilterFields";
 import {ARP_FILTER_FIELDS} from "../../ethernet/assets/arp/ARPFilterFields";
 import {NDP_FILTER_FIELDS} from "../../ethernet/assets/ndp/NDPFilterFields";
 import {SSH_FILTER_FIELDS} from "../../ethernet/remote/ssh/SSHFilterFields";
+import {VNC_FILTER_FIELDS} from "../../ethernet/remote/vnc/VNCFilterFields";
+import {SNMP_FILTER_FIELDS} from "../../ethernet/remote/snmp/SNMPFilterFields";
+import {RDP_FILTER_FIELDS} from "../../ethernet/remote/rdp/RDPFilterFields";
+import {remoteAccessProtocolOfMonitorType} from "../../ethernet/remote/protocols/RemoteAccessProtocols";
 import {SOCKS_FILTER_FIELDS} from "../../ethernet/tunnels/socks/SOCKSFilterFields";
 import {VPN_FILTER_FIELDS} from "../../ethernet/tunnels/vpn/VPNFilterFields";
 import {IPV6_TRANSITION_FILTER_FIELDS} from "../../ethernet/tunnels/ipv6transition/Ipv6TransitionFilterFields";
@@ -24,6 +28,11 @@ import {STUN_CONNECTIONS_FILTER_FIELDS} from "../../ethernet/nat/traversal/stun_
 import {PORTAL_INTEGRITY_REPORTS_FILTER_FIELDS} from "../../ethernet/portalintegrity/PortalIntegrityReportsFilterFields";
 
 export default function monitorTypeToFilterFields(type) {
+  const remoteAccess = remoteAccessProtocolOfMonitorType(type);
+  if (remoteAccess) {
+    return remoteAccess.filterFields;
+  }
+
   switch (type) {
     case "DOT11_BSSID":
       return BSSID_FILTER_FIELDS
@@ -51,6 +60,12 @@ export default function monitorTypeToFilterFields(type) {
       return NDP_FILTER_FIELDS
     case "ETHERNET_SSH_SESSION":
       return SSH_FILTER_FIELDS
+    case "ETHERNET_VNC_SESSION":
+      return VNC_FILTER_FIELDS
+    case "ETHERNET_SNMP_PAIR":
+      return SNMP_FILTER_FIELDS
+    case "ETHERNET_RDP_SESSION":
+      return RDP_FILTER_FIELDS
     case "ETHERNET_SOCKS_TUNNEL":
       return SOCKS_FILTER_FIELDS
     case "ETHERNET_VPN_TUNNEL":
