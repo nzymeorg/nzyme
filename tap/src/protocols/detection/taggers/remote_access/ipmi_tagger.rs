@@ -1,7 +1,7 @@
 use std::net::IpAddr;
 use byteorder::{ByteOrder, LittleEndian};
 use crate::protocols::detection::taggers::remote_access::{text, udp_session, Attributes, FAILED, NOT_OBSERVED, SUCCEEDED};
-use crate::state::tables::udp_table::UdpConversation;
+use crate::state::tables::udp_table::{UdpConversation, UdpConversationState};
 use crate::wired::packets::{Datagram, RemoteAccessProtocol, RemoteAccessSession};
 
 const RMCP_VERSION: u8 = 0x06;
@@ -26,6 +26,9 @@ const COMMAND_GET_CHANNEL_AUTHENTICATION_CAPABILITIES: u8 = 0x38;
 const COMMAND_GET_SESSION_CHALLENGE: u8 = 0x39;
 const COMMAND_ACTIVATE_SESSION: u8 = 0x3a;
 
+const KIND_IN_SESSION: u16 = 0xffff;
+const SETUP_ABANDONED: &str = "Setup Abandoned After RAKP 2";
+
 #[derive(Debug, Default, PartialEq)]
 pub struct IpmiSession {
     pub version: Option<&'static str>,
@@ -36,7 +39,9 @@ pub struct IpmiSession {
     pub confidentiality_algorithm: Option<String>,
     pub anonymous_login_enabled: Option<bool>,
     pub authentication: &'static str,
-    pub failure_reason: Option<String>
+    pub failure_reason: Option<String>,
+    // The controller sent its RAKP 2 and the console neither answered it nor went on.
+    pub abandoned_after_rakp_2: bool
 }
 
 enum Payload<'a> {
@@ -44,7 +49,9 @@ enum Payload<'a> {
     Message(u8, u8, &'a [u8]),
     // Payload type and payload of the messages that set up a session of IPMI 2.0.
     Setup(u8, &'a [u8]),
-    // Encrypted, or of a type that is not read.
+    // Of a session that was set up: encrypted, or with the ID of a session.
+    InSession,
+    // Of a type that is not read.
     Other
 }
 
@@ -82,6 +89,7 @@ pub fn observe(state: &mut Option<Box<IpmiSetupState>>, datagram: &Datagram) {
                                          | COMMAND_GET_SESSION_CHALLENGE
                                          | COMMAND_ACTIVATE_SESSION), _)) => ((function as u16) << 8) | command as u16,
         Some(Payload::Setup(kind, _)) => kind as u16,
+        Some(Payload::InSession) => KIND_IN_SESSION,
         _ => return
     };
 
@@ -111,7 +119,17 @@ pub fn tag(conversation: &UdpConversation) -> Option<Option<RemoteAccessSession>
         None => parse(&client, &server)?
     };
 
-    Some(ipmi.map(|ipmi| {
+    Some(ipmi.map(|mut ipmi| {
+        /*
+         * RAKP 2 holds the controller's proof that it knows the password. A console that finds the proof wrong
+         * sends nothing more, and so does one that only came to collect it. A console that is still busy looks
+         * the same until the conversation has ended.
+         */
+        if ipmi.abandoned_after_rakp_2 && conversation.state == UdpConversationState::Closed {
+            ipmi.authentication = FAILED;
+            ipmi.failure_reason = Some(SETUP_ABANDONED.to_string());
+        }
+
         let attributes = Attributes::new()
             .text("version", ipmi.version.map(str::to_string))
             .text("user_name", ipmi.user_name)
@@ -142,6 +160,10 @@ pub fn parse(client: &[&[u8]], server: &[&[u8]]) -> Option<Option<IpmiSession>> 
 
     let mut ipmi = IpmiSession { authentication: NOT_OBSERVED, ..Default::default() };
     let mut started = false;
+    let mut controller_proved = false;
+
+    let console_went_on = requests.iter()
+        .any(|request| matches!(request, Payload::Setup(PAYLOAD_RAKP_3, _) | Payload::InSession));
 
     for request in &requests {
         match request {
@@ -217,9 +239,13 @@ pub fn parse(client: &[&[u8]], server: &[&[u8]]) -> Option<Option<IpmiSession>> 
                     ipmi.confidentiality_algorithm = Some(confidentiality_algorithm(data[32]));
                 }
             },
-            Payload::Setup(PAYLOAD_RAKP_2, data) if data.len() >= 2 && data[1] != 0 => {
-                ipmi.authentication = FAILED;
-                ipmi.failure_reason = Some(status(data[1]));
+            Payload::Setup(PAYLOAD_RAKP_2, data) if data.len() >= 2 => {
+                if data[1] == 0 {
+                    controller_proved = true;
+                } else {
+                    ipmi.authentication = FAILED;
+                    ipmi.failure_reason = Some(status(data[1]));
+                }
             },
             Payload::Setup(PAYLOAD_RAKP_4, data) if data.len() >= 2 => {
                 if data[1] == 0 {
@@ -234,6 +260,8 @@ pub fn parse(client: &[&[u8]], server: &[&[u8]]) -> Option<Option<IpmiSession>> 
             _ => {}
         }
     }
+
+    ipmi.abandoned_after_rakp_2 = controller_proved && !console_went_on && ipmi.authentication == NOT_OBSERVED;
 
     Some(Some(ipmi))
 }
@@ -260,11 +288,12 @@ fn payload(datagram: &[u8]) -> Option<Payload<'_>> {
 
         // Encrypted payloads are not read, authenticated ones are followed by a trailer.
         if payload_type & 0x80 != 0 {
-            return Some(Payload::Other);
+            return Some(Payload::InSession);
         }
 
+        let session_id = &session[header - 10..header - 6];
+
         return Some(match payload_type & 0x3f {
-            0x00 => message(payload).unwrap_or(Payload::Other),
             kind @ PAYLOAD_OPEN_SESSION_REQUEST..=PAYLOAD_RAKP_4 => {
                 // The messages that set up a session are the whole datagram.
                 if session.len() != header + length {
@@ -272,6 +301,8 @@ fn payload(datagram: &[u8]) -> Option<Payload<'_>> {
                 }
                 Payload::Setup(kind, payload)
             },
+            _ if session_id != [0u8; 4] => Payload::InSession,
+            0x00 => message(payload).unwrap_or(Payload::Other),
             _ => Payload::Other
         });
     }
@@ -554,7 +585,8 @@ mod tests {
             confidentiality_algorithm: Some("AES-CBC-128".to_string()),
             anonymous_login_enabled: Some(false),
             authentication: SUCCEEDED,
-            failure_reason: None
+            failure_reason: None,
+            abandoned_after_rakp_2: false
         });
     }
 
@@ -587,6 +619,57 @@ mod tests {
         let server = [open_session_response(1), rakp(PAYLOAD_RAKP_2, 0, 52)];
 
         assert_eq!(parse(&slices(&client), &slices(&server)).unwrap().unwrap().authentication, FAILED);
+    }
+
+    #[test]
+    fn knows_a_console_that_left_after_the_proof_of_the_controller() {
+        let client = [capabilities_request(), open_session_request(), rakp_1(b"admin")];
+        let server = [capabilities_response(0x04), open_session_response(1), rakp(PAYLOAD_RAKP_2, 0, 52)];
+
+        let ipmi = parse(&slices(&client), &slices(&server)).unwrap().unwrap();
+        assert_eq!(ipmi.authentication, NOT_OBSERVED);
+        assert!(ipmi.abandoned_after_rakp_2);
+
+        // No RAKP 2, a refused one, an answer to it, or a session that went on without the answer being seen.
+        let unanswered = parse(&slices(&client), &slices(&server[..2])).unwrap().unwrap();
+        assert!(!unanswered.abandoned_after_rakp_2);
+
+        let refused = [capabilities_response(0x04), open_session_response(1), rakp(PAYLOAD_RAKP_2, 0x0d, 0)];
+        assert!(!parse(&slices(&client), &slices(&refused)).unwrap().unwrap().abandoned_after_rakp_2);
+
+        let mut answered = client.to_vec();
+        answered.push(rakp(PAYLOAD_RAKP_3, 0, 20));
+        assert!(!parse(&slices(&answered), &slices(&server)).unwrap().unwrap().abandoned_after_rakp_2);
+
+        let mut in_session = v20(0xc0, &[0x99; 32]);
+        in_session[6..10].copy_from_slice(&[0xa4, 0xa3, 0xa2, 0xa0]);
+        let mut went_on = client.to_vec();
+        went_on.push(in_session);
+        assert!(!parse(&slices(&went_on), &slices(&server)).unwrap().unwrap().abandoned_after_rakp_2);
+    }
+
+    #[test]
+    fn keeps_the_first_datagram_of_a_session_that_went_on() {
+        let console = ("10.0.0.5", 40000);
+        let controller = ("10.0.0.9", 623);
+        let mut state = None;
+
+        let mut plain = v20(0x00, &ipmi_message(NETFN_APPLICATION_REQUEST, 0x3b, &[0x04]));
+        plain[6..10].copy_from_slice(&[0xa4, 0xa3, 0xa2, 0xa0]);
+
+        observe(&mut state, &datagram(console, controller, rakp_1(b"admin")));
+        observe(&mut state, &datagram(controller, console, rakp(PAYLOAD_RAKP_2, 0, 52)));
+        for _ in 0..10 {
+            observe(&mut state, &datagram(console, controller, plain.clone()));
+            observe(&mut state, &datagram(console, controller, v20(0xc0, &[0x99; 32])));
+        }
+
+        let state = state.unwrap();
+        assert_eq!(state.datagrams.len(), 3);
+
+        let requests = state.of_sender(console.0.parse().unwrap(), console.1);
+        let responses = state.of_sender(controller.0.parse().unwrap(), controller.1);
+        assert!(!parse(&requests, &responses).unwrap().unwrap().abandoned_after_rakp_2);
     }
 
     #[test]
