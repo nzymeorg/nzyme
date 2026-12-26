@@ -316,6 +316,8 @@ public class NodesResource {
                     node.uuid(), MetricExternalName.IDENTITY_CHANGE_DETECTION_RUN_TIMER.database_label, handle)));
             timers.put("identity_successor_detection_run", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
                     node.uuid(), MetricExternalName.IDENTITY_SUCCESSOR_DETECTION_RUN_TIMER.database_label, handle)));
+            timers.put("dot11_bandit_matching", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
+                    node.uuid(), MetricExternalName.DOT11_BANDIT_MATCHING_TIMER.database_label, handle)));
             timers.put("router_detection_run", buildTimerResponse(nzyme.getNodeManager().findLatestActiveMetricsTimerValue(
                     node.uuid(), MetricExternalName.ROUTER_DETECTION_RUN_TIMER.database_label, handle)));
 

@@ -18,7 +18,7 @@ public abstract class DeviceRecognitionStatusResponse {
     @JsonProperty("version")
     public abstract String version();
 
-    @Schema(description = "Which of the device definitions this cluster receives: free, protect or mission.")
+    @Schema(description = "Which of the device definitions this cluster receives: free, defend or mission.")
     @Nullable
     @JsonProperty("level")
     public abstract String level();

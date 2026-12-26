@@ -8,6 +8,7 @@ import app.nzyme.core.util.filters.Filters;
 import com.google.common.collect.Maps;
 import jakarta.annotation.Nullable;
 import org.jdbi.v3.core.Handle;
+import org.jdbi.v3.core.statement.SqlStatement;
 import org.joda.time.DateTime;
 
 import java.sql.ResultSet;
@@ -318,27 +319,45 @@ public class AdvertisementExclusions {
 
         Criteria c = criteria.normalized();
 
-        return nzyme.getDatabase().withHandle(handle -> {
-            if (c.bssid() != null) {
-                return handle.createQuery("SELECT COUNT(*) FROM dot11_advertisement_anomalies " +
-                                "WHERE tap_uuid IN (<taps>) AND anomaly_type = :anomaly_type AND bssid = :bssid")
-                        .bindList("taps", taps)
-                        .bind("anomaly_type", AdvertisementAnomalyType.MULTIPLE_SSIDS.name())
-                        .bind("bssid", c.bssid())
+        return nzyme.getDatabase().withHandle(handle ->
+                bindMatching(handle.createQuery("SELECT COUNT(*) FROM dot11_advertisement_anomalies AS anomaly " +
+                        matchingSql(c)), c, taps)
                         .mapTo(Long.class)
-                        .one();
-            }
+                        .one()
+        );
+    }
 
-            return handle.createQuery("SELECT COUNT(*) FROM dot11_advertisement_anomalies AS anomaly " +
-                            "WHERE anomaly.tap_uuid IN (<taps>) AND anomaly.anomaly_type = :anomaly_type " +
-                            "AND EXISTS (SELECT 1 FROM dot11_advertisement_anomaly_ssids AS network " +
-                            "WHERE network.anomaly_id = anomaly.id AND network.fingerprint = :fingerprint)")
-                    .bindList("taps", taps)
-                    .bind("anomaly_type", AdvertisementAnomalyType.BEACON_SWARM.name())
-                    .bind("fingerprint", c.fingerprint())
-                    .mapTo(Long.class)
-                    .one();
-        });
+    public int deleteMatchingAnomalies(Criteria criteria, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return 0;
+        }
+
+        Criteria c = criteria.normalized();
+
+        return nzyme.getDatabase().withHandle(handle ->
+                bindMatching(handle.createUpdate("DELETE FROM dot11_advertisement_anomalies AS anomaly " +
+                        matchingSql(c)), c, taps)
+                        .execute()
+        );
+    }
+
+    private static String matchingSql(Criteria criteria) {
+        String scope = "WHERE anomaly.tap_uuid IN (<taps>) AND anomaly.anomaly_type = :anomaly_type ";
+
+        if (criteria.bssid() != null) {
+            return scope + "AND anomaly.bssid = :bssid";
+        }
+
+        return scope + "AND EXISTS (SELECT 1 FROM dot11_advertisement_anomaly_ssids AS network " +
+                "WHERE network.anomaly_id = anomaly.id AND network.fingerprint = :fingerprint)";
+    }
+
+    private static <T extends SqlStatement<T>> T bindMatching(T statement, Criteria criteria, List<UUID> taps) {
+        statement.bindList("taps", taps).bind("anomaly_type", criteria.appliesTo().name());
+
+        return criteria.bssid() != null
+                ? statement.bind("bssid", criteria.bssid())
+                : statement.bind("fingerprint", criteria.fingerprint());
     }
 
     private static Exclusion exclusion(ResultSet rs) throws SQLException {

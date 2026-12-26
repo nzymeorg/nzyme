@@ -854,7 +854,7 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
         general.add(configurationEntry(ChannelSwitchAlertRegistryKeys.MONITORED_NETWORKS_ONLY,
                 "Only alert for monitored networks", configuration.monitoredNetworksOnly(), ConfigurationEntryValueType.BOOLEAN));
         general.add(configurationEntry(ChannelSwitchAlertRegistryKeys.SIGNAL_MISMATCH_MINIMUM_DIFFERENCE,
-                "Signal strength mismatch: Minimum distance from the range of the beacons of the access point (dB)",
+                "Signal strength mismatch: Minimum distance from the range of the beacons of the BSSID (dB)",
                 configuration.signalMismatchMinimumDifference(), ConfigurationEntryValueType.NUMBER));
 
         List<ConfigurationEntryResponse> otherNetworks = Lists.newArrayList();
@@ -924,13 +924,13 @@ public class Dot11ChannelSwitchesResource extends Dot11BssidScopedResource {
 
     private static String alertRuleTitle(ChannelSwitchMonitorRule rule) {
         return switch (rule) {
-            case INVALID_CHANNEL -> "Invalid channel";
-            case REPEATED_TIMESTAMP -> "Repeated timestamp";
-            case TIMESTAMP_MISMATCH -> "Timestamp mismatch";
-            case INTERLEAVED_BEACONS -> "Interleaved beacons";
-            case SIGNAL_MISMATCH -> "Signal strength mismatch";
-            case BURST_RATE -> "Rate threshold";
-            case NOT_FOLLOWED -> "Not followed";
+            case INVALID_CHANNEL -> "Alert on invalid channel";
+            case REPEATED_TIMESTAMP -> "Alert on repeated timestamp";
+            case TIMESTAMP_MISMATCH -> "Alert on timestamp mismatch";
+            case INTERLEAVED_BEACONS -> "Alert on interleaved beacons";
+            case SIGNAL_MISMATCH -> "Alert on signal strength mismatch";
+            case BURST_RATE -> "Alert on announcements above the rate threshold";
+            case NOT_FOLLOWED -> "Alert on announcements that are not followed";
         };
     }
 

@@ -17,7 +17,7 @@ import FrameSignalChart from "./FrameSignalChart";
 import FrameSignalFinding from "./FrameSignalFinding";
 import FrameSignalAddressForm from "./FrameSignalAddressForm";
 import FrameSignalTransmitterSelection from "./FrameSignalTransmitterSelection";
-import FrameSignalError from "./FrameSignalError";
+import LoadError from "../../shared/LoadError";
 import {FrameSignalInvestigationContext} from "./FrameSignalInvestigation";
 import {frameSignalChartKey} from "./FrameSignalChart";
 import FrameSignalChartNotes, {frameSignalChartTitle} from "./FrameSignalChartNotes";
@@ -182,7 +182,7 @@ export default function FrameSignalPage({investigation}) {
     }
 
     if (analysis.error) {
-      return <FrameSignalError error={analysis.error} />
+      return <LoadError error={analysis.error} name="comparison" />
     }
 
     if (analysis.data.source_count === 0) {
@@ -224,7 +224,7 @@ export default function FrameSignalPage({investigation}) {
     }
 
     if (charts.error) {
-      return card("Evidence", "error", <FrameSignalError error={charts.error} />, evidenceControls);
+      return card("Evidence", "error", <LoadError error={charts.error} name="comparison" />, evidenceControls);
     }
 
     if (selection.length === 0) {

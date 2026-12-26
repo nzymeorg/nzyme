@@ -22,6 +22,23 @@ export default function DiscoSettingsPage() {
         </div>
 
         <div className="row mt-3">
+          <div className="col-md-12">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="General"
+                                       helpLink="https://go.nzyme.org/disco-anomalies-settings-general" />
+
+                <p className="text-muted mb-2">
+                  Alerts are raised for monitored networks that have their disconnection monitor turned on.
+                </p>
+
+                <DiscoDetectionConfiguration organizationId={organizationId} tenantId={tenantId} section="general" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
           <div className="col-xl-12 col-xxl-6">
             <div className="card">
               <div className="card-body">
@@ -33,19 +50,6 @@ export default function DiscoSettingsPage() {
                 </p>
 
                 <DiscoDetectionConfiguration organizationId={organizationId} tenantId={tenantId} section="frames" />
-              </div>
-            </div>
-
-            <div className="card mt-3">
-              <div className="card-body">
-                <CardTitleWithControls title="General"
-                                       helpLink="https://go.nzyme.org/disco-anomalies-settings-general" />
-
-                <p className="text-muted mb-2">
-                  Alerts are raised for monitored networks that have their disconnection monitor turned on.
-                </p>
-
-                <DiscoDetectionConfiguration organizationId={organizationId} tenantId={tenantId} section="general" />
               </div>
             </div>
           </div>

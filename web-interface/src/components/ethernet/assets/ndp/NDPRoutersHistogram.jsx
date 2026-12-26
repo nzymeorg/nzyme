@@ -5,7 +5,7 @@ import {TapContext} from "../../../../App";
 import GenericWidgetLoadingSpinner from "../../../widgets/GenericWidgetLoadingSpinner";
 import ThreeColumnHistogram from "../../../widgets/histograms/ThreeColumnHistogram";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
-import NDPHistogramError from "./NDPHistogramError";
+import LoadError from "../../../shared/LoadError";
 import FilterValueIcon from "../../../shared/filtering/FilterValueIcon";
 import {NDP_ROUTER_ADVERTISEMENT_FILTER_FIELDS} from "./NDPFilterFields";
 
@@ -39,7 +39,7 @@ export default function NDPRoutersHistogram({timeRange, filters, setFilters, rev
   }, [organizationId, tenantId, orderColumn, orderDirection, selectedTaps, limit, filters, timeRange, revision])
 
   if (error) {
-    return <NDPHistogramError error={error} />
+    return <LoadError error={error} name="table" className="mt-2" />
   }
 
   if (!data) {

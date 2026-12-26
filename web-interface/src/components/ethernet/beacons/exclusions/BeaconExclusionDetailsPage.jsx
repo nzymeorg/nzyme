@@ -9,10 +9,11 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
 import PageActions, {PageAction} from "../../../shared/PageActions";
+import PivotsDrawer from "../../../shared/PivotsDrawer";
+import {addressPivot, hostPatternPivot, pivotGroups} from "../../../shared/exclusions/ExclusionPivots";
 import BeaconsService from "../../../../services/ethernet/BeaconsService";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
-import BeaconExclusionImpact from "./BeaconExclusionImpact";
 
 const beaconsService = new BeaconsService();
 
@@ -38,6 +39,11 @@ export default function BeaconExclusionDetailsPage() {
   const onToggleEnabled = (e) => {
     e.preventDefault();
 
+    if (exclusion.enabled && !confirm("Really disable this exclusion? " +
+        "Traffic it matched is detected again with the next detection run.")) {
+      return;
+    }
+
     beaconsService.setExclusionEnabled(uuid, organizationId, tenantId, !exclusion.enabled, () => {
       toast.success(exclusion.enabled ? "Exclusion disabled." : "Exclusion enabled.");
       setRevision(new Date());
@@ -48,7 +54,7 @@ export default function BeaconExclusionDetailsPage() {
     e.preventDefault();
 
     const impact = exclusion.impact;
-    if (!confirm("Delete the " + impact.matching_beacons + " existing " +
+    if (!confirm("Delete the " + numeral(impact.matching_beacons).format("0,0") + " existing " +
         (impact.matching_beacons === 1 ? "beacon" : "beacons") + " matching this exclusion now? Beacons where " +
         "only some devices match lose those devices. This cannot be undone.")) {
       return;
@@ -56,8 +62,9 @@ export default function BeaconExclusionDetailsPage() {
 
     beaconsService.applyExclusion(uuid, organizationId, tenantId, (response) => {
       const result = response.data;
-      toast.success("Deleted " + numeral(result.complete_beacons).format("0,0") + " beacons and " +
-        numeral(result.matching_sources).format("0,0") + " devices.");
+      toast.success("Deleted " + numeral(result.complete_beacons).format("0,0") +
+        (result.complete_beacons === 1 ? " beacon and " : " beacons and ") +
+        numeral(result.matching_sources).format("0,0") + (result.matching_sources === 1 ? " device." : " devices."));
       setRevision(new Date());
     });
   }
@@ -65,7 +72,8 @@ export default function BeaconExclusionDetailsPage() {
   const onDelete = (e) => {
     e.preventDefault();
 
-    if (!confirm("Really delete this exclusion? Traffic it matched is detected again with the next detection run.")) {
+    if (!confirm("Really delete this exclusion? Traffic it matched is detected again with the next detection run. " +
+        "Beacons that were deleted with it are not restored.")) {
       return;
     }
 
@@ -106,6 +114,18 @@ export default function BeaconExclusionDetailsPage() {
 
   const hasMatches = exclusion.impact && exclusion.impact.matching_beacons > 0;
 
+  const beacons = ApiRoutes.ETHERNET.BEACONS.INDEX;
+
+  const pivots = pivotGroups([
+    {
+      title: "Beacons",
+      links: [
+        hostPatternPivot("Beacons to This Destination Host", beacons, "destination_host", exclusion.destination_host),
+        addressPivot("Beacons to This Destination Address", beacons, "destination_address", exclusion.destination_cidr)
+      ]
+    }
+  ]);
+
   return (
     <React.Fragment>
       <div className="row">
@@ -129,7 +149,16 @@ export default function BeaconExclusionDetailsPage() {
         <div className="col-6 text-end">
           <PageActions back={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.INDEX}>
             {canEdit ?
-              <PageAction to={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.BEACONS.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+                <PageAction onClick={onToggleEnabled}>
+                  {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
+                </PageAction>
+                <PageAction onClick={onApply} danger={true} disabled={!hasMatches}>
+                  Delete Matching Beacons
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Exclusion</PageAction>
+              </React.Fragment>
               : null}
           </PageActions>
         </div>
@@ -139,7 +168,7 @@ export default function BeaconExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Details" />
+              <CardTitleWithControls title="Details" refreshAction={() => setRevision(new Date())} />
 
               <dl className="mb-0">
                 <dt>Name</dt>
@@ -186,7 +215,7 @@ export default function BeaconExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Criteria" />
+              <CardTitleWithControls title="Exclusion Criteria" />
 
               <p className="text-muted">
                 Traffic is excluded when all of these match.
@@ -202,69 +231,12 @@ export default function BeaconExclusionDetailsPage() {
               </dl>
             </div>
           </div>
-
-          {canEdit ?
-            <div className="row mt-3">
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title={exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"} slim={true} />
-
-                    <p>
-                      {exclusion.enabled ?
-                        "A disabled exclusion is kept but no longer applied. Traffic it matched is detected again " +
-                        "with the next detection run."
-                        : "Enable the exclusion to apply it again with the next detection run."}
-                    </p>
-
-                    <button className={"btn btn-sm " + (exclusion.enabled ? "btn-warning" : "btn-success")}
-                            onClick={onToggleEnabled}>
-                      {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title="Delete Exclusion" slim={true} />
-
-                    <p>
-                      Deleting the exclusion does not restore beacons that were deleted with it. Traffic it matched
-                      is detected again with the next detection run.
-                    </p>
-
-                    <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Exclusion</button>
-                  </div>
-                </div>
-              </div>
-            </div> : null}
         </div>
       </div>
 
-      <div className="row mt-3">
-        <div className="col-12">
-          <div className="card">
-            <div className="card-body">
-              <CardTitleWithControls title="Existing Beacons"
-                                     refreshAction={() => setRevision(new Date())} />
-
-              <p className="text-muted">
-                Beacons that already exist and match this exclusion. They no longer receive check-ins and do not
-                raise alerts, but are kept for reference until you delete them.
-              </p>
-
-              <BeaconExclusionImpact impact={exclusion.impact} />
-
-              {canEdit && hasMatches ?
-                <p className="mt-3 mb-0">
-                  <a href="#" className="btn btn-sm btn-danger" onClick={onApply}>Delete Matching Beacons</a>
-                </p> : null}
-            </div>
-          </div>
-        </div>
-      </div>
+      {pivots.length > 0 ?
+        <PivotsDrawer groups={pivots} title="Pivot: beacons pre-filtered to the criteria of this exclusion" />
+        : null}
     </React.Fragment>
   )
 

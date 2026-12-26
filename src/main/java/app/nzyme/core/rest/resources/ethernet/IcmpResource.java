@@ -659,7 +659,7 @@ public class IcmpResource extends TapDataHandlingResource {
         long total = exclusions.count(filters, organizationId, tenantId);
         List<IcmpExclusionResponse> result = Lists.newArrayList();
         for (IcmpExclusionEntry exclusion : exclusions.findAll(filters, orderColumn, orderDirection, limit, offset, organizationId, tenantId)) {
-            result.add(exclusionResponse(exclusion));
+            result.add(exclusionResponse(exclusion, null));
         }
 
         return Response.ok(IcmpExclusionsListResponse.create(total, result)).build();
@@ -685,7 +685,8 @@ public class IcmpResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        return Response.ok(exclusionResponse(exclusion.get())).build();
+        return Response.ok(exclusionResponse(exclusion.get(),
+                matchingDetections(exclusion.get(), sc, organizationId, tenantId))).build();
     }
 
     @POST
@@ -725,7 +726,7 @@ public class IcmpResource extends TapDataHandlingResource {
                 user.getUserId(), user.getName(), user.getEmail()
         );
 
-        return Response.status(Response.Status.CREATED).entity(exclusionResponse(created)).build();
+        return Response.status(Response.Status.CREATED).entity(exclusionResponse(created, null)).build();
     }
 
     @PUT
@@ -769,7 +770,7 @@ public class IcmpResource extends TapDataHandlingResource {
         exclusions.update(existing.get().id(), name, description,
                 req.enabled() == null ? existing.get().enabled() : req.enabled(), criteria);
 
-        return Response.ok(exclusionResponse(exclusions.find(exclusionUuid, organizationId, tenantId).orElseThrow())).build();
+        return Response.ok(exclusionResponse(exclusions.find(exclusionUuid, organizationId, tenantId).orElseThrow(), null)).build();
     }
 
     @PUT
@@ -798,6 +799,48 @@ public class IcmpResource extends TapDataHandlingResource {
         exclusions.setEnabled(existing.get().id(), enabled);
 
         return Response.ok().build();
+    }
+
+    @POST
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/apply")
+    @Operation(operationId = "applyIcmpExclusion", summary = "Apply an ICMP exclusion to the existing detections",
+            description = "Deletes every existing redirect, traceroute and tunnel detection that matches the "
+                    + "exclusion and that a tap the calling user can access has seen. This cannot be undone. A "
+                    + "deleted detection is detected again if it is seen while the exclusion is not enabled. "
+                    + "Requires the ethernet_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Exclusion applied. The response holds the number of deleted detections.",
+            content = @Content(schema = @Schema(implementation = IcmpDetectionsDeletedResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Exclusion, organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The exclusion has invalid criteria.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public Response applyExclusion(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                   @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                   @Parameter(description = "Exclusion UUID.") @PathParam("exclusion_uuid") UUID exclusionUuid) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        IcmpExclusions exclusions = nzyme.getEthernet().icmp().exclusions();
+        Optional<IcmpExclusionEntry> existing = exclusions.find(exclusionUuid, organizationId, tenantId);
+        if (existing.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        IcmpExclusionMatcher matcher;
+        try {
+            matcher = IcmpExclusionMatcher.create(existing.get());
+        } catch (IllegalArgumentException e) {
+            return unprocessable(e.getMessage());
+        }
+
+        IcmpExclusions.Impact deleted = exclusions.applyToExistingDetections(matcher, organizationId, tenantId,
+                accessibleTaps(sc, organizationId, tenantId));
+
+        return Response.ok(IcmpDetectionsDeletedResponse.create(
+                deleted.matchingDetections(), deleted.redirects(), deleted.traceroutes(), deleted.tunnels()
+        )).build();
     }
 
     @DELETE
@@ -856,12 +899,30 @@ public class IcmpResource extends TapDataHandlingResource {
         return Response.status(422).entity(ErrorResponse.create(message)).build();
     }
 
-    private static IcmpExclusionResponse exclusionResponse(IcmpExclusionEntry e) {
+    private static IcmpExclusionResponse exclusionResponse(IcmpExclusionEntry e, @Nullable Integer matchingDetections) {
         return IcmpExclusionResponse.create(
                 e.uuid(), e.name(), e.description(), e.enabled(), e.detectionTypes(), e.sourceCidr(), e.sourceMac(),
-                e.gatewayCidr(), e.matchCount(), e.lastMatchedAt(), e.createdByName(), e.createdByEmail(),
-                e.createdAt(), e.updatedAt()
+                e.gatewayCidr(), e.matchCount(), e.lastMatchedAt(), matchingDetections, e.createdByName(),
+                e.createdByEmail(), e.createdAt(), e.updatedAt()
         );
+    }
+
+    @Nullable
+    private Integer matchingDetections(IcmpExclusionEntry exclusion,
+                                       SecurityContext sc,
+                                       UUID organizationId,
+                                       UUID tenantId) {
+        try {
+            return nzyme.getEthernet().icmp().exclusions().calculateImpact(IcmpExclusionMatcher.create(exclusion),
+                    organizationId, tenantId, accessibleTaps(sc, organizationId, tenantId)).matchingDetections();
+        } catch (IllegalArgumentException e) {
+            // Invalid criteria in the database. The exclusion is shown, but without its detections.
+            return null;
+        }
+    }
+
+    private List<UUID> accessibleTaps(SecurityContext sc, UUID organizationId, UUID tenantId) {
+        return nzyme.getTapManager().allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId);
     }
 
     private static final RegistryKey[] CONFIGURATION_KEYS = {

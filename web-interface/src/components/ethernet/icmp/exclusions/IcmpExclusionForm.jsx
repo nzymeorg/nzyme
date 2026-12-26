@@ -87,7 +87,7 @@ export default function IcmpExclusionForm({initialValues = undefined, submitText
         <label className="form-check-label" htmlFor="exclusion-enabled">Enabled</label>
       </div>
 
-      <h5>Criteria</h5>
+      <h5>Exclusion Criteria</h5>
       <p className="text-muted">A detection is suppressed when every set criterion matches. Leave a field empty to not match on it.</p>
 
       <div className="mb-3">

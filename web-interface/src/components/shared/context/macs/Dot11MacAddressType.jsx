@@ -29,7 +29,7 @@ function Dot11MacAddressType(props) {
     case MULTIPLE:
       return (
           <span className="mac-address-icon-container">
-            <i className="fa-solid fa-triangle-exclamation text-danger" title="Multiple Types Detected. Spoofing?"></i>
+            <i className="fa-solid fa-circle-half-stroke text-muted" title="BSSID and Client"></i>
           </span>
       )
     case UNKNOWN:

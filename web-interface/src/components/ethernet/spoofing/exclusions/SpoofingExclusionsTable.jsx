@@ -42,7 +42,7 @@ export default function SpoofingExclusionsTable({exclusions, page, setPage, perP
         <thead>
         <tr>
           <th>Name {columnSorting("name")}</th>
-          <th>Criteria</th>
+          <th>Exclusion Criteria</th>
           <th>Status {columnSorting("enabled")}</th>
           <th>Last Matched {columnSorting("last_matched_at")}</th>
           <th>Created {columnSorting("created_at")}</th>

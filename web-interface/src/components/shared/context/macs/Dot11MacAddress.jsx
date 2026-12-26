@@ -12,6 +12,7 @@ function Dot11MacAddress(props) {
 
   // Optional.
   const href = props.href;
+  const links = props.links;
   const onClick = props.onClick;
   const withAssetName =  props.withAssetName;
   const filterElement = props.filterElement;
@@ -28,10 +29,12 @@ function Dot11MacAddress(props) {
                     type={type}
                     showOui={showOui}
                     href={href}
+                    links={links}
                     onClick={onClick}
                     filterElement={filterElement}
                     suffixElement={suffixElement}
                     highlighted={highlighted}
+                    hideActiveIndicator={true}
                     withAssetName={withAssetName} />
       </span>
   )

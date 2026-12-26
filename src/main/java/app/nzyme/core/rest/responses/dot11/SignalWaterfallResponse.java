@@ -33,6 +33,12 @@ public abstract class SignalWaterfallResponse {
     @Nullable
     public abstract Boolean simultaneousTracks();
 
+    @Schema(description = "If tracks were recorded at the same time with the frames of one transmitter split between "
+            + "them. Such tracks are not counted as tracks at the same time and raise no alert.")
+    @JsonProperty("split_signal")
+    @Nullable
+    public abstract Boolean splitSignal();
+
     @Schema(description = "Number of minutes the track detector combined into one step to have enough frames.")
     @JsonProperty("detector_window_minutes")
     @Nullable
@@ -53,13 +59,14 @@ public abstract class SignalWaterfallResponse {
     @Nullable
     public abstract SignalWaterfallConfigurationResponse detectorConfiguration();
 
-    public static SignalWaterfallResponse create(List<List<Long>> z, List<Integer> x, List<DateTime> y, List<SignalWaterfallTrackResponse> tracks, Boolean simultaneousTracks, Integer detectorWindowMinutes, Boolean tracksLimited, Integer trackLimit, SignalWaterfallConfigurationResponse detectorConfiguration) {
+    public static SignalWaterfallResponse create(List<List<Long>> z, List<Integer> x, List<DateTime> y, List<SignalWaterfallTrackResponse> tracks, Boolean simultaneousTracks, Boolean splitSignal, Integer detectorWindowMinutes, Boolean tracksLimited, Integer trackLimit, SignalWaterfallConfigurationResponse detectorConfiguration) {
         return builder()
                 .z(z)
                 .x(x)
                 .y(y)
                 .tracks(tracks)
                 .simultaneousTracks(simultaneousTracks)
+                .splitSignal(splitSignal)
                 .detectorWindowMinutes(detectorWindowMinutes)
                 .tracksLimited(tracksLimited)
                 .trackLimit(trackLimit)
@@ -77,10 +84,14 @@ public abstract class SignalWaterfallResponse {
                 detection.tracks().stream()
                         .map(track -> SignalWaterfallTrackResponse.create(
                                 track.start(), track.end(), track.centerline(), track.minSignal(), track.maxSignal(),
-                                track.simultaneous()
+                                track.simultaneous(),
+                                track.periods().stream()
+                                        .map(period -> SignalWaterfallTrackPeriodResponse.create(period.start(), period.end()))
+                                        .toList()
                         ))
                         .toList(),
                 detection.simultaneousTracks(),
+                detection.splitSignal(),
                 detection.windowMinutes(),
                 detection.limited(),
                 TrackDetector.MAXIMUM_TRACKS,
@@ -103,6 +114,8 @@ public abstract class SignalWaterfallResponse {
         public abstract Builder tracks(List<SignalWaterfallTrackResponse> tracks);
 
         public abstract Builder simultaneousTracks(Boolean simultaneousTracks);
+
+        public abstract Builder splitSignal(Boolean splitSignal);
 
         public abstract Builder detectorWindowMinutes(Integer detectorWindowMinutes);
 

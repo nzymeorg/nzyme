@@ -445,13 +445,6 @@ const ApiRoutes = {
       SIGNAL_TRACK_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/signaltracks`,
       RESTRICTED_SUBSTRINGS_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/restrictedsubstrings`,
       CLIENTS_CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/configuration/clients`,
-      BANDITS: {
-        INDEX: "/dot11/monitoring/bandits",
-        BUILTIN_DETAILS: (id) => `/dot11/monitoring/bandits/builtin/show/${id}`,
-        CREATE: "/dot11/monitoring/bandits/custom/create",
-        CUSTOM_DETAILS: (id) => `/dot11/monitoring/bandits/custom/show/${id}`,
-        EDIT: (id) => `/dot11/monitoring/bandits/custom/show/${id}/edit`
-      },
       DISCO: {
         CONFIGURATION: (uuid) => `/dot11/monitoring/ssids/show/${uuid}/disco/configuration`,
       },
@@ -502,6 +495,22 @@ const ApiRoutes = {
       },
       SIGNAL: '/dot11/disco/signal',
       SETTINGS: '/dot11/disco/settings'
+    },
+    BANDITS: {
+      INDEX: "/dot11/bandits",
+      DETECTION_DETAILS: (uuid) => `/dot11/bandits/detections/show/${uuid}`,
+      DEFINITIONS: "/dot11/bandits/definitions",
+      CONNECT_DETAILS: (id) => `/dot11/bandits/definitions/connect/show/${encodeURIComponent(id)}`,
+      CREATE: "/dot11/bandits/definitions/custom/create",
+      CUSTOM_DETAILS: (id) => `/dot11/bandits/definitions/custom/show/${id}`,
+      EDIT: (id) => `/dot11/bandits/definitions/custom/show/${id}/edit`,
+      SETTINGS: "/dot11/bandits/settings",
+      EXCLUSIONS: {
+        INDEX: "/dot11/bandits/exclusions",
+        CREATE: "/dot11/bandits/exclusions/create",
+        DETAILS: (uuid) => `/dot11/bandits/exclusions/show/${uuid}`,
+        EDIT: (uuid) => `/dot11/bandits/exclusions/show/${uuid}/edit`
+      }
     },
     CHANNEL_SWITCHES: {
       INDEX: '/dot11/channelswitches',

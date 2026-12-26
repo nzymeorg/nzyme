@@ -87,6 +87,11 @@ export default class IcmpService {
       {}, successCallback);
   }
 
+  applyExclusion(uuid, organizationId, tenantId, successCallback) {
+    RESTClient.post(`/ethernet/icmp/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/apply`,
+      {}, successCallback);
+  }
+
   deleteExclusion(uuid, organizationId, tenantId, successCallback) {
     RESTClient.delete(`/ethernet/icmp/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`, successCallback);
   }

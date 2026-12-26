@@ -4,6 +4,7 @@ import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.dot11.advertisements.AdvertisementExclusions;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.AdvertisementExclusionRequest;
+import app.nzyme.core.rest.responses.dot11.advertisements.AdvertisementAnomaliesDeletedResponse;
 import app.nzyme.core.rest.responses.dot11.advertisements.AdvertisementExclusionImpactResponse;
 import app.nzyme.core.rest.responses.dot11.advertisements.AdvertisementExclusionReferenceResponse;
 import app.nzyme.core.rest.responses.dot11.advertisements.AdvertisementExclusionResponse;
@@ -347,6 +348,45 @@ public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResour
         exclusions.setEnabled(existing.get().id(), enabled);
 
         return Response.ok().build();
+    }
+
+    @POST
+    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { MANAGE_PERMISSION })
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/apply")
+    @Operation(operationId = "applyAdvertisementExclusion", summary = "Apply an advertisement exclusion to the recorded anomalies",
+            description = "Deletes the anomalies that the taps of the tenant that the calling user can access "
+                    + "recorded and that match the exclusion. This cannot be undone. A deleted anomaly is recorded "
+                    + "again if it is seen while the exclusion is not enabled. Requires the "
+                    + "dot11_monitoring_manage feature permission.")
+    @ApiResponse(responseCode = "200", description = "Exclusion applied. The response holds the number of deleted anomalies.",
+            content = @Content(schema = @Schema(implementation = AdvertisementAnomaliesDeletedResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Exclusion, organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The exclusion has invalid criteria.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public Response apply(@Parameter(hidden = true) @Context SecurityContext sc,
+                          @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                          @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                          @Parameter(description = "Exclusion UUID.") @PathParam("exclusion_uuid") UUID exclusionUuid) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        AdvertisementExclusions exclusions = nzyme.getDot11().advertisementExclusions();
+
+        Optional<AdvertisementExclusions.Exclusion> existing = exclusions.find(exclusionUuid, organizationId, tenantId);
+        if (existing.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        int deleted;
+        try {
+            deleted = exclusions.deleteMatchingAnomalies(existing.get().criteria(),
+                    accessibleTaps(sc, organizationId, tenantId));
+        } catch (IllegalArgumentException e) {
+            return unprocessable(e.getMessage());
+        }
+
+        return Response.ok(AdvertisementAnomaliesDeletedResponse.create(deleted)).build();
     }
 
     @DELETE

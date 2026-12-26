@@ -282,6 +282,7 @@ public class NzymeNodeImpl implements NzymeNode {
         services.put("Bluetooth SIG", this.bluetoothSigService::initialize);
         services.put("UAV", this.uav::initializeConnectModels);
         services.put("Device Definitions", this.assets.recognition()::initialize);
+        services.put("Bandit Definitions", this.dot11.bandits()::initialize);
         services.put("Environment", this.environmentService::initialize);
 
         ExecutorService initializers = Executors.newFixedThreadPool(

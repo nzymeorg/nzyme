@@ -8,6 +8,7 @@ import app.nzyme.core.ethernet.beacons.db.BeaconEntry;
 import app.nzyme.core.ethernet.beacons.db.BeaconSourceEntry;
 import app.nzyme.core.shared.db.GenericIntegerHistogramEntry;
 import app.nzyme.core.util.Bucketing;
+import app.nzyme.core.util.RandomNameGenerator;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.FilterSql;
 import app.nzyme.core.util.filters.FilterSqlFragment;
@@ -71,12 +72,12 @@ public class Beacons {
     }
 
     private final NzymeNode nzyme;
-    private final BeaconNameGenerator nameGenerator;
+    private final RandomNameGenerator nameGenerator;
     private final BeaconExclusions exclusions;
 
     public Beacons(NzymeNode nzyme) {
         this.nzyme = nzyme;
-        this.nameGenerator = new BeaconNameGenerator();
+        this.nameGenerator = new RandomNameGenerator();
         this.exclusions = new BeaconExclusions(nzyme, this);
     }
 

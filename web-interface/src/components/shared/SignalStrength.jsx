@@ -18,9 +18,10 @@ function SignalStrength(props) {
 
   const strengthClassName = signalStrengthClassName(strength);
 
-  if (selectedTapCount === null || selectedTapCount > 1) {
+  if (props.unavailableReason || selectedTapCount === null || selectedTapCount > 1) {
     return (
-        <span title="Not available when multiple taps are selected." style={{cursor: "help"}}>
+        <span title={props.unavailableReason || "Not available when multiple taps are selected."}
+              style={{cursor: "help"}}>
           <i className="fa-solid fa-signal text-muted"></i> N/A
         </span>
     )

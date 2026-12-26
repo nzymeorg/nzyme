@@ -55,7 +55,7 @@ export default function ChannelSwitchSettingsPage() {
                                        helpLink="https://go.nzyme.org/channel-switches-settings-other-networks" />
 
                 <p className="text-muted mb-2">
-                  These settings apply to access points that are in no monitored network.
+                  These settings apply to BSSIDs that are in no monitored network.
                 </p>
 
                 {configuration("other_networks")}

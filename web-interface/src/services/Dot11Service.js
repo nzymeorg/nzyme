@@ -34,13 +34,13 @@ class Dot11Service {
         })
   }
 
-  getBSSIDSignalWaterfall(bssid, frequency, timeRange, taps, setWaterfall) {
+  getBSSIDSignalWaterfall(bssid, frequency, timeRange, taps, setWaterfall, errorCallback = undefined, signal = undefined) {
     const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
 
     RESTClient.get("/dot11/networks/bssids/show/" + bssid + "/signal/waterfall",
         { frequency: frequency, time_range: timeRange, taps: tapsList }, function (response) {
           setWaterfall(response.data);
-        })
+        }, errorCallback, signal)
   }
 
   findAllBSSIDs(timeRange, filters, orderColumn, orderDirection, limit, offset, taps, setBSSIDs) {
@@ -136,14 +136,15 @@ class Dot11Service {
     })
   }
 
-  getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, taps, setWaterfall, monitoredNetwork = undefined) {
+  getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, taps, setWaterfall, monitoredNetwork = undefined,
+                                errorCallback = undefined, signal = undefined) {
     const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
 
     RESTClient.get("/dot11/networks/bssids/show/" + bssid + "/ssids/show/" + encodeURIComponent(ssid) + "/frequencies/show/" + frequency + "/signal/waterfall",
         { time_range: timeRange, taps: tapsList, monitored_network: monitoredNetwork ? monitoredNetwork : undefined },
         function (response) {
           setWaterfall(response.data);
-    })
+    }, errorCallback, signal)
   }
 
   findConnectedClients(timeRange, filters, orderColumn, orderDirection, taps, setClients, limit, offset) {
@@ -321,65 +322,152 @@ class Dot11Service {
         successCallback, errorCallback);
   }
 
-  findBuiltinBandits(setBandits) {
-    RESTClient.get("/dot11/bandits/builtin", {}, function (response) {
-      setBandits(response.data);
-    })
+  findBanditDefinitions(organizationId, tenantId, filters, orderColumn, orderDirection, limit, offset, setBandits,
+                        onError = undefined, signal = undefined) {
+    RESTClient.get("/dot11/bandits/definitions",
+        { organization_id: organizationId, tenant_id: tenantId, filters: filters, order_column: orderColumn,
+          order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setBandits(response.data), onError, signal)
   }
 
-  findBuiltinBandit(id, setBandit) {
-    RESTClient.get("/dot11/bandits/builtin/show/" + id, {}, function (response) {
-      setBandit(response.data);
-    })
+  findConnectBandit(id, setBandit, onError = undefined, signal = undefined) {
+    RESTClient.get("/dot11/bandits/connect/show/" + encodeURIComponent(id), {},
+        (response) => setBandit(response.data), onError, signal)
   }
 
-  findCustomBandits(organizationUUID, tenantUUID, limit, offset, setBandits) {
-    RESTClient.get("/dot11/bandits/custom",
-        {limit: limit, offset: offset, organization_uuid: organizationUUID, tenant_uuid: tenantUUID},
-        function (response) {
-      setBandits(response.data);
-    })
+  findBanditRuleOptions(setOptions, onError = undefined, signal = undefined) {
+    RESTClient.get("/dot11/bandits/rules/options", {}, (response) => setOptions(response.data), onError, signal)
   }
 
-  findCustomBandit(banditId, setBandits) {
-    RESTClient.get("/dot11/bandits/custom/show/" + banditId, {}, function (response) {
-      setBandits(response.data);
-    })
+  findCustomBandit(banditId, setBandit, onError = undefined, signal = undefined) {
+    RESTClient.get("/dot11/bandits/custom/show/" + banditId, {}, (response) => setBandit(response.data), onError,
+        signal)
   }
 
-  createCustomBandit(organizationUUID, tenantUUID, name, description, successCallback) {
+  createCustomBandit(organizationUUID, tenantUUID, bandit, successCallback, errorCallback) {
     RESTClient.post("/dot11/bandits/custom",
-        { organization_id: organizationUUID, tenant_id: tenantUUID, name: name, description: description },
-        successCallback);
+        { organization_id: organizationUUID, tenant_id: tenantUUID, ...bandit }, successCallback, errorCallback);
   }
 
-  editCustomBandit(banditUUID, name, description, successCallback) {
-    RESTClient.put("/dot11/bandits/custom/show/" + banditUUID,
-        { name: name, description: description }, successCallback);
+  editCustomBandit(banditUUID, bandit, successCallback, errorCallback) {
+    RESTClient.put("/dot11/bandits/custom/show/" + banditUUID, bandit, successCallback, errorCallback);
   }
 
   deleteCustomBandit(banditUUID, successCallback) {
     RESTClient.delete("/dot11/bandits/custom/show/" + banditUUID, successCallback);
   }
 
-  addFingerprintToCustomBandit(banditUUID, fingerprint, successCallback) {
-    RESTClient.post("/dot11/bandits/custom/show/" + banditUUID + "/fingerprints",
-        {fingerprint: fingerprint}, successCallback);
-  }
-
-  deleteFingerprintOfCustomBandit(banditUUID, fingerprint, successCallback) {
-    RESTClient.delete("/dot11/bandits/custom/show/" + banditUUID + "/fingerprints/show/" + fingerprint,
-        successCallback);
-  }
-
-  getBanditsConfiguration(organizationId, tenantId, setConfiguration) {
+  getBanditsConfiguration(organizationId, tenantId, setConfiguration, onError = undefined, signal = undefined) {
     RESTClient.get(`/dot11/bandits/organization/${organizationId}/tenant/${tenantId}/configuration`, {},
-        (response) => setConfiguration(response.data))
+        (response) => setConfiguration(response.data), onError, signal)
   }
 
   updateBanditsConfiguration(newConfig, organizationId, tenantId, successCallback, errorCallback) {
     RESTClient.put(`/dot11/bandits/organization/${organizationId}/tenant/${tenantId}/configuration`,
         { change: newConfig }, successCallback, errorCallback)
+  }
+
+  findBanditDetections(organizationId, tenantId, timeRange, filters, taps, orderColumn, orderDirection, limit, offset,
+                       setDetections, onError = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/bandits/detections",
+        { organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, taps: tapsList,
+          order_column: orderColumn, order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setDetections(response.data), onError)
+  }
+
+  getBanditDetectionsHistogram(organizationId, tenantId, timeRange, filters, taps, setHistogram,
+                               onError = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/bandits/detections/histogram",
+        { organization_id: organizationId, tenant_id: tenantId, time_range: timeRange, filters: filters, taps: tapsList },
+        (response) => setHistogram(response.data), onError)
+  }
+
+  findBanditDetection(uuid, organizationId, tenantId, setDetection, onError = undefined, signal = undefined) {
+    RESTClient.get(`/dot11/bandits/detections/show/${uuid}`,
+        { organization_id: organizationId, tenant_id: tenantId },
+        (response) => setDetection(response.data), onError, signal)
+  }
+
+  findBanditDetectionLocation(uuid, organizationId, tenantId, sender, timeRange, setResult, setErrorMessage) {
+    const parameters = { organization_id: organizationId, tenant_id: tenantId, time_range: timeRange };
+    if (sender) {
+      parameters.sender = sender;
+    }
+
+    RESTClient.get(`/dot11/bandits/detections/show/${uuid}/location`,
+        parameters,
+        (response) => {
+          setErrorMessage(null);
+          setResult(response.data)
+        }, (error) => {
+          if (error.response && [400, 503].includes(error.response.status) && error.response.data && error.response.data.message) {
+            setErrorMessage(error.response.data.message);
+          } else if (error.response && error.response.status === 422) {
+            setErrorMessage("The location took too long to calculate. Select a shorter time range.");
+          } else if (error.response && error.response.status === 404 && sender) {
+            setErrorMessage("The selected sender is no longer listed. Refresh the page.");
+          } else {
+            setErrorMessage("Unexpected error.");
+          }
+        })
+  }
+
+  deleteBanditDetection(uuid, organizationId, tenantId, successCallback) {
+    RESTClient.delete(`/dot11/bandits/detections/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        successCallback)
+  }
+
+  deleteBanditDetections(uuids, organizationId, tenantId, onDeleted) {
+    RESTClient.put(`/dot11/bandits/detections/organization/${organizationId}/tenant/${tenantId}/many/delete`,
+        {uuids: uuids}, (response) => onDeleted(response.data.deleted))
+  }
+
+  deleteFilteredBanditDetections(organizationId, tenantId, timeRange, filters, taps, onDeleted) {
+    RESTClient.put(`/dot11/bandits/detections/organization/${organizationId}/tenant/${tenantId}/filtered/delete?`
+        + this.filteredQuery(timeRange, filters, taps), {}, (response) => onDeleted(response.data.deleted))
+  }
+
+  findBanditExclusions(organizationId, tenantId, filters, orderColumn, orderDirection, limit, offset, setExclusions,
+                       onError = undefined) {
+    RESTClient.get("/dot11/bandits/exclusions",
+        { organization_id: organizationId, tenant_id: tenantId, filters: filters, order_column: orderColumn,
+          order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setExclusions(response.data), onError)
+  }
+
+  findBanditExclusion(uuid, organizationId, tenantId, setExclusion, onError = undefined, signal = undefined) {
+    RESTClient.get(`/dot11/bandits/exclusions/show/${uuid}`,
+        { organization_id: organizationId, tenant_id: tenantId },
+        (response) => setExclusion(response.data), onError, signal)
+  }
+
+  createBanditExclusion(organizationId, tenantId, exclusion, successCallback, errorCallback) {
+    RESTClient.post(`/dot11/bandits/exclusions/organization/${organizationId}/tenant/${tenantId}`,
+        exclusion, successCallback, errorCallback)
+  }
+
+  updateBanditExclusion(uuid, organizationId, tenantId, exclusion, successCallback, errorCallback) {
+    RESTClient.put(`/dot11/bandits/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        exclusion, successCallback, errorCallback)
+  }
+
+  setBanditExclusionEnabled(uuid, organizationId, tenantId, enabled, successCallback, errorCallback = undefined) {
+    RESTClient.put(`/dot11/bandits/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/enabled/${enabled}`,
+        {}, successCallback, errorCallback)
+  }
+
+  applyBanditExclusion(uuid, organizationId, tenantId, successCallback, errorCallback) {
+    RESTClient.post(`/dot11/bandits/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/apply`,
+        {}, successCallback, errorCallback);
+  }
+
+  deleteBanditExclusion(uuid, organizationId, tenantId, successCallback) {
+    RESTClient.delete(`/dot11/bandits/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        successCallback)
   }
 
   getDiscoHistogram(timeRange, filters, taps, bssids, monitoredNetworkId, setHistogram) {
@@ -539,6 +627,11 @@ class Dot11Service {
   setAdvertisementExclusionEnabled(uuid, organizationId, tenantId, enabled, successCallback, errorCallback = undefined) {
     RESTClient.put(`/dot11/advertisements/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/enabled/${enabled}`,
         {}, successCallback, errorCallback)
+  }
+
+  applyAdvertisementExclusion(uuid, organizationId, tenantId, successCallback, errorCallback) {
+    RESTClient.post(`/dot11/advertisements/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/apply`,
+        {}, successCallback, errorCallback);
   }
 
   deleteAdvertisementExclusion(uuid, organizationId, tenantId, successCallback) {

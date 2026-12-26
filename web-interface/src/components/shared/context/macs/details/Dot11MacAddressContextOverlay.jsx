@@ -71,6 +71,17 @@ function Dot11MacAddressContextOverlay(props) {
       case "DOT11_AP":
         href = ApiRoutes.DOT11.NETWORKS.BSSIDS.DETAILS(mac);
         break;
+      case "DOT11_MIXED":
+        return (
+            <React.Fragment>
+              <Link to={ApiRoutes.DOT11.NETWORKS.BSSIDS.DETAILS(mac)} className="btn btn-sm btn-outline-secondary">
+                BSSID Details
+              </Link>{' '}
+              <Link to={ApiRoutes.DOT11.CLIENTS.DETAILS(mac)} className="btn btn-sm btn-outline-secondary">
+                Client Details
+              </Link>
+            </React.Fragment>
+        )
       default:
         return null;
     }

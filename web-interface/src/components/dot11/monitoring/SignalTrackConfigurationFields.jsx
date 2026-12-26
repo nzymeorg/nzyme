@@ -65,7 +65,7 @@ export default function SignalTrackConfigurationFields(props) {
   return (
       <React.Fragment>
         <Field {...shared} name="frame_threshold" label="Frame Threshold" unit="%">
-          Minimum share of the frames of the most frequent signal strength.
+          Minimum share of the frames of the signal with the most frames that another signal needs to be a track.
         </Field>
 
         <Field {...shared} name="gap_threshold" label="Gap Threshold" unit="dBm">

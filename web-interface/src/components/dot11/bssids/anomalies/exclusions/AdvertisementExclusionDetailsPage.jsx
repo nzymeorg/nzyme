@@ -9,7 +9,7 @@ import useSelectedTenant from "../../../../system/tenantselector/useSelectedTena
 import LoadingSpinner from "../../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../../shared/CardTitleWithControls";
 import PageActions, {PageAction} from "../../../../shared/PageActions";
-import PivotLink from "../../../../shared/PivotLink";
+import PivotsDrawer from "../../../../shared/PivotsDrawer";
 import {Presets} from "../../../../shared/timerange/TimeRange";
 import Dot11Service from "../../../../../services/Dot11Service";
 import {UserContext} from "../../../../../App";
@@ -32,6 +32,7 @@ export default function AdvertisementExclusionDetailsPage() {
   const [exclusion, setExclusion] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [toggling, setToggling] = useState(false);
+  const [applying, setApplying] = useState(false);
   const [redirect, setRedirect] = useState(false);
   const [revision, setRevision] = useState(new Date());
 
@@ -49,8 +50,11 @@ export default function AdvertisementExclusionDetailsPage() {
     return () => request.abort();
   }, [uuid, organizationId, tenantId, revision]);
 
-  // The button stays locked until the page shows the new state, or the reload failed.
-  useEffect(() => setToggling(false), [exclusion, loadError]);
+  // The actions stay locked until the page shows the new state, or the reload failed.
+  useEffect(() => {
+    setToggling(false);
+    setApplying(false);
+  }, [exclusion, loadError]);
 
   const back = canEdit ? ApiRoutes.DOT11.NETWORKS.BSSIDS.SETTINGS : ApiRoutes.DOT11.NETWORKS.BSSIDS.ANOMALIES.INDEX;
 
@@ -73,6 +77,26 @@ export default function AdvertisementExclusionDetailsPage() {
     }, () => {
       toast.error(exclusion.enabled ? "The exclusion could not be disabled." : "The exclusion could not be enabled.");
       setToggling(false);
+    });
+  }
+
+  const onApply = (e) => {
+    e.preventDefault();
+
+    const matching = exclusion.matching_anomalies;
+    if (applying || !confirm("Delete the " + numeral(matching).format("0,0") + " existing " +
+        (matching === 1 ? "anomaly" : "anomalies") + " matching this exclusion now? This cannot be undone.")) {
+      return;
+    }
+
+    setApplying(true);
+    dot11Service.applyAdvertisementExclusion(uuid, organizationId, tenantId, (response) => {
+      toast.success("Deleted " + numeral(response.data.deleted).format("0,0") + " " +
+          (response.data.deleted === 1 ? "anomaly" : "anomalies") + ".");
+      setRevision(new Date());
+    }, () => {
+      toast.error("The matching anomalies could not be deleted.");
+      setApplying(false);
     });
   }
 
@@ -110,9 +134,16 @@ export default function AdvertisementExclusionDetailsPage() {
   const byBssid = !!exclusion.bssid;
   const matchesKnown = exclusion.match_count !== null && exclusion.match_count !== undefined;
 
-  const anomaliesLink = byBssid
-      ? advertisementAnomaliesLink(exclusion.bssid.mac.address, exclusion.applies_to, Presets.ALL_TIME)
-      : beaconSwarmsWithFingerprintLink(exclusion.fingerprint, Presets.ALL_TIME);
+  const pivots = [{
+    title: "Anomalies",
+    links: [byBssid ? {
+      title: "Anomalies of This BSSID",
+      to: advertisementAnomaliesLink(exclusion.bssid.mac.address, exclusion.applies_to, Presets.ALL_TIME)
+    } : {
+      title: "Beacon Swarms With This Fingerprint",
+      to: beaconSwarmsWithFingerprintLink(exclusion.fingerprint, Presets.ALL_TIME)
+    }]
+  }];
 
   return (
       <React.Fragment>
@@ -141,9 +172,20 @@ export default function AdvertisementExclusionDetailsPage() {
           <div className="col-6 text-end">
             <PageActions back={back}>
               {canEdit ?
-                  <PageAction to={ApiRoutes.DOT11.NETWORKS.BSSIDS.EXCLUSIONS.EDIT(exclusion.uuid)}>
-                    Edit
-                  </PageAction> : null}
+                  <React.Fragment>
+                    <PageAction to={ApiRoutes.DOT11.NETWORKS.BSSIDS.EXCLUSIONS.EDIT(exclusion.uuid)}>
+                      Edit
+                    </PageAction>
+                    <PageAction onClick={onToggleEnabled} disabled={toggling}>
+                      {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
+                    </PageAction>
+                    <PageAction onClick={onApply} danger={true}
+                                disabled={!exclusion.matching_anomalies || applying}>
+                      Delete Matching Anomalies
+                    </PageAction>
+                    <PageAction onClick={onDelete} danger={true}>Delete Exclusion</PageAction>
+                  </React.Fragment>
+                  : null}
             </PageActions>
           </div>
         </div>
@@ -152,7 +194,9 @@ export default function AdvertisementExclusionDetailsPage() {
           <div className="col-xl-12 col-xxl-6">
             <div className="card">
               <div className="card-body">
-                <CardTitleWithControls title="Details" helpLink={HELP_LINK} />
+                <CardTitleWithControls title="Details"
+                                       helpLink={HELP_LINK}
+                                       refreshAction={() => setRevision(new Date())} />
 
                 <dl className="mb-0">
                   <dt>Name</dt>
@@ -163,12 +207,10 @@ export default function AdvertisementExclusionDetailsPage() {
                         <span className="text-break" style={{whiteSpace: "pre-wrap"}}>{exclusion.description}</span>
                         : <span className="text-muted">No description.</span>}
                   </dd>
-                  <dt>Detection</dt>
-                  <dd>{advertisementAnomalyTypeToName(exclusion.applies_to)}</dd>
-                  <dt>{byBssid ? "Excluded BSSID" : "Excluded Fingerprint"}</dt>
-                  <dd><AdvertisementExclusionValue exclusion={exclusion} /></dd>
                   <dt>Status</dt>
                   <dd>{exclusion.enabled ? "Enabled" : <span className="text-warning">Disabled</span>}</dd>
+                  <dt>Matching Existing Anomalies</dt>
+                  <dd>{numeral(exclusion.matching_anomalies).format("0,0")}</dd>
                   {exclusion.created_by_name ?
                       <React.Fragment>
                         <dt>Created By</dt>
@@ -183,11 +225,9 @@ export default function AdvertisementExclusionDetailsPage() {
                 </dl>
               </div>
             </div>
-          </div>
 
-          <div className="col-xl-12 col-xxl-6 mt-3 mt-xxl-0">
             {matchesKnown ?
-                <div className="card mb-3">
+                <div className="card mt-3">
                   <div className="card-body">
                     <CardTitleWithControls title="Matches"
                                            helpLink={HELP_LINK}
@@ -207,64 +247,25 @@ export default function AdvertisementExclusionDetailsPage() {
                     </dl>
                   </div>
                 </div> : null}
+          </div>
 
+          <div className="col-xl-12 col-xxl-6 mt-3 mt-xxl-0">
             <div className="card">
               <div className="card-body">
-                <CardTitleWithControls title="Recorded Anomalies"
-                                       helpLink={HELP_LINK}
-                                       refreshAction={() => setRevision(new Date())} />
+                <CardTitleWithControls title="Exclusion Criteria" helpLink={HELP_LINK} />
 
-                <p className={exclusion.matching_anomalies > 0 ? "" : "mb-0"}>
-                  {exclusion.matching_anomalies === 0 ? "No recorded anomaly is"
-                      : (exclusion.matching_anomalies === 1 ? "1 recorded anomaly is"
-                          : numeral(exclusion.matching_anomalies).format("0,0") + " recorded anomalies are")}{" "}
-                  about this {byBssid ? "BSSID" : "fingerprint"} at all taps you can access. An exclusion does
-                  not change anomalies that are recorded already.
-                </p>
-
-                {exclusion.matching_anomalies > 0 ?
-                    <PivotLink to={anomaliesLink}>
-                      {byBssid ? "Anomalies of This BSSID" : "Beacon Swarms With This Fingerprint"}
-                    </PivotLink> : null}
+                <dl className="mb-0">
+                  <dt>Detection</dt>
+                  <dd>{advertisementAnomalyTypeToName(exclusion.applies_to)}</dd>
+                  <dt>{byBssid ? "BSSID" : "Fingerprint"}</dt>
+                  <dd className="mb-0"><AdvertisementExclusionValue exclusion={exclusion} /></dd>
+                </dl>
               </div>
             </div>
-
-            {canEdit ?
-                <div className="row mt-3">
-                  <div className="col-6">
-                    <div className="card">
-                      <div className="card-body">
-                        <CardTitleWithControls title={exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                                               helpLink={HELP_LINK}
-                                               slim={true} />
-
-                        <p>
-                          {exclusion.enabled ?
-                              "A disabled exclusion is kept but no longer applied."
-                              : "An enabled exclusion applies from the next run of the detection, within a minute."}
-                        </p>
-
-                        <button className={"btn btn-sm " + (exclusion.enabled ? "btn-warning" : "btn-success")}
-                                disabled={toggling}
-                                onClick={onToggleEnabled}>
-                          {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="col-6">
-                    <div className="card">
-                      <div className="card-body">
-                        <CardTitleWithControls title="Delete Exclusion" helpLink={HELP_LINK} slim={true} />
-
-                        <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Exclusion</button>
-                      </div>
-                    </div>
-                  </div>
-                </div> : null}
           </div>
         </div>
+
+        <PivotsDrawer groups={pivots} title="Pivot: anomalies pre-filtered to the criteria of this exclusion" />
       </React.Fragment>
   )
 

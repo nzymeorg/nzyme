@@ -211,6 +211,218 @@ public class TrackDetectorTest {
     }
 
     @Test
+    public void testTrackHasPeriodForEveryTimeItsSignalWasThere() {
+        TrackDetection detection = detect((minute, recording) ->
+                recording.transmitter(minute >= 200 && minute < 260 ? -45 : -60, 2, 600));
+
+        Track returning = detection.tracks().get(0);
+        assertEquals(returning.periods().size(), 2);
+        assertEquals(returning.periods().get(0).start(), START);
+        assertEquals(returning.periods().get(0).end(), START.plusMinutes(199));
+        assertEquals(returning.periods().get(1).start(), START.plusMinutes(260));
+        assertEquals(returning.periods().get(1).end(), START.plusMinutes(EIGHT_HOURS - 1));
+
+        Track between = detection.tracks().get(1);
+        assertEquals(between.periods().size(), 1);
+        assertEquals(between.periods().get(0).start(), START.plusMinutes(200));
+        assertEquals(between.periods().get(0).end(), START.plusMinutes(259));
+    }
+
+    @Test
+    public void testSteadyTrackHasOnePeriod() {
+        TrackDetection detection = detect((minute, recording) -> recording.transmitter(-60, 2, 600));
+
+        Track track = detection.tracks().get(0);
+        assertEquals(track.periods().size(), 1);
+        assertEquals(track.periods().get(0).start(), track.start());
+        assertEquals(track.periods().get(0).end(), track.end());
+    }
+
+    @Test
+    public void testPauseInRecordingEndsPeriod() {
+        TrackDetection detection = detect((minute, recording) -> {
+            if (minute < 200 || minute >= 260) {
+                recording.transmitter(-60, 2, 600);
+            }
+        });
+
+        assertEquals(detection.tracks().size(), 1);
+        assertEquals(detection.tracks().get(0).periods().size(), 2);
+        assertEquals(detection.tracks().get(0).periods().get(0).end(), START.plusMinutes(199));
+        assertEquals(detection.tracks().get(0).periods().get(1).start(), START.plusMinutes(260));
+    }
+
+    @Test
+    public void testFewFramesAtOneSignalStrengthAreNoTrack() {
+        Scene scene = (minute, recording) -> {
+            recording.transmitter(-27, 1, 22);
+            recording.transmitter(-60, 0, 1);
+        };
+
+        TrackDetection detection = detect(scene);
+        assertEquals(detection.tracks().size(), 1);
+        assertEquals(detection.tracks().get(0).centerline(), -27);
+        assertFalse(detection.raisesAlert());
+
+        TrackDetection lower = detect(EIGHT_HOURS, TrackDetectorConfig.create(4, 4, 10), scene);
+        assertEquals(lower.tracks().size(), 2);
+        assertTrue(lower.simultaneousTracks());
+    }
+
+    @Test
+    public void testFewFramesNextToSignalThatChangesItsStrengthRaiseNoAlert() {
+        TrackDetection detection = detect((minute, recording) -> {
+            recording.transmitter((minute / 60) % 2 == 0 ? -27 : -38, 1, 22);
+            recording.transmitter(-60, 0, 1);
+        });
+
+        assertEquals(detection.tracks().size(), 2);
+        assertEquals(detection.tracksAtSameTime(), 0);
+        assertFalse(detection.raisesAlert());
+    }
+
+    @Test
+    public void testWeakerSecondTransmitterIsStillATrack() {
+        TrackDetection detection = detect((minute, recording) -> {
+            recording.transmitter(-27, 1, 22);
+            recording.transmitter(-60, 1, 8);
+        });
+
+        assertEquals(detection.tracks().size(), 2);
+        assertEquals(detection.tracksAtSameTime(), 2);
+    }
+
+    @Test
+    public void testTracksAtSameTimeLeavesOutTracksOfSignalThatChangesItsStrength() {
+        TrackDetection detection = detect((minute, recording) -> {
+            recording.transmitter((minute / 60) % 2 == 0 ? -27 : -38, 1, 600);
+            recording.transmitter(-70, 1, 600);
+        });
+
+        assertEquals(detection.tracks().size(), 3);
+        assertTrue(detection.tracks().stream().allMatch(Track::simultaneous));
+        assertEquals(detection.tracksAtSameTime(), 2);
+    }
+
+    @Test
+    public void testThreeTransmittersAreThreeTracksAtSameTime() {
+        TrackDetection detection = detect((minute, recording) -> {
+            recording.transmitter(-30, 1, 600);
+            recording.transmitter(-50, 1, 600);
+            recording.transmitter(-70, 1, 600);
+        });
+
+        assertEquals(detection.tracksAtSameTime(), 3);
+    }
+
+    @Test
+    public void testNoTracksAtSameTime() {
+        assertEquals(detect((minute, recording) -> recording.transmitter(-60, 2, 600)).tracksAtSameTime(), 0);
+    }
+
+    @Test
+    public void testSignalSplitBetweenTwoStrengthsRaisesNoAlert() {
+        TrackDetection detection = detect((minute, recording) -> {
+            boolean split = minute >= 200 && minute < 260;
+            recording.transmitter(-50, 1, split ? 360 : 600);
+            if (split) {
+                recording.transmitter(-78, 1, 240);
+            }
+        });
+
+        assertEquals(detection.tracks().size(), 2);
+        assertTrue(detection.splitSignal());
+        assertEquals(detection.tracksAtSameTime(), 0);
+        assertFalse(detection.raisesAlert());
+        assertTrue(detection.tracks().stream().noneMatch(Track::simultaneous));
+    }
+
+    @Test
+    public void testSignalSplitOnChannelThatIsRarelyVisitedRaisesNoAlert() {
+        TrackDetection detection = detect((minute, recording) -> {
+            boolean split = minute >= 200 && minute < 260;
+            recording.transmitter(-50, 1, split ? 12 : 20);
+            if (split) {
+                recording.transmitter(-78, 1, 8);
+            }
+        });
+
+        assertEquals(detection.tracks().size(), 2);
+        assertTrue(detection.splitSignal());
+        assertFalse(detection.raisesAlert());
+    }
+
+    @Test
+    public void testSecondTransmitterAddsFramesAndIsNoSplitSignal() {
+        TrackDetection detection = detect((minute, recording) -> {
+            recording.transmitter(-50, 1, 600);
+            if (minute >= 200 && minute < 260) {
+                recording.transmitter(-78, 1, 240);
+            }
+        });
+
+        assertEquals(detection.tracks().size(), 2);
+        assertFalse(detection.splitSignal());
+        assertEquals(detection.tracksAtSameTime(), 2);
+        assertTrue(detection.raisesAlert());
+    }
+
+    @Test
+    public void testSecondTransmitterWhileFirstLosesFewFramesIsNoSplitSignal() {
+        TrackDetection detection = detect((minute, recording) -> {
+            boolean second = minute >= 200 && minute < 260;
+            recording.transmitter(-50, 1, second ? 540 : 600);
+            if (second) {
+                recording.transmitter(-78, 1, 240);
+            }
+        });
+
+        assertFalse(detection.splitSignal());
+        assertTrue(detection.raisesAlert());
+    }
+
+    @Test
+    public void testSplitSignalThatWasNeverAloneRaisesAlert() {
+        TrackDetection detection = detect((minute, recording) -> {
+            recording.transmitter(-50, 1, 360);
+            recording.transmitter(-78, 1, 240);
+        });
+
+        assertFalse(detection.splitSignal());
+        assertTrue(detection.raisesAlert());
+    }
+
+    @Test
+    public void testSplitSignalNoLargerThanUsualChangesOfFramesRaisesAlert() {
+        TrackDetection detection = detect((minute, recording) -> {
+            int frames = (minute / 10) % 2 == 0 ? 10 : 30;
+            boolean split = minute >= 200 && minute < 260;
+            recording.transmitter(-50, 1, split ? frames * 7 / 10 : frames);
+            if (split) {
+                recording.transmitter(-78, 1, frames * 3 / 10);
+            }
+        });
+
+        assertFalse(detection.splitSignal());
+        assertTrue(detection.raisesAlert());
+    }
+
+    @Test
+    public void testSignalSplitBetweenThreeStrengthsRaisesAlert() {
+        TrackDetection detection = detect((minute, recording) -> {
+            boolean split = minute >= 200 && minute < 260;
+            recording.transmitter(-50, 1, split ? 300 : 600);
+            if (split) {
+                recording.transmitter(-65, 1, 150);
+                recording.transmitter(-80, 1, 150);
+            }
+        });
+
+        assertEquals(detection.tracks().size(), 3);
+        assertTrue(detection.raisesAlert());
+    }
+
+    @Test
     public void testShortBurstIsNoTrack() {
         TrackDetection detection = detect((minute, recording) -> {
             recording.transmitter(-60, 2, 600);
@@ -341,11 +553,11 @@ public class TrackDetectorTest {
 
     @Test
     public void testSignalAtEdgeOfRange() {
-        TrackDetection strong = detect((minute, recording) -> recording.transmitter(-3, 1, 600));
+        TrackDetection strong = detect((minute, recording) -> recording.transmitter(-2, 1, 600));
         assertEquals(strong.tracks().size(), 1);
         assertEquals(strong.tracks().get(0).maxSignal(), -1);
 
-        TrackDetection weak = detect((minute, recording) -> recording.transmitter(-98, 1, 600));
+        TrackDetection weak = detect((minute, recording) -> recording.transmitter(-99, 1, 600));
         assertEquals(weak.tracks().size(), 1);
         assertEquals(weak.tracks().get(0).minSignal(), -100);
     }

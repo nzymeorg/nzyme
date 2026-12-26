@@ -53,6 +53,11 @@ export default function DeviceRecognitionExclusionDetailsPage() {
   const onToggleEnabled = (e) => {
     e.preventDefault();
 
+    if (exclusion.enabled && !confirm("Really disable this exclusion? " +
+        "The assets it covers are recognized and can raise alerts again.")) {
+      return;
+    }
+
     deviceRecognitionService.setExclusionEnabled(uuid, organizationId, tenantId, !exclusion.enabled, () => {
       toast.success(exclusion.enabled ? "Exclusion disabled." : "Exclusion enabled.");
       setRevision(new Date());
@@ -115,7 +120,13 @@ export default function DeviceRecognitionExclusionDetailsPage() {
         <div className="col-6 text-end">
           <PageActions back={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.INDEX}>
             {canEdit ?
-              <PageAction to={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.ASSETS.RECOGNITION.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+                <PageAction onClick={onToggleEnabled}>
+                  {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Exclusion</PageAction>
+              </React.Fragment>
               : null}
           </PageActions>
         </div>
@@ -176,7 +187,7 @@ export default function DeviceRecognitionExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Criteria" />
+              <CardTitleWithControls title="Exclusion Criteria" />
 
               <p className="text-muted">
                 The exclusion covers an asset when all of these match.
@@ -255,43 +266,6 @@ export default function DeviceRecognitionExclusionDetailsPage() {
                 </React.Fragment>}
             </div>
           </div>
-
-          {canEdit ?
-            <div className="row mt-3">
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title={exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"} slim={true} />
-
-                    <p>
-                      {exclusion.enabled ?
-                        "A disabled exclusion is kept but no longer applied. The assets it covers are recognized " +
-                        "and can raise alerts again."
-                        : "Enable the exclusion to apply it again with the next recognition run."}
-                    </p>
-
-                    <button className={"btn btn-sm " + (exclusion.enabled ? "btn-warning" : "btn-success")}
-                            onClick={onToggleEnabled}>
-                      {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title="Delete Exclusion" slim={true} />
-
-                    <p>
-                      The assets this exclusion covers are recognized and can raise alerts again after it is deleted.
-                    </p>
-
-                    <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Exclusion</button>
-                  </div>
-                </div>
-              </div>
-            </div> : null}
         </div>
       </div>
 

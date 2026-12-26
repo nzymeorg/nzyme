@@ -38,6 +38,11 @@ export default function DHCPFingerprintExclusionDetailsPage() {
   const onToggleEnabled = (e) => {
     e.preventDefault();
 
+    if (exclusion.enabled && !confirm("Really disable this exclusion? " +
+        "Fingerprint changes of the assets it covers raise alerts again.")) {
+      return;
+    }
+
     assetsService.setDHCPFingerprintExclusionEnabled(uuid, organizationId, tenantId, !exclusion.enabled, () => {
       toast.success(exclusion.enabled ? "Exclusion disabled." : "Exclusion enabled.");
       setRevision(new Date());
@@ -97,7 +102,13 @@ export default function DHCPFingerprintExclusionDetailsPage() {
         <div className="col-6 text-end">
           <PageActions back={ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.INDEX}>
             {canEdit ?
-              <PageAction to={ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.ASSETS.DHCP.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+                <PageAction onClick={onToggleEnabled}>
+                  {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Exclusion</PageAction>
+              </React.Fragment>
               : null}
           </PageActions>
         </div>
@@ -153,7 +164,7 @@ export default function DHCPFingerprintExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Criteria" />
+              <CardTitleWithControls title="Exclusion Criteria" />
 
               <p className="text-muted">
                 A fingerprint change is not alerted on when all of these match.
@@ -171,43 +182,6 @@ export default function DHCPFingerprintExclusionDetailsPage() {
               </dl>
             </div>
           </div>
-
-          {canEdit ?
-            <div className="row mt-3">
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title={exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"} slim={true} />
-
-                    <p>
-                      {exclusion.enabled ?
-                        "A disabled exclusion is kept but no longer applied. Fingerprint changes of the assets " +
-                        "it covers raise alerts again."
-                        : "Enable the exclusion to apply it again to the next reported DHCP transactions."}
-                    </p>
-
-                    <button className={"btn btn-sm " + (exclusion.enabled ? "btn-warning" : "btn-success")}
-                            onClick={onToggleEnabled}>
-                      {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title="Delete Exclusion" slim={true} />
-
-                    <p>
-                      Fingerprint changes of the assets this exclusion covers raise alerts again after it is deleted.
-                    </p>
-
-                    <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Exclusion</button>
-                  </div>
-                </div>
-              </div>
-            </div> : null}
         </div>
       </div>
 

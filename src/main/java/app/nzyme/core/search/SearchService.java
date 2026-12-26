@@ -84,7 +84,7 @@ public class SearchService {
     private final Timer recordedTimer;
 
     public SearchService(NzymeNode nzyme) {
-        this(nzyme, SearchSources.all());
+        this(nzyme, SearchSources.all(nzyme));
     }
 
     public SearchService(NzymeNode nzyme, List<SearchSource> sources) {

@@ -129,7 +129,7 @@ export default function DnsTunnelExclusionForm({organizationId, tenantId, initia
         <label className="form-check-label" htmlFor="exclusion-enabled">Enabled</label>
       </div>
 
-      <h5>Criteria</h5>
+      <h5>Exclusion Criteria</h5>
       <p className="text-muted">
         Leave a field empty to not match on it. All filled fields must match.
       </p>

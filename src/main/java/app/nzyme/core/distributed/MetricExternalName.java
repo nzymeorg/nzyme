@@ -40,6 +40,7 @@ public enum MetricExternalName {
     PORTAL_INTEGRITY_MONITOR_RUN_TIMER("portal_integrity_monitor_run_timer"),
     DOT11_DISCO_ANOMALY_DETECTION_RUN_TIMER("dot11_disco_anomaly_detection_run_timer"),
     DOT11_ADVERTISEMENT_ANOMALY_DETECTION_RUN_TIMER("dot11_advertisement_anomaly_detection_run_timer"),
+    DOT11_BANDIT_MATCHING_TIMER("dot11_bandit_matching_timer"),
     BEACON_DETECTION_RUN_TIMER("beacon_detection_run_timer"),
     BEACON_CANDIDATE_DISCOVERY_TIMER("beacon_candidate_discovery_timer"),
     RECON_DETECTION_RUN_TIMER("recon_detection_run_timer"),

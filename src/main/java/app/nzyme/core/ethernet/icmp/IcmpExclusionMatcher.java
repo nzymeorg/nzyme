@@ -49,6 +49,11 @@ public class IcmpExclusionMatcher {
         return create(entry.detectionTypes(), entry.sourceCidr(), entry.sourceMac(), entry.gatewayCidr());
     }
 
+    public boolean appliesTo(IcmpDetectionType type) {
+        return (detectionTypes == null || detectionTypes.contains(type))
+                && (gatewayCidr == null || type == IcmpDetectionType.REDIRECT);
+    }
+
     /**
      * @param gatewayAddress The advertised gateway for a redirect, or null for a traceroute. A gateway criterion
      *                       therefore never matches a traceroute.

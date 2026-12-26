@@ -381,25 +381,25 @@ public class Dot11DiscoAnomaliesResource extends Dot11BssidScopedResource {
 
         List<ConfigurationEntryResponse> general = Lists.newArrayList();
         general.add(booleanEntry(DiscoDetectionRegistryKeys.MONITORED_NETWORKS_ONLY, "Only record anomalies of monitored networks", organizationId, tenantId));
-        general.add(booleanEntry(DiscoDetectionRegistryKeys.FRAME_OVERFLOW_ENABLED, "Too many different frames", organizationId, tenantId));
+        general.add(booleanEntry(DiscoDetectionRegistryKeys.FRAME_OVERFLOW_ENABLED, "Detect too many different frames", organizationId, tenantId));
 
         List<ConfigurationEntryResponse> frames = Lists.newArrayList();
-        frames.add(booleanEntry(DiscoDetectionRegistryKeys.UNPROTECTED_FRAME_ENABLED, "Unprotected frame on protected network", organizationId, tenantId));
+        frames.add(booleanEntry(DiscoDetectionRegistryKeys.UNPROTECTED_FRAME_ENABLED, "Detect unprotected frames on protected networks", organizationId, tenantId));
         frames.add(booleanEntry(DiscoDetectionRegistryKeys.UNPROTECTED_FRAME_IGNORE_MISSING_STATE, "Unprotected frame: Ignore reason codes 6 and 7", organizationId, tenantId));
-        frames.add(booleanEntry(DiscoDetectionRegistryKeys.MIRRORED_FRAMES_ENABLED, "Frames in both directions", organizationId, tenantId));
-        frames.add(booleanEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_ENABLED, "Repeated transmissions", organizationId, tenantId));
+        frames.add(booleanEntry(DiscoDetectionRegistryKeys.MIRRORED_FRAMES_ENABLED, "Detect frames in both directions", organizationId, tenantId));
+        frames.add(booleanEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_ENABLED, "Detect repeated transmissions", organizationId, tenantId));
         frames.add(booleanEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_IGNORE_MISSING_STATE, "Repeated transmissions: Ignore reason codes 6 and 7", organizationId, tenantId));
         frames.add(numberEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_MINIMUM_SEQUENCE_NUMBERS, "Repeated transmissions: Minimum sequence numbers within ten seconds", organizationId, tenantId));
         frames.add(numberEntry(DiscoDetectionRegistryKeys.REPEATED_FRAMES_MINIMUM_FRAMES, "Repeated transmissions: Minimum frames within ten seconds, without retransmissions", organizationId, tenantId));
-        frames.add(booleanEntry(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_ENABLED, "Signal strength mismatch", organizationId, tenantId));
-        frames.add(numberEntry(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_MINIMUM_DIFFERENCE, "Signal strength mismatch: Minimum distance from the range of the beacons of the access point (dB)", organizationId, tenantId));
+        frames.add(booleanEntry(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_ENABLED, "Detect signal strength mismatches", organizationId, tenantId));
+        frames.add(numberEntry(DiscoDetectionRegistryKeys.SIGNAL_MISMATCH_MINIMUM_DIFFERENCE, "Signal strength mismatch: Minimum distance from the range of the beacons of the BSSID (dB)", organizationId, tenantId));
 
         List<ConfigurationEntryResponse> connections = Lists.newArrayList();
-        connections.add(booleanEntry(DiscoDetectionRegistryKeys.AUTHENTICATION_FLOOD_ENABLED, "Authentication flood", organizationId, tenantId));
+        connections.add(booleanEntry(DiscoDetectionRegistryKeys.AUTHENTICATION_FLOOD_ENABLED, "Detect authentication floods", organizationId, tenantId));
         connections.add(numberEntry(DiscoDetectionRegistryKeys.AUTHENTICATION_FLOOD_MINIMUM_TRANSMITTERS, "Authentication flood: Minimum transmitters per minute", organizationId, tenantId));
-        connections.add(booleanEntry(DiscoDetectionRegistryKeys.EAPOL_FLOOD_ENABLED, "EAPOL flood", organizationId, tenantId));
+        connections.add(booleanEntry(DiscoDetectionRegistryKeys.EAPOL_FLOOD_ENABLED, "Detect EAPOL floods", organizationId, tenantId));
         connections.add(numberEntry(DiscoDetectionRegistryKeys.EAPOL_FLOOD_MINIMUM_FRAMES, "EAPOL flood: Minimum frames per minute", organizationId, tenantId));
-        connections.add(booleanEntry(DiscoDetectionRegistryKeys.EAP_FAILURE_ENABLED, "Unexpected EAP failure", organizationId, tenantId));
+        connections.add(booleanEntry(DiscoDetectionRegistryKeys.EAP_FAILURE_ENABLED, "Detect unexpected EAP failures", organizationId, tenantId));
         connections.add(numberEntry(DiscoDetectionRegistryKeys.EAP_FAILURE_MINIMUM_FAILURES, "Unexpected EAP failure: Minimum failures per minute on networks that use EAP", organizationId, tenantId));
 
         return Response.ok(DiscoDetectionConfigurationResponse.create(general, frames, connections)).build();

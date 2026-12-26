@@ -18,7 +18,9 @@ public enum TableClass {
                     "webrtc_conversations", "tcp_probes", "assets_attributes", "assets_communication",
                     "assets_activity", "beacon_checkins", "tasks_queue", "recon_probe_history", "segmentation_flows",
                     "segmentation_crossings", "assets_recognitions", "assets_mdns_services", "assets_vampire_findings",
-                    "dot11_advertisement_anomaly_ssids", "dot11_advertisement_anomaly_clients")
+                    "dot11_advertisement_anomaly_ssids", "dot11_advertisement_anomaly_clients",
+                    "dot11_bandit_detections", "dot11_bandit_device_signals", "dot11_bandit_sender_signals",
+                    "dot11_bandit_sender_names")
     ),
 
     APPEND(
@@ -59,7 +61,8 @@ public enum TableClass {
                     "spoofing_dhcp_detection_state", "dashboard_displays", "segmentation_findings",
                     "segmentation_engine_state", "segmentation_exclusions", "portal_integrity_control_urls",
                     "tap_backfills", "tap_backfill_replays", "assets_recognition_state", "assets_recognition_marks",
-                    "assets_recognition_exclusions", "dot11_advertisement_exclusions")
+                    "assets_recognition_exclusions", "dot11_advertisement_exclusions",
+                    "dot11_bandit_exclusions")
     );
 
     private final String key;

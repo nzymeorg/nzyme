@@ -9,10 +9,11 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
 import PageActions, {PageAction} from "../../../shared/PageActions";
+import PivotsDrawer from "../../../shared/PivotsDrawer";
+import {addressPivot, macPivot, pivotGroups} from "../../../shared/exclusions/ExclusionPivots";
 import SpoofingService from "../../../../services/ethernet/SpoofingService";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
-import SpoofingExclusionImpact from "./SpoofingExclusionImpact";
 import {spoofingTypeToName} from "../SpoofingType";
 
 const spoofingService = new SpoofingService();
@@ -39,6 +40,11 @@ export default function SpoofingExclusionDetailsPage() {
   const onToggleEnabled = (e) => {
     e.preventDefault();
 
+    if (exclusion.enabled && !confirm("Really disable this exclusion? " +
+        "Findings it matched are detected again with the next detection run.")) {
+      return;
+    }
+
     spoofingService.setExclusionEnabled(uuid, organizationId, tenantId, !exclusion.enabled, () => {
       toast.success(exclusion.enabled ? "Exclusion disabled." : "Exclusion enabled.");
       setRevision(new Date());
@@ -49,13 +55,14 @@ export default function SpoofingExclusionDetailsPage() {
     e.preventDefault();
 
     const impact = exclusion.impact;
-    if (!confirm("Delete the " + impact.matching_findings + " existing " +
+    if (!confirm("Delete the " + numeral(impact.matching_findings).format("0,0") + " existing " +
         (impact.matching_findings === 1 ? "finding" : "findings") + " matching this exclusion now? This cannot be undone.")) {
       return;
     }
 
     spoofingService.applyExclusion(uuid, organizationId, tenantId, (response) => {
-      toast.success("Deleted " + numeral(response.data.matching_findings).format("0,0") + " findings.");
+      toast.success("Deleted " + numeral(response.data.matching_findings).format("0,0") +
+          (response.data.matching_findings === 1 ? " finding." : " findings."));
       setRevision(new Date());
     });
   }
@@ -63,7 +70,8 @@ export default function SpoofingExclusionDetailsPage() {
   const onDelete = (e) => {
     e.preventDefault();
 
-    if (!confirm("Really delete this exclusion? Findings it matched are detected again with the next detection run.")) {
+    if (!confirm("Really delete this exclusion? Findings it matched are detected again with the next detection run. " +
+        "Findings that were deleted with it are not restored.")) {
       return;
     }
 
@@ -104,6 +112,39 @@ export default function SpoofingExclusionDetailsPage() {
 
   const hasMatches = exclusion.impact && exclusion.impact.matching_findings > 0;
 
+  const routes = ApiRoutes.ETHERNET.SPOOFING;
+  const ofType = (type, links) => !exclusion.types || exclusion.types.includes(type) ? links : [];
+
+  const pivots = pivotGroups([
+    {
+      title: spoofingTypeToName("ARP"),
+      links: ofType("ARP", [
+        addressPivot("Findings for This Claimed Address", routes.ARP.INDEX, "address", exclusion.address_cidr),
+        macPivot("Findings of This Spoofer MAC", routes.ARP.INDEX, "spoofer_mac", exclusion.mac)
+      ])
+    },
+    {
+      title: spoofingTypeToName("DHCP"),
+      links: ofType("DHCP", [
+        addressPivot("Findings of This Server Address", routes.DHCP.INDEX, "server_address", exclusion.address_cidr),
+        macPivot("Findings of This Server MAC", routes.DHCP.INDEX, "server_mac", exclusion.mac)
+      ])
+    },
+    {
+      title: spoofingTypeToName("NAME_RESOLUTION"),
+      links: ofType("NAME_RESOLUTION", [
+        macPivot("Findings of This Responder MAC", routes.NAME_RESOLUTION.INDEX, "responder_mac", exclusion.mac)
+      ])
+    },
+    {
+      title: spoofingTypeToName("DNS"),
+      links: ofType("DNS", [
+        addressPivot("Findings for This Resolver Address", routes.DNS.INDEX, "server_address", exclusion.address_cidr),
+        macPivot("Findings of This Spoofer MAC", routes.DNS.INDEX, "spoofer_mac", exclusion.mac)
+      ])
+    }
+  ]);
+
   return (
     <React.Fragment>
       <div className="row">
@@ -127,7 +168,16 @@ export default function SpoofingExclusionDetailsPage() {
         <div className="col-6 text-end">
           <PageActions back={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.INDEX}>
             {canEdit ?
-              <PageAction to={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.SPOOFING.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+                <PageAction onClick={onToggleEnabled}>
+                  {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
+                </PageAction>
+                <PageAction onClick={onApply} danger={true} disabled={!hasMatches}>
+                  Delete Matching Findings
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Exclusion</PageAction>
+              </React.Fragment>
               : null}
           </PageActions>
         </div>
@@ -137,7 +187,7 @@ export default function SpoofingExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Details" />
+              <CardTitleWithControls title="Details" refreshAction={() => setRevision(new Date())} />
 
               <dl className="mb-0">
                 <dt>Name</dt>
@@ -184,7 +234,7 @@ export default function SpoofingExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Criteria" />
+              <CardTitleWithControls title="Exclusion Criteria" />
 
               <p className="text-muted">
                 A finding is excluded when all of these match.
@@ -197,69 +247,12 @@ export default function SpoofingExclusionDetailsPage() {
               </dl>
             </div>
           </div>
-
-          {canEdit ?
-            <div className="row mt-3">
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title={exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"} slim={true} />
-
-                    <p>
-                      {exclusion.enabled ?
-                        "A disabled exclusion is kept but no longer applied. Findings it matched are detected again " +
-                        "with the next detection run."
-                        : "Enable the exclusion to apply it again with the next detection run."}
-                    </p>
-
-                    <button className={"btn btn-sm " + (exclusion.enabled ? "btn-warning" : "btn-success")}
-                            onClick={onToggleEnabled}>
-                      {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title="Delete Exclusion" slim={true} />
-
-                    <p>
-                      Deleting the exclusion does not restore findings that were deleted with it. Findings it
-                      matched are detected again with the next detection run.
-                    </p>
-
-                    <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Exclusion</button>
-                  </div>
-                </div>
-              </div>
-            </div> : null}
         </div>
       </div>
 
-      <div className="row mt-3">
-        <div className="col-12">
-          <div className="card">
-            <div className="card-body">
-              <CardTitleWithControls title="Existing Findings"
-                                     refreshAction={() => setRevision(new Date())} />
-
-              <p className="text-muted">
-                Findings that already exist and match this exclusion. They are no longer updated and do not raise
-                alerts, but are kept for reference until you delete them.
-              </p>
-
-              <SpoofingExclusionImpact impact={exclusion.impact} />
-
-              {canEdit && hasMatches ?
-                <p className="mt-3 mb-0">
-                  <a href="#" className="btn btn-sm btn-danger" onClick={onApply}>Delete Matching Findings</a>
-                </p> : null}
-            </div>
-          </div>
-        </div>
-      </div>
+      {pivots.length > 0 ?
+        <PivotsDrawer groups={pivots} title="Pivot: findings pre-filtered to the criteria of this exclusion" />
+        : null}
     </React.Fragment>
   )
 

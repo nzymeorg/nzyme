@@ -428,7 +428,7 @@ export default function DeviceRecognitionExclusionForm({organizationId, tenantId
         })}
       </div>
 
-      <h5>Criteria</h5>
+      <h5>Exclusion Criteria</h5>
       <p className="text-muted">
         At least one criterion is required, and an asset has to match every criterion that is filled in.
       </p>

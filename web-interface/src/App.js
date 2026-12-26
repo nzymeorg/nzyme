@@ -103,10 +103,17 @@ import AlertsPage from "./components/alerts/AlertsPage";
 import AlertDetailsPage from "./components/alerts/AlertDetailsPage";
 import AlertSubscriptionsPage from "./components/alerts/subscriptions/AlertSubscriptionsPage";
 import AlertSubscriptionDetailsPage from "./components/alerts/subscriptions/AlertSubscriptionDetailsPage";
-import BuiltinBanditDetailsPage from "./components/dot11/monitoring/bandits/BuiltinBanditDetailsPage";
-import CreateCustomBanditPage from "./components/dot11/monitoring/bandits/CreateCustomBanditPage";
-import CustomBanditDetailsPage from "./components/dot11/monitoring/bandits/CustomBanditDetailsPage";
-import EditCustomBanditPage from "./components/dot11/monitoring/bandits/EditCustomBanditPage";
+import ConnectBanditDetailsPage from "./components/dot11/bandits/ConnectBanditDetailsPage";
+import BanditDefinitionsPage from "./components/dot11/bandits/BanditDefinitionsPage";
+import BanditDetectionDetailsPage from "./components/dot11/bandits/BanditDetectionDetailsPage";
+import BanditsSettingsPage from "./components/dot11/bandits/BanditsSettingsPage";
+import BanditExclusionsPage from "./components/dot11/bandits/exclusions/BanditExclusionsPage";
+import CreateBanditExclusionPage from "./components/dot11/bandits/exclusions/CreateBanditExclusionPage";
+import EditBanditExclusionPage from "./components/dot11/bandits/exclusions/EditBanditExclusionPage";
+import BanditExclusionDetailsPage from "./components/dot11/bandits/exclusions/BanditExclusionDetailsPage";
+import CreateCustomBanditPage from "./components/dot11/bandits/CreateCustomBanditPage";
+import CustomBanditDetailsPage from "./components/dot11/bandits/CustomBanditDetailsPage";
+import EditCustomBanditPage from "./components/dot11/bandits/EditCustomBanditPage";
 import DiscoPage from "./components/dot11/disco/DiscoPage";
 import DiscoAnomaliesPage from "./components/dot11/disco/anomalies/DiscoAnomaliesPage";
 import DiscoAnomalyDetailsPage from "./components/dot11/disco/anomalies/DiscoAnomalyDetailsPage";
@@ -170,7 +177,7 @@ import {REMOTE_ACCESS_PROTOCOLS} from "./components/ethernet/remote/protocols/Re
 import RDPSessionDetailsPage from "./components/ethernet/remote/rdp/RDPSessionDetailsPage";
 import L4OverviewPage from "./components/ethernet/l4/L4OverviewPage";
 import BluetoothDeviceDetailsPage from "./components/bluetooth/devices/BluetoothDeviceDetailsPage";
-import BanditsPage from "./components/dot11/monitoring/bandits/BanditsPage";
+import BanditsPage from "./components/dot11/bandits/BanditsPage";
 import ProbeRequestsPage from "./components/dot11/monitoring/probereq/ProbeRequestsPage";
 import CreateProbeRequestPage from "./components/dot11/monitoring/probereq/CreateProbeRequestPage";
 import EditProbeRequestPage from "./components/dot11/monitoring/probereq/EditProbeRequestPage";
@@ -946,11 +953,6 @@ function App() {
                                   <Route path={ApiRoutes.DOT11.MONITORING.CREATE} element={<CreateMonitoredNetworkPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.SSID_DETAILS(':uuid')} element={<MonitoredNetworkDetailsPage/>} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.CONFIGURATION_IMPORT(':uuid')} element={<MonitoredNetworkConfigurationImportPage/>} />
-                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.INDEX} element={<BanditsPage />} />
-                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.BUILTIN_DETAILS(':id')} element={<BuiltinBanditDetailsPage />} />
-                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.CREATE} element={<CreateCustomBanditPage />} />
-                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.CUSTOM_DETAILS(':id')} element={<CustomBanditDetailsPage />} />
-                                  <Route path={ApiRoutes.DOT11.MONITORING.BANDITS.EDIT(':id')} element={<EditCustomBanditPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.DISCO.CONFIGURATION(':uuid')} element={<ConfigureDiscoDetectionMethodPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.SIMILAR_SSID_CONFIGURATION(':uuid')} element={<SimilarSSIDConfigurationPage />} />
                                   <Route path={ApiRoutes.DOT11.MONITORING.CHANNEL_SWITCH_CONFIGURATION(':uuid')} element={<ChannelSwitchConfigurationPage />} />
@@ -963,6 +965,22 @@ function App() {
                                   <Route path={ApiRoutes.DOT11.MONITORING.SSIDS.INDEX} element={<SSIDMonitoringPage />}/>
                                 </Route>
                                 <Route path={ApiRoutes.DOT11.MONITORING.MONITORS.INDEX} element={<Dot11MonitorsPage />}/>
+
+                                { /* 802.11/Bandits. */ }
+                                <Route path={ApiRoutes.DOT11.BANDITS.INDEX} element={<BanditsPage />} />
+                                <Route path={ApiRoutes.DOT11.BANDITS.DETECTION_DETAILS(':uuid')} element={<BanditDetectionDetailsPage />} />
+                                <Route path={ApiRoutes.DOT11.BANDITS.EXCLUSIONS.INDEX} element={<BanditExclusionsPage />} />
+                                <Route path={ApiRoutes.DOT11.BANDITS.EXCLUSIONS.DETAILS(':uuid')} element={<BanditExclusionDetailsPage />} />
+                                <Route element={<ProtectedRoute execute={userHasPermission(userInformation, "dot11_monitoring_manage")} />}>
+                                  <Route path={ApiRoutes.DOT11.BANDITS.DEFINITIONS} element={<BanditDefinitionsPage />} />
+                                  <Route path="/dot11/bandits/definitions/connect/show/:id" element={<ConnectBanditDetailsPage />} />
+                                  <Route path={ApiRoutes.DOT11.BANDITS.CREATE} element={<CreateCustomBanditPage />} />
+                                  <Route path={ApiRoutes.DOT11.BANDITS.CUSTOM_DETAILS(':id')} element={<CustomBanditDetailsPage />} />
+                                  <Route path={ApiRoutes.DOT11.BANDITS.EDIT(':id')} element={<EditCustomBanditPage />} />
+                                  <Route path={ApiRoutes.DOT11.BANDITS.SETTINGS} element={<BanditsSettingsPage />} />
+                                  <Route path={ApiRoutes.DOT11.BANDITS.EXCLUSIONS.CREATE} element={<CreateBanditExclusionPage />} />
+                                  <Route path={ApiRoutes.DOT11.BANDITS.EXCLUSIONS.EDIT(':uuid')} element={<EditBanditExclusionPage />} />
+                                </Route>
 
                                 { /* 802.11/Networks. */}
                                 <Route path={ApiRoutes.DOT11.OVERVIEW} element={<BriefingPage type="DOT11" />}/>

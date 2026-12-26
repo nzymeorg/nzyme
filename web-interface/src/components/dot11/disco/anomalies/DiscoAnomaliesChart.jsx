@@ -42,18 +42,19 @@ const barsOf = (histogram, timeRange) => {
   };
 }
 
-export default function DiscoAnomaliesChart({histogram, timeRange, setTimeRange}) {
+export default function DiscoAnomaliesChart({histogram, timeRange, setTimeRange, name = "New Anomalies",
+                                            emptyText = "No new anomalies."}) {
 
   if (!histogram) {
     return <GenericWidgetLoadingSpinner height={200} />
   }
 
   if (Object.keys(histogram).length === 0) {
-    return <div className="alert alert-info mb-0">No new anomalies.</div>
+    return <div className="alert alert-info mb-0">{emptyText}</div>
   }
 
   const finalData = [{
-    name: "New Anomalies",
+    name: name,
     ...barsOf(histogram, timeRange),
     type: "bar",
     marker: {color: Store.get("dark_mode") ? "#e6e6e6" : "#1d30d7"}

@@ -1,6 +1,6 @@
 import React from "react";
 
-const typeName = (t) => t === "REDIRECT" ? "Redirect" : t === "TRACEROUTE" ? "Traceroute" : t;
+const typeName = (t) => t === "REDIRECT" ? "Redirect" : t === "TRACEROUTE" ? "Traceroute" : t === "TUNNEL" ? "Tunnel" : t;
 
 export default function IcmpExclusionCriteria({exclusion}) {
 

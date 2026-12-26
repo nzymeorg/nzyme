@@ -68,7 +68,7 @@ function AlertDetails(props) {
     case "DOT11_ADVERTISEMENT_ANOMALIES":
       return <AdvertisementAnomalyAlertDetails alert={alert} />
     case "DOT11_BANDIT_CONTACT":
-      if (alert.attributes.bandit_name === "Pwnagotchi") {
+      if (!alert.attributes.bandit_source && alert.attributes.bandit_name === "Pwnagotchi") {
         return <BanditContactPwnagotchiAlertDetails alert={alert} />
       } else {
         return <BanditContactAlertDetails alert={alert} />

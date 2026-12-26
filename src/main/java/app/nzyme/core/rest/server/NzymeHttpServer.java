@@ -25,6 +25,8 @@ import app.nzyme.core.rest.resources.context.NetworkContextResource;
 import app.nzyme.core.rest.resources.dashboards.DashboardsResource;
 import app.nzyme.core.rest.resources.dashboards.DisplayResource;
 import app.nzyme.core.rest.resources.dot11.*;
+import app.nzyme.core.rest.resources.dot11.BanditDetectionsResource;
+import app.nzyme.core.rest.resources.dot11.BanditExclusionsResource;
 import app.nzyme.core.rest.resources.dot11.BanditsResource;
 import app.nzyme.core.rest.resources.dot11.Dot11ClientsResource;
 import app.nzyme.core.rest.resources.dot11.Dot11MonitoredNetworksResource;
@@ -208,6 +210,8 @@ public class NzymeHttpServer {
         resourceConfig.register(BriefingResource.class);
         resourceConfig.register(SearchResource.class);
         resourceConfig.register(BanditsResource.class);
+        resourceConfig.register(BanditDetectionsResource.class);
+        resourceConfig.register(BanditExclusionsResource.class);
         resourceConfig.register(Dot11DiscoResource.class);
         resourceConfig.register(Dot11ChannelSwitchesResource.class);
         resourceConfig.register(Dot11DiscoAnomaliesResource.class);

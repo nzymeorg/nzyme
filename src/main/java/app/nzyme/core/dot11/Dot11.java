@@ -16,6 +16,7 @@ import app.nzyme.core.dot11.channelswitches.ChannelSwitchRules;
 import app.nzyme.core.dot11.db.*;
 import app.nzyme.core.dot11.monitoring.CountryCodes;
 import app.nzyme.core.dot11.advertisements.AdvertisementAnomalies;
+import app.nzyme.core.dot11.bandits.Bandits;
 import app.nzyme.core.dot11.advertisements.AdvertisementExclusions;
 import app.nzyme.core.dot11.disco.DiscoAnomalies;
 import app.nzyme.core.dot11.hidden.HiddenAccessPoints;
@@ -87,6 +88,7 @@ public class Dot11 {
     private final NzymeNode nzyme;
     private final DiscoAnomalies discoAnomalies;
     private final AdvertisementAnomalies advertisementAnomalies;
+    private final Bandits bandits;
     private final AdvertisementExclusions advertisementExclusions;
     private final HiddenAccessPoints hiddenAccessPoints;
     private final AccessPointSiblings accessPointSiblings;
@@ -307,6 +309,11 @@ public class Dot11 {
         this.accessPointSiblings = new AccessPointSiblings(nzyme);
         this.frameSignalAnalysis = new FrameSignalAnalysis(nzyme);
         this.fingerprints = new Fingerprints(nzyme);
+        this.bandits = new Bandits(nzyme);
+    }
+
+    public Bandits bandits() {
+        return bandits;
     }
 
     public Fingerprints fingerprints() {
@@ -354,7 +361,11 @@ public class Dot11 {
 
         // Is it both?
         if (isAccessPoint && isClient) {
-            return Dot11MacAddressMetadata.create(Dot11MacAddressType.MULTIPLE);
+            // An access point that scans sends wildcard probe requests from its BSSID. That alone is no client.
+            return Dot11MacAddressMetadata.create(
+                    clientConnectedOrProbingForSSID(lookup.mac(), lookup.taps())
+                            ? Dot11MacAddressType.MULTIPLE : Dot11MacAddressType.ACCESS_POINT
+            );
         } else {
             // Not both. Good.
             if (isAccessPoint) {
@@ -653,6 +664,31 @@ public class Dot11 {
                         .bind("tr_to", timeRange.to())
                         .bindList("taps", taps)
                         .bind("bssid", bssid)
+                        .mapTo(Boolean.class)
+                        .one()
+        );
+    }
+
+    // An access point that scans has a client row in every report. Without a limit all of them are read.
+    private static final int CLIENT_EVIDENCE_HOURS = 24;
+
+    public boolean clientConnectedOrProbingForSSID(String clientMac, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return false;
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT EXISTS (SELECT 1 FROM dot11_clients AS c " +
+                                "JOIN dot11_client_probereq_ssids AS p ON p.client_id = c.id " +
+                                "WHERE c.tap_uuid IN (<taps>) AND c.client_mac = :client_mac " +
+                                "AND c.created_at > :cutoff) " +
+                                "OR EXISTS (SELECT 1 FROM dot11_bssid_clients AS c " +
+                                "JOIN dot11_bssids AS b ON c.bssid_id = b.id " +
+                                "WHERE b.tap_uuid IN (<taps>) AND c.client_mac = :client_mac " +
+                                "AND b.created_at > :cutoff)")
+                        .bind("cutoff", DateTime.now().minusHours(CLIENT_EVIDENCE_HOURS))
+                        .bindList("taps", taps)
+                        .bind("client_mac", clientMac)
                         .mapTo(Boolean.class)
                         .one()
         );
@@ -2323,141 +2359,6 @@ public class Dot11 {
                                 "WHERE monitored_network_id = :monitored_network_id AND ssid = :ssid")
                         .bind("monitored_network_id", monitoredNetworkId)
                         .bind("ssid", ssid)
-                        .execute()
-        );
-    }
-
-    public boolean builtInBanditAlertsEnabled(UUID organizationId, UUID tenantId) {
-        return Boolean.parseBoolean(nzyme.getDatabaseCoreRegistry()
-                .getValue(Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.key(), organizationId, tenantId)
-                .orElse(Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.defaultValue().orElseThrow()));
-    }
-
-    public long countCustomBandits(UUID organizationId, UUID tenantId) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT COUNT(*) FROM dot11_bandits " +
-                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id")
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
-                        .mapTo(Long.class)
-                        .one()
-        );
-    }
-
-    public void createCustomBandit(UUID organizationId, UUID tenantId, String name, String description) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("INSERT INTO dot11_bandits(uuid, organization_id, tenant_id, name, " +
-                                "description, created_at, updated_at) VALUES(:uuid, :organization_id, :tenant_id, " +
-                                ":name, :description, NOW(), NOW())")
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
-                        .bind("uuid", UUID.randomUUID())
-                        .bind("name", name)
-                        .bind("description", description)
-                        .execute()
-        );
-    }
-
-    public void editCustomBandit(long id, String name, String description) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE dot11_bandits SET name = :name, description = :description " +
-                                "WHERE id = :id")
-                        .bind("id", id)
-                        .bind("name", name)
-                        .bind("description", description)
-                        .execute()
-        );
-    }
-
-    public void deleteCustomBandit(long id) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("DELETE FROM dot11_bandits WHERE id = :id")
-                        .bind("id", id)
-                        .execute()
-        );
-    }
-
-    public List<CustomBanditDescription> findAllCustomBandits(UUID organizationId,
-                                                              UUID tenantId,
-                                                              int limit,
-                                                              int offset) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT * FROM dot11_bandits " +
-                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
-                                "ORDER BY name ASC LIMIT :limit OFFSET :offset")
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
-                        .bind("limit", limit)
-                        .bind("offset", offset)
-                        .mapTo(CustomBanditDescription.class)
-                        .list()
-        );
-    }
-
-    public Optional<CustomBanditDescription> findCustomBandit(UUID uuid) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT * FROM dot11_bandits WHERE uuid = :uuid")
-                        .bind("uuid", uuid)
-                        .mapTo(CustomBanditDescription.class)
-                        .findOne()
-        );
-    }
-
-    public Optional<CustomBanditDescription> findCustomBanditByFingerprint(String fingerprint,
-                                                                           UUID organizationId,
-                                                                           UUID tenantId) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT b.* FROM dot11_bandits AS b " +
-                                "WHERE b.organization_id = :organization_id AND b.tenant_id = :tenant_id " +
-                                "AND EXISTS (SELECT 1 FROM dot11_bandit_fingerprints AS f " +
-                                "WHERE f.bandit_id = b.id AND f.fingerprint = :fingerprint) " +
-                                "ORDER BY b.name ASC LIMIT 1")
-                        .bind("fingerprint", fingerprint)
-                        .bind("organization_id", organizationId)
-                        .bind("tenant_id", tenantId)
-                        .mapTo(CustomBanditDescription.class)
-                        .findOne()
-        );
-    }
-
-    public List<String> findFingerprintsOfCustomBandit(long banditId) {
-        return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT fingerprint FROM dot11_bandit_fingerprints " +
-                                "WHERE bandit_id = :bandit_id")
-                        .bind("bandit_id", banditId)
-                        .mapTo(String.class)
-                        .list()
-        );
-    }
-
-    public void bumpCustomBanditUpdatedAt(long banditId) {
-        nzyme.getDatabase().useHandle(handle -> {
-            handle.createUpdate("UPDATE dot11_bandits SET updated_at = NOW() WHERE id = :id")
-                    .bind("id", banditId)
-                    .execute();
-        });
-    }
-
-    public void addFingerprintOfCustomBandit(long banditId, String fingerprint) {
-        if (fingerprint.length() != 64) {
-            throw new RuntimeException("Fingerprint must be 64 characters long.");
-        }
-
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("INSERT INTO dot11_bandit_fingerprints(bandit_id, fingerprint) " +
-                                "VALUES(:bandit_id, :fingerprint)")
-                        .bind("bandit_id", banditId)
-                        .bind("fingerprint", fingerprint)
-                        .execute()
-        );
-    }
-
-    public void removeFingerprintOfCustomBandit(long banditId, String fingerprint) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("DELETE FROM dot11_bandit_fingerprints " +
-                                "WHERE bandit_id = :bandit_id AND fingerprint = :fingerprint")
-                        .bind("bandit_id", banditId)
-                        .bind("fingerprint", fingerprint)
                         .execute()
         );
     }

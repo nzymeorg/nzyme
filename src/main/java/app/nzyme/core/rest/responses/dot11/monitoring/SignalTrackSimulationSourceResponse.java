@@ -31,10 +31,15 @@ public abstract class SignalTrackSimulationSourceResponse {
     @JsonProperty("current_tracks")
     public abstract int currentTracks();
 
-    @Schema(description = "Number of those tracks that were recorded at the same time as another one. Any raises "
-            + "an alert.")
+    @Schema(description = "Largest number of those tracks that were recorded together for the minimum duration. 0 "
+            + "if no two were. Two or more raise an alert.")
     @JsonProperty("current_simultaneous_tracks")
     public abstract int currentSimultaneousTracks();
+
+    @Schema(description = "If tracks were recorded at the same time with the frames of one transmitter split "
+            + "between them. Such tracks raise no alert.")
+    @JsonProperty("current_split_signal")
+    public abstract boolean currentSplitSignal();
 
     @Schema(description = "If the track detector reached its maximum number of tracks with the configuration of "
             + "the monitored network.")
@@ -50,10 +55,15 @@ public abstract class SignalTrackSimulationSourceResponse {
     @JsonProperty("simulated_tracks")
     public abstract int simulatedTracks();
 
-    @Schema(description = "Number of those tracks that were recorded at the same time as another one. Any would "
-            + "raise an alert.")
+    @Schema(description = "Largest number of those tracks that were recorded together for the minimum duration. 0 "
+            + "if no two were. Two or more would raise an alert.")
     @JsonProperty("simulated_simultaneous_tracks")
     public abstract int simulatedSimultaneousTracks();
+
+    @Schema(description = "If tracks were recorded at the same time with the frames of one transmitter split "
+            + "between them. Such tracks would raise no alert.")
+    @JsonProperty("simulated_split_signal")
+    public abstract boolean simulatedSplitSignal();
 
     @Schema(description = "If the track detector reached its maximum number of tracks with the simulated configuration.")
     @JsonProperty("simulated_limited")
@@ -72,8 +82,9 @@ public abstract class SignalTrackSimulationSourceResponse {
                                                              TrackDetection simulated) {
         return new AutoValue_SignalTrackSimulationSourceResponse(
                 bssid, frequency, tapUuid, tapName, frames,
-                current.tracks().size(), current.simultaneousTrackCount(), current.limited(), current.raisesAlert(),
-                simulated.tracks().size(), simulated.simultaneousTrackCount(), simulated.limited(),
+                current.tracks().size(), current.tracksAtSameTime(), current.splitSignal(), current.limited(), current.raisesAlert(),
+                simulated.tracks().size(), simulated.tracksAtSameTime(), simulated.splitSignal(),
+                simulated.limited(),
                 simulated.raisesAlert()
         );
     }

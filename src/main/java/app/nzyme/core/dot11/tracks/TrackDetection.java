@@ -13,12 +13,12 @@ public abstract class TrackDetection {
 
     public abstract boolean limited();
 
-    public boolean simultaneousTracks() {
-        return simultaneousTrackCount() > 0;
-    }
+    public abstract int tracksAtSameTime();
 
-    public int simultaneousTrackCount() {
-        return (int) tracks().stream().filter(Track::simultaneous).count();
+    public abstract boolean splitSignal();
+
+    public boolean simultaneousTracks() {
+        return tracksAtSameTime() > 0;
     }
 
     // A detection that reached the maximum number of tracks may have left out tracks at the same time.
@@ -26,8 +26,8 @@ public abstract class TrackDetection {
         return simultaneousTracks() || limited();
     }
 
-    public static TrackDetection create(List<Track> tracks, int windowMinutes, boolean limited) {
-        return new AutoValue_TrackDetection(tracks, windowMinutes, limited);
+    public static TrackDetection create(List<Track> tracks, int windowMinutes, boolean limited, int tracksAtSameTime, boolean splitSignal) {
+        return new AutoValue_TrackDetection(tracks, windowMinutes, limited, tracksAtSameTime, splitSignal);
     }
 
 }

@@ -18,6 +18,7 @@ function MacAddress(props) {
   const roleNote = addressWithContext ? MAC_ROLE_NOTES[addressWithContext.role] : null;
 
   const href = props.href;
+  const links = props.links;
   const withAssetLink = props.withAssetLink;
   const withAssetName = props.withAssetName;
   const onClick = props.onClick;
@@ -38,6 +39,25 @@ function MacAddress(props) {
     if (withAssetLink && addressWithContext && addressWithContext.asset_id) {
       // Asset link requested.
       computedHref = ApiRoutes.ETHERNET.ASSETS.DETAILS(addressWithContext.asset_id);
+    }
+
+    if (!computedHref && links && links.length > 0) {
+      return (
+          <span className="dropdown">
+            <a href="#"
+               className={highlighted ? "highlighted" : null}
+               data-bs-toggle="dropdown"
+               data-bs-popper-config='{"strategy":"fixed"}'
+               aria-expanded="false"
+               onClick={(e) => { e.preventDefault(); hideOverlay(); }}>{address}</a>
+
+            <ul className="dropdown-menu">
+              {links.map((link) => {
+                return <li key={link.href}><Link className="dropdown-item" to={link.href}>{link.title}</Link></li>
+              })}
+            </ul>
+          </span>
+      )
     }
 
     if (computedHref) {
@@ -99,15 +119,19 @@ function MacAddress(props) {
     setOverlayTimeout(setTimeout(() => setOverlayVisible(true), 1000));
   }
 
+  const hideOverlay = () => {
+    setOverlayVisible(false);
+    if (overlayTimeout) {
+      clearTimeout(overlayTimeout);
+    }
+  }
+
   const mouseOut = () => {
     if (!overlay) {
       return;
     }
 
-    setOverlayVisible(false);
-    if (overlayTimeout) {
-      clearTimeout(overlayTimeout);
-    }
+    hideOverlay();
   }
 
   if (!address && !addressWithContext) {

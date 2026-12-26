@@ -30,6 +30,8 @@ import {BSSID_MENU_ITEMS} from "../BSSIDMenuItems";
 import {SSID_MENU_ITEMS} from "./SSIDMenuItems";
 import {useUrlTimeRange} from "../../../shared/timerange/TimeRangeUrl";
 import {toast} from "react-toastify";
+import useCardTap from "../../../shared/taps/useCardTap";
+import CardTapSelector from "../../../shared/taps/CardTapSelector";
 
 const dot11Service = new Dot11Service();
 
@@ -52,8 +54,9 @@ function SSIDDetailsPage() {
   const [advertisementHistogramType, setHistogramAdvertisementType] = useState("beacon_count");
   const [advertisementHistogramTimeRange, setAdvertisementHistogramTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "ssid_advertisements");
   const [channelUsageHistogramTimeRange, setChannelUsageHistogramTimeRange] = useState(Presets.RELATIVE_MINUTES_15);
-  const [signalWaterfallTimeRange, setSignalWaterfallTimeRange] = useState(Presets.RELATIVE_HOURS_24);
+  const [signalWaterfallTimeRange, setSignalWaterfallTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "signal_waterfall");
   const [signalTrackNetwork, setSignalTrackNetwork] = useState(null);
+  const signalTap = useCardTap("signal_tap", ssid ? ssid.signal_strength : null);
 
   const [discoActivityTimeRange, setDiscoActivityTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "disco_activity");
 
@@ -323,16 +326,29 @@ function SSIDDetailsPage() {
                                                to: ApiRoutes.DOT11.MONITORING.SIGNAL_TRACK_CONFIGURATION(signalTrackNetwork)
                                              }] : null} />
 
-                      <ChannelSelector currentFrequency={selectedFrequency}
-                                       setFrequency={setSelectedFrequency}
-                                       frequencies={ssid.frequencies}
-                                       channels={ssid.channels}/>
+                      {!signalTap.taps ? <LoadingSpinner /> : null}
 
-                      <SSIDSignalWaterfallChart bssid={ssid.bssid.address}
-                                                ssid={ssid.ssid}
-                                                frequency={selectedFrequency}
-                                                timeRange={signalWaterfallTimeRange}
-                                                setConfiguredNetwork={setSignalTrackNetwork} />
+                      {signalTap.taps && !signalTap.tap ?
+                          <div className="alert alert-info mb-0">No taps to show the signal of.</div> : null}
+
+                      {signalTap.tap ?
+                          <React.Fragment>
+                            <div className="d-flex align-items-center gap-3 mb-2">
+                              <CardTapSelector taps={signalTap.taps} tap={signalTap.tap} setTap={signalTap.setTap} />
+
+                              <ChannelSelector currentFrequency={selectedFrequency}
+                                               setFrequency={setSelectedFrequency}
+                                               frequencies={ssid.frequencies}
+                                               channels={ssid.channels}/>
+                            </div>
+
+                            <SSIDSignalWaterfallChart bssid={ssid.bssid.address}
+                                                      ssid={ssid.ssid}
+                                                      frequency={selectedFrequency}
+                                                      timeRange={signalWaterfallTimeRange}
+                                                      tap={signalTap.tap}
+                                                      setConfiguredNetwork={setSignalTrackNetwork} />
+                          </React.Fragment> : null}
                     </div>
                   </div>
                 </div>

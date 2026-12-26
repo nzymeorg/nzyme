@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
 import org.joda.time.DateTime;
 
+import java.util.List;
+
 @AutoValue
 public abstract class Track {
 
@@ -25,7 +27,9 @@ public abstract class Track {
     @JsonProperty("simultaneous")
     public abstract boolean simultaneous();
 
-    public static Track create(DateTime start, DateTime end, int centerline, int minSignal, int maxSignal, boolean simultaneous) {
+    public abstract List<TrackPeriod> periods();
+
+    public static Track create(DateTime start, DateTime end, int centerline, int minSignal, int maxSignal, boolean simultaneous, List<TrackPeriod> periods) {
         return builder()
                 .start(start)
                 .end(end)
@@ -33,6 +37,7 @@ public abstract class Track {
                 .minSignal(minSignal)
                 .maxSignal(maxSignal)
                 .simultaneous(simultaneous)
+                .periods(periods)
                 .build();
     }
 
@@ -53,6 +58,8 @@ public abstract class Track {
         public abstract Builder maxSignal(int maxSignal);
 
         public abstract Builder simultaneous(boolean simultaneous);
+
+        public abstract Builder periods(List<TrackPeriod> periods);
 
         public abstract Track build();
     }

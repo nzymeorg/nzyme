@@ -1,7 +1,7 @@
 import React from "react";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import Dot11MacAddress from "./Dot11MacAddress";
-import {ACCESS_POINT, CLIENT} from "./Dot11MacAddressType";
+import {ACCESS_POINT, CLIENT, MULTIPLE} from "./Dot11MacAddressType";
 
 function AutomaticDot11MacAddressLink(props) {
 
@@ -35,6 +35,10 @@ function AutomaticDot11MacAddressLink(props) {
     return <Dot11MacAddress address={address}
                             addressWithContext={addressWithContext}
                             type={type}
+                            links={type === MULTIPLE ? [
+                              {title: "BSSID Details", href: ApiRoutes.DOT11.NETWORKS.BSSIDS.DETAILS(address)},
+                              {title: "Client Details", href: ApiRoutes.DOT11.CLIENTS.DETAILS(address)}
+                            ] : null}
                             highlighted={highlighted}
                             filterElement={filterElement} />
   }

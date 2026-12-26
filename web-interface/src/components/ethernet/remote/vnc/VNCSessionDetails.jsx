@@ -4,7 +4,7 @@ import {TapContext} from "../../../../App";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
 import {disableTapSelector, enableTapSelector} from "../../../misc/TapSelector";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
-import RemoteDetailsFailure from "../shared/RemoteDetailsFailure";
+import LoadError from "../../../shared/LoadError";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
 import GenericConnectionStatus from "../../shared/GenericConnectionStatus";
 import VNCService from "../../../../services/ethernet/VNCService";
@@ -50,7 +50,7 @@ export default function VNCSessionDetails({sessionId}) {
   }, [sessionId, organizationId, tenantId, selectedTaps]);
 
   if (failure) {
-    return <RemoteDetailsFailure error={failure} />
+    return <LoadError error={failure} name="details" className="mt-3" />
   }
 
   if (notFound) {

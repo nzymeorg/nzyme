@@ -1,21 +1,32 @@
 package app.nzyme.core.rest.resources.dot11;
 
 import app.nzyme.core.NzymeNode;
-import app.nzyme.core.dot11.db.monitoring.CustomBanditDescription;
-import app.nzyme.core.dot11.bandits.Dot11BanditDescription;
-import app.nzyme.core.dot11.bandits.Dot11Bandits;
-import app.nzyme.core.dot11.Dot11RegistryKeys;
+import app.nzyme.core.database.OrderDirection;
+import app.nzyme.core.dot11.bandits.BanditDefinition;
+import app.nzyme.core.dot11.bandits.BanditDefinitions;
+import app.nzyme.core.dot11.bandits.BanditExclusions;
+import app.nzyme.core.dot11.bandits.BanditMatchType;
+import app.nzyme.core.dot11.bandits.BanditObservable;
+import app.nzyme.core.dot11.bandits.BanditRegistryKeys;
+import app.nzyme.core.dot11.bandits.BanditRule;
+import app.nzyme.core.dot11.bandits.BanditRules;
+import app.nzyme.core.dot11.bandits.BanditSource;
+import app.nzyme.core.dot11.bandits.Bandits;
 import app.nzyme.core.registry.RegistryChangeValidator;
 import app.nzyme.core.rest.UserAuthenticatedResource;
-import app.nzyme.core.rest.authentication.AuthenticatedUser;
-import app.nzyme.core.rest.requests.CreateBanditFingerprintRequest;
 import app.nzyme.core.rest.requests.CreateCustomBanditRequest;
-import app.nzyme.core.rest.requests.UpdateConfigurationRequest;
+import app.nzyme.core.rest.requests.GenericConfigurationUpdateRequest;
 import app.nzyme.core.rest.requests.UpdateCustomBanditRequest;
-import app.nzyme.core.rest.responses.dot11.monitoring.BanditsConfigurationResponse;
-import app.nzyme.core.rest.responses.dot11.monitoring.BuiltinBanditDetailsResponse;
-import app.nzyme.core.rest.responses.dot11.monitoring.CustomBanditDetailsResponse;
-import app.nzyme.core.rest.responses.dot11.monitoring.CustomBanditListResponse;
+import app.nzyme.core.rest.responses.dot11.bandits.BanditDefinitionResponse;
+import app.nzyme.core.rest.responses.dot11.bandits.BanditMatchTypeResponse;
+import app.nzyme.core.rest.responses.dot11.bandits.BanditObservableResponse;
+import app.nzyme.core.rest.responses.dot11.bandits.BanditRuleOptionsResponse;
+import app.nzyme.core.rest.responses.dot11.bandits.BanditsConfigurationResponse;
+import app.nzyme.core.rest.responses.dot11.bandits.BanditDefinitionsResponse;
+import app.nzyme.core.rest.responses.dot11.bandits.CustomBanditCreatedResponse;
+import app.nzyme.core.rest.responses.misc.ErrorResponse;
+import app.nzyme.core.util.filters.FilterMatcher;
+import app.nzyme.plugin.RegistryKey;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryResponse;
 import app.nzyme.plugin.rest.configuration.ConfigurationEntryValueType;
 import app.nzyme.plugin.rest.security.PermissionLevel;
@@ -24,371 +35,404 @@ import com.google.common.collect.Lists;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.annotation.Nullable;
 import jakarta.inject.Inject;
-import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import jakarta.ws.rs.*;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 
+import org.joda.time.DateTime;
+
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 @Path("/api/dot11/bandits")
 @Produces(MediaType.APPLICATION_JSON)
-@Tag(name = "Bandits", description = "A bandit is a malicious WiFi device that Nzyme alerts on when it shows up "
-        + "in range. Bandits are identified by the fingerprints of the frames they send. Nzyme ships built in bandits "
-        + "for common attack platforms like the WiFi Pineapple or the Flipper Zero, and you can define your own "
-        + "custom bandits per tenant.",
+@RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
+@Tag(name = "Bandits", description = "A bandit is a WiFi attack platform like a WiFi Pineapple or a Pwnagotchi. A "
+        + "bandit definition has rules, and a BSSID that a tap records is detected as the bandit when it matches "
+        + "one of them. A rule has conditions on what was observed of the BSSID: its fingerprints at high, medium "
+        + "or low resolution, the SSIDs it advertises, the BSSID itself, its hardware vendor, or a detection the "
+        + "tap made. Definitions come from Nzyme Connect, according to the level of the cluster, and you can "
+        + "define custom bandits per tenant. All endpoints require the dot11_monitoring_manage feature permission.",
         externalDocs = @ExternalDocumentation(description = "WiFi bandits in the Nzyme documentation",
                 url = "https://go.nzyme.org/wifi-bandits"))
 public class BanditsResource extends UserAuthenticatedResource {
 
-    private static final Logger LOG = LogManager.getLogger(BanditsResource.class);
+    private static final int MAX_PAGE_SIZE = 250;
 
     @Inject
     private NzymeNode nzyme;
 
     @GET
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
-    @Path("/builtin")
-    @Operation(operationId = "findBuiltinBandits", summary = "List built in bandits",
-            description = "Returns all bandits that ship with Nzyme, including their fingerprints. Built in "
-                    + "bandits are the same for every tenant and cannot be changed. The fingerprint list is empty for "
-                    + "bandits that are not identified by fingerprints. Requires the dot11_monitoring_manage feature "
-                    + "permission.")
-    @ApiResponse(responseCode = "200", description = "Bandits found.",
-            content = @Content(array = @ArraySchema(schema = @Schema(implementation = BuiltinBanditDetailsResponse.class))))
-    public Response findAllBuiltIn() {
-        List<BuiltinBanditDetailsResponse> bandits = Lists.newArrayList();
-
-        for (Dot11BanditDescription bandit : Dot11Bandits.BUILT_IN) {
-            bandits.add(BuiltinBanditDetailsResponse.create(
-                    bandit.id(),
-                    bandit.name(),
-                    bandit.description(),
-                    bandit.fingerprints() == null ? Collections.emptyList() : bandit.fingerprints()
-            ));
-        }
-
-        return Response.ok(bandits).build();
-    }
-
-    @GET
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
-    @Path("/builtin/show/{id}")
-    @Operation(operationId = "findBuiltinBandit", summary = "Get a built in bandit",
-            description = "Requires the dot11_monitoring_manage feature permission.")
-    @ApiResponse(responseCode = "200", description = "Bandit found.",
-            content = @Content(schema = @Schema(implementation = BuiltinBanditDetailsResponse.class)))
-    @ApiResponse(responseCode = "404", description = "No built in bandit with this identifier exists.", content = @Content)
-    public Response findOneBuiltIn(@Parameter(description = "Built in bandit identifier.") @PathParam("id") @NotEmpty String id) {
-        Dot11BanditDescription bandit = null;
-        for (Dot11BanditDescription b : Dot11Bandits.BUILT_IN) {
-            if (b.id().equals(id)) {
-                bandit = b;
-                break;
-            }
-        }
-
-        if (bandit == null) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
-
-        return Response.ok(BuiltinBanditDetailsResponse.create(
-                bandit.id(),
-                bandit.name(),
-                bandit.description(),
-                bandit.fingerprints() == null ? Collections.emptyList() : bandit.fingerprints()
-        )).build();
-    }
-
-    @GET
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
-    @Path("/custom")
-    @Operation(operationId = "findCustomBandits", summary = "List custom bandits of a tenant",
-            description = "Returns the custom bandits of a tenant with their fingerprints. The page size cannot exceed "
-                    + "250. Requires the dot11_monitoring_manage feature permission.")
-    @ApiResponse(responseCode = "200", description = "Bandits found.",
-            content = @Content(schema = @Schema(implementation = CustomBanditListResponse.class)))
-    @ApiResponse(responseCode = "400", description = "The requested page size is larger than 250.", content = @Content)
+    @Path("/definitions")
+    @Operation(operationId = "findBanditDefinitions", summary = "List bandit definitions",
+            description = "Returns the bandit definitions this node loaded from Nzyme Connect together with the "
+                    + "custom bandits of a tenant, as one list. Each definition names its source, CONNECT or "
+                    + "CUSTOM. The response also holds the version of the definitions from Nzyme "
+                    + "Connect and when this node loaded them. Without Nzyme Connect, or when the cluster does not "
+                    + "get bandit definitions, loaded is false and the list holds the custom bandits only. "
+                    + "The list also holds the custom bandits only when the tenant does not detect bandits from "
+                    + "Nzyme Connect. "
+                    + "Definitions and rules from Nzyme Connect that this version of Nzyme cannot use are counted "
+                    + "and left out. A tenant can have up to 500 custom bandits. Results are paginated.")
+    @ApiResponse(responseCode = "200", description = "Definitions found.",
+            content = @Content(schema = @Schema(implementation = BanditDefinitionsResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Missing organization or tenant, invalid filters or sorting, page size above 250, or a negative page size or offset.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Organization or tenant not accessible by the calling user.", content = @Content)
-    public Response findAllCustom(@Parameter(hidden = true) @Context SecurityContext sc,
-                                  @Parameter(description = "Page size. Cannot exceed 250.") @QueryParam("limit") int limit,
-                                  @Parameter(description = "Page offset.") @QueryParam("offset") int offset,
-                                  @Parameter(description = "Organization UUID.") @QueryParam("organization_uuid") @NotNull UUID organizationId,
-                                  @Parameter(description = "Tenant UUID.") @QueryParam("tenant_uuid") @NotNull UUID tenantId) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
-
-        if (limit > 250) {
-            LOG.warn("Requested limit larger than 250. Not allowed.");
+    public Response findAllDefinitions(@Parameter(hidden = true) @Context SecurityContext sc,
+                                       @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
+                                       @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
+                                       @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules.") @QueryParam("filters") @Nullable String filtersParameter,
+                                       @Parameter(description = "Sorting column: NAME, SOURCE or RULES. Omit to sort by NAME.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                                       @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
+                                       @Parameter(description = "Page size. Cannot exceed 250.") @QueryParam("limit") int limit,
+                                       @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
+        if (organizationId == null || tenantId == null || limit > MAX_PAGE_SIZE || limit < 0 || offset < 0) {
             return Response.status(Response.Status.BAD_REQUEST).build();
         }
 
-        if (!hasPermissions(authenticatedUser, organizationId, tenantId)) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId) || !tenantExists(organizationId, tenantId)) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        long total = nzyme.getDot11().countCustomBandits(organizationId, tenantId);
-        List<CustomBanditDetailsResponse> bandits = Lists.newArrayList();
-
-        for (CustomBanditDescription b : nzyme.getDot11().findAllCustomBandits(organizationId, tenantId, limit, offset)) {
-            // Find fingerprints of bandit.
-            List<String> fingerprints = nzyme.getDot11().findFingerprintsOfCustomBandit(b.id());
-
-            bandits.add(CustomBanditDetailsResponse.create(
-                    b.uuid(),
-                    b.name(),
-                    b.description(),
-                    fingerprints,
-                    b.createdAt(),
-                    b.updatedAt()
-            ));
+        DefinitionOrder order = DefinitionOrder.NAME;
+        OrderDirection direction = OrderDirection.ASC;
+        if (orderColumnParam != null && orderDirectionParam != null) {
+            try {
+                order = DefinitionOrder.valueOf(orderColumnParam.toUpperCase());
+                direction = OrderDirection.valueOf(orderDirectionParam.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                return Response.status(Response.Status.BAD_REQUEST).build();
+            }
         }
 
-        return Response.ok(CustomBanditListResponse.create(total, bandits)).build();
-    }
+        Bandits bandits = nzyme.getDot11().bandits();
+        Optional<BanditDefinitions> catalog = bandits.catalog();
 
-    @GET
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
-    @Path("/custom/show/{id}")
-    @Operation(operationId = "findCustomBandit", summary = "Get a custom bandit",
-            description = "Requires the dot11_monitoring_manage feature permission.")
-    @ApiResponse(responseCode = "200", description = "Bandit found.",
-            content = @Content(schema = @Schema(implementation = CustomBanditDetailsResponse.class)))
-    @ApiResponse(responseCode = "404", description = "Bandit not found or not accessible by the calling user.", content = @Content)
-    public Response findCustom(@Parameter(hidden = true) @Context SecurityContext sc,
-                               @Parameter(description = "Custom bandit UUID.") @PathParam("id") @NotNull UUID id) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+        boolean connectDetected = bandits.configuration(organizationId, tenantId).connectEnabled();
 
-        Optional<CustomBanditDescription> bandit = nzyme.getDot11().findCustomBandit(id);
-
-        if (bandit.isEmpty()
-                || !hasPermissions(authenticatedUser, bandit.get().organizationId(), bandit.get().tenantId())) {
-            return Response.status(Response.Status.NOT_FOUND).build();
+        List<BanditDefinitionResponse> rows = Lists.newArrayList();
+        if (catalog.isPresent() && connectDetected) {
+            for (BanditDefinition definition : catalog.get().definitions()) {
+                rows.add(definitionResponse(definition, 0, null, null, levelVisible(sc)));
+            }
         }
 
-        List<String> fingerprints = nzyme.getDot11().findFingerprintsOfCustomBandit(bandit.get().id());
+        int connectDefinitions = rows.size();
+        for (Bandits.CustomBandit bandit : bandits.findAllCustom(organizationId, tenantId,
+                Bandits.MAX_CUSTOM_BANDITS, 0)) {
+            rows.add(customResponse(bandit));
+        }
 
-        return Response.ok(CustomBanditDetailsResponse.create(
-                bandit.get().uuid(),
-                bandit.get().name(),
-                bandit.get().description(),
-                fingerprints,
-                bandit.get().createdAt(),
-                bandit.get().updatedAt()
+        List<BanditDefinitionResponse> matching = Lists.newArrayList();
+        try {
+            FilterMatcher filters = FilterMatcher.of(parseFilters(filtersParameter, sc), DEFINITION_FILTER_FIELDS);
+            filters.prepare(nzyme.getDatabase(), field -> rows.stream()
+                    .map(row -> definitionFilterValue(row, field) instanceof String text ? text : null)
+                    .toList());
+
+            for (BanditDefinitionResponse row : rows) {
+                if (filters.matches(field -> definitionFilterValue(row, field))) {
+                    matching.add(row);
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Comparator<BanditDefinitionResponse> byName = Comparator
+                .comparing((BanditDefinitionResponse d) -> d.name().toLowerCase())
+                .thenComparing(BanditDefinitionResponse::source)
+                .thenComparing(BanditDefinitionResponse::id);
+        Comparator<BanditDefinitionResponse> by = switch (order) {
+            case NAME -> byName;
+            case SOURCE -> Comparator.comparing(BanditDefinitionResponse::sourceTitle);
+            case RULES -> Comparator.comparingInt((BanditDefinitionResponse d) -> d.rules().size());
+        };
+        matching.sort((direction == OrderDirection.DESC ? by.reversed() : by).thenComparing(byName));
+
+        List<BanditDefinitionResponse> page = matching.stream().skip(offset).limit(limit).toList();
+
+        return Response.ok(BanditDefinitionsResponse.create(
+                nzyme.getConnect().isEnabled(),
+                connectDetected,
+                catalog.isPresent(),
+                levelVisible(sc) ? catalog.map(BanditDefinitions::level).orElse(null) : null,
+                catalog.map(BanditDefinitions::versionHash).orElse(null),
+                catalog.isPresent() ? bandits.loadedAt().orElse(null) : null,
+                connectDefinitions,
+                rows.size() - connectDefinitions,
+                catalog.map(BanditDefinitions::skippedDefinitions).orElse(0),
+                catalog.map(BanditDefinitions::skippedRules).orElse(0),
+                matching.size(),
+                page
         )).build();
     }
 
-    @POST
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
-    @Path("/custom")
-    @Operation(operationId = "createCustomBandit", summary = "Create a custom bandit",
-            description = "Creates a custom bandit for a tenant. Add fingerprints in a separate call. Custom "
-                    + "bandits are evaluated exactly like built in bandits. Requires the dot11_monitoring_manage "
-                    + "feature permission.")
-    @ApiResponse(responseCode = "201", description = "Bandit created.", content = @Content)
-    @ApiResponse(responseCode = "404", description = "Organization or tenant not accessible by the calling user.", content = @Content)
-    public Response createCustom(@Parameter(hidden = true) @Context SecurityContext sc,
-                                 @RequestBody(description = "Organization UUID, tenant UUID, name and description of the new bandit.", required = true, content = @Content(mediaType = "application/json"))
-                                 @Valid CreateCustomBanditRequest req) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
-
-        if (!hasPermissions(authenticatedUser, req.organizationId(), req.tenantId())) {
+    @GET
+    @Path("/connect/show/{id}")
+    @Operation(operationId = "findConnectBandit", summary = "Get a bandit from Nzyme Connect")
+    @ApiResponse(responseCode = "200", description = "Bandit found.",
+            content = @Content(schema = @Schema(implementation = BanditDefinitionResponse.class)))
+    @ApiResponse(responseCode = "404", description = "No bandit with this id in the loaded definitions.", content = @Content)
+    public Response findOneConnect(@Parameter(hidden = true) @Context SecurityContext sc,
+                                   @Parameter(description = "Id of the bandit.") @PathParam("id") String id) {
+        Optional<BanditDefinition> definition = nzyme.getDot11().bandits().catalog().flatMap(c -> c.definition(id));
+        if (definition.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        nzyme.getDot11().createCustomBandit(req.organizationId(), req.tenantId(), req.name(), req.description());
+        return Response.ok(definitionResponse(definition.get(), 0, null, null, levelVisible(sc))).build();
+    }
 
-        return Response.status(Response.Status.CREATED).build();
+    @GET
+    @Path("/rules/options")
+    @Operation(operationId = "findBanditRuleOptions", summary = "Get what a bandit rule can be made of",
+            description = "Returns the observables a condition can be about, with the match types each of them "
+                    + "allows and its values if they are fixed, and the limits of a custom bandit.")
+    @ApiResponse(responseCode = "200", description = "Options found.",
+            content = @Content(schema = @Schema(implementation = BanditRuleOptionsResponse.class)))
+    public Response ruleOptions() {
+        List<BanditObservableResponse> observables = Arrays.stream(BanditObservable.values())
+                .map(o -> BanditObservableResponse.create(
+                        o.key(),
+                        o.title(),
+                        o.matchTypes().stream().map(m -> BanditMatchTypeResponse.create(m.key(), m.title())).toList(),
+                        o.fixedValues() == null ? Collections.emptyList() : o.fixedValues()
+                ))
+                .toList();
+
+        return Response.ok(BanditRuleOptionsResponse.create(
+                observables,
+                BanditRules.MAX_RULES,
+                BanditRules.MAX_CONDITIONS,
+                BanditRules.MAX_VALUES,
+                BanditRules.MAX_STRING_LENGTH,
+                BanditRules.MAX_DESCRIPTION_LENGTH,
+                Bandits.MAX_CUSTOM_BANDITS
+        )).build();
+    }
+
+    @GET
+    @Path("/custom/show/{id}")
+    @Operation(operationId = "findCustomBandit", summary = "Get a custom bandit")
+    @ApiResponse(responseCode = "200", description = "Bandit found.",
+            content = @Content(schema = @Schema(implementation = BanditDefinitionResponse.class)))
+    @ApiResponse(responseCode = "404", description = "Bandit not found or not accessible by the calling user.", content = @Content)
+    public Response findOneCustom(@Parameter(hidden = true) @Context SecurityContext sc,
+                                  @Parameter(description = "Custom bandit UUID.") @PathParam("id") UUID id) {
+        Optional<Bandits.CustomBandit> bandit = accessibleCustom(sc, id);
+        if (bandit.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        return Response.ok(customResponse(bandit.get())).build();
+    }
+
+    @POST
+    @Path("/custom")
+    @Operation(operationId = "createCustomBandit", summary = "Create a custom bandit",
+            description = "Creates a custom bandit of a tenant. It is applied to reports of the taps of the tenant "
+                    + "within 30 seconds. A value of a fingerprint condition has 64 hexadecimal characters. "
+                    + "Values of BSSID conditions are whole bytes for the match types equals, prefix and suffix. "
+                    + "Globs know * and ?. Regular expressions are searched for in the observed value, without "
+                    + "regard to case, and cannot use backreferences, lookarounds, named or atomic groups, "
+                    + "possessive quantifiers or nested character classes. A part of an expression that can match "
+                    + "nothing cannot be repeated and cannot be an alternative. An expression that takes too many "
+                    + "steps on a value counts as not matching it. A rule needs one condition that is not negated. "
+                    + "A bandit has up to 32 rules of up to 8 conditions of up to 256 values, up to 8,192 values in "
+                    + "all, and up to 512 values in conditions with a match type other than equals. All custom "
+                    + "bandits of a tenant together have up to 50,000 values, and up to 2,000 in conditions with a "
+                    + "match type other than equals.")
+    @ApiResponse(responseCode = "201", description = "Bandit created.",
+            content = @Content(schema = @Schema(implementation = CustomBanditCreatedResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Missing or unreadable request body.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "Invalid name, description or rules, or the tenant has 500 custom bandits. The response body contains the reason.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public Response createCustom(@Parameter(hidden = true) @Context SecurityContext sc,
+                                 @RequestBody(description = "The bandit.", required = true, content = @Content(mediaType = "application/json"))
+                                 CreateCustomBanditRequest req) {
+        if (req == null || req.organizationId() == null || req.tenantId() == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        if (!passedTenantDataAccessible(sc, req.organizationId(), req.tenantId())) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        if (!tenantExists(req.organizationId(), req.tenantId())) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        String name;
+        String description;
+        List<BanditRule> rules;
+        try {
+            name = validateName(req.name());
+            description = validateDescription(req.description());
+            rules = validateRules(req.rules());
+        } catch (IllegalArgumentException e) {
+            return unprocessable(e.getMessage());
+        }
+
+        Optional<String> sizeError = nzyme.getDot11().bandits()
+                .customSizeError(req.organizationId(), req.tenantId(), null, rules);
+        if (sizeError.isPresent()) {
+            return unprocessable(sizeError.get());
+        }
+
+        Optional<UUID> uuid = nzyme.getDot11().bandits()
+                .createCustom(req.organizationId(), req.tenantId(), name, description, rules);
+        if (uuid.isEmpty()) {
+            return unprocessable("There cannot be more than " + Bandits.MAX_CUSTOM_BANDITS + " custom bandits.");
+        }
+
+        return Response.status(Response.Status.CREATED).entity(CustomBanditCreatedResponse.create(uuid.get())).build();
     }
 
     @PUT
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/custom/show/{id}")
     @Operation(operationId = "updateCustomBandit", summary = "Update a custom bandit",
-            description = "Changes name and description of a custom bandit. Fingerprints are not touched. Requires the "
-                    + "dot11_monitoring_manage feature permission.")
+            description = "Replaces name, description and all rules of a custom bandit. Recorded detections stay "
+                    + "as they are. The rules follow what is described for creating a custom bandit.")
     @ApiResponse(responseCode = "200", description = "Bandit updated.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Missing or unreadable request body.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Bandit not found or not accessible by the calling user.", content = @Content)
-    public Response editCustom(@Parameter(hidden = true) @Context SecurityContext sc,
-                               @Parameter(description = "Custom bandit UUID.") @PathParam("id") @NotNull UUID id,
-                               @RequestBody(description = "New name and description of the bandit.", required = true, content = @Content(mediaType = "application/json"))
-                               @Valid UpdateCustomBanditRequest req) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+    @ApiResponse(responseCode = "422", description = "Invalid name, description or rules. The response body contains the reason.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public Response updateCustom(@Parameter(hidden = true) @Context SecurityContext sc,
+                                 @Parameter(description = "Custom bandit UUID.") @PathParam("id") UUID id,
+                                 @RequestBody(description = "The new bandit data.", required = true, content = @Content(mediaType = "application/json"))
+                                 UpdateCustomBanditRequest req) {
+        if (req == null) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
 
-        Optional<CustomBanditDescription> bandit = nzyme.getDot11().findCustomBandit(id);
-
-        if (bandit.isEmpty()
-                || !hasPermissions(authenticatedUser, bandit.get().organizationId(), bandit.get().tenantId())) {
+        Optional<Bandits.CustomBandit> bandit = accessibleCustom(sc, id);
+        if (bandit.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        nzyme.getDot11().editCustomBandit(bandit.get().id(), req.name(), req.description());
-        nzyme.getDot11().bumpCustomBanditUpdatedAt(bandit.get().id());
+        String name;
+        String description;
+        List<BanditRule> rules;
+        try {
+            name = validateName(req.name());
+            description = validateDescription(req.description());
+            rules = validateRules(req.rules());
+        } catch (IllegalArgumentException e) {
+            return unprocessable(e.getMessage());
+        }
+
+        Optional<String> sizeError = nzyme.getDot11().bandits().customSizeError(
+                bandit.get().organizationId(), bandit.get().tenantId(), bandit.get(), rules);
+        if (sizeError.isPresent()) {
+            return unprocessable(sizeError.get());
+        }
+
+        nzyme.getDot11().bandits().updateCustom(bandit.get(), name, description, rules);
 
         return Response.ok().build();
     }
 
     @DELETE
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/custom/show/{id}")
     @Operation(operationId = "deleteCustomBandit", summary = "Delete a custom bandit",
-            description = "Deletes the bandit and all of its fingerprints. Requires the dot11_monitoring_manage "
-                    + "feature permission.")
+            description = "Deletes a custom bandit. Its recorded detections stay until they are deleted or reach "
+                    + "the end of the WiFi data retention time. Exclusions for the bandit stay and no longer "
+                    + "apply to anything.")
     @ApiResponse(responseCode = "200", description = "Bandit deleted.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Bandit not found or not accessible by the calling user.", content = @Content)
     public Response deleteCustom(@Parameter(hidden = true) @Context SecurityContext sc,
-                                 @Parameter(description = "Custom bandit UUID.") @PathParam("id") @NotNull UUID id) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
-
-        Optional<CustomBanditDescription> bandit = nzyme.getDot11().findCustomBandit(id);
-
-        if (bandit.isEmpty()
-                || !hasPermissions(authenticatedUser, bandit.get().organizationId(), bandit.get().tenantId())) {
+                                 @Parameter(description = "Custom bandit UUID.") @PathParam("id") UUID id) {
+        Optional<Bandits.CustomBandit> bandit = accessibleCustom(sc, id);
+        if (bandit.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        nzyme.getDot11().deleteCustomBandit(bandit.get().id());
-
-        return Response.ok().build();
-    }
-
-    @POST
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
-    @Path("/custom/show/{id}/fingerprints")
-    @Operation(operationId = "createCustomBanditFingerprint", summary = "Add a fingerprint to a custom bandit",
-            description = "A fingerprint is a hash that Nzyme calculates from the tagged parameters of the frames "
-                    + "a device sends. It must be exactly 64 characters long and must not already be attached to this "
-                    + "bandit. Requires the dot11_monitoring_manage feature permission.",
-            externalDocs = @ExternalDocumentation(description = "WiFi fingerprinting in the Nzyme documentation",
-                    url = "https://go.nzyme.org/wifi-fingerprinting"))
-    @ApiResponse(responseCode = "201", description = "Fingerprint added.", content = @Content)
-    @ApiResponse(responseCode = "403", description = "The fingerprint is not 64 characters long or is already attached to this bandit.", content = @Content)
-    @ApiResponse(responseCode = "404", description = "Bandit not found or not accessible by the calling user.", content = @Content)
-    public Response addFingerprint(@Parameter(hidden = true) @Context SecurityContext sc,
-                                   @Parameter(description = "Custom bandit UUID.") @PathParam("id") @NotNull UUID id,
-                                   @RequestBody(description = "The 64 character fingerprint to add.", required = true, content = @Content(mediaType = "application/json"))
-                                   @Valid CreateBanditFingerprintRequest req) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
-
-        Optional<CustomBanditDescription> bandit = nzyme.getDot11().findCustomBandit(id);
-
-        if (bandit.isEmpty()
-                || !hasPermissions(authenticatedUser, bandit.get().organizationId(), bandit.get().tenantId())) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
-
-        if (req.fingerprint().length() != 64) {
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        List<String> fingerprints = nzyme.getDot11().findFingerprintsOfCustomBandit(bandit.get().id());
-
-        // Check if fingerprint already exists.
-        if (fingerprints.contains(req.fingerprint())) {
-            return Response.status(Response.Status.FORBIDDEN).build();
-        }
-
-        nzyme.getDot11().addFingerprintOfCustomBandit(bandit.get().id(), req.fingerprint());
-        nzyme.getDot11().bumpCustomBanditUpdatedAt(bandit.get().id());
-
-        return Response.status(Response.Status.CREATED).build();
-    }
-
-    @DELETE
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
-    @Path("/custom/show/{id}/fingerprints/show/{fingerprint}")
-    @Operation(operationId = "deleteCustomBanditFingerprint", summary = "Remove a fingerprint from a custom bandit",
-            description = "Succeeds even if the bandit does not carry this fingerprint. Requires the "
-                    + "dot11_monitoring_manage feature permission.")
-    @ApiResponse(responseCode = "200", description = "Fingerprint removed.", content = @Content)
-    @ApiResponse(responseCode = "404", description = "Bandit not found or not accessible by the calling user.", content = @Content)
-    public Response removeFingerprint(@Parameter(hidden = true) @Context SecurityContext sc,
-                                      @Parameter(description = "Custom bandit UUID.") @PathParam("id") @NotNull UUID id,
-                                      @Parameter(description = "The fingerprint to remove.") @PathParam("fingerprint") @NotEmpty String fingerprint) {
-        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
-
-        Optional<CustomBanditDescription> bandit = nzyme.getDot11().findCustomBandit(id);
-
-        if (bandit.isEmpty()
-                || !hasPermissions(authenticatedUser, bandit.get().organizationId(), bandit.get().tenantId())) {
-            return Response.status(Response.Status.NOT_FOUND).build();
-        }
-
-        nzyme.getDot11().removeFingerprintOfCustomBandit(bandit.get().id(), fingerprint);
-        nzyme.getDot11().bumpCustomBanditUpdatedAt(bandit.get().id());
+        nzyme.getDot11().bandits().deleteCustom(bandit.get());
 
         return Response.ok().build();
     }
 
     @GET
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/organization/{organization_id}/tenant/{tenant_id}/configuration")
     @Operation(operationId = "findBanditsConfiguration", summary = "Get the bandit configuration of a tenant",
-            description = "Returns whether built in bandits raise alerts for the tenant, which defaults to false. "
-                    + "Custom bandits always raise alerts. Requires the dot11_monitoring_manage feature permission.")
+            description = "Returns the settings of the tenant in two groups: whether bandits are detected, and "
+                    + "which detected bandits raise alerts.")
     @ApiResponse(responseCode = "200", description = "Configuration found.",
             content = @Content(schema = @Schema(implementation = BanditsConfigurationResponse.class)))
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
     public Response configuration(@Parameter(hidden = true) @Context SecurityContext sc,
-                                  @Parameter(description = "Organization UUID.") @PathParam("organization_id") @NotNull UUID organizationId,
-                                  @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") @NotNull UUID tenantId) {
-        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+                                  @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                  @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId) || !tenantExists(organizationId, tenantId)) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
+        Bandits.Configuration configuration = nzyme.getDot11().bandits().configuration(organizationId, tenantId);
+
         return Response.ok(BanditsConfigurationResponse.create(
-                ConfigurationEntryResponse.create(
-                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.key(),
-                        "Alert on Built-In Bandits",
-                        nzyme.getDot11().builtInBanditAlertsEnabled(organizationId, tenantId),
-                        ConfigurationEntryValueType.BOOLEAN,
-                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.defaultValue().orElse(null),
-                        Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS.constraints().orElse(Collections.emptyList()),
-                        "wifi-bandits"
+                List.of(
+                        entry(BanditRegistryKeys.DETECTION_ENABLED, "Bandit detection enabled",
+                                configuration.detectionEnabled()),
+                        entry(BanditRegistryKeys.CONNECT_ENABLED, "Detect bandits from Nzyme Connect",
+                                configuration.connectEnabled())
+                ),
+                List.of(
+                        entry(BanditRegistryKeys.ALERT_ON_CONNECT, "Alert on bandits from Nzyme Connect",
+                                configuration.alertOnConnect()),
+                        entry(BanditRegistryKeys.ALERT_ON_CUSTOM, "Alert on custom bandits",
+                                configuration.alertOnCustom())
                 )
         )).build();
     }
 
     @PUT
-    @RESTSecured(value = PermissionLevel.ANY, featurePermissions = { "dot11_monitoring_manage" })
     @Path("/organization/{organization_id}/tenant/{tenant_id}/configuration")
     @Operation(operationId = "updateBanditsConfiguration", summary = "Update the bandit configuration of a tenant",
-            description = "Accepts the key dot11_bandits_alert_on_built_in in the change map, which controls whether "
-                    + "built in bandits raise alerts. Requires the dot11_monitoring_manage feature permission.")
+            description = "Updates one or more settings of the tenant. Accepted keys are the keys returned by the "
+                    + "configuration endpoint. A change applies to reports of taps within 30 seconds and does not "
+                    + "touch recorded detections.")
     @ApiResponse(responseCode = "200", description = "Configuration updated.", content = @Content)
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)
-    @ApiResponse(responseCode = "422", description = "The change map is empty, contains an unknown configuration key, "
-            + "or a value violates the constraints of its configuration entry.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The change is empty, contains a key that is not part of the bandit configuration, or a value violates the constraints of its configuration key.", content = @Content)
     public Response updateConfiguration(@Parameter(hidden = true) @Context SecurityContext sc,
-                                        @RequestBody(description = "Map of configuration keys to new values.", required = true, content = @Content(mediaType = "application/json"))
-                                        @Valid UpdateConfigurationRequest req,
-                                        @Parameter(description = "Organization UUID.") @PathParam("organization_id") @NotNull UUID organizationId,
-                                        @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") @NotNull UUID tenantId) {
-        if (!passedTenantDataAccessible(sc, organizationId, tenantId)) {
+                                        @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                                        @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                                        @RequestBody(description = "Map of configuration keys and their new values, wrapped in a change field.", required = true, content = @Content(mediaType = "application/json"))
+                                        GenericConfigurationUpdateRequest req) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId) || !tenantExists(organizationId, tenantId)) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        if (req.change().isEmpty()) {
+        if (req == null || req.change() == null || req.change().isEmpty()) {
             return Response.status(422).build();
         }
 
         Optional<List<RegistryChangeValidator.Change>> changes = RegistryChangeValidator
-                .allowing(Dot11RegistryKeys.ALERT_ON_BUILT_IN_BANDITS)
+                .allowing(BanditRegistryKeys.ALL)
                 .validate(req.change());
 
         if (changes.isEmpty()) {
@@ -399,26 +443,124 @@ public class BanditsResource extends UserAuthenticatedResource {
             nzyme.getDatabaseCoreRegistry().setValue(c.key(), c.value(), organizationId, tenantId);
         }
 
+        nzyme.getDot11().bandits().changed(organizationId, tenantId);
+
         return Response.ok().build();
     }
 
-    private boolean hasPermissions(AuthenticatedUser authenticatedUser, UUID organizationId, UUID tenantId) {
-        if (!authenticatedUser.isSuperAdministrator()) {
-            if (authenticatedUser.isOrganizationAdministrator()) {
-                // Org admin. Must be their org.
-                if (!organizationId.equals(authenticatedUser.getOrganizationId())) {
-                    return false;
-                }
-            } else {
-                // Tenant user. Must be their org and tenant.
-                if (!organizationId.equals(authenticatedUser.getOrganizationId())
-                        || !tenantId.equals(authenticatedUser.getTenantId())) {
-                    return false;
-                }
-            }
+    private enum DefinitionOrder {
+        NAME, SOURCE, RULES
+    }
+
+    private static final Map<String, FilterMatcher.Type> DEFINITION_FILTER_FIELDS = Map.of(
+            "name", FilterMatcher.Type.STRING,
+            "source", FilterMatcher.Type.STRING,
+            "description", FilterMatcher.Type.STRING,
+            "rules", FilterMatcher.Type.NUMBER
+    );
+
+    @Nullable
+    private static Object definitionFilterValue(BanditDefinitionResponse row, String field) {
+        return switch (field) {
+            case "name" -> row.name();
+            case "source" -> row.source();
+            case "description" -> row.description();
+            case "rules" -> row.rules().size();
+            default -> null;
+        };
+    }
+
+    private boolean levelVisible(SecurityContext sc) {
+        return getAuthenticatedUser(sc).isSuperAdministrator();
+    }
+
+    // A super administrator passes the access check for a tenant that does not exist or is not of the organization.
+    private boolean tenantExists(UUID organizationId, UUID tenantId) {
+        return nzyme.getAuthenticationService().findTenant(tenantId)
+                .filter(tenant -> tenant.organizationUuid().equals(organizationId)).isPresent();
+    }
+
+    private Optional<Bandits.CustomBandit> accessibleCustom(SecurityContext sc, UUID id) {
+        return nzyme.getDot11().bandits().findCustom(id)
+                .filter(bandit -> passedTenantDataAccessible(sc, bandit.organizationId(), bandit.tenantId()));
+    }
+
+    private static BanditDefinitionResponse customResponse(Bandits.CustomBandit bandit) {
+        return definitionResponse(bandit.definition(), bandit.unusableRules(), bandit.createdAt(), bandit.updatedAt(),
+                false);
+    }
+
+    static BanditDefinitionResponse definitionResponse(BanditDefinition definition,
+                                                       int unusableRules,
+                                                       @Nullable DateTime createdAt,
+                                                       @Nullable DateTime updatedAt,
+                                                       boolean levelVisible) {
+        return BanditDefinitionResponse.create(
+                definition.source().name(),
+                definition.source().title(),
+                definition.id(),
+                definition.name(),
+                definition.description(),
+                levelVisible ? definition.level() : null,
+                definition.rules(),
+                unusableRules,
+                createdAt,
+                updatedAt
+        );
+    }
+
+    private static ConfigurationEntryResponse entry(RegistryKey key, String title, boolean value) {
+        return ConfigurationEntryResponse.create(
+                key.key(),
+                title,
+                value,
+                ConfigurationEntryValueType.BOOLEAN,
+                key.defaultValue().orElse(null),
+                key.constraints().orElse(Collections.emptyList()),
+                "wifi-bandits"
+        );
+    }
+
+    private static String validateName(@Nullable String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("The name cannot be empty.");
         }
 
-        return true;
+        if (trimmed.length() > Bandits.MAX_NAME_LENGTH) {
+            throw new IllegalArgumentException("The name cannot be longer than " + Bandits.MAX_NAME_LENGTH
+                    + " characters.");
+        }
+
+        return trimmed;
+    }
+
+    @Nullable
+    private static String validateDescription(@Nullable String description) {
+        if (description == null || description.trim().isEmpty()) {
+            return null;
+        }
+
+        if (description.trim().length() > BanditExclusions.MAX_DESCRIPTION_LENGTH) {
+            throw new IllegalArgumentException("The description cannot be longer than "
+                    + BanditExclusions.MAX_DESCRIPTION_LENGTH + " characters.");
+        }
+
+        return description.trim();
+    }
+
+    private static List<BanditRule> validateRules(@Nullable List<BanditRule> rules) {
+        List<BanditRule> normalized = BanditRules.normalize(rules);
+        Optional<String> error = BanditRules.validate(normalized);
+        if (error.isPresent()) {
+            throw new IllegalArgumentException(error.get());
+        }
+
+        return normalized;
+    }
+
+    private static Response unprocessable(String message) {
+        return Response.status(422).entity(ErrorResponse.create(message)).build();
     }
 
 }

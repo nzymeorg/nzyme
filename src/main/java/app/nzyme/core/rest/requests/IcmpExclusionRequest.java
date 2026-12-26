@@ -41,7 +41,7 @@ public abstract class IcmpExclusionRequest {
                                               @JsonProperty("description") String description,
                                               @Schema(description = "Whether the exclusion is active. Defaults to true.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                                               @JsonProperty("enabled") Boolean enabled,
-                                              @Schema(description = "Detection types to match: REDIRECT, TRACEROUTE. Omit or pass an empty list to match both.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+                                              @Schema(description = "Detection types to match: REDIRECT, TRACEROUTE, TUNNEL. Omit or pass an empty list to match all.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                                               @JsonProperty("detection_types") List<String> detectionTypes,
                                               @Schema(description = "IP address or CIDR network of the sending device: the redirect sender or the tracing host.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                                               @JsonProperty("source_cidr") String sourceCidr,

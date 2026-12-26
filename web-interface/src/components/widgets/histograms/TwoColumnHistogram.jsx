@@ -12,13 +12,14 @@ import Store from "../../../util/Store";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import {L4_SESSIONS_FILTER_FIELDS} from "../../ethernet/l4/L4SessionFilterFields";
 import ColumnSorting from "../../shared/ColumnSorting";
-import {escapePlotlyText} from "../../../util/Tools";
+import chartLabels from "./chartLabels";
 
 function TwoColumnHistogram(props) {
 
   const data = props.data;
   const columnTitles = props.columnTitles;
   const customChartMarginLeft = props.customChartMarginLeft;
+  const columnOneMaxLength = props.columnOneMaxLength;
   const limit = props.limit;
   const setLimit = props.setLimit;
 
@@ -45,18 +46,15 @@ function TwoColumnHistogram(props) {
   const [exportCopiedToClipboard, setExportCopiedToClipboard] = useState(false);
 
   const formatBarChartData = function() {
-    const x = [];
-    const y = [];
-
-    data.values.toReversed().forEach((d) => {
-      y.push(escapePlotlyText(d.column_one.value));
-      x.push(d.column_two.value);
-    });
+    const x = data.values.map((d) => d.column_two.value);
+    const {labels, hovertext} = chartLabels(data.values.map((d) => d.column_one.value), columnOneMaxLength);
 
     return [
       {
-        x: x,
-        y: y,
+        x: x.reverse(),
+        y: labels.reverse(),
+        hovertext: columnOneMaxLength ? hovertext.reverse() : undefined,
+        hovertemplate: columnOneMaxLength ? "%{x}<br>%{hovertext}<extra></extra>" : undefined,
         type: 'bar',
         marker: { color: Store.get('dark_mode') ? '#e6e6e6' : '#1d30d7' },
         orientation: "h"
@@ -189,6 +187,7 @@ function TwoColumnHistogram(props) {
                     <td className="text-muted">{i+1}</td>
                     <td>
                       <HistogramValue value={d.column_one}
+                                      maxLength={columnOneMaxLength}
                                       filterElement={withPivot(filterElement(columnFilterElements[0], d.column_one), 0, d)} />
                     </td>
                     <td>

@@ -1,10 +1,9 @@
-import React, {useContext, useEffect, useState} from "react";
-import {TapContext} from "../../../App";
+import React, {useEffect, useState} from "react";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import Dot11Service from "../../../services/Dot11Service";
 import HeatmapWaterfallChart from "../../widgets/charts/HeatmapWaterfallChart";
 import SignalLegendHelper from "../../widgets/charts/SignalLegendHelper";
-import {singleTapSelected} from "../../../util/Tools";
+import LoadError from "../../shared/LoadError";
 
 const dot11Service = new Dot11Service();
 
@@ -15,11 +14,10 @@ function BSSIDSignalWaterfallChart(props) {
   const bssid = props.bssid;
   const frequency = props.frequency;
   const timeRange = props.timeRange;
-
-  const tapContext = useContext(TapContext);
-  const selectedTaps = tapContext.taps;
+  const tap = props.tap;
 
   const [waterfall, setWaterfall] = useState(null);
+  const [error, setError] = useState(null);
 
   const formatData = function(data) {
     const yDates = [];
@@ -36,19 +34,17 @@ function BSSIDSignalWaterfallChart(props) {
   }
 
   useEffect(() => {
-    if (singleTapSelected(selectedTaps)) {
-      setWaterfall(null);
-      dot11Service.getBSSIDSignalWaterfall(bssid, frequency, timeRange, selectedTaps, setWaterfall);
-    }
-  }, [bssid, frequency, timeRange, selectedTaps])
+    const controller = new AbortController();
 
-  if (!singleTapSelected(selectedTaps)) {
-    return (
-        <div className="alert alert-info mb-0">
-          This chart appears only when a single tap is selected. Feeding data from multiple taps would not yield
-          meaningful results.
-        </div>
-    )
+    setWaterfall(null);
+    setError(null);
+    dot11Service.getBSSIDSignalWaterfall(bssid, frequency, timeRange, [tap], setWaterfall, setError, controller.signal);
+
+    return () => controller.abort();
+  }, [bssid, frequency, timeRange, tap])
+
+  if (error) {
+    return <LoadError error={error} name="signal waterfall" />
   }
 
   if (!waterfall) {

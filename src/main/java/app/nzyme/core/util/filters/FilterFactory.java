@@ -39,6 +39,7 @@ public class FilterFactory {
             case "disco_type_equals":
             case "disco_anomaly_type_equals":
             case "advertisement_anomaly_type_equals":
+            case "bandit_source_equals":
             case "channel_switch_frame_type_equals":
             case "channel_switch_outcome_equals":
             case "dhcp_spoofing_finding_type_equals":
@@ -76,6 +77,7 @@ public class FilterFactory {
             case "disco_type_not_equals":
             case "disco_anomaly_type_not_equals":
             case "advertisement_anomaly_type_not_equals":
+            case "bandit_source_not_equals":
             case "channel_switch_frame_type_not_equals":
             case "channel_switch_outcome_not_equals":
             case "dhcp_spoofing_finding_type_not_equals":

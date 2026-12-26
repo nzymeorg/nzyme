@@ -41,7 +41,7 @@ export default function IcmpExclusionsTable({exclusions, page, setPage, perPage,
         <thead>
         <tr>
           <th>Name {columnSorting("name")}</th>
-          <th>Criteria</th>
+          <th>Exclusion Criteria</th>
           <th>Status {columnSorting("enabled")}</th>
           <th>Suppressed {columnSorting("match_count")}</th>
           <th>Last Matched {columnSorting("last_matched_at")}</th>

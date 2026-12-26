@@ -1,5 +1,5 @@
 use std::{collections::{HashMap, HashSet}, sync::Mutex};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -11,7 +11,7 @@ use crate::{
         Dot11ClientReport, Dot11ClientStatisticsReport, Dot11TableReport, SecurityInformationReport, SignalStrengthReport,
     },
 };
-use crate::alerting::alert_types::Dot11Alert;
+use crate::alerting::alert_types::{register_dot11_alert, Dot11Alert};
 use crate::state::tables::dot11_advertised_names::{countable_name, AdvertisedNames, MAX_NETWORKS_PER_BSSID, MAX_PROBE_RESPONSE_DESTINATIONS, MAX_REMEMBERED_NAMES};
 use crate::state::tables::dot11_channel_switch_table::{sent_on, ChannelSwitchFrameType, ChannelSwitchTable};
 use crate::state::tables::dot11_frame_tables::{ConnectionFrames, DiscoFrames, DiscoType};
@@ -20,7 +20,8 @@ use crate::wireless::dot11::frames::{CountryInformation, DisconnectionFrameDetai
 use crate::link::report_queue::ReportQueue;
 use crate::helpers::encoding::to_hex;
 use crate::metrics::Metrics;
-use crate::link::payloads::{Dot11AlertReport, Dot11DiscoReport, FrequencySignalStrengthReport, PmfReport};
+use crate::link::payloads::{BssidSenderReport, Dot11AlertReport, Dot11DiscoReport, FrequencySignalStrengthReport, PmfReport};
+use crate::state::tables::dot11_senders::Senders;
 use crate::wireless::dot11::frames::{Dot11BeaconFrame, Dot11DataFrame, Dot11DataFrameDirection, Dot11ProbeRequestFrame, FrameSubType, InfraStructureType, SecurityInformation};
 
 const KNOWN_ACCESS_POINT_MINIMUM_AGE: Duration = Duration::from_secs(300);
@@ -45,10 +46,12 @@ pub struct Dot11Table {
     pub alerts: Mutex<Vec<Dot11Alert>>,
     pub fingerprint_parameters: Mutex<HashMap<String, FingerprintParameters>>,
     pub advertised_names: Mutex<AdvertisedNames>,
+    pub senders: Mutex<Senders>,
     dropped_declared_frequencies: AtomicU64,
     dropped_ssid_frames: AtomicU64,
     dropped_fingerprint_parameters: AtomicU64,
-    dropped_fingerprints: AtomicU64
+    dropped_fingerprints: AtomicU64,
+    dropped_alerts: AtomicU64
 }
 
 #[derive(Debug)]
@@ -82,6 +85,16 @@ impl Bssid {
         }
     }
 
+}
+
+fn sender_clock_micros(at: Instant) -> i64 {
+    static STARTED: OnceLock<Instant> = OnceLock::new();
+    let started = *STARTED.get_or_init(Instant::now);
+
+    match at.checked_duration_since(started) {
+        Some(since) => since.as_micros() as i64,
+        None => -(started.duration_since(at).as_micros() as i64)
+    }
 }
 
 fn fingerprint_frame_type(frame_type: &FrameSubType) -> u8 {
@@ -318,10 +331,12 @@ impl Dot11Table {
             alerts: Mutex::new(Vec::new()),
             fingerprint_parameters: Mutex::new(HashMap::new()),
             advertised_names: Mutex::new(AdvertisedNames::default()),
+            senders: Mutex::new(Senders::default()),
             dropped_declared_frequencies: AtomicU64::new(0),
             dropped_ssid_frames: AtomicU64::new(0),
             dropped_fingerprint_parameters: AtomicU64::new(0),
             dropped_fingerprints: AtomicU64::new(0),
+            dropped_alerts: AtomicU64::new(0),
             reports,
             metrics
         }
@@ -329,8 +344,8 @@ impl Dot11Table {
 
     pub fn register_alert(&mut self, alert: Dot11Alert) {
         match self.alerts.lock() {
-            Ok(mut alerts) => {
-                alerts.push(alert);
+            Ok(mut alerts) => if !register_dot11_alert(&mut alerts, alert) {
+                self.dropped_alerts.fetch_add(1, Ordering::Relaxed);
             },
             Err(e) => error!("Could not acquire alerts table mutex: {}", e)
         }
@@ -349,6 +364,8 @@ impl Dot11Table {
             ),
             Err(e) => error!("Could not acquire channel switch table mutex: {}", e)
         }
+
+        self.register_sender(&beacon.transmitter, beacon.timestamp, &beacon.header);
 
         self.register_advertisement(
             FrameSubType::Beacon,
@@ -380,6 +397,8 @@ impl Dot11Table {
             }
         }
 
+        self.register_sender(&proberesp.transmitter, proberesp.timestamp, &proberesp.header);
+
         self.register_advertisement(
             FrameSubType::ProbeResponse,
             proberesp.length,
@@ -393,6 +412,22 @@ impl Dot11Table {
             proberesp.capabilities,
             Some(proberesp.destination)
         );
+    }
+
+    pub fn set_hop_cycle(&self, cycle: Duration) {
+        match self.senders.lock() {
+            Ok(mut senders) => senders.set_hop_cycle(i64::try_from(cycle.as_micros()).unwrap_or(i64::MAX)),
+            Err(e) => error!("Could not acquire senders mutex: {}", e)
+        }
+    }
+
+    fn register_sender(&self, transmitter: &str, timestamp: u64, header: &RadiotapHeader) {
+        match self.senders.lock() {
+            Ok(mut senders) => senders.register(
+                transmitter, sender_clock_micros(header.captured_at), timestamp, header.antenna_signal
+            ),
+            Err(e) => error!("Could not acquire senders mutex: {}", e)
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1036,6 +1071,10 @@ impl Dot11Table {
                     "tables.dot11.bssids.dropped_ssid_frames",
                     self.dropped_ssid_frames.swap(0, Ordering::Relaxed) as i128
                 );
+                metrics.set_gauge(
+                    "tables.dot11.alerts.dropped",
+                    self.dropped_alerts.swap(0, Ordering::Relaxed) as i128
+                );
             },
             Err(e) => error!("Could not acquire metrics mutex: {}", e)
         }
@@ -1053,6 +1092,21 @@ impl Dot11Table {
                 names.end_report(Instant::now());
             },
             Err(e) => error!("Could not acquire advertised names mutex: {}", e)
+        }
+        match self.senders.lock() {
+            Ok(mut senders) => {
+                match self.metrics.lock() {
+                    Ok(mut metrics) => {
+                        metrics.set_gauge("tables.dot11.senders.size", senders.len() as i128);
+                        metrics.set_gauge("tables.dot11.senders.rejected", senders.rejected as i128);
+                    },
+                    Err(e) => error!("Could not acquire metrics mutex: {}", e)
+                }
+
+                senders.rejected = 0;
+                senders.end_report(sender_clock_micros(Instant::now()));
+            },
+            Err(e) => error!("Could not acquire senders mutex: {}", e)
         }
         match self.disco.lock() {
             Ok(mut disco) => {
@@ -1149,6 +1203,14 @@ impl Dot11Table {
         };
         let recent_at = Instant::now();
 
+        let mut senders = match self.senders.lock() {
+            Ok(senders) => Some(senders),
+            Err(e) => {
+                error!("Could not acquire senders mutex: {}", e);
+                None
+            }
+        };
+
         match self.bssids.lock() {
             Ok(bssids) => for (bssid, info) in &*bssids {
                 let mut advertised_networks: HashMap<String, AdvertisedNetworkReport> =
@@ -1190,7 +1252,18 @@ impl Dot11Table {
                         ),
                         fingerprints: info.fingerprints.clone(),
                         fingerprint_frame_types: info.fingerprint_frame_types.clone(),
-                        declared_frequencies: declared_frequencies.remove(bssid).unwrap_or_default()
+                        declared_frequencies: declared_frequencies.remove(bssid).unwrap_or_default(),
+                        senders: senders.as_mut()
+                            .map(|senders| senders.take_report(bssid, sender_clock_micros(recent_at)))
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|sender| BssidSenderReport {
+                                started_age_ms: sender.started_age_micros.map(|age| age / 1000),
+                                fixed_timestamp: sender.fixed_timestamp,
+                                frames: sender.frames,
+                                signal_strength: sender.signal_strength
+                            })
+                            .collect()
                     },
                 );
             },
@@ -2297,5 +2370,49 @@ mod advertising_frame_tests {
         );
         assert_eq!(bssid["advertised_networks"]["hotel"]["proberesp_destinations"], serde_json::json!({"10:00:00:00:00:0B": 1}));
         assert_eq!(bssid["advertised_networks"]["hotel"]["beacon_advertisements"], 0);
+    }
+
+    #[test]
+    fn a_bssid_reports_the_devices_that_send_from_it() {
+        let mut rig = rig();
+        let now = Instant::now();
+
+        for second in 0..=8u64 {
+            for uptime in [3_600_000_000u64, 600_000_000] {
+                let mut frame = Arc::into_inner(frame_to(true, BROADCAST, AP, [0x11, 0x04], b"corp", &[])).unwrap();
+                frame.payload[24..32].copy_from_slice(&(uptime + second * 1_000_000).to_le_bytes());
+                frame.header.captured_at = now - std::time::Duration::from_secs(8 - second);
+
+                rig.table.register_beacon_frame(
+                    beacon_frame_parser::parse(&Arc::new(frame), rig.bus.clone(), rig.metrics.clone()).unwrap()
+                );
+            }
+        }
+
+        advertise(&mut rig, true, BROADCAST, CLIENT_A, "quiet");
+
+        let json = serde_json::to_value(rig.table.generate_report()).unwrap();
+        let senders = json["bssids"][AP_ADDRESS]["senders"].as_array().unwrap();
+
+        assert_eq!(senders.len(), 2);
+        let mut ages: Vec<i64> = Vec::new();
+        for sender in senders {
+            assert_eq!(sender["frames"], 9);
+            assert_eq!(sender["signal_strength"], -50.0);
+
+            assert!(sender["fixed_timestamp"].is_null());
+            ages.push(sender["started_age_ms"].as_i64().unwrap() / 1000);
+        }
+        ages.sort();
+        assert!((606..=612).contains(&ages[0]), "{:?}", ages);
+        assert!((3606..=3612).contains(&ages[1]), "{:?}", ages);
+
+        assert_eq!(json["bssids"]["10:00:00:00:00:0A"]["senders"], serde_json::json!([]));
+
+        rig.table.end_report();
+        assert_eq!(gauge(&rig, "tables.dot11.senders.size"), 2);
+
+        let json = serde_json::to_value(rig.table.generate_report()).unwrap();
+        assert!(json["bssids"].get(AP_ADDRESS).is_none());
     }
 }

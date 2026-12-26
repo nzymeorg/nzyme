@@ -1,11 +1,10 @@
-import React, {useContext, useEffect, useState} from "react";
+import React, {useEffect, useState} from "react";
 import moment from "moment";
-import {TapContext} from "../../../../App";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import Dot11Service from "../../../../services/Dot11Service";
-import {singleTapSelected} from "../../../../util/Tools";
 import numeral from "numeral";
 import SignalTrackWaterfallChart from "./SignalTrackWaterfallChart";
+import LoadError from "../../../shared/LoadError";
 
 const dot11Service = new Dot11Service();
 
@@ -17,37 +16,34 @@ function SSIDSignalWaterfallChart(props) {
   const ssid = props.ssid;
   const frequency = props.frequency;
   const timeRange = props.timeRange;
+  const tap = props.tap;
   const setConfiguredNetwork = props.setConfiguredNetwork;
-
-  const tapContext = useContext(TapContext);
-  const selectedTaps = tapContext.taps;
 
   const [waterfall, setWaterfall] = useState(null);
   const [monitoredNetwork, setMonitoredNetwork] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     setMonitoredNetwork(null);
   }, [bssid, ssid, frequency]);
 
   useEffect(() => {
-    if (singleTapSelected(selectedTaps)) {
-      setWaterfall(null);
-      dot11Service.getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, selectedTaps, (response) => {
-        setWaterfall(response);
-        setConfiguredNetwork(
-            response.detector_configuration ? response.detector_configuration.monitored_network_uuid : null
-        );
-      }, monitoredNetwork);
-    }
-  }, [bssid, ssid, frequency, timeRange, selectedTaps, monitoredNetwork])
+    const controller = new AbortController();
 
-  if (!singleTapSelected(selectedTaps)) {
-    return (
-        <div className="alert alert-info mb-0">
-          This chart appears only when a single tap is selected. Feeding data from multiple taps would not yield
-          meaningful results.
-        </div>
-    )
+    setWaterfall(null);
+    setError(null);
+    dot11Service.getSSIDOfBSSIDSignalWaterfall(bssid, ssid, frequency, timeRange, [tap], (response) => {
+      setWaterfall(response);
+      setConfiguredNetwork(
+          response.detector_configuration ? response.detector_configuration.monitored_network_uuid : null
+      );
+    }, monitoredNetwork, setError, controller.signal);
+
+    return () => controller.abort();
+  }, [bssid, ssid, frequency, timeRange, tap, monitoredNetwork])
+
+  if (error) {
+    return <LoadError error={error} name="signal waterfall" />
   }
 
   if (!waterfall) {
@@ -60,6 +56,11 @@ function SSIDSignalWaterfallChart(props) {
   return (
       <React.Fragment>
         <SignalTrackWaterfallChart waterfall={waterfall} height={HEIGHT} />
+
+        {waterfall.split_signal && !waterfall.simultaneous_tracks ?
+            <p className="text-muted mt-2 mb-0">
+              The signal tracks at the same time share the frames of one transmitter.
+            </p> : null}
 
         {waterfall.tracks_limited ?
             <p className="text-muted mt-2 mb-0">

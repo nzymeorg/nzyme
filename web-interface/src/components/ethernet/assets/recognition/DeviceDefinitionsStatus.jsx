@@ -2,8 +2,7 @@ import React from "react";
 import moment from "moment";
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import {formatCount} from "../details/AssetProfileHelpers";
-
-const LEVELS = {free: "Free", protect: "Protect", mission: "Mission"};
+import {connectLevelToName} from "../../../../util/ConnectLevels";
 
 export default function DeviceDefinitionsStatus({status}) {
 
@@ -33,7 +32,7 @@ export default function DeviceDefinitionsStatus({status}) {
             {status.level ?
               <React.Fragment>
                 <dt>Level</dt>
-                <dd>{LEVELS[status.level] ? LEVELS[status.level] : status.level}</dd>
+                <dd>{connectLevelToName(status.level)}</dd>
               </React.Fragment> : null}
             <dt>Loaded by This Node</dt>
             <dd>{time(status.loaded_at)}</dd>

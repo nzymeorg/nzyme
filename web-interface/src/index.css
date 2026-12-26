@@ -1139,6 +1139,11 @@ span.mac-address-oui {
     font-size: 13px;
 }
 
+span.mac-address .dropdown-menu {
+    font-family: "Geist", sans-serif;
+    font-size: 13px;
+}
+
 i.mac-address-randomized {
     margin-left: 4px;
     color: #707070;
@@ -3619,7 +3624,7 @@ a.briefing-tile-link:hover .briefing-tile-value {
 }
 
 /* Between the sticky navbar (1020) and the offcanvas (1045). */
-.asset-pivots-tab {
+.pivots-tab {
     position: fixed;
     right: 0;
     top: 50%;
@@ -3639,33 +3644,38 @@ a.briefing-tile-link:hover .briefing-tile-value {
     cursor: pointer;
 }
 
-.asset-pivots-tab:hover {
+.pivots-tab:hover {
     color: #000;
     background-color: #ffffff;
 }
 
-.asset-pivots-drawer {
+.pivots-drawer {
     --bs-offcanvas-width: 340px;
 }
 
-.asset-pivots-drawer .offcanvas-title {
+.pivots-drawer .offcanvas-title {
     margin-bottom: 0;
 }
 
-.asset-pivots-group {
+.pivots-group {
     margin-bottom: 18px;
 }
 
-.asset-pivots-group h6 {
+.pivots-group h6 {
     margin-bottom: 4px;
 }
 
-.asset-pivots-group ul {
+.pivots-group ul {
     margin-bottom: 0;
 }
 
-.asset-pivots-group li {
+.pivots-group li {
     padding: 2px 0;
+}
+
+.pivots-group li .text-nowrap {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
 }
 
 .pivot-link-icon {

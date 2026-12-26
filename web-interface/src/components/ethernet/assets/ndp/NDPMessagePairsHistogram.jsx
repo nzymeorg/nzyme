@@ -5,7 +5,7 @@ import {TapContext} from "../../../../App";
 import GenericWidgetLoadingSpinner from "../../../widgets/GenericWidgetLoadingSpinner";
 import ThreeColumnHistogram from "../../../widgets/histograms/ThreeColumnHistogram";
 import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant";
-import NDPHistogramError from "./NDPHistogramError";
+import LoadError from "../../../shared/LoadError";
 import {NDP_FILTER_FIELDS} from "./NDPFilterFields";
 
 const ndpService = new NdpService();
@@ -38,7 +38,7 @@ export default function NDPMessagePairsHistogram({messageType, packetsTitle, emp
   }, [organizationId, tenantId, messageType, orderColumn, orderDirection, selectedTaps, limit, filters, timeRange, revision])
 
   if (error) {
-    return <NDPHistogramError error={error} />
+    return <LoadError error={error} name="table" className="mt-2" />
   }
 
   if (!data) {

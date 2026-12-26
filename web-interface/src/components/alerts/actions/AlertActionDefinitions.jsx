@@ -1,4 +1,5 @@
 import React from "react";
+import moment from "moment";
 import ApiRoutes from "../../../util/ApiRoutes";
 import Dot11Service from "../../../services/Dot11Service";
 import SpoofingService from "../../../services/ethernet/SpoofingService";
@@ -7,8 +8,11 @@ import BeaconsService from "../../../services/ethernet/BeaconsService";
 import UavService from "../../../services/UavService";
 import PortalIntegrityService from "../../../services/ethernet/PortalIntegrityService";
 import {beaconClassificationToName} from "../../ethernet/beacons/BeaconClassification";
-import {capitalizeFirstLetter} from "../../../util/Tools";
+import {capitalizeFirstLetter, withParameters} from "../../../util/Tools";
 import {countryCodeToName, isCountryCode} from "../../dot11/monitoring/CountryCodes";
+import {createBanditExclusionLink} from "../../dot11/bandits/BanditLinks";
+import {Absolute} from "../../shared/timerange/TimeRange";
+import {serializeTimeRange} from "../../shared/timerange/TimeRangeUrl";
 
 const dot11Service = new Dot11Service();
 const spoofingService = new SpoofingService();
@@ -41,16 +45,7 @@ const portalValues = (target) => {
 
 const fingerprintsOf = (target) => target.fingerprints ? target.fingerprints.split(",") : [];
 
-const withParameters = (route, parameters) => {
-  const query = new URLSearchParams();
-  Object.keys(parameters).forEach((key) => {
-    if (parameters[key]) {
-      query.set(key, parameters[key]);
-    }
-  });
-
-  return route + "?" + query.toString();
-}
+const SIGNAL_TRACK_MONITOR_HOURS = 8;
 
 const link = (title, description, to) => ({
   kind: "link",
@@ -222,9 +217,14 @@ const AlertActionDefinitions = {
 
   DOT11_OPEN_TRACK_DETECTOR: link(
     "Open Signal Tracks of BSSID",
-    (t) => <span>Select only tap {value(t.tap_name)} in the header of the page to see the signal tracks.</span>,
-    (t) => ApiRoutes.DOT11.NETWORKS.SSIDS.DETAILS(
-      encodeURIComponent(t.bssid), encodeURIComponent(t.ssid), encodeURIComponent(t.frequency))),
+    (t) => <span>The signal waterfall of the SSID opens with the signal that tap {value(t.tap_name)} recorded in
+      the 8 hours before the alert was last seen.</span>,
+    (t, alert) => ApiRoutes.DOT11.NETWORKS.SSIDS.DETAILS(
+      encodeURIComponent(t.bssid), encodeURIComponent(t.ssid), encodeURIComponent(t.frequency))
+        + "?signal_tap=" + encodeURIComponent(t.tap_id)
+        + "&tr_signal_waterfall=" + encodeURIComponent(JSON.stringify(serializeTimeRange(Absolute(
+            moment(alert.last_seen).subtract(SIGNAL_TRACK_MONITOR_HOURS, "hours").toDate(),
+            moment(alert.last_seen).toDate()))))),
 
   DOT11_OPEN_SIGNAL_TRACK_CONFIGURATION: link(
     "Open Signal Track Monitor Configuration",
@@ -293,8 +293,21 @@ const AlertActionDefinitions = {
 
   DOT11_OPEN_CUSTOM_BANDIT: link(
     "Open Custom Bandit",
-    (t) => <span>The fingerprint belongs to the custom bandit {value(t.bandit_name)}.</span>,
-    (t) => ApiRoutes.DOT11.MONITORING.BANDITS.CUSTOM_DETAILS(t.bandit_uuid)),
+    (t) => <span>Review the rules of the custom bandit {value(t.bandit_name)}.</span>,
+    (t) => ApiRoutes.DOT11.BANDITS.CUSTOM_DETAILS(t.bandit_uuid)),
+
+  DOT11_CREATE_BANDIT_EXCLUSION: link(
+    "Create Exclusion",
+    (t) => t.device_id
+        ? <span>Stop detecting the device {value(t.device_id)} as the bandit {value(t.bandit_name)}.</span>
+        : <span>Stop detecting the bandit {value(t.bandit_name)} at the BSSID {value(t.bssid)}.</span>,
+    (t) => createBanditExclusionLink(
+        {bandit_source: t.bandit_source, bandit_id: t.bandit_id, bssid: t.bssid, device_id: t.device_id})),
+
+  DOT11_OPEN_BANDIT_SETTINGS: link(
+    "Open Bandit Settings",
+    () => "Change which bandits raise alerts.",
+    () => ApiRoutes.DOT11.BANDITS.SETTINGS),
 
   BEACON_CLASSIFY: {
     kind: "choice",

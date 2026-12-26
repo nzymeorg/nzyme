@@ -550,6 +550,12 @@ fn main() {
         covered_wifi_spectrum = Some(hopper.get_device_assignments());
         wifi_device_cycle_times = Some(hopper.get_device_cycle_times());
 
+        let longest_cycle = hopper.get_device_cycle_times().values().copied().max().unwrap_or(0);
+        match tables.dot11.lock() {
+            Ok(dot11) => dot11.set_hop_cycle(std::time::Duration::from_millis(longest_cycle)),
+            Err(e) => error!("Could not acquire mutex of WiFi table: {}", e)
+        }
+
         assigned_wifi_frequencies.assign(&hopper.get_device_assignments());
         match metrics.lock() {
             Ok(mut metrics) => {

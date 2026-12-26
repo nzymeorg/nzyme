@@ -16399,4 +16399,426 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="add_rules_to_dot11_bandits" author="lennartkoopmann">
+        <addColumn tableName="dot11_bandits">
+            <column name="rules" type="jsonb" defaultValue="[]">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+        <dropNotNullConstraint tableName="dot11_bandits" columnName="description" />
+        <createIndex tableName="dot11_bandits" indexName="dot11_bandits_organization_id_tenant_id_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="move_dot11_bandit_fingerprints_into_rules" author="lennartkoopmann">
+        <sql>
+            UPDATE dot11_bandits AS b SET rules = r.rules
+            FROM (
+                SELECT bandit_id, jsonb_agg(jsonb_build_object(
+                    'id', 'fingerprints' || CASE WHEN chunk = 0 THEN '' ELSE '-' || (chunk + 1) END,
+                    'description', NULL,
+                    'conditions', jsonb_build_array(jsonb_build_object(
+                        'observable', 'fingerprint_high',
+                        'match', 'equals',
+                        'values', fingerprint_values,
+                        'negate', false
+                    ))
+                ) ORDER BY chunk) AS rules
+                FROM (
+                    SELECT bandit_id, chunk, jsonb_agg(fingerprint ORDER BY fingerprint) AS fingerprint_values
+                    FROM (
+                        SELECT bandit_id, fingerprint,
+                               (ROW_NUMBER() OVER (PARTITION BY bandit_id ORDER BY fingerprint) - 1) / 256 AS chunk
+                        FROM (
+                            SELECT DISTINCT bandit_id, lower(trim(fingerprint)) AS fingerprint
+                            FROM dot11_bandit_fingerprints
+                            WHERE lower(trim(fingerprint)) ~ '^[0-9a-f]{64}$'
+                        ) AS valid
+                    ) AS numbered
+                    GROUP BY bandit_id, chunk
+                ) AS chunks
+                WHERE chunk &lt; 32
+                GROUP BY bandit_id
+            ) AS r
+            WHERE r.bandit_id = b.id
+        </sql>
+        <dropTable tableName="dot11_bandit_fingerprints" />
+    </changeSet>
+
+    <changeSet id="create_dot11_bandit_detections" author="lennartkoopmann">
+        <createTable tableName="dot11_bandit_detections">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="detection_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bandit_source" type="varchar(16)">
+                <constraints nullable="false" />
+            </column>
+            <column name="bandit_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="bandit_name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+            <column name="device_id" type="text" defaultValue="">
+                <constraints nullable="false" />
+            </column>
+            <column name="device_name" type="text" />
+            <column name="rule_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="evidence" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="ssids" type="text[]">
+                <constraints nullable="false" />
+            </column>
+            <column name="fingerprints" type="text[]">
+                <constraints nullable="false" />
+            </column>
+            <column name="details" type="jsonb" />
+            <column name="signal_strength" type="integer" />
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_bandit_detections"
+                             constraintName="dot11_bandit_detections_tap_uuid_bandit_bssid_device_key"
+                             columnNames="tap_uuid, bandit_source, bandit_id, bssid, device_id" />
+        <createIndex tableName="dot11_bandit_detections" indexName="dot11_bandit_detections_tap_uuid_last_seen_idx">
+            <column name="tap_uuid" />
+            <column name="last_seen" />
+        </createIndex>
+        <createIndex tableName="dot11_bandit_detections"
+                     indexName="dot11_bandit_detections_tap_uuid_bandit_last_seen_idx">
+            <column name="tap_uuid" />
+            <column name="bandit_source" />
+            <column name="bandit_id" />
+            <column name="last_seen" />
+        </createIndex>
+        <createIndex tableName="dot11_bandit_detections" indexName="dot11_bandit_detections_detection_uuid_idx">
+            <column name="detection_uuid" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_dot11_bandit_exclusions" author="lennartkoopmann">
+        <createTable tableName="dot11_bandit_exclusions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="description" type="text" />
+            <column name="enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false" />
+            </column>
+            <column name="bandit_source" type="varchar(16)" />
+            <column name="bandit_id" type="text" />
+            <column name="bandit_name" type="text" />
+            <column name="bssid" type="varchar(17)" />
+            <column name="ssid" type="text" />
+            <column name="fingerprint" type="varchar(64)" />
+            <column name="device_id" type="text" />
+            <column name="match_count" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_matched_at" type="timestamptz" />
+            <column name="created_by_user_id" type="uuid" />
+            <column name="created_by_name" type="text" />
+            <column name="created_by_email" type="text" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_bandit_exclusions"
+                             constraintName="dot11_bandit_exclusions_uuid_key"
+                             columnNames="uuid" />
+        <createIndex tableName="dot11_bandit_exclusions"
+                     indexName="dot11_bandit_exclusions_organization_id_tenant_id_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+        </createIndex>
+        <sql>
+            ALTER TABLE dot11_bandit_exclusions ADD CONSTRAINT dot11_bandit_exclusions_one_criterion
+                CHECK (bandit_id IS NOT NULL OR bssid IS NOT NULL OR ssid IS NOT NULL OR fingerprint IS NOT NULL);
+            ALTER TABLE dot11_bandit_exclusions ADD CONSTRAINT dot11_bandit_exclusions_whole_bandit
+                CHECK ((bandit_id IS NULL) = (bandit_source IS NULL));
+        </sql>
+    </changeSet>
+
+    <changeSet id="keep_custom_bandit_alerts_of_existing_tenants_20261224" author="lennartkoopmann">
+        <sql>
+            INSERT INTO registry(key, value, organization_id, tenant_id)
+            SELECT 'core.dot11_bandits_alert_on_custom', 'true', t.organization_id, t.uuid
+            FROM auth_tenants AS t
+            WHERE EXISTS (
+                SELECT 1 FROM dot11_bandits AS b
+                WHERE b.organization_id = t.organization_id AND b.tenant_id = t.uuid
+            ) AND NOT EXISTS (
+                SELECT 1 FROM registry AS r
+                WHERE r.key = 'core.dot11_bandits_alert_on_custom'
+                    AND r.organization_id = t.organization_id AND r.tenant_id = t.uuid
+            )
+        </sql>
+    </changeSet>
+
+    <changeSet id="create_dot11_bandit_device_signals" author="lennartkoopmann">
+        <createTable tableName="dot11_bandit_device_signals">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+            <column name="device_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="bucket" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="signal_strength_sum" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="samples" type="integer">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_bandit_device_signals"
+                             constraintName="dot11_bandit_device_signals_tap_uuid_bucket_bssid_device_key"
+                             columnNames="tap_uuid, bucket, bssid, device_id" />
+        <createIndex tableName="dot11_bandit_device_signals"
+                     indexName="dot11_bandit_device_signals_bssid_device_bucket_idx">
+            <column name="bssid" />
+            <column name="device_id" />
+            <column name="bucket" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_dot11_bandit_sender_signals" author="lennartkoopmann">
+        <createTable tableName="dot11_bandit_sender_signals">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+            <column name="started_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="bucket" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="signal_strength_sum" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="samples" type="integer">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_bandit_sender_signals"
+                             constraintName="dot11_bandit_sender_signals_tap_uuid_bucket_bssid_started_key"
+                             columnNames="tap_uuid, bucket, bssid, started_at" />
+        <createIndex tableName="dot11_bandit_sender_signals"
+                     indexName="dot11_bandit_sender_signals_bssid_bucket_idx">
+            <column name="bssid" />
+            <column name="bucket" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="allow_device_only_dot11_bandit_exclusions" author="lennartkoopmann">
+        <sql>
+            ALTER TABLE dot11_bandit_exclusions DROP CONSTRAINT dot11_bandit_exclusions_one_criterion;
+            ALTER TABLE dot11_bandit_exclusions ADD CONSTRAINT dot11_bandit_exclusions_criterion_check
+                CHECK (bandit_id IS NOT NULL OR bssid IS NOT NULL OR ssid IS NOT NULL OR fingerprint IS NOT NULL
+                    OR device_id IS NOT NULL);
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_tenant_foreign_keys_to_dot11_bandits_and_exclusions" author="lennartkoopmann">
+        <sql>
+            DELETE FROM dot11_bandits WHERE tenant_id NOT IN (SELECT uuid FROM auth_tenants);
+            DELETE FROM dot11_bandit_exclusions WHERE tenant_id NOT IN (SELECT uuid FROM auth_tenants);
+        </sql>
+        <addForeignKeyConstraint baseTableName="dot11_bandits"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="dot11_bandits_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+        <addForeignKeyConstraint baseTableName="dot11_bandit_exclusions"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="dot11_bandit_exclusions_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+    </changeSet>
+
+    <changeSet id="add_bucket_started_at_index_to_dot11_bandit_sender_signals" author="lennartkoopmann">
+        <createIndex tableName="dot11_bandit_sender_signals"
+                     indexName="dot11_bandit_sender_signals_bucket_started_at_idx">
+            <column name="bucket" />
+            <column name="started_at" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="raise_default_signal_track_frame_threshold" author="lennartkoopmann">
+        <addDefaultValue tableName="dot11_monitored_networks"
+                         columnName="dconf_signal_track_frame_threshold"
+                         defaultValueNumeric="20" />
+
+        <update tableName="dot11_monitored_networks">
+            <column name="dconf_signal_track_frame_threshold" valueNumeric="20" />
+            <where>dconf_signal_track_frame_threshold = 10</where>
+        </update>
+    </changeSet>
+
+    <changeSet id="create_dot11_bandit_sender_names" author="lennartkoopmann">
+        <createTable tableName="dot11_bandit_sender_names">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false"
+                             foreignKeyName="dot11_bandit_sender_names_tenant_id_fkey"
+                             references="auth_tenants(uuid)"
+                             deleteCascade="true" />
+            </column>
+            <column name="name" type="varchar(64)">
+                <constraints nullable="false" />
+            </column>
+            <column name="started_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <createIndex tableName="dot11_bandit_sender_names"
+                     indexName="dot11_bandit_sender_names_tenant_id_started_at_idx">
+            <column name="tenant_id" />
+            <column name="started_at" />
+        </createIndex>
+        <createIndex tableName="dot11_bandit_sender_names"
+                     indexName="dot11_bandit_sender_names_tenant_id_name_idx">
+            <column name="tenant_id" />
+            <column name="name" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="add_unique_start_times_to_dot11_bandit_sender_names" author="lennartkoopmann">
+        <sql>
+            DELETE FROM dot11_bandit_sender_names AS older USING dot11_bandit_sender_names AS newer
+            WHERE older.tenant_id = newer.tenant_id AND older.started_at = newer.started_at
+              AND older.id &lt; newer.id
+        </sql>
+        <dropIndex tableName="dot11_bandit_sender_names"
+                   indexName="dot11_bandit_sender_names_tenant_id_started_at_idx" />
+        <createIndex tableName="dot11_bandit_sender_names"
+                     indexName="dot11_bandit_sender_names_tenant_id_started_at_key"
+                     unique="true">
+            <column name="tenant_id" />
+            <column name="started_at" />
+        </createIndex>
+        <createIndex tableName="dot11_bandit_sender_names"
+                     indexName="dot11_bandit_sender_names_tenant_id_last_seen_idx">
+            <column name="tenant_id" />
+            <column name="last_seen" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="add_bssid_index_to_dot11_bandit_detections" author="lennartkoopmann">
+        <createIndex tableName="dot11_bandit_detections" indexName="dot11_bandit_detections_bssid_idx">
+            <column name="bssid" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="replace_start_times_with_clocks_in_dot11_bandit_senders" author="lennartkoopmann">
+        <addColumn tableName="dot11_bandit_sender_signals">
+            <column name="clock" type="varchar(8)" />
+            <column name="clock_value" type="bigint" />
+        </addColumn>
+        <sql>
+            UPDATE dot11_bandit_sender_signals
+            SET clock = 'RUNNING', clock_value = FLOOR(EXTRACT(EPOCH FROM started_at))::bigint * 1000
+        </sql>
+        <addNotNullConstraint tableName="dot11_bandit_sender_signals" columnName="clock" />
+        <addNotNullConstraint tableName="dot11_bandit_sender_signals" columnName="clock_value" />
+        <dropColumn tableName="dot11_bandit_sender_signals" columnName="started_at" />
+        <addUniqueConstraint tableName="dot11_bandit_sender_signals"
+                             constraintName="dot11_bandit_sender_signals_tap_uuid_bucket_bssid_clock_key"
+                             columnNames="tap_uuid, bucket, bssid, clock, clock_value" />
+        <createIndex tableName="dot11_bandit_sender_signals"
+                     indexName="dot11_bandit_sender_signals_bucket_clock_idx">
+            <column name="bucket" />
+            <column name="clock" />
+            <column name="clock_value" />
+        </createIndex>
+
+        <addColumn tableName="dot11_bandit_sender_names">
+            <column name="clock" type="varchar(8)" />
+            <column name="clock_value" type="bigint" />
+        </addColumn>
+        <sql>
+            UPDATE dot11_bandit_sender_names
+            SET clock = 'RUNNING', clock_value = FLOOR(EXTRACT(EPOCH FROM started_at))::bigint * 1000
+        </sql>
+        <addNotNullConstraint tableName="dot11_bandit_sender_names" columnName="clock" />
+        <addNotNullConstraint tableName="dot11_bandit_sender_names" columnName="clock_value" />
+        <dropColumn tableName="dot11_bandit_sender_names" columnName="started_at" />
+        <createIndex tableName="dot11_bandit_sender_names"
+                     indexName="dot11_bandit_sender_names_tenant_id_clock_key"
+                     unique="true">
+            <column name="tenant_id" />
+            <column name="clock" />
+            <column name="clock_value" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="add_seen_times_to_dot11_bandit_sender_signals" author="lennartkoopmann">
+        <addColumn tableName="dot11_bandit_sender_signals">
+            <column name="first_seen" type="timestamptz" />
+            <column name="last_seen" type="timestamptz" />
+        </addColumn>
+        <sql>
+            UPDATE dot11_bandit_sender_signals SET first_seen = bucket, last_seen = bucket + INTERVAL '5 minutes'
+        </sql>
+        <addNotNullConstraint tableName="dot11_bandit_sender_signals" columnName="first_seen" />
+        <addNotNullConstraint tableName="dot11_bandit_sender_signals" columnName="last_seen" />
+    </changeSet>
+
 </databaseChangeLog>

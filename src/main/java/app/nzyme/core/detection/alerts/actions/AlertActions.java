@@ -15,7 +15,9 @@ import app.nzyme.core.dot11.db.Dot11KnownClient;
 import app.nzyme.core.dot11.db.Dot11KnownNetwork;
 import app.nzyme.core.dot11.hidden.HiddenAccessPoints;
 import app.nzyme.core.dot11.monitoring.CountryCodes;
-import app.nzyme.core.dot11.db.monitoring.CustomBanditDescription;
+import app.nzyme.core.dot11.bandits.BanditDefinition;
+import app.nzyme.core.dot11.bandits.BanditExclusions;
+import app.nzyme.core.dot11.bandits.BanditSource;
 import app.nzyme.core.dot11.db.monitoring.MonitoredBSSID;
 import app.nzyme.core.dot11.db.monitoring.MonitoredChannel;
 import app.nzyme.core.dot11.db.monitoring.MonitoredFingerprint;
@@ -143,7 +145,7 @@ public class AlertActions {
             case DOT11_UNAPPROVED_SSID -> unapprovedSsid(scope, actions);
             case DOT11_UNAPPROVED_HIDDEN_ACCESS_POINT -> unapprovedHiddenAccessPoint(scope, actions);
             case DOT11_PROBEREQ -> actions.add(AlertAction.available(DOT11_OPEN_PROBE_REQUESTS));
-            case DOT11_BANDIT_CONTACT -> customBandit(scope, actions);
+            case DOT11_BANDIT_CONTACT -> bandit(scope, actions);
             case DOT11_CHANNEL_SWITCH_ANOMALIES ->
                     actions.add(AlertAction.available(DOT11_OPEN_CHANNEL_SWITCH_SETTINGS));
             case DOT11_ADVERTISEMENT_ANOMALIES -> {
@@ -272,6 +274,7 @@ public class AlertActions {
                             "bssid", scope.attribute("bssid"),
                             "ssid", network.ssid(),
                             "frequency", scope.attribute("channel"),
+                            "tap_id", tap.toString(),
                             "tap_name", scope.attribute("tap_name")));
                 }
                 actions.add(AlertAction.available(DOT11_OPEN_SIGNAL_TRACK_CONFIGURATION, "network_uuid", networkUuid));
@@ -382,16 +385,43 @@ public class AlertActions {
         actions.add(AlertAction.available(DOT11_OPEN_HIDDEN_ACCESS_POINTS));
     }
 
-    private void customBandit(Scope scope, List<AlertAction> actions) {
-        String fingerprint = scope.attribute("fingerprint");
-        if (fingerprint == null || !"true".equals(scope.attribute("bandit_is_custom"))) {
-            return;
+    // Alerts from before bandits had sources and IDs get the settings only.
+    private void bandit(Scope scope, List<AlertAction> actions) {
+        Optional<BanditSource> source = BanditSource.ofName(scope.attribute("bandit_source"));
+        String id = scope.attribute("bandit_id");
+
+        if (source.isPresent() && id != null) {
+            Optional<BanditDefinition> bandit = nzyme.getDot11().bandits()
+                    .findDefinition(source.get(), id, scope.organizationId(), scope.tenantId());
+
+            String bssid = scope.attribute("bssid");
+            String deviceId = scope.attribute("device_id");
+            if (bandit.isPresent() && deviceId != null && !deviceId.isBlank()) {
+                boolean excluded = nzyme.getDot11().bandits().exclusions().exists(
+                        new BanditExclusions.Criteria(source.get(), id, null, null, null, deviceId),
+                        scope.organizationId(), scope.tenantId(), null);
+                if (!excluded) {
+                    actions.add(AlertAction.available(DOT11_CREATE_BANDIT_EXCLUSION, "bandit_source",
+                            source.get().name(), "bandit_id", id, "bandit_name", bandit.get().name(),
+                            "device_id", deviceId));
+                }
+            } else if (bandit.isPresent() && bssid != null && Tools.isValidMacAddress(bssid)) {
+                boolean excluded = nzyme.getDot11().bandits().exclusions().exists(
+                        new BanditExclusions.Criteria(source.get(), id, bssid, null, null, null),
+                        scope.organizationId(), scope.tenantId(), null);
+                if (!excluded) {
+                    actions.add(AlertAction.available(DOT11_CREATE_BANDIT_EXCLUSION, "bandit_source",
+                            source.get().name(), "bandit_id", id, "bandit_name", bandit.get().name(), "bssid", bssid));
+                }
+            }
+
+            if (bandit.isPresent() && source.get() == BanditSource.CUSTOM) {
+                actions.add(AlertAction.available(DOT11_OPEN_CUSTOM_BANDIT,
+                        "bandit_uuid", id, "bandit_name", bandit.get().name()));
+            }
         }
 
-        Optional<CustomBanditDescription> bandit = nzyme.getDot11()
-                .findCustomBanditByFingerprint(fingerprint, scope.organizationId(), scope.tenantId());
-        bandit.ifPresent(b -> actions.add(AlertAction.available(DOT11_OPEN_CUSTOM_BANDIT,
-                "bandit_uuid", b.uuid().toString(), "bandit_name", b.name())));
+        actions.add(AlertAction.available(DOT11_OPEN_BANDIT_SETTINGS));
     }
 
     private void ethernetMonitoring(DetectionType type, Scope scope, List<AlertAction> actions) {

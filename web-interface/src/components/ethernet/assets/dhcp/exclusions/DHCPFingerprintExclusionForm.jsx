@@ -134,7 +134,7 @@ export default function DHCPFingerprintExclusionForm({organizationId, tenantId, 
         <label className="form-check-label" htmlFor="exclusion-enabled">Enabled</label>
       </div>
 
-      <h5>Criteria</h5>
+      <h5>Exclusion Criteria</h5>
 
       <div className="row">
         <div className="col-md-6 mb-3">

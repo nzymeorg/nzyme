@@ -15,8 +15,7 @@ import app.nzyme.core.dot11.channelswitches.ChannelSwitchRules;
 import app.nzyme.core.dot11.monitoring.CountryCodes;
 import app.nzyme.core.dot11.disco.ConnectionFrameType;
 import app.nzyme.core.dot11.db.monitoring.*;
-import app.nzyme.core.dot11.bandits.Dot11BanditDescription;
-import app.nzyme.core.dot11.bandits.Dot11Bandits;
+import app.nzyme.core.dot11.bandits.BanditScan;
 import app.nzyme.core.dot11.db.monitoring.probereq.MonitoredProbeRequestEntry;
 import app.nzyme.core.rest.resources.taps.reports.tables.dot11.*;
 import app.nzyme.core.tables.DataTable;
@@ -55,6 +54,7 @@ public class Dot11Table implements DataTable {
 
     private static final String SSID_SAVEPOINT = "ssid";
     private static final String FINGERPRINTS_SAVEPOINT = "fingerprints";
+    private static final String BANDITS_SAVEPOINT = "bandits";
     private static final int CHECKS_WAIT_SECONDS = 30;
 
     private final TablesService tablesService;
@@ -113,8 +113,8 @@ public class Dot11Table implements DataTable {
                                 tap.get().uuid(), e));
 
                 try (Timer.Context ignored2 = bssidReportTimer.time()) {
-                    writeBSSIDs(handle, tap.get(), timestamp, report.bssids(), report.fingerprintParameters(),
-                            tap.get().organizationId(), tap.get().tenantId());
+                    writeBSSIDs(handle, tap.get(), timestamp, report.bssids(), report.alerts(),
+                            report.fingerprintParameters(), tap.get().organizationId(), tap.get().tenantId());
                 }
 
                 try (Timer.Context ignored2 = clientsReportTimer.time()) {
@@ -134,9 +134,6 @@ public class Dot11Table implements DataTable {
                     writeChannelSwitches(handle, tap.get(), timestamp, report.channelSwitches());
                 }
 
-                try (Timer.Context ignored2 = alertTimer.time()) {
-                    ReportIntake.afterStored(() -> handleAlerts(tap.get(), report.alerts()));
-                }
             });
         }
     }
@@ -210,6 +207,7 @@ public class Dot11Table implements DataTable {
 
     private void writeBSSIDs(Handle handle, Tap tap, DateTime timestamp,
                             Map<String, Dot11BSSIDReport> bssids,
+                            List<Dot11AlertReport> alerts,
                             @Nullable Map<String, Map<String, String>> fingerprintParameters,
                             UUID organizationId,
                             UUID tenantId) {
@@ -291,23 +289,8 @@ public class Dot11Table implements DataTable {
             ));
         }
 
-
-        List<Dot11BanditDescription> bandits = Lists.newArrayList();
-        if (nzyme.getDot11().builtInBanditAlertsEnabled(organizationId, tenantId)) {
-            bandits.addAll(Dot11Bandits.BUILT_IN);
-        }
-        for (CustomBanditDescription bandit : nzyme.getDot11()
-                .findAllCustomBandits(organizationId, tenantId, Integer.MAX_VALUE, 0)) {
-            List<String> fingerprints = nzyme.getDot11().findFingerprintsOfCustomBandit(bandit.id());
-
-            bandits.add(Dot11BanditDescription.create(
-                    bandit.uuid().toString(),
-                    true,
-                    bandit.name(),
-                    bandit.description(),
-                    fingerprints
-            ));
-        }
+        BanditScan banditScan = nzyme.getDot11().bandits().scan(tap);
+        Map<String, List<BanditScan.Device>> pwnagotchis = pwnagotchis(alerts);
 
         List<SSIDProcessingTask> ssidProcessingTasks = Lists.newArrayList();
         Map<String, Map<String, Integer>> frameTypesOfBSSIDs = Maps.newHashMap();
@@ -381,34 +364,7 @@ public class Dot11Table implements DataTable {
                     .mapTo(Long.class)
                     .one();
 
-            // Check BSSID Fingerprints.
-            for (String fingerprint : report.fingerprints()) {
-                // Is this a known bandit fingerprint?
-                for (Dot11BanditDescription bandit : bandits) {
-                    if (bandit.fingerprints() != null && bandit.fingerprints().contains(fingerprint)) {
-                        Map<String, String> attributes = Maps.newHashMap();
-                        attributes.put("fingerprint", fingerprint);
-                        attributes.put("bssid", bssid);
-                        attributes.put("tap_uuid", tap.uuid().toString());
-                        attributes.put("bandit_name", bandit.name());
-                        attributes.put("bandit_description", bandit.description());
-                        attributes.put("bandit_is_custom", String.valueOf(bandit.isCustom()));
-
-                        ReportIntake.afterStored(() -> tablesService.getNzyme().getDetectionAlertService().raiseAlert(
-                                tap.organizationId(),
-                                tap.tenantId(),
-                                null,
-                                AlertOrigin.tap(tap.uuid()),
-                                DetectionType.DOT11_BANDIT_CONTACT,
-                                Subsystem.DOT11,
-                                "Bandit \"" + bandit.name() + "\" advertising BSSID \"" + bssid + "\" " +
-                                        "detected in range.",
-                                attributes,
-                                Set.of("bssid", "fingerprint", "bandit_is_custom")
-                        ));
-                    }
-                }
-            }
+            banditScan.observe(bssid, report, fingerprintParameters, pwnagotchis.get(bssid));
 
             // BSSID Clients.
             PreparedBatch bssidClientsBatch = handle.prepareBatch(
@@ -460,6 +416,22 @@ public class Dot11Table implements DataTable {
         }
 
         ReportIntake.afterStored(() -> checkSSIDs(nzyme, monitoredSSIDNames, monitoredSSIDs, reportedFingerprints, checks));
+
+        for (Map.Entry<String, List<BanditScan.Device>> pwnagotchi : pwnagotchis.entrySet()) {
+            if (!bssids.containsKey(pwnagotchi.getKey())) {
+                banditScan.observe(pwnagotchi.getKey(), null, null, pwnagotchi.getValue());
+            }
+        }
+
+        StorageErrors.isolated(handle, BANDITS_SAVEPOINT,
+                () -> banditScan.store(handle, timestamp),
+                e -> LOG.error("Could not write the bandits that tap [{}] detected. Skipping them.", tap.uuid(), e));
+
+        ReportIntake.afterStored(() -> {
+            try (Timer.Context ignored = alertTimer.time()) {
+                banditScan.afterStored(timestamp);
+            }
+        });
     }
 
     /*
@@ -1523,54 +1495,39 @@ public class Dot11Table implements DataTable {
                 && signal.average() >= signal.min() - 1 && signal.average() <= signal.max() + 1;
     }
 
-    private void handleAlerts(Tap tap, List<Dot11AlertReport> alerts) {
-        if (alerts.isEmpty()) {
-            return;
+    private Map<String, List<BanditScan.Device>> pwnagotchis(@Nullable List<Dot11AlertReport> alerts) {
+        Map<String, List<BanditScan.Device>> pwnagotchis = Maps.newHashMap();
+        if (alerts == null) {
+            return pwnagotchis;
         }
 
-        boolean alertOnBuiltInBandits = tablesService.getNzyme().getDot11()
-                .builtInBanditAlertsEnabled(tap.organizationId(), tap.tenantId());
-
         for (Dot11AlertReport alert : alerts) {
-            switch (alert.alertType()) {
-                case PwnagotchiDetected:
-                    if (!alertOnBuiltInBandits) {
-                        break;
-                    }
+            if (alert.alertType() != Dot11AlertReport.AlertType.PwnagotchiDetected || alert.attributes() == null) {
+                continue;
+            }
 
-                    Map<String, String> attributes = reportAlertAttributesToAlertAttributes(alert.attributes());
-                    attributes.put("bandit_name", Dot11Bandits.CUSTOM_PWNAGOTCHI_NAME);
-                    attributes.put("bandit_description", Dot11Bandits.CUSTOM_PWNAGOTCHI_DESCRIPTION);
-
-                    tablesService.getNzyme().getDetectionAlertService().raiseAlert(
-                            tap.organizationId(),
-                            tap.tenantId(),
-                            null,
-                            AlertOrigin.tap(tap.uuid()),
-                            DetectionType.DOT11_BANDIT_CONTACT,
-                            Subsystem.DOT11,
-                            "Bandit \"Pwnagotchi\" with name \"" + attributes.get("name") + "\" detected in range.",
-                            attributes,
-                            Set.of("identity")
-                    );
-
-                    break;
-                default:
-                    LOG.warn("Unknown tap alert type: [{}]. Skipping.", alert.alertType());
+            Map<String, String> attributes = reportAlertAttributesToAlertAttributes(alert.attributes());
+            Optional<BanditScan.Device> device = BanditScan.pwnagotchi(attributes, alert.signalStrength());
+            if (device.isPresent()) {
+                List<BanditScan.Device> atBssid = pwnagotchis
+                        .computeIfAbsent(attributes.get("bssid").toUpperCase(), k -> Lists.newArrayList());
+                atBssid.removeIf(known -> Objects.equals(known.id(), device.get().id()));
+                atBssid.add(device.get());
             }
         }
 
+        return pwnagotchis;
     }
 
-    /*
-     * This is somewhat over-complicated to allow Rust to populate maps with different types of values.
-     * We are just calling .toString(), but that may change if we ever report more complex attributes.
-     */
     private Map<String, String> reportAlertAttributesToAlertAttributes(
             Map<String, Map<Dot11AlertReport.AlertAttributeType, Object>> attributes) {
         Map<String, String> alertAttributes = Maps.newHashMap();
 
         for (Map.Entry<String, Map<Dot11AlertReport.AlertAttributeType, Object>> attr : attributes.entrySet()) {
+            if (attr.getValue() == null) {
+                continue;
+            }
+
             String key = attr.getKey();
             String value = null;
             for (Map.Entry<Dot11AlertReport.AlertAttributeType, Object> attrValue : attr.getValue().entrySet()) {

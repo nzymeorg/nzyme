@@ -65,7 +65,21 @@
     "description" : "Dashboards are pages made to run permanently on a screen. A display is such a screen: it authenticates with its own token that can only read the dashboards assigned to it, holds the presentation settings of the screen and can rotate through several dashboards.",
     "name" : "Dashboards"
   }, {
-    "description" : "A bandit is a malicious WiFi device that Nzyme alerts on when it shows up in range. Bandits are identified by the fingerprints of the frames they send. Nzyme ships built in bandits for common attack platforms like the WiFi Pineapple or the Flipper Zero, and you can define your own custom bandits per tenant.",
+    "description" : "A detected bandit is a BSSID that matched a rule of a bandit definition. Reports of taps are compared with the bandits from Nzyme Connect and the custom bandits of the tenant as they arrive. There is one detection per bandit and BSSID. A bandit that names itself in what it sends, like a Pwnagotchi with its identity, has one detection per BSSID and device ID, because several such devices can send from the same BSSID. A detection is recorded per tap, shown for the taps you select, and holds what each tap observed: the rule that matched and the values it matched on, up to 32 SSIDs and 32 fingerprints of the BSSID, and the signal strength. A report records at most 500 detections, and a tap holds at most 1,000 detections of one bandit: with that many, a new BSSID or device of the bandit takes the place of the detection that was not seen for the longest time, and is not recorded while every detection was seen within the last hour. The alert of a detection is raised again at most once a minute. Detections are retention cleaned with the other WiFi data and stay when the definition of their bandit changes or goes away. Bandit exclusions leave out what is known and expected.",
+    "externalDocs" : {
+      "description" : "WiFi bandits in the Nzyme documentation",
+      "url" : "https://go.nzyme.org/wifi-bandits"
+    },
+    "name" : "Detected Bandits"
+  }, {
+    "description" : "Exclusions keep the bandit detection from recording what is known and expected, like a legitimate BSSID that happens to share a fingerprint with a bandit. An exclusion names a bandit, a BSSID, an SSID, a fingerprint, a device ID or several of them, and leaves out what meets all of them. An exclusion that names only a bandit switches that bandit off for the tenant. An exclusion without a bandit applies to every bandit. A fingerprint is compared at every resolution. A device ID is what a bandit names itself with, like the identity of a Pwnagotchi. An exclusion applies to all taps of the tenant within 30 seconds and does not change detections that are already recorded. Reports are held against the 5,000 newest enabled exclusions of a tenant.",
+    "externalDocs" : {
+      "description" : "WiFi bandits in the Nzyme documentation",
+      "url" : "https://go.nzyme.org/wifi-bandits"
+    },
+    "name" : "Bandit Exclusions"
+  }, {
+    "description" : "A bandit is a WiFi attack platform like a WiFi Pineapple or a Pwnagotchi. A bandit definition has rules, and a BSSID that a tap records is detected as the bandit when it matches one of them. A rule has conditions on what was observed of the BSSID: its fingerprints at high, medium or low resolution, the SSIDs it advertises, the BSSID itself, its hardware vendor, or a detection the tap made. Definitions come from Nzyme Connect, according to the level of the cluster, and you can define custom bandits per tenant. All endpoints require the dot11_monitoring_manage feature permission.",
     "externalDocs" : {
       "description" : "WiFi bandits in the Nzyme documentation",
       "url" : "https://go.nzyme.org/wifi-bandits"
@@ -5121,6 +5135,70 @@
         "tags" : [ "Advertisement Exclusions" ]
       }
     },
+    "/api/dot11/advertisements/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/apply" : {
+      "post" : {
+        "description" : "Deletes the anomalies that the taps of the tenant that the calling user can access recorded and that match the exclusion. This cannot be undone. A deleted anomaly is recorded again if it is seen while the exclusion is not enabled. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "applyAdvertisementExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdvertisementAnomaliesDeletedResponse"
+                }
+              }
+            },
+            "description" : "Exclusion applied. The response holds the number of deleted anomalies."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The exclusion has invalid criteria."
+          }
+        },
+        "summary" : "Apply an advertisement exclusion to the recorded anomalies",
+        "tags" : [ "Advertisement Exclusions" ]
+      }
+    },
     "/api/dot11/advertisements/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/enabled/{enabled}" : {
       "put" : {
         "description" : "A disabled exclusion is kept but no longer applied. Requires the dot11_monitoring_manage feature permission.",
@@ -5237,41 +5315,16 @@
         "tags" : [ "Advertisement Exclusions" ]
       }
     },
-    "/api/dot11/bandits/builtin" : {
+    "/api/dot11/bandits/connect/show/{id}" : {
       "get" : {
-        "description" : "Returns all bandits that ship with Nzyme, including their fingerprints. Built in bandits are the same for every tenant and cannot be changed. The fingerprint list is empty for bandits that are not identified by fingerprints. Requires the dot11_monitoring_manage feature permission.",
-        "operationId" : "findBuiltinBandits",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/BuiltinBanditDetailsResponse"
-                  }
-                }
-              }
-            },
-            "description" : "Bandits found."
-          }
-        },
-        "summary" : "List built in bandits",
-        "tags" : [ "Bandits" ]
-      }
-    },
-    "/api/dot11/bandits/builtin/show/{id}" : {
-      "get" : {
-        "description" : "Requires the dot11_monitoring_manage feature permission.",
-        "operationId" : "findBuiltinBandit",
+        "operationId" : "findConnectBandit",
         "parameters" : [ {
-          "description" : "Built in bandit identifier.",
+          "description" : "Id of the bandit.",
           "in" : "path",
           "name" : "id",
           "required" : true,
           "schema" : {
-            "type" : "string",
-            "minLength" : 1
+            "type" : "string"
           }
         } ],
         "responses" : {
@@ -5279,7 +5332,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/BuiltinBanditDetailsResponse"
+                  "$ref" : "#/components/schemas/BanditDefinitionResponse"
                 }
               }
             },
@@ -5289,81 +5342,16 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "No built in bandit with this identifier exists."
+            "description" : "No bandit with this id in the loaded definitions."
           }
         },
-        "summary" : "Get a built in bandit",
+        "summary" : "Get a bandit from Nzyme Connect",
         "tags" : [ "Bandits" ]
       }
     },
     "/api/dot11/bandits/custom" : {
-      "get" : {
-        "description" : "Returns the custom bandits of a tenant with their fingerprints. The page size cannot exceed 250. Requires the dot11_monitoring_manage feature permission.",
-        "operationId" : "findCustomBandits",
-        "parameters" : [ {
-          "description" : "Page size. Cannot exceed 250.",
-          "in" : "query",
-          "name" : "limit",
-          "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        }, {
-          "description" : "Page offset.",
-          "in" : "query",
-          "name" : "offset",
-          "schema" : {
-            "type" : "integer",
-            "format" : "int32"
-          }
-        }, {
-          "description" : "Organization UUID.",
-          "in" : "query",
-          "name" : "organization_uuid",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        }, {
-          "description" : "Tenant UUID.",
-          "in" : "query",
-          "name" : "tenant_uuid",
-          "required" : true,
-          "schema" : {
-            "type" : "string",
-            "format" : "uuid"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/CustomBanditListResponse"
-                }
-              }
-            },
-            "description" : "Bandits found."
-          },
-          "400" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "The requested page size is larger than 250."
-          },
-          "404" : {
-            "content" : {
-              "application/json" : { }
-            },
-            "description" : "Organization or tenant not accessible by the calling user."
-          }
-        },
-        "summary" : "List custom bandits of a tenant",
-        "tags" : [ "Bandits" ]
-      },
       "post" : {
-        "description" : "Creates a custom bandit for a tenant. Add fingerprints in a separate call. Custom bandits are evaluated exactly like built in bandits. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Creates a custom bandit of a tenant. It is applied to reports of the taps of the tenant within 30 seconds. A value of a fingerprint condition has 64 hexadecimal characters. Values of BSSID conditions are whole bytes for the match types equals, prefix and suffix. Globs know * and ?. Regular expressions are searched for in the observed value, without regard to case, and cannot use backreferences, lookarounds, named or atomic groups, possessive quantifiers or nested character classes. A part of an expression that can match nothing cannot be repeated and cannot be an alternative. An expression that takes too many steps on a value counts as not matching it. A rule needs one condition that is not negated. A bandit has up to 32 rules of up to 8 conditions of up to 256 values, up to 8,192 values in all, and up to 512 values in conditions with a match type other than equals. All custom bandits of a tenant together have up to 50,000 values, and up to 2,000 in conditions with a match type other than equals.",
         "operationId" : "createCustomBandit",
         "requestBody" : {
           "content" : {
@@ -5373,21 +5361,41 @@
               }
             }
           },
-          "description" : "Organization UUID, tenant UUID, name and description of the new bandit.",
+          "description" : "The bandit.",
           "required" : true
         },
         "responses" : {
           "201" : {
             "content" : {
-              "application/json" : { }
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CustomBanditCreatedResponse"
+                }
+              }
             },
             "description" : "Bandit created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing or unreadable request body."
           },
           "404" : {
             "content" : {
               "application/json" : { }
             },
-            "description" : "Organization or tenant not accessible by the calling user."
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, description or rules, or the tenant has 500 custom bandits. The response body contains the reason."
           }
         },
         "summary" : "Create a custom bandit",
@@ -5396,7 +5404,7 @@
     },
     "/api/dot11/bandits/custom/show/{id}" : {
       "delete" : {
-        "description" : "Deletes the bandit and all of its fingerprints. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Deletes a custom bandit. Its recorded detections stay until they are deleted or reach the end of the WiFi data retention time. Exclusions for the bandit stay and no longer apply to anything.",
         "operationId" : "deleteCustomBandit",
         "parameters" : [ {
           "description" : "Custom bandit UUID.",
@@ -5426,7 +5434,6 @@
         "tags" : [ "Bandits" ]
       },
       "get" : {
-        "description" : "Requires the dot11_monitoring_manage feature permission.",
         "operationId" : "findCustomBandit",
         "parameters" : [ {
           "description" : "Custom bandit UUID.",
@@ -5443,7 +5450,7 @@
             "content" : {
               "application/json" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/CustomBanditDetailsResponse"
+                  "$ref" : "#/components/schemas/BanditDefinitionResponse"
                 }
               }
             },
@@ -5460,7 +5467,7 @@
         "tags" : [ "Bandits" ]
       },
       "put" : {
-        "description" : "Changes name and description of a custom bandit. Fingerprints are not touched. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Replaces name, description and all rules of a custom bandit. Recorded detections stay as they are. The rules follow what is described for creating a custom bandit.",
         "operationId" : "updateCustomBandit",
         "parameters" : [ {
           "description" : "Custom bandit UUID.",
@@ -5480,7 +5487,7 @@
               }
             }
           },
-          "description" : "New name and description of the bandit.",
+          "description" : "The new bandit data.",
           "required" : true
         },
         "responses" : {
@@ -5490,29 +5497,366 @@
             },
             "description" : "Bandit updated."
           },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing or unreadable request body."
+          },
           "404" : {
             "content" : {
               "application/json" : { }
             },
             "description" : "Bandit not found or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, description or rules. The response body contains the reason."
           }
         },
         "summary" : "Update a custom bandit",
         "tags" : [ "Bandits" ]
       }
     },
-    "/api/dot11/bandits/custom/show/{id}/fingerprints" : {
-      "post" : {
-        "description" : "A fingerprint is a hash that Nzyme calculates from the tagged parameters of the frames a device sends. It must be exactly 64 characters long and must not already be attached to this bandit. Requires the dot11_monitoring_manage feature permission.",
-        "externalDocs" : {
-          "description" : "WiFi fingerprinting in the Nzyme documentation",
-          "url" : "https://go.nzyme.org/wifi-fingerprinting"
-        },
-        "operationId" : "createCustomBanditFingerprint",
+    "/api/dot11/bandits/definitions" : {
+      "get" : {
+        "description" : "Returns the bandit definitions this node loaded from Nzyme Connect together with the custom bandits of a tenant, as one list. Each definition names its source, CONNECT or CUSTOM. The response also holds the version of the definitions from Nzyme Connect and when this node loaded them. Without Nzyme Connect, or when the cluster does not get bandit definitions, loaded is false and the list holds the custom bandits only. The list also holds the custom bandits only when the tenant does not detect bandits from Nzyme Connect. Definitions and rules from Nzyme Connect that this version of Nzyme cannot use are counted and left out. A tenant can have up to 500 custom bandits. Results are paginated.",
+        "operationId" : "findBanditDefinitions",
         "parameters" : [ {
-          "description" : "Custom bandit UUID.",
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, SOURCE or RULES. Omit to sort by NAME.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditDefinitionsResponse"
+                }
+              }
+            },
+            "description" : "Definitions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing organization or tenant, invalid filters or sorting, page size above 250, or a negative page size or offset."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not accessible by the calling user."
+          }
+        },
+        "summary" : "List bandit definitions",
+        "tags" : [ "Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/detections" : {
+      "get" : {
+        "description" : "Returns the detections that the selected taps recorded at any point inside the time range, with the 25 bandits that were detected at the most BSSIDs. Sorts by the time a detection was last seen, descending, unless you pass a sorting column and direction. A detection has the SSIDs, the rule, the strongest signal of the selected taps and the number of senders they recorded at its BSSID in the 15 minutes before it was last seen. The response also names the selected taps that hold the limit of detections of a bandit.",
+        "operationId" : "findDetectedBandits",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: bandit_name, bandit_source, bandit_id, bssid, device_id, device_name, ssid, fingerprint.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include, or * for all taps the user can access. Without it, the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: BANDIT_NAME, BSSID, DEVICE_NAME, TAP_COUNT, SIGNAL_STRENGTH, FIRST_SEEN or LAST_SEEN. Omit to sort by LAST_SEEN.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditDetectionListResponse"
+                }
+              }
+            },
+            "description" : "Detections found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, page size above 250, or a negative page size or offset."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List detected bandits",
+        "tags" : [ "Detected Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/detections/histogram" : {
+      "get" : {
+        "description" : "Returns an object keyed by bucket timestamp with the number of detections the selected taps first recorded in each bucket. The bucket size is chosen automatically from the time range.",
+        "operationId" : "findDetectedBanditsHistogram",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: bandit_name, bandit_source, bandit_id, bssid, device_id, device_name, ssid, fingerprint.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include, or * for all taps the user can access. Without it, the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Histogram found. The response is an object keyed by bucket timestamp."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get detected bandits histogram",
+        "tags" : [ "Detected Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/detections/organization/{organization_id}/tenant/{tenant_id}/filtered/delete" : {
+      "put" : {
+        "description" : "Deletes what the selected taps recorded of every detection that the list endpoint returns for the same time range, filters and taps. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteFilteredDetectedBandits",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
           "in" : "path",
-          "name" : "id",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: bandit_name, bandit_source, bandit_id, bssid, device_id, device_name, ssid, fingerprint.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include, or * for all taps the user can access. Without it, the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditDetectionsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Detections deleted. The response has the number of deleted detections."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete all detected bandits that match a filter",
+        "tags" : [ "Detected Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/detections/organization/{organization_id}/tenant/{tenant_id}/many/delete" : {
+      "put" : {
+        "description" : "Deletes what the taps of the tenant that the calling user can access recorded of up to 250 detections. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteDetectedBandits",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -5523,58 +5867,71 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/CreateBanditFingerprintRequest"
+                "$ref" : "#/components/schemas/UUIDListRequest"
               }
             }
           },
-          "description" : "The 64 character fingerprint to add.",
+          "description" : "The UUIDs of the detections to delete.",
           "required" : true
         },
         "responses" : {
-          "201" : {
+          "200" : {
             "content" : {
-              "application/json" : { }
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditDetectionsDeletedResponse"
+                }
+              }
             },
-            "description" : "Fingerprint added."
+            "description" : "Detections deleted. The response has the number of deleted detections."
           },
-          "403" : {
+          "400" : {
             "content" : {
               "application/json" : { }
             },
-            "description" : "The fingerprint is not 64 characters long or is already attached to this bandit."
+            "description" : "Missing request body or more than 250 UUIDs."
           },
           "404" : {
             "content" : {
               "application/json" : { }
             },
-            "description" : "Bandit not found or not accessible by the calling user."
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
           }
         },
-        "summary" : "Add a fingerprint to a custom bandit",
-        "tags" : [ "Bandits" ]
+        "summary" : "Delete several detected bandits",
+        "tags" : [ "Detected Bandits" ]
       }
     },
-    "/api/dot11/bandits/custom/show/{id}/fingerprints/show/{fingerprint}" : {
+    "/api/dot11/bandits/detections/organization/{organization_id}/tenant/{tenant_id}/show/{uuid}" : {
       "delete" : {
-        "description" : "Succeeds even if the bandit does not carry this fingerprint. Requires the dot11_monitoring_manage feature permission.",
-        "operationId" : "deleteCustomBanditFingerprint",
+        "description" : "Deletes what the taps of the tenant that the calling user can access recorded of a detection. The bandit is detected again if it is still in range. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteDetectedBandit",
         "parameters" : [ {
-          "description" : "Custom bandit UUID.",
+          "description" : "Organization UUID.",
           "in" : "path",
-          "name" : "id",
+          "name" : "organization_id",
           "required" : true,
           "schema" : {
             "type" : "string",
             "format" : "uuid"
           }
         }, {
-          "description" : "The fingerprint to remove.",
+          "description" : "Tenant UUID.",
           "in" : "path",
-          "name" : "fingerprint",
+          "name" : "tenant_id",
           "required" : true,
           "schema" : {
             "type" : "string",
-            "minLength" : 1
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Detection UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         } ],
         "responses" : {
@@ -5582,22 +5939,622 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "Fingerprint removed."
+            "description" : "Detection deleted."
           },
           "404" : {
             "content" : {
               "application/json" : { }
             },
-            "description" : "Bandit not found or not accessible by the calling user."
+            "description" : "Detection, organization or tenant not found, or not accessible by the calling user."
           }
         },
-        "summary" : "Remove a fingerprint from a custom bandit",
-        "tags" : [ "Bandits" ]
+        "summary" : "Delete a detected bandit",
+        "tags" : [ "Detected Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/detections/show/{uuid}" : {
+      "get" : {
+        "description" : "Returns one detection with what each tap observed, the tap that saw it last first. It is only found if a tap of the passed tenant that the calling user can access recorded it, and has the observations of those taps only. The definition of the bandit is part of the response if it still exists.",
+        "operationId" : "findDetectedBandit",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Detection UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditDetectionDetailsResponse"
+                }
+              }
+            },
+            "description" : "Detection found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Detection, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get a detected bandit",
+        "tags" : [ "Detected Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/detections/show/{uuid}/location" : {
+      "get" : {
+        "description" : "Calculates where the source was in the building of a location from the signal strength that the placed taps of the location recorded of it, for every time bucket and as one position for the whole time range. All floors with a tap that recorded the source and the floors between them are considered, so the response also tells the floor. A position needs recordings of at least three taps at different spots at the same time. With fewer, the response has no position. A source outside of the area between the taps is mostly calculated to be inside of it. An access point for which this is likely is marked as a sender weaker than usual. What holds for such a source is the direction, which the response has as well. Only taps the calling user can access are used, and of these the 64 with the strongest signal. Up to seven floors are searched. A time range of up to 24 hours is divided into buckets of five minutes, one of up to 60 days into hours and a longer one into days. For access points, what counts as weaker than usual follows the access points with BSSIDs that are placed in the building, from up to 128 of their BSSIDs. Positions are in meters, in the coordinates of the floor plans. The signal is that of the BSSID of the detection. A detection of a bandit that names itself, like a Pwnagotchi, is located from the signal the taps measured of that one device, because other devices can send from the same BSSID. That signal is kept in buckets of five minutes, for up to 100 devices per tap and bucket. The devices with the strongest signal are taken first. Where several devices sent from the BSSID of another detection, one of them is located by passing its ID, as listed with the detection, as sender. The signal of senders is kept in the same way, for up to 100 senders per tap and bucket.",
+        "operationId" : "findDetectedBanditLocation",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Detection UUID.",
+          "in" : "path",
+          "name" : "uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Floor UUID, to only consider positions on this floor. Needs the location.",
+          "in" : "query",
+          "name" : "floor_uuid",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Location UUID. Omit to let Nzyme pick the location of the tap that recorded the strongest signal.",
+          "in" : "query",
+          "name" : "location_uuid",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "ID of a sender of the detection, to locate only this sender. Not for detections of a device that names itself.",
+          "in" : "query",
+          "name" : "sender",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TrilaterationResponse"
+                }
+              }
+            },
+            "description" : "Location calculated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "No placed tap that the calling user can access recorded the detected bandit in the time range, or a floor was passed without its location."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Detection, organization, tenant, location or floor not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Locate a detected bandit in a building",
+        "tags" : [ "Detected Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/exclusions" : {
+      "get" : {
+        "description" : "Returns the exclusions of the tenant, sorted by name by default. The number of matches and the time of the last one are counted over all taps of the tenant and are null for a user who cannot access all of them. Matches that are less than 15 minutes apart count once. Who created an exclusion is null for a user without the dot11_monitoring_manage feature permission. Results are paginated.",
+        "operationId" : "findBanditExclusions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, description, enabled, bandit_name, bssid, ssid, fingerprint, device_id, match_count.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, ENABLED, BANDIT_NAME, BSSID, SSID, LAST_MATCHED_AT, MATCH_COUNT, CREATED_AT or UPDATED_AT. Defaults to NAME.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditExclusionsListResponse"
+                }
+              }
+            },
+            "description" : "Exclusions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, page size above 250, or sorting or filtering by matches as a user who cannot access all taps of the tenant."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List bandit exclusions of a tenant",
+        "tags" : [ "Bandit Exclusions" ]
+      }
+    },
+    "/api/dot11/bandits/exclusions/organization/{organization_id}/tenant/{tenant_id}" : {
+      "post" : {
+        "description" : "Creates an exclusion. Detections that are already recorded stay. A tenant can have one exclusion per combination of bandit, BSSID, SSID, fingerprint and device ID. The bandit has to exist. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "createBanditExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BanditExclusionRequest"
+              }
+            }
+          },
+          "description" : "The exclusion.",
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, description, bandit, BSSID, SSID, fingerprint or device ID, the same exclusion exists, or there are 5,000 exclusions already. The response body contains the reason."
+          }
+        },
+        "summary" : "Create a bandit exclusion",
+        "tags" : [ "Bandit Exclusions" ]
+      }
+    },
+    "/api/dot11/bandits/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}" : {
+      "delete" : {
+        "description" : "Deletes an exclusion. What it left out is detected again. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteBanditExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete a bandit exclusion",
+        "tags" : [ "Bandit Exclusions" ]
+      },
+      "put" : {
+        "description" : "Replaces name, description, enabled state and what the exclusion leaves out. The number of matches starts at zero again if what it leaves out changes. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "updateBanditExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BanditExclusionRequest"
+              }
+            }
+          },
+          "description" : "The new exclusion data.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, description, bandit, BSSID, SSID, fingerprint or device ID, or the same exclusion exists. The response body contains the reason."
+          }
+        },
+        "summary" : "Update a bandit exclusion",
+        "tags" : [ "Bandit Exclusions" ]
+      }
+    },
+    "/api/dot11/bandits/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/apply" : {
+      "post" : {
+        "description" : "Deletes what the taps of the tenant that the calling user can access recorded of every detection that matches the exclusion. This cannot be undone. A deleted detection is recorded again if it is seen while no enabled exclusion leaves it out. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "applyBanditExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditDetectionsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Exclusion applied. The response holds the number of deleted detections."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Apply a bandit exclusion to the recorded detections",
+        "tags" : [ "Bandit Exclusions" ]
+      }
+    },
+    "/api/dot11/bandits/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/enabled/{enabled}" : {
+      "put" : {
+        "description" : "A disabled exclusion is kept but no longer applied. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "setBanditExclusionEnabled",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "true or false.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The enabled state is neither true nor false."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Enable or disable a bandit exclusion",
+        "tags" : [ "Bandit Exclusions" ]
+      }
+    },
+    "/api/dot11/bandits/exclusions/show/{exclusion_uuid}" : {
+      "get" : {
+        "operationId" : "findBanditExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get a bandit exclusion",
+        "tags" : [ "Bandit Exclusions" ]
       }
     },
     "/api/dot11/bandits/organization/{organization_id}/tenant/{tenant_id}/configuration" : {
       "get" : {
-        "description" : "Returns whether built in bandits raise alerts for the tenant, which defaults to false. Custom bandits always raise alerts. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Returns the settings of the tenant in two groups: whether bandits are detected, and which detected bandits raise alerts.",
         "operationId" : "findBanditsConfiguration",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -5640,7 +6597,7 @@
         "tags" : [ "Bandits" ]
       },
       "put" : {
-        "description" : "Accepts the key dot11_bandits_alert_on_built_in in the change map, which controls whether built in bandits raise alerts. Requires the dot11_monitoring_manage feature permission.",
+        "description" : "Updates one or more settings of the tenant. Accepted keys are the keys returned by the configuration endpoint. A change applies to reports of taps within 30 seconds and does not touch recorded detections.",
         "operationId" : "updateBanditsConfiguration",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -5665,11 +6622,11 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/UpdateConfigurationRequest"
+                "$ref" : "#/components/schemas/GenericConfigurationUpdateRequest"
               }
             }
           },
-          "description" : "Map of configuration keys to new values.",
+          "description" : "Map of configuration keys and their new values, wrapped in a change field.",
           "required" : true
         },
         "responses" : {
@@ -5689,10 +6646,30 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "The change map is empty, contains an unknown configuration key, or a value violates the constraints of its configuration entry."
+            "description" : "The change is empty, contains a key that is not part of the bandit configuration, or a value violates the constraints of its configuration key."
           }
         },
         "summary" : "Update the bandit configuration of a tenant",
+        "tags" : [ "Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/rules/options" : {
+      "get" : {
+        "description" : "Returns the observables a condition can be about, with the match types each of them allows and its values if they are fixed, and the limits of a custom bandit.",
+        "operationId" : "findBanditRuleOptions",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BanditRuleOptionsResponse"
+                }
+              }
+            },
+            "description" : "Options found."
+          }
+        },
+        "summary" : "Get what a bandit rule can be made of",
         "tags" : [ "Bandits" ]
       }
     },
@@ -23780,6 +24757,70 @@
           }
         },
         "summary" : "Update an ICMP exclusion",
+        "tags" : [ "ICMP" ]
+      }
+    },
+    "/api/ethernet/icmp/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/apply" : {
+      "post" : {
+        "description" : "Deletes every existing redirect, traceroute and tunnel detection that matches the exclusion and that a tap the calling user can access has seen. This cannot be undone. A deleted detection is detected again if it is seen while the exclusion is not enabled. Requires the ethernet_monitoring_manage feature permission.",
+        "operationId" : "applyIcmpExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/IcmpDetectionsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Exclusion applied. The response holds the number of deleted detections."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The exclusion has invalid criteria."
+          }
+        },
+        "summary" : "Apply an ICMP exclusion to the existing detections",
         "tags" : [ "ICMP" ]
       }
     },
@@ -49237,7 +50278,7 @@
     },
     "/api/system/connect/status" : {
       "get" : {
-        "description" : "The connection summary is disabled when Connect is turned off, never_connected when no report has ever been accepted, fail when the last accepted report is older than two minutes, and ok otherwise. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives, and devices_free, devices_protect or devices_mission depending on the device definitions it receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
+        "description" : "The connection summary is disabled when Connect is turned off, never_connected when no report has ever been accepted, fail when the last accepted report is older than two minutes, and ok otherwise. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, devices_defend or devices_mission depending on the device definitions it receives, and bandits_free, bandits_defend or bandits_mission depending on the bandit definitions it receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
         "operationId" : "findConnectStatus",
         "responses" : {
           "200" : {
@@ -55934,11 +56975,782 @@
           }
         }
       },
+      "BanditCondition" : {
+        "type" : "object",
+        "properties" : {
+          "match" : {
+            "type" : "string",
+            "enum" : [ "equals", "prefix", "suffix", "contains", "glob", "regex" ]
+          },
+          "negate" : {
+            "type" : "boolean"
+          },
+          "observable" : {
+            "type" : "string",
+            "enum" : [ "fingerprint_high", "fingerprint_medium", "fingerprint_low", "ssid", "bssid", "oui_vendor", "tap_detection" ]
+          },
+          "values" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "BanditDefinitionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "level" : {
+            "type" : "string",
+            "description" : "Level of a definition from Nzyme Connect: free, defend or mission. Only given to super administrators."
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "rules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditRule"
+            }
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "source_title" : {
+            "type" : "string"
+          },
+          "unusable_rules" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "BanditDefinitionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "connect_definitions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of definitions from Nzyme Connect in the list, before filters."
+          },
+          "connect_detection_enabled" : {
+            "type" : "boolean",
+            "description" : "Whether the tenant detects bandits from Nzyme Connect. If not, the definitions from Nzyme Connect are left out of the list."
+          },
+          "connect_enabled" : {
+            "type" : "boolean",
+            "description" : "Whether this cluster is set up for Nzyme Connect."
+          },
+          "custom_definitions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of custom bandits of the tenant, before filters."
+          },
+          "definitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditDefinitionResponse"
+            }
+          },
+          "level" : {
+            "type" : "string",
+            "description" : "Level of the definitions from Nzyme Connect: free, defend or mission. Only given to super administrators."
+          },
+          "loaded" : {
+            "type" : "boolean",
+            "description" : "Whether this node holds bandit definitions from Nzyme Connect."
+          },
+          "loaded_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of definitions that match the filters."
+          },
+          "unusable_definitions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unusable_rules" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "string",
+            "description" : "Version of the definitions from Nzyme Connect, a hash that changes with every release."
+          }
+        }
+      },
+      "BanditDetectionBanditCountResponse" : {
+        "type" : "object",
+        "description" : "The bandits with the most detections, up to 25.",
+        "properties" : {
+          "bandit_id" : {
+            "type" : "string"
+          },
+          "bandit_name" : {
+            "type" : "string"
+          },
+          "bandit_source" : {
+            "type" : "string"
+          },
+          "bandit_source_title" : {
+            "type" : "string"
+          },
+          "detections" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "BanditDetectionDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bandit" : {
+            "$ref" : "#/components/schemas/BanditDefinitionResponse"
+          },
+          "detection" : {
+            "$ref" : "#/components/schemas/BanditDetectionResponse"
+          },
+          "more_same_sender_detections" : {
+            "type" : "boolean",
+            "description" : "True when a sender was recorded at more other BSSIDs than are listed."
+          },
+          "more_senders" : {
+            "type" : "boolean",
+            "description" : "True when more senders were recorded than are listed. With forged timestamps a BSSID has more clocks than are read, and the list then covers less than seven days."
+          },
+          "same_sender_detections" : {
+            "type" : "array",
+            "description" : "Detections at other BSSIDs at which a sender of this detection was recorded: the same clock in the same five minutes, which is likely the same device. Up to 25 detections, the ones that were seen last. Only what the taps that the calling user can access recorded. Null when the senders could not be listed or compared in time.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditSameSenderDetectionResponse"
+            }
+          },
+          "senders" : {
+            "type" : "array",
+            "description" : "The devices that sent from the BSSID of the detection in the seven days before it was last seen, told apart by the time they started, most recently seen first. Up to 50. Empty for a detection of a device that names itself, and where the frames of the BSSID carry no usable timestamps. Null when the list could not be built within the time limit.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditSenderResponse"
+            }
+          },
+          "sightings" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditSightingResponse"
+            }
+          }
+        }
+      },
+      "BanditDetectionExclusionResponse" : {
+        "type" : "object",
+        "description" : "The enabled exclusions that match the detection. An exclusion matches when the detection has its bandit, BSSID and device ID, a tap the calling user can access recorded its SSID and its fingerprint for the detection, and no such tap has seen the detection since the exclusion applied. These are the detections that the exclusion counts and that applying it deletes.",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BanditDetectionLimitResponse" : {
+        "type" : "object",
+        "description" : "The selected taps that hold the limit of detections of a bandit, up to 100. At such a tap a new BSSID or device of the bandit takes the place of the detection that was not seen for the longest time, and is not recorded while every detection was seen within the last hour.",
+        "properties" : {
+          "bandit_id" : {
+            "type" : "string"
+          },
+          "bandit_name" : {
+            "type" : "string"
+          },
+          "bandit_source" : {
+            "type" : "string",
+            "description" : "CONNECT or CUSTOM."
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of detections of one bandit that a tap holds at most."
+          },
+          "tap_name" : {
+            "type" : "string"
+          },
+          "tap_uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BanditDetectionListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bandits" : {
+            "type" : "array",
+            "description" : "The bandits with the most detections, up to 25.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditDetectionBanditCountResponse"
+            }
+          },
+          "detections" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditDetectionResponse"
+            }
+          },
+          "limits_reached" : {
+            "type" : "array",
+            "description" : "The selected taps that hold the limit of detections of a bandit, up to 100. At such a tap a new BSSID or device of the bandit takes the place of the detection that was not seen for the longest time, and is not recorded while every detection was seen within the last hour.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditDetectionLimitResponse"
+            }
+          },
+          "more_bandits" : {
+            "type" : "boolean",
+            "description" : "Whether more bandits were detected than are listed."
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "BanditDetectionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bandit_id" : {
+            "type" : "string"
+          },
+          "bandit_name" : {
+            "type" : "string"
+          },
+          "bandit_source" : {
+            "type" : "string"
+          },
+          "bandit_source_title" : {
+            "type" : "string"
+          },
+          "bssid" : {
+            "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+          },
+          "definition_exists" : {
+            "type" : "boolean",
+            "description" : "If the definition of the bandit still exists. A bandit without a definition is no longer detected."
+          },
+          "detection_enabled" : {
+            "type" : "boolean",
+            "description" : "If the settings of the tenant have bandits of this source detected. False when bandit detection is switched off, and for a bandit from Nzyme Connect when bandits from Nzyme Connect are not detected."
+          },
+          "device_id" : {
+            "type" : "string"
+          },
+          "device_name" : {
+            "type" : "string"
+          },
+          "excluded_by" : {
+            "type" : "array",
+            "description" : "The enabled exclusions that match the detection. An exclusion matches when the detection has its bandit, BSSID and device ID, a tap the calling user can access recorded its SSID and its fingerprint for the detection, and no such tap has seen the detection since the exclusion applied. These are the detections that the exclusion counts and that applying it deletes.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditDetectionExclusionResponse"
+            }
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "is_active" : {
+            "type" : "boolean",
+            "description" : "If the selected taps recorded the detection in the previous 5 minutes, no enabled exclusion leaves it out, the definition of its bandit still exists and its bandit is detected by the settings of the tenant."
+          },
+          "is_excluded" : {
+            "type" : "boolean",
+            "description" : "If an enabled exclusion matches the detection, by the rule of excluded_by."
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "rule_id" : {
+            "type" : "string"
+          },
+          "sender_count" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of senders that the selected taps recorded at the BSSID in the 15 minutes before the detection was last seen. Senders are the devices that send from a BSSID, told apart by the clocks in their frames. Only in the list of detections. Null for a detection of a device that names itself, and when the senders could not be counted within the time limit."
+          },
+          "signal_strength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ssids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "tap_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BanditDetectionsDeletedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deleted" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "BanditEvidenceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "match" : {
+            "type" : "string"
+          },
+          "match_title" : {
+            "type" : "string"
+          },
+          "observable" : {
+            "type" : "string"
+          },
+          "observable_title" : {
+            "type" : "string"
+          },
+          "observed" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BanditExclusionImpactResponse" : {
+        "type" : "object",
+        "description" : "Which recorded detections an exclusion applies to.",
+        "properties" : {
+          "detections" : {
+            "type" : "array",
+            "description" : "The matching detections that were seen last. Limited to 25 entries.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditExclusionMatchedDetectionResponse"
+            }
+          },
+          "matching_detections" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Detections that the taps the calling user can access recorded and that the exclusion matches. They are the detections that name the exclusion in excluded_by, and applying the exclusion deletes them. For a disabled exclusion, the detections that it would match once it is enabled."
+          }
+        }
+      },
+      "BanditExclusionMatchedDetectionResponse" : {
+        "type" : "object",
+        "description" : "The matching detections that were seen last. Limited to 25 entries.",
+        "properties" : {
+          "bandit_name" : {
+            "type" : "string"
+          },
+          "bssid" : {
+            "type" : "string"
+          },
+          "device_name" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BanditExclusionRequest" : {
+        "type" : "object",
+        "description" : "Body for creating or updating a bandit exclusion. At least one of bandit, BSSID, SSID, fingerprint and device ID is required. A bandit is named by its source and id.",
+        "properties" : {
+          "bandit_id" : {
+            "type" : "string",
+            "description" : "Id of the bandit the exclusion is for: the id of a bandit from Nzyme Connect or the UUID of a custom bandit.",
+            "writeOnly" : true
+          },
+          "bandit_source" : {
+            "type" : "string",
+            "description" : "Source of the bandit the exclusion is for, CONNECT or CUSTOM. Omit together with the id for an exclusion that applies to all bandits.",
+            "writeOnly" : true
+          },
+          "bssid" : {
+            "type" : "string",
+            "description" : "BSSID like AA:BB:CC:DD:EE:FF that is not recorded as a bandit.",
+            "writeOnly" : true
+          },
+          "description" : {
+            "type" : "string",
+            "description" : "Optional description of why the exclusion exists.",
+            "writeOnly" : true
+          },
+          "device_id" : {
+            "type" : "string",
+            "description" : "ID that a device names itself with, like the identity of a Pwnagotchi, that is not recorded as a bandit. Compared without regard to case, at most 128 characters.",
+            "writeOnly" : true
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "Whether the exclusion is active. Defaults to true.",
+            "writeOnly" : true
+          },
+          "fingerprint" : {
+            "type" : "string",
+            "description" : "Fingerprint of any resolution, 64 hexadecimal characters, that is not recorded as a bandit.",
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the exclusion.",
+            "writeOnly" : true
+          },
+          "ssid" : {
+            "type" : "string",
+            "description" : "SSID that is not recorded as a bandit when a BSSID advertises it, exactly as advertised.",
+            "writeOnly" : true
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "BanditExclusionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bandit_id" : {
+            "type" : "string"
+          },
+          "bandit_name" : {
+            "type" : "string"
+          },
+          "bandit_source" : {
+            "type" : "string"
+          },
+          "bandit_source_title" : {
+            "type" : "string"
+          },
+          "bssid" : {
+            "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "created_by_email" : {
+            "type" : "string"
+          },
+          "created_by_name" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "device_id" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "fingerprint" : {
+            "type" : "string"
+          },
+          "impact" : {
+            "$ref" : "#/components/schemas/BanditExclusionImpactResponse"
+          },
+          "last_matched_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "match_count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "ssid" : {
+            "type" : "string"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "BanditExclusionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "exclusions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditExclusionResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "BanditMatchTypeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BanditObservableResponse" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "match_types" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditMatchTypeResponse"
+            }
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "values" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "BanditRule" : {
+        "type" : "object",
+        "description" : "The rules, at most 32. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
+        "properties" : {
+          "conditions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditCondition"
+            }
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BanditRuleOptionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "max_conditions" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "max_custom_bandits" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "max_description_length" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "max_rules" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "max_value_length" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "max_values" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "observables" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditObservableResponse"
+            }
+          }
+        }
+      },
+      "BanditSameSenderDetectionResponse" : {
+        "type" : "object",
+        "description" : "Detections at other BSSIDs at which a sender of this detection was recorded: the same clock in the same five minutes, which is likely the same device. Up to 25 detections, the ones that were seen last. Only what the taps that the calling user can access recorded. Null when the senders could not be listed or compared in time.",
+        "properties" : {
+          "bandit_name" : {
+            "type" : "string"
+          },
+          "bssid" : {
+            "type" : "string"
+          },
+          "detection_uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "sender_id" : {
+            "type" : "string",
+            "description" : "ID of the sender of this detection that was also recorded at the other BSSID, as it is listed with the senders."
+          }
+        }
+      },
+      "BanditSenderResponse" : {
+        "type" : "object",
+        "description" : "The devices that sent from the BSSID of the detection in the seven days before it was last seen, told apart by the time they started, most recently seen first. Up to 50. Empty for a detection of a device that names itself, and where the frames of the BSSID carry no usable timestamps. Null when the list could not be built within the time limit.",
+        "properties" : {
+          "clock" : {
+            "type" : "string",
+            "description" : "How the timestamps in the frames of the sender behave. RUNNING: they count the time since the device started, and the sender is known by that start time. FIXED: they stand still or move very slowly, and the sender is known by their value.",
+            "enum" : [ "RUNNING", "FIXED" ]
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When a tap first reported the sender, in the seven days that are listed."
+          },
+          "fixed_timestamp" : {
+            "type" : "string",
+            "description" : "Timestamp of the frames a sender with a fixed clock sent last, as the unsigned number of microseconds that the frames hold, rounded to the second. A string, because the number can be larger than a JSON number holds exactly. Null for a sender with a running clock."
+          },
+          "id" : {
+            "type" : "string",
+            "description" : "Identifies the sender among the senders of the detection and is passed to the location endpoint. It is built from the clock of the sender and changes when the clock moves."
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When a tap last reported the sender."
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Random name of the sender. A sender keeps its name while its clock moves, and has the same name at every BSSID of the tenant it sends from. Null for a sender that was last recorded before senders were named."
+          },
+          "other_bssids" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of other BSSIDs with a detected bandit at which a sender with the same clock was recorded in the same five minutes. A device has one clock for all the BSSIDs it sends from, so these are likely the same device. Devices of the same kind can share a fixed timestamp. Null when the senders could not be compared in time."
+          },
+          "seen_with_others" : {
+            "type" : "boolean",
+            "description" : "True when the sender was recorded together with another sender of the BSSID, in three or more periods of five minutes. Such senders are usually separate devices. A device that restarts becomes a new sender, so senders that were never recorded together can be one device."
+          },
+          "signal_strength" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Signal strength at the tap that received the sender strongest when it was last seen, in dBm."
+          },
+          "started_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the sending device started, calculated from the timestamps of the frames it sent last. The clock of a device drifts, so the time moves by seconds over days. Null for a sender with a fixed clock."
+          },
+          "tap_count" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of taps, of those the calling user can access, that recorded the sender."
+          }
+        }
+      },
+      "BanditSightingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "details" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "evidence" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditEvidenceResponse"
+            }
+          },
+          "fingerprints" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "rule_id" : {
+            "type" : "string"
+          },
+          "signal_strength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ssids" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "tap_name" : {
+            "type" : "string"
+          },
+          "tap_uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
       "BanditsConfigurationResponse" : {
         "type" : "object",
         "properties" : {
-          "alert_on_built_in" : {
-            "$ref" : "#/components/schemas/ConfigurationEntryResponse"
+          "alerts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationEntryResponse"
+            }
+          },
+          "detection" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ConfigurationEntryResponse"
+            }
           }
         }
       },
@@ -57549,26 +59361,6 @@
           }
         }
       },
-      "BuiltinBanditDetailsResponse" : {
-        "type" : "object",
-        "properties" : {
-          "description" : {
-            "type" : "string"
-          },
-          "fingerprints" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          },
-          "id" : {
-            "type" : "string"
-          },
-          "name" : {
-            "type" : "string"
-          }
-        }
-      },
       "BulkActionResponse" : {
         "type" : "object",
         "properties" : {
@@ -58297,19 +60089,6 @@
         },
         "required" : [ "name" ]
       },
-      "CreateBanditFingerprintRequest" : {
-        "type" : "object",
-        "description" : "Body for adding a fingerprint to a custom bandit.",
-        "properties" : {
-          "fingerprint" : {
-            "type" : "string",
-            "description" : "WiFi fingerprint of the bandit.",
-            "minLength" : 1,
-            "writeOnly" : true
-          }
-        },
-        "required" : [ "fingerprint" ]
-      },
       "CreateBeaconNoteRequest" : {
         "type" : "object",
         "description" : "Body for adding a note to a beacon.",
@@ -58328,20 +60107,26 @@
         "properties" : {
           "description" : {
             "type" : "string",
-            "description" : "Description of the bandit.",
-            "minLength" : 1,
+            "description" : "Optional description of the bandit, at most 2,000 characters.",
             "writeOnly" : true
           },
           "name" : {
             "type" : "string",
-            "description" : "Name of the bandit.",
-            "minLength" : 1,
+            "description" : "Name of the bandit, at most 128 characters.",
             "writeOnly" : true
           },
           "organization_id" : {
             "type" : "string",
             "format" : "uuid",
             "description" : "Organization UUID.",
+            "writeOnly" : true
+          },
+          "rules" : {
+            "type" : "array",
+            "description" : "The rules, at most 32. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditRule"
+            },
             "writeOnly" : true
           },
           "tenant_id" : {
@@ -58351,7 +60136,7 @@
             "writeOnly" : true
           }
         },
-        "required" : [ "description", "name", "organization_id", "tenant_id" ]
+        "required" : [ "name", "organization_id", "rules", "tenant_id" ]
       },
       "CreateDot11MonitoredBSSIDFingerprintRequest" : {
         "type" : "object",
@@ -59034,47 +60819,12 @@
           }
         }
       },
-      "CustomBanditDetailsResponse" : {
+      "CustomBanditCreatedResponse" : {
         "type" : "object",
         "properties" : {
-          "created_at" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "description" : {
-            "type" : "string"
-          },
-          "fingerprints" : {
-            "type" : "array",
-            "items" : {
-              "type" : "string"
-            }
-          },
-          "id" : {
+          "uuid" : {
             "type" : "string",
             "format" : "uuid"
-          },
-          "name" : {
-            "type" : "string"
-          },
-          "updated_at" : {
-            "type" : "string",
-            "format" : "date-time"
-          }
-        }
-      },
-      "CustomBanditListResponse" : {
-        "type" : "object",
-        "properties" : {
-          "bandits" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/CustomBanditDetailsResponse"
-            }
-          },
-          "total" : {
-            "type" : "integer",
-            "format" : "int64"
           }
         }
       },
@@ -60982,7 +62732,7 @@
           },
           "level" : {
             "type" : "string",
-            "description" : "Which of the device definitions this cluster receives: free, protect or mission."
+            "description" : "Which of the device definitions this cluster receives: free, defend or mission."
           },
           "loaded_at" : {
             "type" : "string",
@@ -64227,6 +65977,27 @@
           }
         }
       },
+      "IcmpDetectionsDeletedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deleted" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "redirects" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "traceroutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "tunnels" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "IcmpExclusionRequest" : {
         "type" : "object",
         "description" : "Body for creating or updating an ICMP exclusion. All criteria are optional, but at least one must be set. A detection is suppressed when every set criterion matches.",
@@ -64238,10 +66009,10 @@
           },
           "detection_types" : {
             "type" : "array",
-            "description" : "Detection types to match: REDIRECT, TRACEROUTE. Omit or pass an empty list to match both.",
+            "description" : "Detection types to match: REDIRECT, TRACEROUTE, TUNNEL. Omit or pass an empty list to match all.",
             "items" : {
               "type" : "string",
-              "description" : "Detection types to match: REDIRECT, TRACEROUTE. Omit or pass an empty list to match both."
+              "description" : "Detection types to match: REDIRECT, TRACEROUTE, TUNNEL. Omit or pass an empty list to match all."
             },
             "writeOnly" : true
           },
@@ -64307,6 +66078,11 @@
           "match_count" : {
             "type" : "integer",
             "format" : "int64"
+          },
+          "matching_detections" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Existing redirect, traceroute and tunnel detections that match the exclusion and that a tap the calling user can access has seen. Applying the exclusion deletes them. Only part of the response for a single exclusion, and null if the criteria of the exclusion are not valid."
           },
           "name" : {
             "type" : "string"
@@ -71274,7 +73050,11 @@
           "current_simultaneous_tracks" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "Number of those tracks that were recorded at the same time as another one. Any raises an alert."
+            "description" : "Largest number of those tracks that were recorded together for the minimum duration. 0 if no two were. Two or more raise an alert."
+          },
+          "current_split_signal" : {
+            "type" : "boolean",
+            "description" : "If tracks were recorded at the same time with the frames of one transmitter split between them. Such tracks raise no alert."
           },
           "current_tracks" : {
             "type" : "integer",
@@ -71302,7 +73082,11 @@
           "simulated_simultaneous_tracks" : {
             "type" : "integer",
             "format" : "int32",
-            "description" : "Number of those tracks that were recorded at the same time as another one. Any would raise an alert."
+            "description" : "Largest number of those tracks that were recorded together for the minimum duration. 0 if no two were. Two or more would raise an alert."
+          },
+          "simulated_split_signal" : {
+            "type" : "boolean",
+            "description" : "If tracks were recorded at the same time with the frames of one transmitter split between them. Such tracks would raise no alert."
           },
           "simulated_tracks" : {
             "type" : "integer",
@@ -71382,6 +73166,10 @@
             "type" : "boolean",
             "description" : "If at least two tracks were recorded at the same time. This is what the signal track alert of a monitored network is raised for."
           },
+          "split_signal" : {
+            "type" : "boolean",
+            "description" : "If tracks were recorded at the same time with the frames of one transmitter split between them. Such tracks are not counted as tracks at the same time and raise no alert."
+          },
           "track_limit" : {
             "type" : "integer",
             "format" : "int32",
@@ -71423,6 +73211,20 @@
           }
         }
       },
+      "SignalWaterfallTrackPeriodResponse" : {
+        "type" : "object",
+        "description" : "The times the track was recorded, in order. A signal that returns to a strength it had before continues the track of that strength with a new period.",
+        "properties" : {
+          "end" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "start" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
       "SignalWaterfallTrackResponse" : {
         "type" : "object",
         "properties" : {
@@ -71432,7 +73234,8 @@
           },
           "end" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "Last time the track was recorded. The track can have been away in between, see periods."
           },
           "max_signal" : {
             "type" : "integer",
@@ -71442,13 +73245,21 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "periods" : {
+            "type" : "array",
+            "description" : "The times the track was recorded, in order. A signal that returns to a strength it had before continues the track of that strength with a new period.",
+            "items" : {
+              "$ref" : "#/components/schemas/SignalWaterfallTrackPeriodResponse"
+            }
+          },
           "simultaneous" : {
             "type" : "boolean",
             "description" : "If this track was recorded at the same time as another track for at least the minimum duration of the track detector configuration."
           },
           "start" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "First time the track was recorded."
           }
         }
       },
@@ -75089,22 +76900,28 @@
       },
       "UpdateCustomBanditRequest" : {
         "type" : "object",
-        "description" : "Body for updating a custom bandit of a tenant.",
+        "description" : "Body for updating a custom bandit. Replaces name, description and all rules.",
         "properties" : {
           "description" : {
             "type" : "string",
-            "description" : "New description of the bandit.",
-            "minLength" : 1,
+            "description" : "Optional description of the bandit, at most 2,000 characters.",
             "writeOnly" : true
           },
           "name" : {
             "type" : "string",
-            "description" : "New name of the bandit.",
-            "minLength" : 1,
+            "description" : "Name of the bandit, at most 128 characters.",
+            "writeOnly" : true
+          },
+          "rules" : {
+            "type" : "array",
+            "description" : "The rules, at most 32. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditRule"
+            },
             "writeOnly" : true
           }
         },
-        "required" : [ "description", "name" ]
+        "required" : [ "name", "rules" ]
       },
       "UpdateDiscoDetectionConfigRequest" : {
         "type" : "object",
@@ -76207,7 +78024,7 @@
     "tags" : [ "Alerts", "Monitors", "Timelines", "Events", "Event Actions" ]
   }, {
     "name" : "WiFi",
-    "tags" : [ "Networks", "Clients", "Advertisement Anomalies", "Advertisement Exclusions", "Disconnection Monitoring", "Disconnection Anomalies", "Channel Switch Announcements", "Monitoring", "Bandits", "Trilateration" ]
+    "tags" : [ "Networks", "Clients", "Advertisement Anomalies", "Advertisement Exclusions", "Disconnection Monitoring", "Disconnection Anomalies", "Channel Switch Announcements", "Monitoring", "Bandits", "Detected Bandits", "Bandit Exclusions", "Trilateration" ]
   }, {
     "name" : "Ethernet: Network",
     "tags" : [ "Topology", "Segmentation", "L4", "IP Addresses", "ICMP" ]

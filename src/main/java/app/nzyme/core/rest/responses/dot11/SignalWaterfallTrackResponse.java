@@ -5,12 +5,16 @@ import com.google.auto.value.AutoValue;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.joda.time.DateTime;
 
+import java.util.List;
+
 @AutoValue
 public abstract class SignalWaterfallTrackResponse {
 
+    @Schema(description = "First time the track was recorded.")
     @JsonProperty
     public abstract DateTime start();
 
+    @Schema(description = "Last time the track was recorded. The track can have been away in between, see periods.")
     @JsonProperty
     public abstract DateTime end();
 
@@ -28,7 +32,12 @@ public abstract class SignalWaterfallTrackResponse {
     @JsonProperty("simultaneous")
     public abstract boolean simultaneous();
 
-    public static SignalWaterfallTrackResponse create(DateTime start, DateTime end, int centerline, int minSignal, int maxSignal, boolean simultaneous) {
+    @Schema(description = "The times the track was recorded, in order. A signal that returns to a strength it had "
+            + "before continues the track of that strength with a new period.")
+    @JsonProperty("periods")
+    public abstract List<SignalWaterfallTrackPeriodResponse> periods();
+
+    public static SignalWaterfallTrackResponse create(DateTime start, DateTime end, int centerline, int minSignal, int maxSignal, boolean simultaneous, List<SignalWaterfallTrackPeriodResponse> periods) {
         return builder()
                 .start(start)
                 .end(end)
@@ -36,6 +45,7 @@ public abstract class SignalWaterfallTrackResponse {
                 .minSignal(minSignal)
                 .maxSignal(maxSignal)
                 .simultaneous(simultaneous)
+                .periods(periods)
                 .build();
     }
 
@@ -56,6 +66,8 @@ public abstract class SignalWaterfallTrackResponse {
         public abstract Builder maxSignal(int maxSignal);
 
         public abstract Builder simultaneous(boolean simultaneous);
+
+        public abstract Builder periods(List<SignalWaterfallTrackPeriodResponse> periods);
 
         public abstract SignalWaterfallTrackResponse build();
     }

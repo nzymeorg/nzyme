@@ -13,6 +13,7 @@ pub mod udp_table;
 pub mod dot11_table;
 pub mod dot11_channel_switch_table;
 pub mod dot11_advertised_names;
+pub mod dot11_senders;
 pub mod dot11_frame_tables;
 pub mod tables;
 pub mod table_helpers;

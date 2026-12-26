@@ -1,7 +1,7 @@
 import React from "react";
 import numeral from "numeral";
 
-export default function SignalTrackStatus({tracks, simultaneous, limited, limit}) {
+export default function SignalTrackStatus({tracks, simultaneous, split, limited, limit}) {
 
   const limitNotice = limited ? " (limit of " + numeral(limit).format("0,0") + " signal tracks reached)" : "";
 
@@ -19,7 +19,8 @@ export default function SignalTrackStatus({tracks, simultaneous, limited, limit}
 
   return (
       <span className={limited ? "text-danger" : "text-success"}>
-        {tracks === 1 ? "1 signal track" : tracks + " signal tracks, not at the same time"}{limitNotice}
+        {tracks === 1 ? "1 signal track" : tracks + " signal tracks, "
+            + (split ? "frames of one transmitter" : "not at the same time")}{limitNotice}
       </span>
   )
 

@@ -1,5 +1,10 @@
 package app.nzyme.core.search.sources;
 
+import app.nzyme.core.dot11.bandits.BanditCondition;
+import app.nzyme.core.dot11.bandits.BanditDefinition;
+import app.nzyme.core.dot11.bandits.BanditDefinitions;
+import app.nzyme.core.dot11.bandits.BanditRule;
+import app.nzyme.core.dot11.bandits.BanditSource;
 import app.nzyme.core.rest.responses.search.SearchHitResponse;
 import app.nzyme.core.search.SearchConditions;
 import app.nzyme.core.search.SearchScope;
@@ -12,13 +17,19 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import org.jdbi.v3.core.Handle;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BiFunction;
 
 public class Dot11Search {
 
-    public static List<SearchSource> sources() {
-        return List.of(new Monitoring(), new AccessPoints(), new Networks(), new Clients(), new ProbeRequests());
+    public static List<SearchSource> sources(BiFunction<UUID, UUID, Optional<BanditDefinitions>> banditCatalog) {
+        return List.of(new Monitoring(banditCatalog), new DetectedBandits(), new AccessPoints(), new Networks(),
+                new Clients(), new ProbeRequests());
     }
 
     private static boolean recorded(SearchScope scope) {
@@ -26,6 +37,12 @@ public class Dot11Search {
     }
 
     private static class Monitoring extends SqlSearchSource {
+
+        private final BiFunction<UUID, UUID, Optional<BanditDefinitions>> banditCatalog;
+
+        private Monitoring(BiFunction<UUID, UUID, Optional<BanditDefinitions>> banditCatalog) {
+            this.banditCatalog = banditCatalog;
+        }
 
         @Override
         public String id() {
@@ -163,8 +180,10 @@ public class Dot11Search {
             SearchConditions bandits = new SearchConditions(term)
                     .uuid("b.uuid")
                     .contains("b.name", "b.description")
-                    .custom("EXISTS (SELECT 1 FROM dot11_bandit_fingerprints f WHERE f.bandit_id = b.id "
-                            + "AND f.fingerprint = :s_lower)", SearchTerm.Kind.HASH);
+                    .custom("EXISTS (SELECT 1 FROM jsonb_array_elements(b.rules) AS r(rule), "
+                            + "jsonb_array_elements(r.rule->'conditions') AS c(condition) "
+                            + "WHERE c.condition->>'observable' LIKE 'fingerprint%' "
+                            + "AND jsonb_exists(c.condition->'values', :s_lower))", SearchTerm.Kind.HASH);
 
             for (Map<String, Object> row : rows(handle, "SELECT b.uuid, b.name, b.description, b.updated_at "
                     + "FROM dot11_bandits b "
@@ -175,12 +194,14 @@ public class Dot11Search {
                         "DOT11_BANDIT",
                         text(row, "name"),
                         text(row, "description"),
-                        facts(term).build(),
+                        facts(term).add("Source", BanditSource.CUSTOM.title()).build(),
                         time(row, "updated_at"),
                         term.is(SearchTerm.Kind.HASH) ? SCORE_EXACT : score(term, text(row, "name"), text(row, "uuid")),
                         link("DOT11_BANDIT", "uuid", text(row, "uuid"))
                 ));
             }
+
+            hits.addAll(connectBandits(request));
 
             SearchConditions exclusions = new SearchConditions(term)
                     .uuid("e.uuid")
@@ -212,7 +233,165 @@ public class Dot11Search {
                 }
             }
 
+            SearchConditions banditExclusions = new SearchConditions(term)
+                    .uuid("e.uuid")
+                    .mac("e.bssid")
+                    .custom("e.fingerprint = :s_lower", SearchTerm.Kind.HASH)
+                    .custom("lower(e.device_id) = :s_lower", SearchTerm.Kind.HASH);
+            if (!term.isIdentifier()) {
+                banditExclusions.contains("e.name", "e.description", "e.bandit_name", "e.ssid", "e.device_id");
+            }
+
+            if (!banditExclusions.isEmpty()) {
+                for (Map<String, Object> row : rows(handle, "SELECT e.uuid, e.name, e.enabled, e.bandit_name, "
+                        + "e.bssid, e.ssid, e.fingerprint, e.device_id, e.updated_at "
+                        + "FROM dot11_bandit_exclusions e "
+                        + "WHERE e.organization_id = :organization_id AND e.tenant_id = :tenant_id "
+                        + "AND " + banditExclusions.sql() + " "
+                        + "ORDER BY " + bestFirst("e.name") + ", e.name ASC, e.uuid ASC LIMIT :cap",
+                        banditExclusions, request)) {
+                    hits.add(hit(
+                            "EXCLUSION",
+                            text(row, "name"),
+                            "Bandit exclusion",
+                            facts(term)
+                                    .add("Bandit", row.get("bandit_name"))
+                                    .add("BSSID", row.get("bssid"))
+                                    .add("SSID", row.get("ssid"))
+                                    .add("Fingerprint", row.get("fingerprint"))
+                                    .add("Device ID", row.get("device_id"))
+                                    .add("State", bool(row, "enabled") ? "Enabled" : "Disabled")
+                                    .build(),
+                            time(row, "updated_at"),
+                            score(term, text(row, "name"), text(row, "uuid"), text(row, "bssid"),
+                                    text(row, "fingerprint"), text(row, "device_id")),
+                            link("DOT11_BANDIT_EXCLUSION", "uuid", text(row, "uuid"))
+                    ));
+                }
+            }
+
             return merged(hits, request);
+        }
+
+        private List<SearchHitResponse> connectBandits(Request request) {
+            SearchTerm term = request.term();
+            Optional<BanditDefinitions> catalog = banditCatalog
+                    .apply(request.scope().organizationId(), request.scope().tenantId());
+            if (catalog.isEmpty()) {
+                return List.of();
+            }
+
+            Comparator<BanditDefinition> bestFirst = Comparator
+                    .comparing((BanditDefinition d) -> !d.name().toLowerCase(Locale.ROOT).equals(term.lower()))
+                    .thenComparing(d -> !d.name().toLowerCase(Locale.ROOT).startsWith(term.lower()))
+                    .thenComparing(d -> d.name().toLowerCase(Locale.ROOT))
+                    .thenComparing(BanditDefinition::id);
+
+            return catalog.get().definitions().stream()
+                    .filter(definition -> matches(definition, term))
+                    .sorted(bestFirst)
+                    .limit(request.offset() + request.limit() + 1)
+                    .map(definition -> hit(
+                            "DOT11_BANDIT",
+                            definition.name(),
+                            definition.description(),
+                            facts(term).add("Source", BanditSource.CONNECT.title()).build(),
+                            null,
+                            term.is(SearchTerm.Kind.HASH)
+                                    ? SCORE_EXACT : score(term, definition.name(), definition.id()),
+                            link("DOT11_CONNECT_BANDIT", "id", definition.id())
+                    ))
+                    .toList();
+        }
+
+        private static boolean matches(BanditDefinition definition, SearchTerm term) {
+            if (term.is(SearchTerm.Kind.HASH)) {
+                for (BanditRule rule : definition.rules()) {
+                    for (BanditCondition condition : rule.conditions()) {
+                        if (condition.observable().isFingerprint() && condition.values().contains(term.lower())) {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return definition.id().equals(term.lower())
+                    || definition.name().toLowerCase(Locale.ROOT).contains(term.lower())
+                    || (definition.description() != null
+                            && definition.description().toLowerCase(Locale.ROOT).contains(term.lower()));
+        }
+
+    }
+
+    private static class DetectedBandits extends SqlSearchSource {
+
+        @Override
+        public String id() {
+            return "dot11_bandit_detections";
+        }
+
+        @Override
+        public String title() {
+            return "Detected Bandits";
+        }
+
+        @Override
+        public Tier tier() {
+            return Tier.RECORDED;
+        }
+
+        @Override
+        public boolean applies(SearchTerm term, SearchScope scope) {
+            return recorded(scope);
+        }
+
+        @Override
+        public Result search(Handle handle, Request request) {
+            SearchTerm term = request.term();
+            SearchWindow window = request.windowOr(SearchWindow.lastHours(SearchWindow.DEFAULT_SCAN_HOURS));
+
+            SearchConditions conditions = new SearchConditions(term)
+                    .uuid("d.detection_uuid")
+                    .mac("d.bssid")
+                    .custom("d.fingerprints @> ARRAY[:s_lower]::text[]", SearchTerm.Kind.HASH)
+                    .custom("lower(d.device_id) = :s_lower", SearchTerm.Kind.HASH);
+            if (!term.isIdentifier()) {
+                conditions.contains("d.bandit_name", "d.device_name", "d.device_id");
+            }
+
+            if (conditions.isEmpty()) {
+                return Result.of(List.of(), request, window, null);
+            }
+
+            List<SearchHitResponse> hits = Lists.newArrayList();
+            for (Map<String, Object> row : rows(handle, "SELECT d.detection_uuid, d.bssid, "
+                    + "NULLIF(d.device_id, '') AS device_id, "
+                    + "(array_agg(d.device_name ORDER BY d.last_seen DESC, d.id DESC))[1] AS device_name, "
+                    + "(array_agg(d.bandit_name ORDER BY d.last_seen DESC, d.id DESC))[1] AS bandit_name, "
+                    + "max(d.last_seen) AS last_seen, count(*) AS taps FROM dot11_bandit_detections d "
+                    + "WHERE d.tap_uuid IN (<taps>) AND d.last_seen >= :w_from AND d.first_seen <= :w_to "
+                    + "AND " + conditions.sql() + " "
+                    + "GROUP BY d.detection_uuid, d.bssid, d.device_id "
+                    + "ORDER BY last_seen DESC, d.detection_uuid ASC LIMIT :limit OFFSET :offset",
+                    conditions, request, window)) {
+                hits.add(hit(
+                        "DOT11_BANDIT_DETECTION",
+                        text(row, "bandit_name"),
+                        "Bandit detected at BSSID " + text(row, "bssid"),
+                        facts(term)
+                                .add("Device", row.get("device_name") != null ? row.get("device_name")
+                                        : row.get("device_id"))
+                                .add("Taps", number(row, "taps"))
+                                .build(),
+                        time(row, "last_seen"),
+                        term.is(SearchTerm.Kind.HASH) ? SCORE_EXACT
+                                : score(term, text(row, "bandit_name"), text(row, "bssid"), text(row, "detection_uuid"),
+                                        text(row, "device_name"), text(row, "device_id")),
+                        link("DOT11_BANDIT_DETECTION", "uuid", text(row, "detection_uuid"))
+                ));
+            }
+
+            return Result.of(hits, request, window, null);
         }
 
     }

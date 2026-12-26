@@ -8,7 +8,7 @@ import GenericWidgetLoadingSpinner from "../../widgets/GenericWidgetLoadingSpinn
 import Paginator from "../../misc/Paginator";
 import AutomaticDot11MacAddressLink from "../../shared/context/macs/AutomaticDot11MacAddressLink";
 import PivotLink from "../../shared/PivotLink";
-import FrameSignalError from "./FrameSignalError";
+import LoadError from "../../shared/LoadError";
 import {useFrameSignalInvestigation} from "./FrameSignalInvestigation";
 
 const dot11Service = new Dot11Service();
@@ -47,7 +47,7 @@ export default function FrameSignalTransmitterSelection({timeRange}) {
   }
 
   if (loaded.error) {
-    return <FrameSignalError error={loaded.error} />
+    return <LoadError error={loaded.error} name="comparison" />
   }
 
   const transmitters = loaded.data;

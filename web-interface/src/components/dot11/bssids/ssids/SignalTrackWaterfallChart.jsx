@@ -17,19 +17,21 @@ function SignalTrackWaterfallChart(props) {
 
   const shapes = [];
   (waterfall.tracks ? waterfall.tracks : []).forEach((track) => {
-    const start = new Date(track.start);
-    const end = new Date(track.end);
+    track.periods.forEach((period) => {
+      const start = new Date(period.start);
+      const end = new Date(period.end);
 
-    shapes.push(line(track.min_signal, track.min_signal, start, end));
-    shapes.push(line(track.max_signal, track.max_signal, start, end));
+      shapes.push(line(track.min_signal, track.min_signal, start, end));
+      shapes.push(line(track.max_signal, track.max_signal, start, end));
 
-    if (y.length > 0 && end.getTime() !== y[y.length-1].getTime()) {
-      shapes.push(line(track.min_signal, track.max_signal, end, end));
-    }
+      if (y.length > 0 && end.getTime() !== y[y.length-1].getTime()) {
+        shapes.push(line(track.min_signal, track.max_signal, end, end));
+      }
 
-    if (y.length > 0 && start.getTime() !== y[0].getTime()) {
-      shapes.push(line(track.min_signal, track.max_signal, start, start));
-    }
+      if (y.length > 0 && start.getTime() !== y[0].getTime()) {
+        shapes.push(line(track.min_signal, track.max_signal, start, start));
+      }
+    });
   });
 
   return (

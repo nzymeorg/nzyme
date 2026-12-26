@@ -10,6 +10,7 @@ import AlertStatus from "./AlertStatus";
 import LocationLink from "../shared/locations/LocationLink";
 import L4Address from "../ethernet/shared/L4Address";
 import EthernetMacAddress from "../shared/context/macs/EthernetMacAddress";
+import Dot11MacAddress from "../shared/context/macs/Dot11MacAddress";
 import numeral from "numeral";
 import AlertDetails from "./alertdetails/AlertDetails";
 import AlertActions from "./actions/AlertActions";
@@ -185,7 +186,9 @@ function AlertDetailsPage() {
                     {alert.affected_address ?
                         <L4Address address={alert.affected_address} hidePort={true} withAssetName /> : null}
                     {alert.affected_address && alert.affected_mac ? <br /> : null}
-                    {alert.affected_mac ?
+                    {alert.affected_mac && alert.subsystem === "DOT11" ?
+                        <Dot11MacAddress addressWithContext={alert.affected_mac} /> : null}
+                    {alert.affected_mac && alert.subsystem !== "DOT11" ?
                         <EthernetMacAddress addressWithContext={alert.affected_mac} withAssetLink withAssetName /> : null}
                   </dd>
                   <dt>Re-activations</dt>

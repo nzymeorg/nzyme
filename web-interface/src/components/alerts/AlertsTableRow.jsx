@@ -11,6 +11,7 @@ import AlertSourceLink from "./AlertSourceLink";
 import LocationLink from "../shared/locations/LocationLink";
 import L4Address from "../ethernet/shared/L4Address";
 import EthernetMacAddress from "../shared/context/macs/EthernetMacAddress";
+import Dot11MacAddress from "../shared/context/macs/Dot11MacAddress";
 import FilterValueIcon from "../shared/filtering/FilterValueIcon";
 import {ALERT_FILTER_FIELDS} from "./AlertFilterFields";
 
@@ -44,7 +45,10 @@ function AlertsTableRow(props) {
               <L4Address address={alert.affected_address} hidePort={true} withAssetName
                          filterElement={filter("affected_address", alert.affected_address.address)} /> : null}
           {alert.affected_address && alert.affected_mac ? <br /> : null}
-          {alert.affected_mac ?
+          {alert.affected_mac && alert.subsystem === "DOT11" ?
+              <Dot11MacAddress addressWithContext={alert.affected_mac}
+                               filterElement={filter("affected_mac", alert.affected_mac.address)} /> : null}
+          {alert.affected_mac && alert.subsystem !== "DOT11" ?
               <EthernetMacAddress addressWithContext={alert.affected_mac} withAssetLink withAssetName
                                   filterElement={filter("affected_mac", alert.affected_mac.address)} /> : null}
         </React.Fragment>

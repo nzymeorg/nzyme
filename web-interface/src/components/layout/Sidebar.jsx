@@ -165,6 +165,11 @@ function Sidebar(props) {
                 icon={<i className="sidebar-icon fa-solid fa-shuffle"/>}/>
 
             <NavigationLink
+                href={ApiRoutes.DOT11.BANDITS.INDEX}
+                title="Bandits"
+                icon={<i className="sidebar-icon fa-solid fa-user-secret"/>}/>
+
+            <NavigationLink
                 href={ApiRoutes.DOT11.MONITORING.INDEX}
                 title="Monitoring"
                 icon={<i className="sidebar-icon fa-solid fa-shield-halved"/>}

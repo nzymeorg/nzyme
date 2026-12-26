@@ -1,10 +1,8 @@
-import React, {useEffect, useState} from "react";
-import PivotLink from "../../../shared/PivotLink";
+import React from "react";
+import PivotsDrawer from "../../../shared/PivotsDrawer";
 import ApiRoutes from "../../../../util/ApiRoutes";
 import {filteredLink, macFilter} from "./AssetProfileHelpers";
 import {REMOTE_ACCESS_PROTOCOLS} from "../../remote/protocols/RemoteAccessProtocols";
-
-const HIDE_DURATION_MS = 300;
 
 const pivotGroups = (mac) => [
   {
@@ -79,75 +77,7 @@ const pivotGroups = (mac) => [
 
 export default function AssetPivotsDrawer({asset}) {
 
-  const [open, setOpen] = useState(false);
-  // Bootstrap hides the offcanvas as soon as "show" is gone. "hiding" keeps it visible for the slide-out.
-  const [hiding, setHiding] = useState(false);
-
-  const close = () => {
-    if (!open || hiding) return;
-    setHiding(true);
-  }
-
-  useEffect(() => {
-    if (!hiding) return undefined;
-    const timer = window.setTimeout(() => {
-      setHiding(false);
-      setOpen(false);
-    }, HIDE_DURATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [hiding]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => {
-      if (e.key === "Escape") close();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, hiding]);
-
-  const groups = pivotGroups(asset.mac.address);
-
-  return (
-    <React.Fragment>
-      <button type="button"
-              className="asset-pivots-tab"
-              title="Pivot: protocol pages pre-filtered to this asset"
-              aria-controls="asset-pivots-drawer"
-              aria-expanded={open}
-              onClick={() => setOpen(true)}>
-        Pivot
-      </button>
-
-      {open && <div className={"offcanvas-backdrop fade" + (hiding ? "" : " show")} onClick={close} />}
-
-      <div id="asset-pivots-drawer"
-           className={"offcanvas offcanvas-end asset-pivots-drawer" + (open ? " show" : "") + (hiding ? " hiding" : "")}
-           tabIndex={-1}
-           role="dialog"
-           aria-modal={open}
-           aria-labelledby="asset-pivots-drawer-title">
-        <div className="offcanvas-header">
-          <h3 className="offcanvas-title" id="asset-pivots-drawer-title">
-            Pivot
-          </h3>
-          <button type="button" className="btn-close" aria-label="Close" onClick={close} />
-        </div>
-        <div className="offcanvas-body">
-          {groups.map((group) => (
-            <div className="asset-pivots-group" key={group.title}>
-              <h6>{group.title}</h6>
-              <ul className="list-unstyled">
-                {group.links.map((link) => (
-                  <li key={link.title}><PivotLink to={link.to}>{link.title}</PivotLink></li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </div>
-    </React.Fragment>
-  )
+  return <PivotsDrawer groups={pivotGroups(asset.mac.address)}
+                       title="Pivot: protocol pages pre-filtered to this asset" />
 
 }

@@ -11,9 +11,7 @@ import HistogramValue from "./HistogramValue";
 import Store from "../../../util/Store";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import ColumnSorting from "../../shared/ColumnSorting";
-import {escapePlotlyText, truncate} from "../../../util/Tools";
-
-const HOVER_LINE_LENGTH = 80;
+import chartLabels from "./chartLabels";
 
 function ThreeColumnHistogram(props) {
 
@@ -53,36 +51,15 @@ function ThreeColumnHistogram(props) {
   const [exportCopiedToClipboard, setExportCopiedToClipboard] = useState(false);
 
   const formatBarChartData = function() {
-    const x = [];
-    const y = [];
-    const hovertext = [];
-    const labels = {};
-
-    data.values.forEach((d) => {
-      x.push(chartColumnValueField ? d[chartColumnValue].value[chartColumnValueField] : d[chartColumnValue].value);
-
-      if (!columnOneMaxLength || typeof d.key_summary !== "string") {
-        y.push(escapePlotlyText(d.key_summary));
-        hovertext.push(escapePlotlyText(d.key_summary));
-        return;
-      }
-
-      // Plotly draws equal labels as one bar.
-      let label = truncate(d.key_summary, columnOneMaxLength, false) || "";
-      labels[label] = (labels[label] || 0) + 1;
-      if (labels[label] > 1) {
-        label += " (" + labels[label] + ")";
-      }
-
-      y.push(escapePlotlyText(label));
-      hovertext.push((d.key_summary.match(new RegExp(".{1," + HOVER_LINE_LENGTH + "}", "g")) || [])
-          .map(escapePlotlyText).join("<br>"));
+    const x = data.values.map((d) => {
+      return chartColumnValueField ? d[chartColumnValue].value[chartColumnValueField] : d[chartColumnValue].value;
     });
+    const {labels, hovertext} = chartLabels(data.values.map((d) => d.key_summary), columnOneMaxLength);
 
     return [
       {
         x: x.reverse(),
-        y: y.reverse(),
+        y: labels.reverse(),
         hovertext: columnOneMaxLength ? hovertext.reverse() : undefined,
         hovertemplate: columnOneMaxLength ? "%{x}<br>%{hovertext}<extra></extra>" : undefined,
         type: 'bar',

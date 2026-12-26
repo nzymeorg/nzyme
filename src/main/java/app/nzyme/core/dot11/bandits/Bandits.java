@@ -1,0 +1,511 @@
+package app.nzyme.core.dot11.bandits;
+
+import app.nzyme.core.NzymeNode;
+import app.nzyme.core.connect.ConnectDataset;
+import app.nzyme.core.connect.ConnectRegistryKeys;
+import app.nzyme.core.taps.Tap;
+import app.nzyme.core.util.MetricNames;
+import app.nzyme.plugin.RegistryKey;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import jakarta.annotation.Nullable;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.joda.time.DateTime;
+
+import java.nio.file.Path;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+public class Bandits {
+
+    private static final Logger LOG = LogManager.getLogger(Bandits.class);
+
+    public static final String CONNECT_DATA_ID = "bandits";
+
+    public static final int MAX_CUSTOM_BANDITS = 500;
+    public static final int MAX_NAME_LENGTH = 128;
+
+    public static final int TENANT_STATE_SECONDS = 30;
+
+    private static final int LONG_MATCHING_SHARE_OF_POOL = 4;
+
+    private final NzymeNode nzyme;
+    private final ConnectDataset dataset;
+    private final ScheduledExecutorService refresher;
+    private final BanditDetections detections;
+    private final BanditExclusions exclusions;
+    private final BanditSenderNames senderNames;
+
+    private final Cache<String, TenantState> tenantStates = CacheBuilder.newBuilder()
+            .maximumSize(1000)
+            .expireAfterWrite(TENANT_STATE_SECONDS, TimeUnit.SECONDS)
+            .build();
+    private final Cache<String, Boolean> warned = CacheBuilder.newBuilder()
+            .expireAfterWrite(10, TimeUnit.MINUTES)
+            .maximumSize(10_000)
+            .build();
+
+    private final Cache<String, Boolean> alertsRaised = CacheBuilder.newBuilder()
+            .expireAfterWrite(1, TimeUnit.MINUTES)
+            .maximumSize(500_000)
+            .build();
+
+    private final Cache<UUID, String> resumeAfter = CacheBuilder.newBuilder()
+            .expireAfterWrite(10, TimeUnit.MINUTES)
+            .maximumSize(10_000)
+            .build();
+
+    private volatile long matchingBudgetMs = BanditScan.MAX_MATCHING_MS_PER_REPORT;
+
+    private final Semaphore longMatching;
+
+    @Nullable
+    private volatile BanditDefinitions catalog = null;
+    @Nullable
+    private volatile DateTime loadedAt = null;
+
+    public record Configuration(boolean detectionEnabled,
+                                boolean connectEnabled,
+                                boolean alertOnConnect,
+                                boolean alertOnCustom) { }
+
+    public record CustomBandit(long id,
+                               UUID uuid,
+                               UUID organizationId,
+                               UUID tenantId,
+                               String name,
+                               @Nullable String description,
+                               List<BanditRule> rules,
+                               int unusableRules,
+                               DateTime createdAt,
+                               DateTime updatedAt) {
+
+        public BanditDefinition definition() {
+            return new BanditDefinition(BanditSource.CUSTOM, uuid.toString(), name, description, null, rules);
+        }
+
+    }
+
+    record TenantState(Configuration configuration,
+                       BanditMatcher custom,
+                       Set<String> customIds,
+                       List<BanditExclusions.Exclusion> exclusions) { }
+
+    public Bandits(NzymeNode nzyme) {
+        this.nzyme = nzyme;
+        this.detections = new BanditDetections(nzyme);
+        this.exclusions = new BanditExclusions(nzyme);
+        this.senderNames = new BanditSenderNames(nzyme);
+        this.longMatching = new Semaphore(
+                Math.max(1, nzyme.getConfiguration().performance().databasePoolSize() / LONG_MATCHING_SHARE_OF_POOL));
+
+        this.dataset = ConnectDataset.create(nzyme, "bandit-definitions", List.of("data", "bandits", "definitions"),
+                false, new ConnectDataset.Consumer() {
+                    @Override
+                    public void load(Path file) throws Exception {
+                        BanditDefinitions loaded = BanditDefinitions.load(file);
+                        if (loaded.skippedDefinitions() > 0 || loaded.skippedRules() > 0) {
+                            LOG.warn("<{}> bandit definitions and <{}> rules of version [{}] could not be used by "
+                                            + "this node.", loaded.skippedDefinitions(), loaded.skippedRules(),
+                                    loaded.versionHash());
+                        }
+
+                        catalog = loaded;
+                        loadedAt = DateTime.now();
+                    }
+
+                    @Override
+                    public void unload() {
+                        catalog = null;
+                        loadedAt = null;
+                    }
+                });
+
+        nzyme.getRegistryChangeMonitor()
+                .onChange("core", ConnectRegistryKeys.CONNECT_API_KEY.key(), this::reload);
+        nzyme.getRegistryChangeMonitor()
+                .onChange("core", ConnectRegistryKeys.CONNECT_ENABLED.key(), this::reload);
+        nzyme.getRegistryChangeMonitor()
+                .onChange("core", ConnectRegistryKeys.PROVIDED_SERVICES.key(), this::reload);
+
+        this.refresher = Executors.newSingleThreadScheduledExecutor(
+                new ThreadFactoryBuilder()
+                        .setDaemon(true)
+                        .setNameFormat("bandit-definitions-refresher-%d")
+                        .build()
+        );
+        refresher.scheduleAtFixedRate(this::reload, 1, 1, TimeUnit.HOURS);
+    }
+
+    public synchronized void initialize() {
+        if (!nzyme.getConnect().isEnabled()) {
+            dataset.delete();
+            return;
+        }
+
+        if (dataset.loadFromDisk()) {
+            refresher.execute(this::reload);
+        } else {
+            reload();
+        }
+    }
+
+    private synchronized void reload() {
+        try {
+            if (!nzyme.getConnect().isEnabled()) {
+                dataset.delete();
+                return;
+            }
+
+            dataset.refresh();
+        } catch (Throwable e) {
+            // Also an Error: the hourly task would not run again after one.
+            LOG.error("Could not reload bandit definitions.", e);
+        }
+    }
+
+    public Optional<BanditDefinitions> catalog() {
+        return Optional.ofNullable(catalog);
+    }
+
+    public Optional<BanditDefinitions> catalog(UUID organizationId, UUID tenantId) {
+        return tenantState(organizationId, tenantId).configuration().connectEnabled() ? catalog() : Optional.empty();
+    }
+
+    public Optional<DateTime> loadedAt() {
+        return Optional.ofNullable(loadedAt);
+    }
+
+    public BanditDetections detections() {
+        return detections;
+    }
+
+    public BanditExclusions exclusions() {
+        return exclusions;
+    }
+
+    public BanditSenderNames senderNames() {
+        return senderNames;
+    }
+
+    public Optional<BanditDefinition> findDefinition(BanditSource source, String id, UUID organizationId, UUID tenantId) {
+        if (source == BanditSource.CONNECT) {
+            BanditDefinitions c = catalog;
+            return c == null ? Optional.empty() : c.definition(id);
+        }
+
+        try {
+            return findCustom(UUID.fromString(id), organizationId, tenantId).map(CustomBandit::definition);
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    public Configuration configuration(UUID organizationId, UUID tenantId) {
+        return new Configuration(
+                booleanValue(BanditRegistryKeys.DETECTION_ENABLED, organizationId, tenantId),
+                booleanValue(BanditRegistryKeys.CONNECT_ENABLED, organizationId, tenantId),
+                booleanValue(BanditRegistryKeys.ALERT_ON_CONNECT, organizationId, tenantId),
+                booleanValue(BanditRegistryKeys.ALERT_ON_CUSTOM, organizationId, tenantId)
+        );
+    }
+
+    private boolean booleanValue(RegistryKey key, UUID organizationId, UUID tenantId) {
+        return Boolean.parseBoolean(nzyme.getDatabaseCoreRegistry().getValue(key.key(), organizationId, tenantId)
+                .orElse(key.defaultValue().orElseThrow()));
+    }
+
+    public void changed(UUID organizationId, UUID tenantId) {
+        tenantStates.invalidate(organizationId + "/" + tenantId);
+    }
+
+    /*
+     * A report is judged by the SSIDs and fingerprints in it, a detection holds the ones it ever had. An exclusion
+     * therefore matches a detection only while no tap has seen it since the exclusion applied. The rule is the one
+     * of BanditDetections.findCovered, over the same taps.
+     */
+    public Map<UUID, List<BanditExclusions.Exclusion>> excludedBy(List<BanditDetections.Detection> found,
+                                                                  List<UUID> accessibleTaps,
+                                                                  UUID organizationId,
+                                                                  UUID tenantId) {
+        List<BanditExclusions.Exclusion> enabled = tenantState(organizationId, tenantId).exclusions();
+
+        Map<UUID, List<BanditExclusions.Exclusion>> named = new HashMap<>();
+        for (BanditDetections.Detection detection : found) {
+            List<BanditExclusions.Exclusion> naming = enabled.stream()
+                    .filter(e -> e.criteria().names(detection))
+                    .toList();
+
+            if (!naming.isEmpty()) {
+                named.put(detection.uuid(), naming);
+            }
+        }
+
+        Map<UUID, List<BanditExclusions.Exclusion>> excluded = new HashMap<>();
+        detections.findStored(named.keySet(), accessibleTaps).forEach((uuid, stored) -> {
+            List<BanditExclusions.Exclusion> by = named.get(uuid).stream()
+                    .filter(e -> !stored.lastSeen().isAfter(e.appliedBy()) && e.criteria().covers(stored))
+                    .toList();
+
+            if (!by.isEmpty()) {
+                excluded.put(uuid, by);
+            }
+        });
+
+        return excluded;
+    }
+
+    public boolean defined(BanditSource source, String id, UUID organizationId, UUID tenantId) {
+        if (source == BanditSource.CONNECT) {
+            BanditDefinitions c = catalog;
+            return c != null && c.definition(id).isPresent();
+        }
+
+        return tenantState(organizationId, tenantId).customIds().contains(id);
+    }
+
+    public boolean detects(BanditSource source, UUID organizationId, UUID tenantId) {
+        Configuration configuration = tenantState(organizationId, tenantId).configuration();
+
+        return configuration.detectionEnabled()
+                && (source != BanditSource.CONNECT || configuration.connectEnabled());
+    }
+
+    TenantState tenantState(UUID organizationId, UUID tenantId) {
+        try {
+            return tenantStates.get(organizationId + "/" + tenantId, () -> {
+                List<BanditDefinition> custom = new ArrayList<>();
+                Set<String> customIds = new HashSet<>();
+                for (CustomBandit bandit : findAllCustom(organizationId, tenantId, MAX_CUSTOM_BANDITS, 0)) {
+                    customIds.add(bandit.definition().id());
+
+                    if (!bandit.rules().isEmpty()) {
+                        custom.add(bandit.definition());
+                    }
+                }
+
+                return new TenantState(
+                        configuration(organizationId, tenantId),
+                        new BanditMatcher(custom),
+                        customIds,
+                        exclusions.findEnabled(organizationId, tenantId)
+                );
+            });
+        } catch (Exception e) {
+            throw new RuntimeException("Could not load bandits of tenant [" + tenantId + "].", e);
+        }
+    }
+
+    public BanditScan scan(Tap tap) {
+        TenantState state = tenantState(tap.organizationId(), tap.tenantId());
+        BanditDefinitions c = state.configuration().connectEnabled() ? catalog : null;
+
+        return new BanditScan(nzyme, this, tap, state, c == null ? null : c.matcher(),
+                nzyme.getMetrics().timer(MetricNames.DOT11_BANDIT_MATCHING_TIMER));
+    }
+
+    public List<CustomBandit> findAllCustom(UUID organizationId, UUID tenantId, int limit, int offset) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT * FROM dot11_bandits " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                "ORDER BY name ASC, id ASC LIMIT :limit OFFSET :offset")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("limit", limit)
+                        .bind("offset", offset)
+                        .map((rs, ctx) -> customBandit(rs))
+                        .list()
+        );
+    }
+
+    public Optional<CustomBandit> findCustom(UUID uuid) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT * FROM dot11_bandits WHERE uuid = :uuid")
+                        .bind("uuid", uuid)
+                        .map((rs, ctx) -> customBandit(rs))
+                        .findOne()
+        );
+    }
+
+    public Optional<CustomBandit> findCustom(UUID uuid, UUID organizationId, UUID tenantId) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT * FROM dot11_bandits WHERE uuid = :uuid " +
+                                "AND organization_id = :organization_id AND tenant_id = :tenant_id")
+                        .bind("uuid", uuid)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .map((rs, ctx) -> customBandit(rs))
+                        .findOne()
+        );
+    }
+
+    public Optional<String> customSizeError(UUID organizationId,
+                                            UUID tenantId,
+                                            @Nullable CustomBandit replaced,
+                                            List<BanditRule> rules) {
+        BanditRules.Size added = BanditRules.size(rules);
+        BanditRules.Size before = replaced == null ? new BanditRules.Size(0, 0) : BanditRules.size(replaced.rules());
+
+        BanditRules.Size total = added;
+        for (CustomBandit bandit : findAllCustom(organizationId, tenantId, MAX_CUSTOM_BANDITS, 0)) {
+            if (replaced == null || bandit.id() != replaced.id()) {
+                total = total.plus(BanditRules.size(bandit.rules()));
+            }
+        }
+
+        if (total.values() > BanditRules.MAX_CUSTOM_VALUES && added.values() > before.values()) {
+            return Optional.of("All custom bandits together cannot have more than "
+                    + BanditRules.MAX_CUSTOM_VALUES + " values.");
+        }
+
+        if (total.patterns() > BanditRules.MAX_CUSTOM_PATTERNS && added.patterns() > before.patterns()) {
+            return Optional.of("All custom bandits together cannot have more than "
+                    + BanditRules.MAX_CUSTOM_PATTERNS + " values in conditions with a match type other than \""
+                    + BanditMatchType.EQUALS.title() + "\".");
+        }
+
+        return Optional.empty();
+    }
+
+    long matchingBudgetMs() {
+        return matchingBudgetMs;
+    }
+
+    @Nullable
+    String resumeAfter(Tap tap) {
+        return resumeAfter.getIfPresent(tap.uuid());
+    }
+
+    void resumeAfter(Tap tap, @Nullable String bssid) {
+        if (bssid == null) {
+            resumeAfter.invalidate(tap.uuid());
+        } else {
+            resumeAfter.put(tap.uuid(), bssid);
+        }
+    }
+
+    Semaphore longMatching() {
+        return longMatching;
+    }
+
+    void matchingStopped(Tap tap, int notCompared, boolean forOthers) {
+        if (forOthers) {
+            if (warned.asMap().putIfAbsent("others|" + tap.uuid(), true) == null) {
+                LOG.warn("Comparing a report of tap [{}] with the bandits was stopped after {} ms, because the "
+                                + "node was comparing as many other reports for longer as it does at the same "
+                                + "time. {} of its BSSIDs were not compared and come first in its next report. "
+                                + "Reported once in ten minutes for a tap.",
+                        tap.uuid(), BanditScan.LONG_MATCHING_MS, notCompared);
+            }
+
+            return;
+        }
+
+        if (warned.asMap().putIfAbsent("time|" + tap.uuid(), true) == null) {
+            LOG.warn("Comparing a report of tap [{}] with the bandits took longer than {} ms. {} of its BSSIDs "
+                            + "were not compared and come first in its next report. Custom bandits with many "
+                            + "values or regular expressions cause this. Reported once in ten minutes for a tap.",
+                    tap.uuid(), matchingBudgetMs, notCompared);
+        }
+    }
+
+    void reportLimitReached(Tap tap, int matches, int stored) {
+        if (warned.asMap().putIfAbsent("report|" + tap.uuid(), true) == null) {
+            LOG.warn("A report of tap [{}] had {} matches with bandits or more, of which {} are recorded. "
+                            + "Reported once in ten minutes for a tap.", tap.uuid(), matches, stored);
+        }
+    }
+
+    boolean alertDue(String key) {
+        return alertsRaised.asMap().putIfAbsent(key, true) == null;
+    }
+
+    public Optional<UUID> createCustom(UUID organizationId,
+                                       UUID tenantId,
+                                       String name,
+                                       @Nullable String description,
+                                       List<BanditRule> rules) {
+        UUID uuid = UUID.randomUUID();
+
+        int created = nzyme.getDatabase().inTransaction(handle -> {
+            // Requests at the same time would all count before one of them inserts.
+            handle.createQuery("SELECT pg_advisory_xact_lock(hashtext(:key))::text")
+                    .bind("key", "dot11_bandits|" + tenantId)
+                    .mapTo(String.class)
+                    .list();
+
+            return handle.createUpdate("INSERT INTO dot11_bandits(uuid, organization_id, tenant_id, name, " +
+                                "description, rules, created_at, updated_at) SELECT :uuid, :organization_id, " +
+                                ":tenant_id, :name, :description, CAST(:rules AS jsonb), NOW(), NOW() " +
+                                "WHERE (SELECT COUNT(*) FROM dot11_bandits WHERE organization_id = " +
+                                ":organization_id AND tenant_id = :tenant_id) < :limit")
+                        .bind("uuid", uuid)
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("name", name)
+                        .bind("description", description)
+                        .bind("rules", BanditRules.serialize(rules))
+                        .bind("limit", MAX_CUSTOM_BANDITS)
+                        .execute();
+        });
+
+        changed(organizationId, tenantId);
+        return created == 0 ? Optional.empty() : Optional.of(uuid);
+    }
+
+    public void updateCustom(CustomBandit bandit, String name, @Nullable String description, List<BanditRule> rules) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("UPDATE dot11_bandits SET name = :name, description = :description, " +
+                                "rules = CAST(:rules AS jsonb), updated_at = NOW() WHERE id = :id")
+                        .bind("id", bandit.id())
+                        .bind("name", name)
+                        .bind("description", description)
+                        .bind("rules", BanditRules.serialize(rules))
+                        .execute()
+        );
+
+        changed(bandit.organizationId(), bandit.tenantId());
+    }
+
+    public void deleteCustom(CustomBandit bandit) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("DELETE FROM dot11_bandits WHERE id = :id")
+                        .bind("id", bandit.id())
+                        .execute()
+        );
+
+        changed(bandit.organizationId(), bandit.tenantId());
+    }
+
+    private static CustomBandit customBandit(ResultSet rs) throws SQLException {
+        BanditRules.Read rules = BanditRules.read(rs.getString("rules"));
+
+        return new CustomBandit(
+                rs.getLong("id"),
+                UUID.fromString(rs.getString("uuid")),
+                UUID.fromString(rs.getString("organization_id")),
+                UUID.fromString(rs.getString("tenant_id")),
+                rs.getString("name"),
+                rs.getString("description"),
+                rules.rules(),
+                rules.skipped(),
+                new DateTime(rs.getTimestamp("created_at")),
+                new DateTime(rs.getTimestamp("updated_at"))
+        );
+    }
+
+}

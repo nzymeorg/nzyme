@@ -9,10 +9,11 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
 import PageActions, {PageAction} from "../../../shared/PageActions";
+import PivotsDrawer from "../../../shared/PivotsDrawer";
+import {addressPivot, macPivot, pivotGroups} from "../../../shared/exclusions/ExclusionPivots";
 import ReconService from "../../../../services/ethernet/ReconService";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
-import ReconExclusionImpact from "./ReconExclusionImpact";
 import {reconScanTypeToName} from "../ReconScanType";
 
 const reconService = new ReconService();
@@ -39,6 +40,11 @@ export default function ReconExclusionDetailsPage() {
   const onToggleEnabled = (e) => {
     e.preventDefault();
 
+    if (exclusion.enabled && !confirm("Really disable this exclusion? " +
+        "Devices it matched are detected again with the next detection run.")) {
+      return;
+    }
+
     reconService.setExclusionEnabled(uuid, organizationId, tenantId, !exclusion.enabled, () => {
       toast.success(exclusion.enabled ? "Exclusion disabled." : "Exclusion enabled.");
       setRevision(new Date());
@@ -49,13 +55,14 @@ export default function ReconExclusionDetailsPage() {
     e.preventDefault();
 
     const impact = exclusion.impact;
-    if (!confirm("Delete the " + impact.matching_scans + " existing " +
+    if (!confirm("Delete the " + numeral(impact.matching_scans).format("0,0") + " existing " +
         (impact.matching_scans === 1 ? "scan" : "scans") + " matching this exclusion now? This cannot be undone.")) {
       return;
     }
 
     reconService.applyExclusion(uuid, organizationId, tenantId, (response) => {
-      toast.success("Deleted " + numeral(response.data.matching_scans).format("0,0") + " scans.");
+      toast.success("Deleted " + numeral(response.data.matching_scans).format("0,0") +
+          (response.data.matching_scans === 1 ? " scan." : " scans."));
       setRevision(new Date());
     });
   }
@@ -63,7 +70,8 @@ export default function ReconExclusionDetailsPage() {
   const onDelete = (e) => {
     e.preventDefault();
 
-    if (!confirm("Really delete this exclusion? Devices it matched are detected again with the next detection run.")) {
+    if (!confirm("Really delete this exclusion? Devices it matched are detected again with the next detection run. " +
+        "Scans that were deleted with it are not restored.")) {
       return;
     }
 
@@ -104,6 +112,29 @@ export default function ReconExclusionDetailsPage() {
 
   const hasMatches = exclusion.impact && exclusion.impact.matching_scans > 0;
 
+  const scans = ApiRoutes.ETHERNET.RECON.SCANS.INDEX;
+  const fingerprinting = ApiRoutes.ETHERNET.RECON.FINGERPRINTING.INDEX;
+  const ofType = (wanted) => !exclusion.scan_types || exclusion.scan_types.some(wanted);
+
+  const pivots = pivotGroups([
+    {
+      title: "Scans",
+      links: ofType((t) => t !== "OS_FINGERPRINTING") ? [
+        addressPivot("Scans From This Scanner Address", scans, "source_address", exclusion.source_cidr),
+        macPivot("Scans From This Scanner MAC", scans, "source_mac", exclusion.source_mac),
+        addressPivot("Scans Against This Target Network", scans, "target_address", exclusion.target_cidr)
+      ] : []
+    },
+    {
+      title: "OS Fingerprinting",
+      links: ofType((t) => t === "OS_FINGERPRINTING") ? [
+        addressPivot("Fingerprinting From This Scanner Address", fingerprinting, "source_address", exclusion.source_cidr),
+        macPivot("Fingerprinting From This Scanner MAC", fingerprinting, "source_mac", exclusion.source_mac),
+        addressPivot("Fingerprinting Against This Target Network", fingerprinting, "target_address", exclusion.target_cidr)
+      ] : []
+    }
+  ]);
+
   return (
     <React.Fragment>
       <div className="row">
@@ -127,7 +158,16 @@ export default function ReconExclusionDetailsPage() {
         <div className="col-6 text-end">
           <PageActions back={ApiRoutes.ETHERNET.RECON.SCANS.EXCLUSIONS.INDEX}>
             {canEdit ?
-              <PageAction to={ApiRoutes.ETHERNET.RECON.SCANS.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.RECON.SCANS.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+                <PageAction onClick={onToggleEnabled}>
+                  {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
+                </PageAction>
+                <PageAction onClick={onApply} danger={true} disabled={!hasMatches}>
+                  Delete Matching Scans
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Exclusion</PageAction>
+              </React.Fragment>
               : null}
           </PageActions>
         </div>
@@ -137,7 +177,7 @@ export default function ReconExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Details" />
+              <CardTitleWithControls title="Details" refreshAction={() => setRevision(new Date())} />
 
               <dl className="mb-0">
                 <dt>Name</dt>
@@ -184,7 +224,7 @@ export default function ReconExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Criteria" />
+              <CardTitleWithControls title="Exclusion Criteria" />
 
               <p className="text-muted">
                 A scan is excluded when all of these match.
@@ -198,69 +238,12 @@ export default function ReconExclusionDetailsPage() {
               </dl>
             </div>
           </div>
-
-          {canEdit ?
-            <div className="row mt-3">
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title={exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"} slim={true} />
-
-                    <p>
-                      {exclusion.enabled ?
-                        "A disabled exclusion is kept but no longer applied. Devices it matched are detected again " +
-                        "with the next detection run."
-                        : "Enable the exclusion to apply it again with the next detection run."}
-                    </p>
-
-                    <button className={"btn btn-sm " + (exclusion.enabled ? "btn-warning" : "btn-success")}
-                            onClick={onToggleEnabled}>
-                      {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title="Delete Exclusion" slim={true} />
-
-                    <p>
-                      Deleting the exclusion does not restore scans that were deleted with it. Devices it matched
-                      are detected again with the next detection run.
-                    </p>
-
-                    <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Exclusion</button>
-                  </div>
-                </div>
-              </div>
-            </div> : null}
         </div>
       </div>
 
-      <div className="row mt-3">
-        <div className="col-12">
-          <div className="card">
-            <div className="card-body">
-              <CardTitleWithControls title="Existing Scans"
-                                     refreshAction={() => setRevision(new Date())} />
-
-              <p className="text-muted">
-                Scans that already exist and match this exclusion. They are no longer updated and do not raise
-                alerts, but are kept for reference until you delete them.
-              </p>
-
-              <ReconExclusionImpact impact={exclusion.impact} />
-
-              {canEdit && hasMatches ?
-                <p className="mt-3 mb-0">
-                  <a href="#" className="btn btn-sm btn-danger" onClick={onApply}>Delete Matching Scans</a>
-                </p> : null}
-            </div>
-          </div>
-        </div>
-      </div>
+      {pivots.length > 0 ?
+        <PivotsDrawer groups={pivots} title="Pivot: scans pre-filtered to the criteria of this exclusion" />
+        : null}
     </React.Fragment>
   )
 

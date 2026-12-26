@@ -150,7 +150,7 @@ impl Dot11FrameProcessor {
 
                     table.register_alert(Dot11Alert {
                         alert_type: Dot11AlertType::PwnagotchiDetected,
-                        attributes: build_pwnagotchi_alert_attributes(pwnagotchi),
+                        attributes: build_pwnagotchi_alert_attributes(pwnagotchi, &frame.transmitter),
                         signal_strength
                     })
                 }
@@ -212,9 +212,10 @@ impl Dot11FrameProcessor {
 
 }
 
-fn build_pwnagotchi_alert_attributes(data: &PwnagotchiData) -> HashMap<String, AlertAttribute> {
+fn build_pwnagotchi_alert_attributes(data: &PwnagotchiData, bssid: &str) -> HashMap<String, AlertAttribute> {
     let mut attributes = HashMap::new();
 
+    attributes.insert("bssid".to_string(), AlertAttribute::String(bssid.to_string()));
     attributes.insert("identity".to_string(), AlertAttribute::String(data.identity.clone()));
     attributes.insert("name".to_string(), AlertAttribute::String(data.name.clone()));
     attributes.insert("uptime".to_string(), AlertAttribute::Number(data.uptime));

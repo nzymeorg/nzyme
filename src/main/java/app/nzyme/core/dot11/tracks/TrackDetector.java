@@ -15,7 +15,7 @@ import java.util.Map;
 
 public class TrackDetector {
 
-    public static final TrackDetectorConfig DEFAULT_CONFIG = TrackDetectorConfig.create(10, 4, 10);
+    public static final TrackDetectorConfig DEFAULT_CONFIG = TrackDetectorConfig.create(20, 4, 10);
 
     public static final int SIGNAL_MINIMUM = -100;
     private static final int SIGNALS = 100;
@@ -33,10 +33,18 @@ public class TrackDetector {
     public static final int MAXIMUM_TRACKS = 50;
 
     // Without this ceiling, a transmitter that floods the channel raises the frame threshold above the access point.
-    private static final int PEAK_CEILING_FACTOR = 3;
+    private static final int CEILING_FACTOR = 3;
 
     // Of this many windows with tracks at the same time, one more may lie between them without.
     private static final int WINDOWS_PER_TOLERATED_WINDOW = 5;
+
+    private static final int BASELINE_WINDOWS = 8;
+    private static final int BASELINE_SEARCH_WINDOWS = 240;
+
+    private static final double BASELINE_DEVIATIONS = 2;
+
+    // Turns a median absolute deviation into the standard deviation of normally distributed counts.
+    private static final double DEVIATION_OF_MEDIAN_DISTANCE = 1.4826;
 
     public static TrackDetection detect(TrackDetectorHeatmapData heatmap, TrackDetectorConfig config) {
         int windowMinutes = WINDOW_MINUTES[WINDOW_MINUTES.length - 1];
@@ -52,12 +60,20 @@ public class TrackDetector {
 
         windows.removeIf(window -> window.frames < WINDOW_MINIMUM_FRAMES);
 
-        long peakCeiling = PEAK_CEILING_FACTOR * medianPeak(windows);
+        long peakCeiling = CEILING_FACTOR * medianPeak(windows);
+
+        List<List<Segment>> segments = Lists.newArrayList();
+        for (Window window : windows) {
+            segments.add(findSegments(window, peakCeiling, config));
+        }
+
+        long strongestCeiling = CEILING_FACTOR * medianStrongest(segments);
 
         List<TrackBuilder> tracks = Lists.newArrayList();
         boolean limited = false;
         for (int i = 0; i < windows.size(); i++) {
-            limited |= assign(findSegments(windows.get(i), peakCeiling, config), tracks, windows.get(i), i, config);
+            removeWeak(segments.get(i), strongestCeiling, config);
+            limited |= assign(segments.get(i), tracks, windows.get(i), i, config);
         }
 
         int requiredWindows = Math.max(
@@ -65,15 +81,20 @@ public class TrackDetector {
         );
         tracks.removeIf(track -> track.windows.cardinality() < requiredWindows);
 
-        markSimultaneous(tracks, windows, requiredWindows);
+        Simultaneity simultaneity = markSimultaneous(tracks, windows, requiredWindows);
 
         ImmutableList.Builder<Track> result = new ImmutableList.Builder<>();
+        for (TrackBuilder track : tracks) {
+            track.periods = periods(track, windows);
+        }
         tracks.stream()
                 .map(track -> track.build(config))
                 .sorted(Comparator.comparing(Track::start).thenComparing(Track::centerline))
                 .forEach(result::add);
 
-        return TrackDetection.create(result.build(), windowMinutes, limited);
+        return TrackDetection.create(
+                result.build(), windowMinutes, limited, simultaneity.tracksAtSameTime(), simultaneity.splitSignal()
+        );
     }
 
     private static List<Window> buildWindows(TrackDetectorHeatmapData heatmap, int windowMinutes) {
@@ -112,8 +133,21 @@ public class TrackDetector {
         return windows.stream().mapToLong(Window::peak).sorted().skip(windows.size() / 2).findFirst().orElse(0);
     }
 
+    private static long medianStrongest(List<List<Segment>> segments) {
+        return segments.stream().mapToLong(TrackDetector::strongest).sorted().skip(segments.size() / 2).findFirst().orElse(0);
+    }
+
+    private static long strongest(List<Segment> segments) {
+        return segments.stream().mapToLong(segment -> segment.frames).max().orElse(0);
+    }
+
+    private static void removeWeak(List<Segment> segments, long strongestCeiling, TrackDetectorConfig config) {
+        long required = threshold(Math.min(strongest(segments), strongestCeiling), config);
+        segments.removeIf(segment -> segment.frames < required);
+    }
+
     private static List<Segment> findSegments(Window window, long peakCeiling, TrackDetectorConfig config) {
-        long threshold = threshold(Math.min(window.peak(), peakCeiling), config);
+        long threshold = valueThreshold(Math.min(window.peak(), peakCeiling), config);
 
         List<Segment> segments = Lists.newArrayList();
         Segment current = null;
@@ -143,7 +177,13 @@ public class TrackDetector {
         return Math.max(SIGNAL_MINIMUM_FRAMES, (long) Math.ceil(peak * config.frameThreshold() / 100.0));
     }
 
-    // Returns if the maximum number of tracks was reached.
+    private static long valueThreshold(long peak, TrackDetectorConfig config) {
+        return Math.max(
+                SIGNAL_MINIMUM_FRAMES,
+                (long) Math.ceil(peak * config.frameThreshold() / 100.0)
+        );
+    }
+
     private static boolean assign(List<Segment> segments,
                                List<TrackBuilder> tracks,
                                Window window,
@@ -206,15 +246,23 @@ public class TrackDetector {
 
     // Any two tracks count and windows may be missing in between, or a transmitter that changes its signal strength
     // or pauses now and then gets around the alert.
-    private static void markSimultaneous(List<TrackBuilder> tracks, List<Window> windows, int requiredWindows) {
+    private static Simultaneity markSimultaneous(List<TrackBuilder> tracks, List<Window> windows, int requiredWindows) {
+        TrackFrames frames = new TrackFrames(windows.size());
+        for (TrackBuilder track : tracks) {
+            track.frames.forEach(frames::add);
+        }
+
         List<Integer> shared = Lists.newArrayList();
+        List<Integer> tracksInShared = Lists.newArrayList();
         for (int i = 0; i < windows.size(); i++) {
-            int window = i;
-            if (tracks.stream().filter(track -> track.windows.get(window)).count() >= 2) {
+            if (frames.tracks[i] >= 2) {
                 shared.add(i);
+                tracksInShared.add(frames.tracks[i]);
             }
         }
 
+        int tracksAtSameTime = 0;
+        boolean splitSignal = false;
         int span = requiredWindows + requiredWindows / WINDOWS_PER_TOLERATED_WINDOW;
         for (int first = 0; first + requiredWindows <= shared.size(); first++) {
             int from = shared.get(first);
@@ -223,10 +271,126 @@ public class TrackDetector {
                 continue;
             }
 
+            if (framesOfOneTransmitter(shared.subList(first, first + requiredWindows), frames, windows, tracks)) {
+                splitSignal = true;
+                continue;
+            }
+
             BitSet run = new BitSet();
             shared.subList(first, first + requiredWindows).forEach(run::set);
             tracks.stream().filter(track -> track.windows.intersects(run)).forEach(track -> track.simultaneous = true);
+
+            int together = tracksInShared.subList(first, first + requiredWindows).stream()
+                    .mapToInt(Integer::intValue).min().orElse(0);
+            tracksAtSameTime = Math.max(tracksAtSameTime, together);
         }
+
+        return new Simultaneity(tracksAtSameTime, splitSignal);
+    }
+
+    // A second transmitter adds its frames to those of the first. One transmitter at two signal strengths has the
+    // frames that the windows with one track around it have. Frames are counted in the signal ranges of the two
+    // tracks, so that frames sent at other strengths cannot raise what is usual.
+    private static boolean framesOfOneTransmitter(List<Integer> run,
+                                                  TrackFrames frames,
+                                                  List<Window> windows,
+                                                  List<TrackBuilder> tracks) {
+        List<TrackBuilder> pair = tracks.stream()
+                .filter(track -> run.stream().anyMatch(track.frames::containsKey))
+                .toList();
+        if (pair.size() != 2) {
+            return false;
+        }
+
+        boolean[][] ranges = {pair.get(0).range(), pair.get(1).range()};
+        boolean[] both = new boolean[SIGNALS];
+        for (int i = 0; i < SIGNALS; i++) {
+            both[i] = ranges[0][i] || ranges[1][i];
+        }
+
+        double total = 0;
+        double second = 0;
+        double[] framesOfTrack = new double[2];
+        for (int window : run) {
+            if (frames.tracks[window] != 2) {
+                return false;
+            }
+
+            total += windows.get(window).framesIn(both);
+            second += frames.total[window] - frames.strongest[window];
+            for (int track = 0; track < 2; track++) {
+                framesOfTrack[track] += pair.get(track).frames.getOrDefault(window, 0L);
+            }
+        }
+        total /= run.size();
+        second /= run.size();
+        framesOfTrack[0] /= run.size();
+        framesOfTrack[1] /= run.size();
+
+        List<Long> baseline = Lists.newArrayList();
+        for (int distance = 1; distance <= BASELINE_SEARCH_WINDOWS && baseline.size() < BASELINE_WINDOWS; distance++) {
+            for (int candidate : new int[]{run.get(0) - distance, run.get(run.size() - 1) + distance}) {
+                if (candidate < 0 || candidate >= windows.size() || frames.tracks[candidate] != 1
+                        || baseline.size() >= BASELINE_WINDOWS) {
+                    continue;
+                }
+
+                int present = pair.get(0).frames.containsKey(candidate) ? 0
+                        : (pair.get(1).frames.containsKey(candidate) ? 1 : -1);
+                if (present < 0) {
+                    continue;
+                }
+
+                // A second transmitter just below the frame threshold is no track in this window, but it is there.
+                int other = 1 - present;
+                if (windows.get(candidate).framesIn(ranges[other]) >= framesOfTrack[other] / 2) {
+                    continue;
+                }
+
+                baseline.add(windows.get(candidate).framesIn(both));
+            }
+        }
+
+        if (baseline.size() < BASELINE_WINDOWS) {
+            return false;
+        }
+
+        // The newest window of a range and windows next to an outage are partly recorded. The median distance
+        // from the median is not moved by one of them, a standard deviation is.
+        double usual = baseline.stream().sorted().skip(baseline.size() / 2).findFirst().orElse(0L);
+        double deviation = DEVIATION_OF_MEDIAN_DISTANCE * baseline.stream()
+                .map(value -> Math.abs(value - usual))
+                .sorted()
+                .skip(baseline.size() / 2)
+                .findFirst()
+                .orElse(0.0) / Math.sqrt(run.size());
+
+        // Half of the weaker track is the rise that still counts as none. It has to stand out from the differences
+        // between windows, or a second transmitter with few frames would pass as a split signal.
+        return second / 2 >= BASELINE_DEVIATIONS * deviation && total <= usual + second / 2;
+    }
+
+    private static List<TrackPeriod> periods(TrackBuilder track, List<Window> windows) {
+        ImmutableList.Builder<TrackPeriod> periods = new ImmutableList.Builder<>();
+        int first = -1;
+        int last = -1;
+        for (int i = track.windows.nextSetBit(0); i >= 0; i = track.windows.nextSetBit(i + 1)) {
+            if (first >= 0 && (i != last + 1 || pauseBetween(windows, last, i))) {
+                periods.add(TrackPeriod.create(windows.get(first).first, windows.get(last).last));
+                first = -1;
+            }
+
+            if (first < 0) {
+                first = i;
+            }
+            last = i;
+        }
+
+        if (first >= 0) {
+            periods.add(TrackPeriod.create(windows.get(first).first, windows.get(last).last));
+        }
+
+        return periods.build();
     }
 
     // Windows without enough frames are left out, which is no pause. More than two of them in a row are.
@@ -289,6 +453,17 @@ public class TrackDetector {
             return peak;
         }
 
+        private long framesIn(boolean[] range) {
+            long sum = 0;
+            for (int i = 0; i < SIGNALS; i++) {
+                if (range[i]) {
+                    sum += signals[i];
+                }
+            }
+
+            return sum;
+        }
+
     }
 
     private static final class Segment {
@@ -311,17 +486,41 @@ public class TrackDetector {
 
     private record Candidate(int segment, int track, double distance, int lastWindow) { }
 
+    private record Simultaneity(int tracksAtSameTime, boolean splitSignal) { }
+
+    private static final class TrackFrames {
+
+        private final int[] tracks;
+        private final long[] total;
+        private final long[] strongest;
+
+        private TrackFrames(int windows) {
+            this.tracks = new int[windows];
+            this.total = new long[windows];
+            this.strongest = new long[windows];
+        }
+
+        private void add(int window, long frames) {
+            tracks[window]++;
+            total[window] += frames;
+            strongest[window] = Math.max(strongest[window], frames);
+        }
+
+    }
+
     private static final class TrackBuilder {
 
         private final DateTime start;
         private final BitSet windows = new BitSet();
         private final long[] signals = new long[SIGNALS];
+        private final Map<Integer, Long> frames = Maps.newHashMap();
         private DateTime end;
         private int lastMin;
         private int lastMax;
         private double lastCenter;
         private int lastWindow;
         private boolean simultaneous = false;
+        private List<TrackPeriod> periods;
 
         private TrackBuilder(DateTime start) {
             this.start = start;
@@ -329,6 +528,7 @@ public class TrackDetector {
 
         private void add(Segment segment, Window window, int windowIndex) {
             windows.set(windowIndex);
+            frames.put(windowIndex, segment.frames);
             end = window.last;
             for (int signal = segment.min; signal <= segment.max; signal++) {
                 signals[signal - SIGNAL_MINIMUM] += window.signals[signal - SIGNAL_MINIMUM];
@@ -339,13 +539,31 @@ public class TrackDetector {
             lastWindow = windowIndex;
         }
 
+        private boolean[] range() {
+            int lowest = SIGNALS;
+            int highest = -1;
+            for (int i = 0; i < SIGNALS; i++) {
+                if (signals[i] > 0) {
+                    lowest = Math.min(lowest, i);
+                    highest = Math.max(highest, i);
+                }
+            }
+
+            boolean[] range = new boolean[SIGNALS];
+            for (int i = lowest; i <= highest; i++) {
+                range[i] = true;
+            }
+
+            return range;
+        }
+
         private Track build(TrackDetectorConfig config) {
             long peak = 0;
             for (long frames : signals) {
                 peak = Math.max(peak, frames);
             }
 
-            long threshold = threshold(peak, config);
+            long threshold = valueThreshold(peak, config);
             int min = 0;
             int max = SIGNAL_MINIMUM;
             long frames = 0;
@@ -362,7 +580,9 @@ public class TrackDetector {
                 weightedSignals += (double) signals[i] * signal;
             }
 
-            return Track.create(start, end, (int) Math.round(weightedSignals / frames), min, max, simultaneous);
+            return Track.create(
+                    start, end, (int) Math.round(weightedSignals / frames), min, max, simultaneous, periods
+            );
         }
 
     }

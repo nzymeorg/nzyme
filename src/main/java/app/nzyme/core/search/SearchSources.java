@@ -1,5 +1,6 @@
 package app.nzyme.core.search;
 
+import app.nzyme.core.NzymeNode;
 import app.nzyme.core.search.sources.AlertSearch;
 import app.nzyme.core.search.sources.ContextSearch;
 import app.nzyme.core.search.sources.DeviceSearch;
@@ -14,12 +15,13 @@ import java.util.List;
 public class SearchSources {
 
     // In the order results are shown when nothing else ranks them.
-    public static List<SearchSource> all() {
+    public static List<SearchSource> all(NzymeNode nzyme) {
         List<SearchSource> sources = Lists.newArrayList();
 
         sources.addAll(EthernetSearch.sources());
         sources.addAll(ContextSearch.sources());
-        sources.addAll(Dot11Search.sources());
+        sources.addAll(Dot11Search.sources((organizationId, tenantId) ->
+                nzyme.getDot11().bandits().catalog(organizationId, tenantId)));
         sources.addAll(DeviceSearch.sources());
         sources.add(new AlertSearch());
         sources.addAll(TrafficSearch.sources());

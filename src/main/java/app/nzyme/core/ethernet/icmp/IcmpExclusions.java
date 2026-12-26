@@ -230,6 +230,89 @@ public class IcmpExclusions {
         return result;
     }
 
+    public record Impact(int redirects, int traceroutes, int tunnels) {
+
+        public int matchingDetections() {
+            return redirects + traceroutes + tunnels;
+        }
+
+    }
+
+    // A detection is one record of all taps that saw it. It counts for a user who can access one of them.
+    public Impact calculateImpact(IcmpExclusionMatcher matcher, UUID organizationId, UUID tenantId, List<UUID> taps) {
+        return nzyme.getDatabase().withHandle(handle -> new Impact(
+                matching(handle, matcher, IcmpDetectionType.REDIRECT, organizationId, tenantId, taps).size(),
+                matching(handle, matcher, IcmpDetectionType.TRACEROUTE, organizationId, tenantId, taps).size(),
+                matching(handle, matcher, IcmpDetectionType.TUNNEL, organizationId, tenantId, taps).size()
+        ));
+    }
+
+    public Impact applyToExistingDetections(IcmpExclusionMatcher matcher,
+                                            UUID organizationId,
+                                            UUID tenantId,
+                                            List<UUID> taps) {
+        return nzyme.getDatabase().inTransaction(handle -> new Impact(
+                delete(handle, IcmpDetectionType.REDIRECT,
+                        matching(handle, matcher, IcmpDetectionType.REDIRECT, organizationId, tenantId, taps)),
+                delete(handle, IcmpDetectionType.TRACEROUTE,
+                        matching(handle, matcher, IcmpDetectionType.TRACEROUTE, organizationId, tenantId, taps)),
+                delete(handle, IcmpDetectionType.TUNNEL,
+                        matching(handle, matcher, IcmpDetectionType.TUNNEL, organizationId, tenantId, taps))
+        ));
+    }
+
+    private static List<Long> matching(Handle handle,
+                                       IcmpExclusionMatcher matcher,
+                                       IcmpDetectionType type,
+                                       UUID organizationId,
+                                       UUID tenantId,
+                                       List<UUID> taps) {
+        if (taps.isEmpty() || !matcher.appliesTo(type)) {
+            return List.of();
+        }
+
+        String columns = type == IcmpDetectionType.REDIRECT
+                ? "host(sender_address) AS source_address, sender_mac AS source_mac, " +
+                        "host(gateway_address) AS gateway_address"
+                : "host(source_address) AS source_address, source_mac, NULL AS gateway_address";
+
+        List<Long> ids = new ArrayList<>();
+        handle.createQuery("SELECT id, " + columns + " FROM " + table(type) + " " +
+                        "WHERE organization_id = :organization_id AND tenant_id = :tenant_id AND EXISTS (" +
+                        "SELECT 1 FROM jsonb_array_elements_text(tap_uuids) AS tap WHERE tap IN (<taps>))")
+                .bind("organization_id", organizationId)
+                .bind("tenant_id", tenantId)
+                .bindList("taps", taps.stream().map(UUID::toString).toList())
+                .setFetchSize(1000)
+                .map((rs, ctx) -> matcher.matches(type, rs.getString("source_address"), rs.getString("source_mac"),
+                        rs.getString("gateway_address")) ? rs.getLong("id") : null)
+                .forEach(id -> {
+                    if (id != null) {
+                        ids.add(id);
+                    }
+                });
+
+        return ids;
+    }
+
+    private static int delete(Handle handle, IcmpDetectionType type, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+
+        return handle.createUpdate("DELETE FROM " + table(type) + " WHERE id = ANY(:ids)")
+                .bindArray("ids", Long.class, ids)
+                .execute();
+    }
+
+    private static String table(IcmpDetectionType type) {
+        return switch (type) {
+            case REDIRECT -> "icmp_redirects";
+            case TRACEROUTE -> "icmp_traceroutes";
+            case TUNNEL -> "icmp_tunnels";
+        };
+    }
+
     @Nullable
     public IcmpExclusionEntry findMatching(Map<IcmpExclusionEntry, IcmpExclusionMatcher> exclusions,
                                            IcmpDetectionType type,

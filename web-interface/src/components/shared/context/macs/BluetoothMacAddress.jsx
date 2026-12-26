@@ -29,6 +29,7 @@ function BluetoothMacAddress(props) {
                     withAssetName={withAssetName}
                     href={href}
                     onClick={onClick}
+                    hideActiveIndicator={true}
                     highlighted={highlighted} />
       </span>
   )

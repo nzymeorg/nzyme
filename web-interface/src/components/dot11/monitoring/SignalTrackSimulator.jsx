@@ -190,12 +190,14 @@ function SignalTrackSimulator(props) {
                                     <td>
                                       <SignalTrackStatus tracks={source.current_tracks}
                                                          simultaneous={source.current_simultaneous_tracks}
+                                                         split={source.current_split_signal}
                                                          limited={source.current_limited}
                                                          limit={results.track_limit} />
                                     </td>
                                     <td>
                                       <SignalTrackStatus tracks={source.simulated_tracks}
                                                          simultaneous={source.simulated_simultaneous_tracks}
+                                                         split={source.simulated_split_signal}
                                                          limited={source.simulated_limited}
                                                          limit={results.track_limit} />
                                     </td>

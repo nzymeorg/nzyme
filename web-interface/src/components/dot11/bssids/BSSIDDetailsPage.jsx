@@ -16,6 +16,8 @@ import DiscoAnomalies from "../disco/anomalies/DiscoAnomalies";
 import {discoAnomaliesLink} from "../disco/signal/DiscoSignalLinks";
 import AdvertisementAnomalies from "./anomalies/AdvertisementAnomalies";
 import {advertisementAnomaliesLink} from "./anomalies/AdvertisementAnomalyLinks";
+import BanditDetections from "../bandits/BanditDetections";
+import {BANDITS_HELP_LINKS, banditDetectionsOfBssidLink} from "../bandits/BanditLinks";
 import {disableTapSelector, enableTapSelector} from "../../misc/TapSelector";
 import Dot11MacAddress from "../../shared/context/macs/Dot11MacAddress";
 import MacAddressContextLine from "../../shared/context/macs/details/MacAddressContextLine";
@@ -31,6 +33,8 @@ import usePageTitle from "../../../util/UsePageTitle";
 import {BSSID_MENU_ITEMS} from "./BSSIDMenuItems";
 import SectionMenuBar from "../../shared/SectionMenuBar";
 import {toast} from "react-toastify";
+import useCardTap from "../../shared/taps/useCardTap";
+import CardTapSelector from "../../shared/taps/CardTapSelector";
 import {useApplyTimeRange, useUrlTimeRange} from "../../shared/timerange/TimeRangeUrl";
 import {filteredLink, macFilter} from "../../ethernet/assets/details/AssetProfileHelpers";
 
@@ -58,8 +62,10 @@ function BSSIDDetailsPage() {
   const [channelSwitchesTimeRange, setChannelSwitchesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "channel_switches");
   const [discoAnomaliesTimeRange, setDiscoAnomaliesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "disco_anomalies");
   const [advertisementAnomaliesTimeRange, setAdvertisementAnomaliesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "advertisement_anomalies");
+  const [banditsTimeRange, setBanditsTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "bandits");
 
   const [waterfallFrequency, setWaterfallFrequency] = useState(0);
+  const signalTap = useCardTap("signal_tap", bssid ? bssid.signal_strength : null);
 
   const [trilaterationTimeRange, setTrilaterationTimeRange] = useUrlTimeRange(Presets.RELATIVE_MINUTES_15, "trilateration");
   const applyTrilaterationTimeRange = useApplyTimeRange(setTrilaterationTimeRange, "trilateration");
@@ -308,14 +314,27 @@ function BSSIDDetailsPage() {
                                            timeRange={signalWaterfallTimeRange}
                                            setTimeRange={setSignalWaterfallTimeRange} />
 
-                    <ChannelSelector currentFrequency={waterfallFrequency}
-                                     setFrequency={setWaterfallFrequency}
-                                     frequencies={bssid.frequencies}
-                                     channels={bssid.channels}/>
+                    {!signalTap.taps ? <LoadingSpinner /> : null}
 
-                    <BSSIDSignalWaterfallChart bssid={bssid.summary.bssid.address}
-                                               frequency={waterfallFrequency}
-                                               timeRange={signalWaterfallTimeRange} />
+                    {signalTap.taps && !signalTap.tap ?
+                        <div className="alert alert-info mb-0">No taps to show the signal of.</div> : null}
+
+                    {signalTap.tap ?
+                        <React.Fragment>
+                          <div className="d-flex align-items-center gap-3 mb-2">
+                            <CardTapSelector taps={signalTap.taps} tap={signalTap.tap} setTap={signalTap.setTap} />
+
+                            <ChannelSelector currentFrequency={waterfallFrequency}
+                                             setFrequency={setWaterfallFrequency}
+                                             frequencies={bssid.frequencies}
+                                             channels={bssid.channels}/>
+                          </div>
+
+                          <BSSIDSignalWaterfallChart bssid={bssid.summary.bssid.address}
+                                                     frequency={waterfallFrequency}
+                                                     timeRange={signalWaterfallTimeRange}
+                                                     tap={signalTap.tap} />
+                        </React.Fragment> : null}
                   </div>
                 </div>
               </div>
@@ -511,6 +530,26 @@ function BSSIDDetailsPage() {
                 <AdvertisementAnomalies bssids={[bssid.summary.bssid.address]}
                                         timeRange={advertisementAnomaliesTimeRange}
                                         perPage={10} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-12">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Detected Bandits"
+                                       urlKey="bandits"
+                                       timeRange={banditsTimeRange}
+                                       setTimeRange={setBanditsTimeRange}
+                                       internalLink={banditDetectionsOfBssidLink(bssid.summary.bssid.address,
+                                           banditsTimeRange)}
+                                       helpLink={BANDITS_HELP_LINKS.DETECTIONS} />
+
+                <BanditDetections filters={macFilter("bssid", bssid.summary.bssid.address)}
+                                  timeRange={banditsTimeRange}
+                                  perPage={10} />
               </div>
             </div>
           </div>

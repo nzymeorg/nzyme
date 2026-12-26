@@ -1,4 +1,5 @@
 import React from "react";
+import {CONNECT_LEVELS} from "../../../util/ConnectLevels";
 
 const IPINFO = <a href="https://ipinfo.io" target="_blank" rel="noreferrer">IPinfo</a>;
 
@@ -26,17 +27,23 @@ const geoIp = (provided) => {
   }
 }
 
-const DEVICE_LEVELS = {devices_free: "Free", devices_protect: "Protect", devices_mission: "Mission"};
-
-const deviceDefinitions = (provided) => {
-  const id = provided.find((type) => type === "devices" || type.startsWith("devices_"));
+// Connect names a leveled data type "devices_free"; clusters of older Connect versions get the bare "devices".
+const leveled = (provided, type, description) => {
+  const id = provided.find((p) => p === type || p.startsWith(type + "_"));
+  const level = id ? CONNECT_LEVELS[id.substring(type.length + 1)] : undefined;
 
   return {
-    description: "Definitions that device recognition uses to tell what an Ethernet asset likely is.",
-    source: id && DEVICE_LEVELS[id] ? "Nzyme (" + DEVICE_LEVELS[id] + ")" : "Nzyme",
+    description: description,
+    source: level ? "Nzyme (" + level + ")" : "Nzyme",
     provided: id !== undefined
   }
 }
+
+const deviceDefinitions = (provided) => leveled(provided, "devices",
+    "Definitions that device recognition uses to tell what an Ethernet asset likely is.");
+
+const banditDefinitions = (provided) => leveled(provided, "bandits",
+    "Definitions of known WiFi attack platforms that taps look for.");
 
 const dataTypes = (provided) => [
   {
@@ -53,6 +60,7 @@ const dataTypes = (provided) => [
   },
   {name: "GeoIP", ...geoIp(provided)},
   {name: "Device Definitions", ...deviceDefinitions(provided)},
+  {name: "Bandit Definitions", ...banditDefinitions(provided)},
   {
     name: "UAV",
     description: "Make, model and classification of unmanned aerial vehicles.",

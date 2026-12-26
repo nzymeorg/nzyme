@@ -262,7 +262,6 @@ public class DatabaseImpl implements Database {
                 .registerRowMapper(new DetectionAlertSearchEntryMapper())
                 .registerRowMapper(new DetectionAlertAttributeEntryMapper())
                 .registerRowMapper(new DetectionAlertTimelineEntryMapper())
-                .registerRowMapper(new CustomBanditDescriptionMapper())
                 .registerRowMapper(new DiscoHistogramEntryMapper())
                 .registerRowMapper(new DiscoFrameEntryMapper())
                 .registerRowMapper(new ChannelSwitchEntryMapper())
@@ -270,7 +269,6 @@ public class DatabaseImpl implements Database {
                 .registerRowMapper(new ChannelSwitchChannelCountMapper())
                 .registerRowMapper(new DiscoReasonCodeCountMapper())
                 .registerRowMapper(new DiscoFrequencyCountMapper())
-                .registerRowMapper(new CustomBanditDescriptionMapper())
                 .registerRowMapper(new BSSIDFrameCountMapper())
                 .registerRowMapper(new BSSIDPairFrameCountMapper())
                 .registerRowMapper(new MacAddressContextEntryMapper())
@@ -640,6 +638,31 @@ public class DatabaseImpl implements Database {
                         "dot11_advertisement_anomalies",
                         "SELECT COUNT(*) FROM dot11_advertisement_anomalies WHERE tap_uuid IN (<taps>)",
                         "DELETE FROM dot11_advertisement_anomalies WHERE last_seen < :since AND tap_uuid IN (<taps>)"
+                ));
+
+                tables.add(new DataTableInformation(
+                        "dot11_bandit_detections",
+                        "SELECT COUNT(*) FROM dot11_bandit_detections WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM dot11_bandit_detections WHERE last_seen < :since AND tap_uuid IN (<taps>)"
+                ));
+
+                tables.add(new DataTableInformation(
+                        "dot11_bandit_device_signals",
+                        "SELECT COUNT(*) FROM dot11_bandit_device_signals WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM dot11_bandit_device_signals WHERE bucket < :since AND tap_uuid IN (<taps>)"
+                ));
+
+                tables.add(new DataTableInformation(
+                        "dot11_bandit_sender_signals",
+                        "SELECT COUNT(*) FROM dot11_bandit_sender_signals WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM dot11_bandit_sender_signals WHERE bucket < :since AND tap_uuid IN (<taps>)"
+                ));
+
+                tables.add(new DataTableInformation(
+                        "dot11_bandit_sender_names",
+                        "SELECT COUNT(*) FROM dot11_bandit_sender_names WHERE <scope>",
+                        "DELETE FROM dot11_bandit_sender_names WHERE <scope> AND last_seen < :since",
+                        true
                 ));
 
                 tables.add(new DataTableInformation(

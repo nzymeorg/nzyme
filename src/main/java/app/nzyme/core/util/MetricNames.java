@@ -112,6 +112,7 @@ public class MetricNames {
     public static final String DOT11_HIDDEN_ACCESS_POINT_MONITOR_RUN_TIMER = name(HiddenAccessPointMonitor.class, "run-timing");
     public static final String DOT11_KNOWN_NETWORK_SIGNAL_STRENGTH_TIMER = name(KnownNetworkMonitor.class, "signal-strength-timing");
     public static final String DOT11_ALERT_PROCESSING_TIMER = name(Dot11Table.class, "alert-processing-timing");
+    public static final String DOT11_BANDIT_MATCHING_TIMER = name(Dot11Table.class, "bandit-matching-timing");
 
     public static final String BLUETOOTH_TOTAL_REPORT_PROCESSING_TIMER = name(BluetoothTable.class, "total-report-processing-timing");
 

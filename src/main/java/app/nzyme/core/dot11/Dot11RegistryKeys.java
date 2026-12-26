@@ -16,12 +16,4 @@ public class Dot11RegistryKeys {
             Optional.of("7")
     );
 
-    public static final RegistryKey ALERT_ON_BUILT_IN_BANDITS = RegistryKey.create(
-            "dot11_bandits_alert_on_built_in",
-            Optional.of(new ArrayList<>() {{
-                add(ConfigurationEntryConstraint.createSimpleBooleanConstraint());
-            }}),
-            Optional.of("false")
-    );
-
 }

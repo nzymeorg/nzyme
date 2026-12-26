@@ -54,9 +54,10 @@ public class ConnectResource {
                     + "report has ever been accepted, fail when the last accepted report is older than two minutes, "
                     + "and ok otherwise. The response also lists the data Connect provides to this cluster, as of "
                     + "the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or "
-                    + "geoip_ipinfostandard depending on the IPinfo database the cluster receives, and devices_free, "
-                    + "devices_protect or devices_mission depending on the device definitions it receives. A data "
-                    + "type that "
+                    + "geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, "
+                    + "devices_defend or devices_mission depending on the device definitions it receives, and "
+                    + "bandits_free, bandits_defend or bandits_mission depending on the bandit definitions it "
+                    + "receives. A data type that "
                     + "is disabled in Connect is not listed. Requires super administrator permissions.")
     @ApiResponse(responseCode = "200", description = "Status found.",
             content = @Content(schema = @Schema(implementation = ConnectStatusResponse.class)))

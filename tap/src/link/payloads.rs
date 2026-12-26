@@ -357,7 +357,16 @@ pub struct BssidReport {
     pub signal_strength: SignalStrengthReport,
     pub fingerprints: Vec<String>,
     pub fingerprint_frame_types: Vec<u8>,
-    pub declared_frequencies: HashMap<u16, u64>
+    pub declared_frequencies: HashMap<u16, u64>,
+    pub senders: Vec<BssidSenderReport>
+}
+
+#[derive(Serialize)]
+pub struct BssidSenderReport {
+    pub started_age_ms: Option<u64>,
+    pub fixed_timestamp: Option<i64>,
+    pub frames: u32,
+    pub signal_strength: Option<f32>
 }
 
 #[derive(Serialize)]

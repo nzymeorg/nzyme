@@ -9,13 +9,15 @@ import useSelectedTenant from "../../../system/tenantselector/useSelectedTenant"
 import LoadingSpinner from "../../../misc/LoadingSpinner";
 import CardTitleWithControls from "../../../shared/CardTitleWithControls";
 import PageActions, {PageAction} from "../../../shared/PageActions";
+import PivotsDrawer from "../../../shared/PivotsDrawer";
+import {addressPivot, macPivot, pivotGroups} from "../../../shared/exclusions/ExclusionPivots";
 import IcmpService from "../../../../services/ethernet/IcmpService";
 import {UserContext} from "../../../../App";
 import {userHasPermission} from "../../../../util/Tools";
 
 const icmpService = new IcmpService();
 
-const typeName = (t) => t === "REDIRECT" ? "Redirect" : t === "TRACEROUTE" ? "Traceroute" : t;
+const typeName = (t) => t === "REDIRECT" ? "Redirect" : t === "TRACEROUTE" ? "Traceroute" : t === "TUNNEL" ? "Tunnel" : t;
 
 export default function IcmpExclusionDetailsPage() {
 
@@ -38,8 +40,29 @@ export default function IcmpExclusionDetailsPage() {
 
   const onToggleEnabled = (e) => {
     e.preventDefault();
+
+    if (exclusion.enabled && !confirm("Really disable this exclusion? " +
+        "Suppressed detections are detected again with the next detection run.")) {
+      return;
+    }
     icmpService.setExclusionEnabled(uuid, organizationId, tenantId, !exclusion.enabled, () => {
       toast.success(exclusion.enabled ? "Exclusion disabled." : "Exclusion enabled.");
+      setRevision(new Date());
+    });
+  }
+
+  const onApply = (e) => {
+    e.preventDefault();
+
+    const matching = exclusion.matching_detections;
+    if (!confirm("Delete the " + numeral(matching).format("0,0") + " existing " +
+        (matching === 1 ? "detection" : "detections") + " matching this exclusion now? This cannot be undone.")) {
+      return;
+    }
+
+    icmpService.applyExclusion(uuid, organizationId, tenantId, (response) => {
+      toast.success("Deleted " + numeral(response.data.deleted).format("0,0") +
+          (response.data.deleted === 1 ? " detection." : " detections."));
       setRevision(new Date());
     });
   }
@@ -84,6 +107,34 @@ export default function IcmpExclusionDetailsPage() {
     )
   }
 
+  const routes = ApiRoutes.ETHERNET.ICMP;
+  const ofType = (type, links) => !exclusion.detection_types || exclusion.detection_types.includes(type) ? links : [];
+
+  const pivots = pivotGroups([
+    {
+      title: "Redirects",
+      links: ofType("REDIRECT", [
+        addressPivot("Redirects From This Sender Address", routes.REDIRECTS.INDEX, "sender_address", exclusion.source_cidr),
+        macPivot("Redirects From This Sender MAC", routes.REDIRECTS.INDEX, "sender_mac", exclusion.source_mac),
+        addressPivot("Redirects to This Advertised Gateway", routes.REDIRECTS.INDEX, "gateway_address", exclusion.gateway_cidr)
+      ])
+    },
+    {
+      title: "Traceroutes",
+      links: ofType("TRACEROUTE", exclusion.gateway_cidr ? [] : [
+        addressPivot("Traceroutes From This Address", routes.TRACEROUTES.INDEX, "source_address", exclusion.source_cidr),
+        macPivot("Traceroutes From This MAC", routes.TRACEROUTES.INDEX, "source_mac", exclusion.source_mac)
+      ])
+    },
+    {
+      title: "Tunnels",
+      links: ofType("TUNNEL", exclusion.gateway_cidr ? [] : [
+        addressPivot("Tunnels From This Address", routes.TUNNELS.INDEX, "source_address", exclusion.source_cidr),
+        macPivot("Tunnels From This MAC", routes.TUNNELS.INDEX, "source_mac", exclusion.source_mac)
+      ])
+    }
+  ]);
+
   return (
     <React.Fragment>
       <div className="row">
@@ -107,7 +158,16 @@ export default function IcmpExclusionDetailsPage() {
         <div className="col-6 text-end">
           <PageActions back={ApiRoutes.ETHERNET.ICMP.EXCLUSIONS.INDEX}>
             {canEdit ?
-              <PageAction to={ApiRoutes.ETHERNET.ICMP.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+              <React.Fragment>
+                <PageAction to={ApiRoutes.ETHERNET.ICMP.EXCLUSIONS.EDIT(exclusion.uuid)}>Edit</PageAction>
+                <PageAction onClick={onToggleEnabled}>
+                  {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
+                </PageAction>
+                <PageAction onClick={onApply} danger={true} disabled={!exclusion.matching_detections}>
+                  Delete Matching Detections
+                </PageAction>
+                <PageAction onClick={onDelete} danger={true}>Delete Exclusion</PageAction>
+              </React.Fragment>
               : null}
           </PageActions>
         </div>
@@ -117,7 +177,7 @@ export default function IcmpExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Details" />
+              <CardTitleWithControls title="Details" refreshAction={() => setRevision(new Date())} />
 
               <dl className="mb-0">
                 <dt>Name</dt>
@@ -144,6 +204,12 @@ export default function IcmpExclusionDetailsPage() {
                 </dd>
                 <dt>Suppressed Detections</dt>
                 <dd>{numeral(exclusion.match_count).format("0,0")}</dd>
+                <dt>Matching Existing Detections</dt>
+                <dd>
+                  {exclusion.matching_detections === null || exclusion.matching_detections === undefined
+                    ? <span className="text-muted">n/a</span>
+                    : numeral(exclusion.matching_detections).format("0,0")}
+                </dd>
                 <dt>Created</dt>
                 <dd title={moment(exclusion.created_at).format()}>{moment(exclusion.created_at).fromNow()}</dd>
                 <dt>Last Updated</dt>
@@ -158,7 +224,7 @@ export default function IcmpExclusionDetailsPage() {
         <div className="col-6">
           <div className="card">
             <div className="card-body">
-              <CardTitleWithControls title="Criteria" />
+              <CardTitleWithControls title="Exclusion Criteria" />
 
               <p className="text-muted">A detection is suppressed when all of these match.</p>
 
@@ -170,45 +236,12 @@ export default function IcmpExclusionDetailsPage() {
               </dl>
             </div>
           </div>
-
-          {canEdit ?
-            <div className="row mt-3">
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title={exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"} slim={true} />
-
-                    <p>
-                      {exclusion.enabled ?
-                        "A disabled exclusion is kept but no longer applied. Suppressed detections are detected " +
-                        "again with the next detection run."
-                        : "Enable the exclusion to apply it again with the next detection run."}
-                    </p>
-
-                    <button className={"btn btn-sm " + (exclusion.enabled ? "btn-warning" : "btn-success")}
-                            onClick={onToggleEnabled}>
-                      {exclusion.enabled ? "Disable Exclusion" : "Enable Exclusion"}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="col-6">
-                <div className="card">
-                  <div className="card-body">
-                    <CardTitleWithControls title="Delete Exclusion" slim={true} />
-
-                    <p>
-                      Suppressed detections are detected again with the next detection run.
-                    </p>
-
-                    <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Exclusion</button>
-                  </div>
-                </div>
-              </div>
-            </div> : null}
         </div>
       </div>
+
+      {pivots.length > 0 ?
+        <PivotsDrawer groups={pivots} title="Pivot: detections pre-filtered to the criteria of this exclusion" />
+        : null}
     </React.Fragment>
   )
 

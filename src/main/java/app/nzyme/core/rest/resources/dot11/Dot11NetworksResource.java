@@ -589,6 +589,7 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                         null,
                         null,
                         null,
+                        null,
                         null
                 )
         ).build();

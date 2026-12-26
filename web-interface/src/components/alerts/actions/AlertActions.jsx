@@ -115,7 +115,7 @@ export default function AlertActions({alert, onActionCompleted = undefined}) {
     }
 
     if (definition.kind === "link") {
-      return <Link className={BUTTON} to={definition.to(action.target)}>{definition.title}</Link>
+      return <Link className={BUTTON} to={definition.to(action.target, alert)}>{definition.title}</Link>
     }
 
     if (definition.kind === "choice") {

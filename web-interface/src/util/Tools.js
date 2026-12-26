@@ -530,3 +530,14 @@ export function apiErrorMessage(error, fallback) {
 export function filtersApplied(filters) {
   return !!filters && Object.keys(filters).length > 0;
 }
+
+export function withParameters(route, parameters) {
+  const query = new URLSearchParams();
+  Object.keys(parameters).forEach((key) => {
+    if (parameters[key]) {
+      query.set(key, parameters[key]);
+    }
+  });
+
+  return route + "?" + query.toString();
+}

@@ -53,6 +53,7 @@ import {
   ADVERTISEMENT_ANOMALY_TYPE_SELECT_OPTIONS,
   ALLOWED_ADVERTISEMENT_ANOMALY_TYPE_VALUES
 } from "./validators/AdvertisementAnomalyTypeValidator";
+import {ALLOWED_BANDIT_SOURCE_VALUES, BANDIT_SOURCE_SELECT_OPTIONS} from "./validators/BanditSourceValidator";
 import {
   ALLOWED_CHANNEL_SWITCH_ANOMALY_VALUES,
   ALLOWED_CHANNEL_SWITCH_FRAME_TYPE_VALUES,
@@ -288,6 +289,13 @@ export const FILTER_TYPE = {
       (value) => validateEnum(ALLOWED_ADVERTISEMENT_ANOMALY_TYPE_VALUES, value)
     ],
     placeholder: "MULTIPLE_SSIDS"
+  },
+  BANDIT_SOURCE: {
+    name: "bandit_source",
+    validators: [
+      (value) => validateEnum(ALLOWED_BANDIT_SOURCE_VALUES, value)
+    ],
+    placeholder: "CONNECT"
   },
   ACCESS_POINT_FINGERPRINT: {
     name: "access_point_fingerprint",
@@ -908,6 +916,24 @@ export const OPERATORS = {
     no_value: false,
     validators: [],
     options: ADVERTISEMENT_ANOMALY_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  BANDIT_SOURCE_EQUALS: {
+    name: "bandit_source_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: BANDIT_SOURCE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  BANDIT_SOURCE_NOT_EQUALS: {
+    name: "bandit_source_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: BANDIT_SOURCE_SELECT_OPTIONS,
     field_type: FIELD_TYPE.SELECT
   },
   CHANNEL_SWITCH_FRAME_TYPE_EQUALS: {
@@ -1555,6 +1581,11 @@ export const operatorsOfType = (type) => {
       return [
         OPERATORS.ADVERTISEMENT_ANOMALY_TYPE_EQUALS,
         OPERATORS.ADVERTISEMENT_ANOMALY_TYPE_NOT_EQUALS
+      ];
+    case FILTER_TYPE.BANDIT_SOURCE:
+      return [
+        OPERATORS.BANDIT_SOURCE_EQUALS,
+        OPERATORS.BANDIT_SOURCE_NOT_EQUALS
       ];
     case FILTER_TYPE.ACCESS_POINT_FINGERPRINT:
       return [

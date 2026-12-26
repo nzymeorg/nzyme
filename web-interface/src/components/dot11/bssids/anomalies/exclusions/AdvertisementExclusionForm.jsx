@@ -214,7 +214,7 @@ export default function AdvertisementExclusionForm({organizationId, tenantId, in
           <label className="form-check-label" htmlFor="exclusion-enabled">Enabled</label>
         </div>
 
-        <h5>What to Exclude</h5>
+        <h5>Exclusion Criteria</h5>
 
         <div className="mb-3">
           <div className="form-check">
