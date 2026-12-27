@@ -48,6 +48,9 @@ public abstract class Tap {
     public abstract Double rpiTemperature();
 
     @Nullable
+    public abstract String container();
+
+    @Nullable
     public abstract String configuration();
 
     public abstract DateTime createdAt();
@@ -82,7 +85,7 @@ public abstract class Tap {
     @Nullable
     public abstract Double longitude();
 
-    public static Tap create(long id, UUID uuid, String name, String description, String version, DateTime clock, TotalWithAverage processedBytes, Long memoryTotal, Long memoryFree, Long memoryUsed, Double cpuLoad, Long clockDriftMs, String rpi, Double rpiTemperature, String configuration, DateTime createdAt, DateTime updatedAt, DateTime lastReport, UUID organizationId, UUID tenantId, UUID locationId, UUID floorId, Double x, Double y, String remoteAddress, Double latitude, Double longitude) {
+    public static Tap create(long id, UUID uuid, String name, String description, String version, DateTime clock, TotalWithAverage processedBytes, Long memoryTotal, Long memoryFree, Long memoryUsed, Double cpuLoad, Long clockDriftMs, String rpi, Double rpiTemperature, String container, String configuration, DateTime createdAt, DateTime updatedAt, DateTime lastReport, UUID organizationId, UUID tenantId, UUID locationId, UUID floorId, Double x, Double y, String remoteAddress, Double latitude, Double longitude) {
         return builder()
                 .id(id)
                 .uuid(uuid)
@@ -98,6 +101,7 @@ public abstract class Tap {
                 .clockDriftMs(clockDriftMs)
                 .rpi(rpi)
                 .rpiTemperature(rpiTemperature)
+                .container(container)
                 .configuration(configuration)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
@@ -147,6 +151,8 @@ public abstract class Tap {
         public abstract Builder rpi(String rpi);
 
         public abstract Builder rpiTemperature(Double rpiTemperature);
+
+        public abstract Builder container(String container);
 
         public abstract Builder configuration(String configuration);
 

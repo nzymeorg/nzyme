@@ -16821,4 +16821,10 @@
         <addNotNullConstraint tableName="dot11_bandit_sender_signals" columnName="last_seen" />
     </changeSet>
 
+    <changeSet id="add_container_to_taps" author="lennartkoopmann">
+        <addColumn tableName="taps">
+            <column name="container" type="text" />
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

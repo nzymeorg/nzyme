@@ -18,6 +18,7 @@ use crate::log_buffer::{LogBuffer, LogBufferLine};
 use crate::messagebus::channel_names::{BluetoothChannelName, Dot11ChannelName, GenericChannelName, WiredChannelName};
 use crate::metrics::Metrics;
 use crate::rpi::rpi_model::detect_pi_model;
+use crate::container::detect_container;
 use crate::telemetry::events::{EventLog, TelemetryEvent};
 use crate::telemetry::frames::*;
 use crate::telemetry::system::SystemSampler;
@@ -456,6 +457,7 @@ impl TelemetryServer {
             tick_ms: self.tick.as_millis() as u64,
             cores: thread::available_parallelism().map(|n| n.get()).unwrap_or(0),
             rpi: detect_pi_model(),
+            container: detect_container(),
             channels,
             wifi,
             interfaces,

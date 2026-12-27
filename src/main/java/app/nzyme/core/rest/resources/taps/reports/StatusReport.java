@@ -48,6 +48,9 @@ public abstract class StatusReport {
     @Nullable
     public abstract String rpi();
 
+    @Nullable
+    public abstract String container();
+
     @JsonCreator
     public static StatusReport create(@JsonProperty("version") String version,
                                       @JsonProperty("timestamp") DateTime timestamp,
@@ -62,7 +65,8 @@ public abstract class StatusReport {
                                       @JsonProperty("engagement_logs") List<EngagementLogReport> engagementLogs,
                                       @JsonProperty("configuration") Map<String, Object> configuration,
                                       @JsonProperty("portal_integrity_probes") Map<String, Object> portalIntegrityProbes,
-                                      @JsonProperty("rpi") String rpi) {
+                                      @JsonProperty("rpi") String rpi,
+                                      @JsonProperty("container") String container) {
         return builder()
                 .version(version)
                 .timestamp(timestamp)
@@ -78,6 +82,7 @@ public abstract class StatusReport {
                 .portalIntegrityProbes(portalIntegrityProbes)
                 .engagementLogs(engagementLogs)
                 .rpi(rpi)
+                .container(container)
                 .build();
     }
 
@@ -114,6 +119,8 @@ public abstract class StatusReport {
         public abstract Builder engagementLogs(List<EngagementLogReport> engagementLogs);
 
         public abstract Builder rpi(String rpi);
+
+        public abstract Builder container(String container);
 
         public abstract StatusReport build();
     }

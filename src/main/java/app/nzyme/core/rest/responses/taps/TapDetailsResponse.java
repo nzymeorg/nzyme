@@ -56,6 +56,10 @@ public abstract class TapDetailsResponse {
     @JsonProperty("rpi")
     public abstract String rpi();
 
+    @Nullable
+    @JsonProperty("container")
+    public abstract String container();
+
     @JsonProperty("created_at")
     public abstract DateTime createdAt();
 
@@ -115,7 +119,7 @@ public abstract class TapDetailsResponse {
     @Nullable
     public abstract String configuration();
 
-    public static TapDetailsResponse create(UUID uuid, String name, String version, DateTime clock, TotalWithAverageResponse processedBytes, Long memoryTotal, Long memoryFree, Long memoryUsed, Double cpuLoad, boolean active, Long clockDriftMs, String rpi, DateTime createdAt, DateTime updatedAt, DateTime lastReport, String description, List<BusDetailsResponse> buses, List<CaptureDetailsResponse> captures, String remoteAddress, List<TapFrequencyAndChannelWidthsResponse> dot11Frequencies, UUID organizationId, UUID tenantId, UUID locationId, String locationName, UUID floorId, String floorName, Double latitude, Double longitude, String configuration) {
+    public static TapDetailsResponse create(UUID uuid, String name, String version, DateTime clock, TotalWithAverageResponse processedBytes, Long memoryTotal, Long memoryFree, Long memoryUsed, Double cpuLoad, boolean active, Long clockDriftMs, String rpi, String container, DateTime createdAt, DateTime updatedAt, DateTime lastReport, String description, List<BusDetailsResponse> buses, List<CaptureDetailsResponse> captures, String remoteAddress, List<TapFrequencyAndChannelWidthsResponse> dot11Frequencies, UUID organizationId, UUID tenantId, UUID locationId, String locationName, UUID floorId, String floorName, Double latitude, Double longitude, String configuration) {
         return builder()
                 .uuid(uuid)
                 .name(name)
@@ -129,6 +133,7 @@ public abstract class TapDetailsResponse {
                 .active(active)
                 .clockDriftMs(clockDriftMs)
                 .rpi(rpi)
+                .container(container)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
                 .lastReport(lastReport)
@@ -178,6 +183,8 @@ public abstract class TapDetailsResponse {
         public abstract Builder clockDriftMs(Long clockDriftMs);
 
         public abstract Builder rpi(String rpi);
+
+        public abstract Builder container(String container);
 
         public abstract Builder createdAt(DateTime createdAt);
 

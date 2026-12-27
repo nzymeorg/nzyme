@@ -16,6 +16,7 @@ mod protocols;
 mod wired;
 mod wireless;
 mod rpi;
+mod container;
 mod peripherals;
 mod usb;
 mod android;

@@ -12,6 +12,7 @@ use crate::link::payloads::{ConfigurationReport, EngagementLogReport, NodeHelloR
 use crate::messagebus::channel_names::{BluetoothChannelName, Dot11ChannelName, GenericChannelName, WiredChannelName};
 use crate::metrics::ChannelUtilization;
 use crate::rpi::rpi_model::detect_pi_model;
+use crate::container::detect_container;
 use crate::rpi::rpi_temperature;
 use crate::telemetry::{EventLog, TelemetryEvent};
 use super::{payloads::{StatusReport, SystemMetricsReport, TotalWithAverage, ChannelReport, CaptureReport, CaptureOffloadReport, PortalIntegrityProbeReport}};
@@ -323,7 +324,8 @@ impl Leaderlink {
             engagement_logs,
             configuration,
             portal_integrity_probes,
-            rpi: detect_pi_model()
+            rpi: detect_pi_model(),
+            container: detect_container()
         };
         
         let mut uri = self.uri.clone();

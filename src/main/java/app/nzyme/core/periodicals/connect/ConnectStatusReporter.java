@@ -354,6 +354,7 @@ public class ConnectStatusReporter extends Periodical {
                         captures,
                         tap.rpi(),
                         tap.rpiTemperature(),
+                        ConnectTapContainerReport.fromTapContainer(tap.container()),
                         tap.configuration(),
                         tap.lastReport()
                 ));

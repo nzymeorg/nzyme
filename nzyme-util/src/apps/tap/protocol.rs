@@ -59,6 +59,7 @@ pub struct Hello {
     pub tick_ms: u64,
     pub cores: usize,
     pub rpi: Option<String>,
+    pub container: Option<String>,
     pub channels: Vec<HelloChannel>,
     pub wifi: Vec<HelloWifiInterface>,
     pub interfaces: Vec<HelloInterface>,

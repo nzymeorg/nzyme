@@ -74473,6 +74473,9 @@
           "configuration" : {
             "type" : "string"
           },
+          "container" : {
+            "type" : "string"
+          },
           "cpu_load" : {
             "type" : "number",
             "format" : "double"

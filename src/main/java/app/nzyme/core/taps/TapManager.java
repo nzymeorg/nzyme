@@ -42,6 +42,7 @@ public class TapManager {
     private static final int MAX_OFFLOADS_PER_CAPTURE = 64;
     private static final Pattern OFFLOAD_INTERFACE = Pattern.compile("[^\\s\\p{Cntrl}]{1,15}");
     private static final Pattern OFFLOAD_FEATURE = Pattern.compile("[a-z0-9-]{1,32}");
+    private static final Pattern CONTAINER_NAME = Pattern.compile("[a-z0-9._-]{1,32}");
 
     private static final int JOURNAL_WAITING_MINUTES = 15;
 
@@ -155,13 +156,16 @@ public class TapManager {
             throw new RuntimeException("Could not serialize tap report JSON.", e);
         }
 
+        String container = report.container() != null && CONTAINER_NAME.matcher(report.container()).matches()
+                ? report.container() : null;
+
         nzyme.getDatabase().useHandle( handle -> {
                 handle.createUpdate("UPDATE taps SET version = :version, clock = :clock, " +
                                 "processed_bytes_total = :processed_bytes_total, " +
                                 "processed_bytes_average = :processed_bytes_average, memory_total = :memory_total, " +
                                 "memory_free = :memory_free, memory_used = :memory_used, cpu_load = :cpu_load, " +
                                 "cpu_cores_load = :cpu_cores_load::jsonb, remote_address = :remote_address, " +
-                                "rpi = :rpi, rpi_temperature = :rpi_temperature, " +
+                                "rpi = :rpi, rpi_temperature = :rpi_temperature, container = :container, " +
                                 "configuration = :configuration::jsonb, " +
                                 "portal_integrity_probes = :portal_integrity_probes::jsonb, last_report = NOW() " +
                                 "WHERE deleted = false AND uuid = :uuid")
@@ -177,6 +181,7 @@ public class TapManager {
                         .bind("remote_address", remoteAddress)
                         .bind("rpi", report.rpi())
                         .bind("rpi_temperature", report.systemMetrics().rpiTemperature())
+                        .bind("container", container)
                         .bind("configuration", configurationJson)
                         .bind("portal_integrity_probes", portalIntegrityProbesJson)
                         .bind("uuid", tapUUID)

@@ -477,6 +477,9 @@ fn render_system(f: &mut Frame, area: Rect, state: &TopState, now: Instant) {
     if let Some(rpi) = state.hello.as_ref().and_then(|h| h.rpi.clone()) {
         misc.push(Span::styled(format!("  {}", rpi), muted));
     }
+    if let Some(container) = state.hello.as_ref().and_then(|h| h.container.clone()) {
+        misc.push(Span::styled(format!("  container: {}", container), muted));
+    }
     lines.push(Line::from(misc));
 
     lines.push(leader_line(state, now));

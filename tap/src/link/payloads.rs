@@ -20,6 +20,7 @@ pub struct StatusReport {
     pub log_counts: HashMap<String, u128>,
     pub engagement_logs: Vec<EngagementLogReport>,
     pub rpi: Option<String>,
+    pub container: Option<String>,
     pub configuration: ConfigurationReport,
     pub portal_integrity_probes: HashMap<String, PortalIntegrityProbeReport>
 }

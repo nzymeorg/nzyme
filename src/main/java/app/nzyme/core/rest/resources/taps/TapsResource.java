@@ -497,6 +497,7 @@ public class TapsResource extends TapDataHandlingResource {
                 Tools.isTapActive(tap.lastReport()),
                 tap.clockDriftMs(),
                 tap.rpi(),
+                tap.container(),
                 tap.createdAt(),
                 tap.updatedAt(),
                 tap.lastReport(),

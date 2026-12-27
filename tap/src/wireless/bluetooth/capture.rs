@@ -13,6 +13,7 @@ use log::{debug, error, info, warn};
 use crate::wireless::bluetooth::adapter::{Adapter, AdapterSelector};
 use crate::wireless::bluetooth::bluetooth_device_advertisement::BluetoothDeviceAdvertisement;
 use crate::configuration::BluetoothInterface;
+use crate::container::{detect_container, user_id};
 use crate::messagebus::bus::Bus;
 use crate::messagebus::channel_names::BluetoothChannelName;
 use crate::metrics::Metrics;
@@ -26,6 +27,33 @@ pub struct Capture {
 
 const DBUS_INTERFACE: &str = "org.bluez.Adapter1";
 const ADAPTER_PATH_PREFIX: &str = "/org/bluez/";
+
+fn container_hint(error_name: Option<&str>, message: Option<&str>, user_id: Option<u32>) -> Option<String> {
+    match error_name? {
+        "org.freedesktop.DBus.Error.FileNotFound" => Some(
+            "The tap runs in a container and reads Bluetooth through the D-Bus system bus of the host. \
+                Mount /run/dbus of the host at /run/dbus.".to_string()
+        ),
+        "org.freedesktop.DBus.Error.NoReply" => {
+            let user = match user_id {
+                Some(uid) => format!("ID {}", uid),
+                None => "the ID of the tap user".to_string()
+            };
+
+            Some(format!("The tap runs in a container. The D-Bus system bus of the host closes connections of \
+                users that the host does not know. Create a user with {} on the host.", user))
+        },
+        "org.freedesktop.DBus.Error.AccessDenied" if message.is_some_and(|m| m.contains("AppArmor")) => Some(
+            "The tap runs in a container. Load the AppArmor profile that comes with the container image on \
+                the host and start the container with it.".to_string()
+        ),
+        "org.freedesktop.DBus.Error.AccessDenied" if message.is_some_and(|m| m.contains("Permission denied")) => Some(
+            "The tap runs in a container and the host does not let it open its D-Bus system bus. On a host with \
+                SELinux, start the container with the security option label=disable.".to_string()
+        ),
+        _ => None
+    }
+}
 
 type ManagedObjects = HashMap<dbus::Path<'static>, HashMap<String, HashMap<String, Variant<Box<dyn RefArg>>>>>;
 
@@ -134,7 +162,19 @@ impl Capture {
         let timeout = Duration::from_secs(self.configuration.dbus_method_call_timeout_seconds as u64);
 
         // Connect do D-Bus.
-        let conn = Connection::new_system().context("Could not establish connection to D-Bus")?;
+        let conn = Connection::new_system()
+            .map_err(|e| {
+                let hint = match detect_container() {
+                    Some(_) => container_hint(e.name(), e.message(), user_id()),
+                    None => None
+                };
+
+                match hint {
+                    Some(hint) => Error::msg(format!("{}. {}", e.to_string().trim_end_matches('.'), hint)),
+                    None => Error::new(e)
+                }
+            })
+            .context("Could not establish connection to D-Bus")?;
 
         let adapter_name = selector.resolve(&Self::adapters(&Self::managed_objects(&conn, timeout)?))?;
 
@@ -409,4 +449,33 @@ impl Capture {
         (company_id, data)
     }
 
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn container_hint_names_what_the_host_is_missing() {
+        let socket = container_hint(Some("org.freedesktop.DBus.Error.FileNotFound"), None, Some(10002)).unwrap();
+        assert!(socket.contains("Mount /run/dbus"));
+
+        let user = container_hint(Some("org.freedesktop.DBus.Error.NoReply"), None, Some(10002)).unwrap();
+        assert!(user.contains("Create a user with ID 10002 on the host."));
+
+        let apparmor = container_hint(Some("org.freedesktop.DBus.Error.AccessDenied"),
+            Some("An AppArmor policy prevents this sender from sending this message"), Some(10002)).unwrap();
+        assert!(apparmor.contains("AppArmor profile"));
+
+        let selinux = container_hint(Some("org.freedesktop.DBus.Error.AccessDenied"),
+            Some("Failed to connect to socket /run/dbus/system_bus_socket: Permission denied"), Some(10002)).unwrap();
+        assert!(selinux.contains("label=disable"));
+    }
+
+    #[test]
+    fn container_hint_stays_silent_on_other_errors() {
+        assert_eq!(container_hint(None, None, Some(10002)), None);
+        assert_eq!(container_hint(Some("org.freedesktop.DBus.Error.AccessDenied"), Some("Rejected send message"), None), None);
+        assert_eq!(container_hint(Some("org.freedesktop.DBus.Error.ServiceUnknown"), None, None), None);
+    }
 }

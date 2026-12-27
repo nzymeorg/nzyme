@@ -1,5 +1,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use crate::container::{detect_container, user_id};
 
 pub const GAUGE_NAME: &str = "files.permission_issues";
 
@@ -16,6 +17,15 @@ impl PermissionIssue {
     }
 
     pub fn fix_note(&self) -> String {
+        if detect_container().is_some() {
+            let owner = match user_id() {
+                Some(uid) => uid.to_string(),
+                None => "the user the tap runs as".to_string()
+            };
+
+            return format!("The tap runs in a container. Fix the file that is mounted at {} on the host, by running as root: chmod 600 and chown {}", self.path, owner);
+        }
+
         format!("Fix by running as root: chmod 640 {} && chown root:nzyme-tap {} (nzyme-tap is the default group of the user the tap runs as)", self.path, self.path)
     }
 }

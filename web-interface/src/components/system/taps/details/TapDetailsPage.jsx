@@ -25,6 +25,12 @@ import BuildingPreview from "../../../locations/building/BuildingPreview";
 
 const tapsService = new TapsService()
 
+const CONTAINER_NAMES = { docker: "Docker", podman: "Podman", kubernetes: "Kubernetes" }
+
+function containerName (container) {
+  return Object.hasOwn(CONTAINER_NAMES, container) ? CONTAINER_NAMES[container] : container
+}
+
 function fetchData (uuid, setTap, setTapMetrics) {
   tapsService.findTap(uuid, setTap)
   tapsService.findMetricsOfTap(uuid, setTapMetrics)
@@ -145,6 +151,9 @@ function TapDetailsPage () {
 
                 <dt>Raspberry Pi</dt>
                 <dd>{tap.rpi ? <span><i className="fa-brands fa-raspberry-pi"></i> {tap.rpi}</span> : "No"}</dd>
+
+                <dt>Container</dt>
+                <dd>{tap.container ? containerName(tap.container) : "No"}</dd>
               </dl>
             </div>
           </div>

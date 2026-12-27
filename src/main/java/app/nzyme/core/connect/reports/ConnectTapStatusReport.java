@@ -60,6 +60,9 @@ public abstract class ConnectTapStatusReport {
     @Nullable
     public abstract Double rpiTemperature();
 
+    @JsonProperty("container")
+    public abstract ConnectTapContainerReport container();
+
     @JsonProperty("configuration")
     @Nullable
     public abstract String configuration();
@@ -68,7 +71,7 @@ public abstract class ConnectTapStatusReport {
     @Nullable
     public abstract DateTime lastReport();
 
-    public static ConnectTapStatusReport create(String version, String uuid, String name, Long throughput, DateTime localTime, String remoteAddress, Double cpuUtilization, Double memoryUtilization, String organizationName, String tenantName, ConnectTapLogCountReport logCounts, List<ConnectTapCaptureReport> captures, String rpi, Double rpiTemperature, String configuration, DateTime lastReport) {
+    public static ConnectTapStatusReport create(String version, String uuid, String name, Long throughput, DateTime localTime, String remoteAddress, Double cpuUtilization, Double memoryUtilization, String organizationName, String tenantName, ConnectTapLogCountReport logCounts, List<ConnectTapCaptureReport> captures, String rpi, Double rpiTemperature, ConnectTapContainerReport container, String configuration, DateTime lastReport) {
         return builder()
                 .version(version)
                 .uuid(uuid)
@@ -84,6 +87,7 @@ public abstract class ConnectTapStatusReport {
                 .captures(captures)
                 .rpi(rpi)
                 .rpiTemperature(rpiTemperature)
+                .container(container)
                 .configuration(configuration)
                 .lastReport(lastReport)
                 .build();
@@ -122,6 +126,8 @@ public abstract class ConnectTapStatusReport {
         public abstract Builder rpi(String rpi);
 
         public abstract Builder rpiTemperature(Double rpiTemperature);
+
+        public abstract Builder container(ConnectTapContainerReport container);
 
         public abstract Builder configuration(String configuration);
 
