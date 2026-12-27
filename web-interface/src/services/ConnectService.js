@@ -2,10 +2,10 @@ import RESTClient from "../util/RESTClient";
 
 export default class ConnectService {
 
-  getStatus(setStatus) {
+  getStatus(setStatus, errorCallback = undefined, signal = undefined) {
     RESTClient.get('/system/connect/status', {}, function (response) {
       setStatus(response.data)
-    })
+    }, errorCallback, signal)
   }
 
   getConfiguration(setConfiguration) {

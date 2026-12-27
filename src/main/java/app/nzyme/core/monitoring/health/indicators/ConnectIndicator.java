@@ -1,20 +1,16 @@
 package app.nzyme.core.monitoring.health.indicators;
 
 import app.nzyme.core.NzymeNode;
-import app.nzyme.core.connect.ConnectRegistryKeys;
 import app.nzyme.core.distributed.MetricExternalName;
 import app.nzyme.core.distributed.Node;
 import app.nzyme.core.events.types.SystemEventType;
 import app.nzyme.core.monitoring.health.Indicator;
 import app.nzyme.core.monitoring.health.db.IndicatorStatus;
-import org.joda.time.DateTime;
 
 import java.util.Optional;
 
 // Unavailable while Connect is off.
 public class ConnectIndicator extends Indicator {
-
-    private static final int STALE_AFTER_MINUTES = 2;
 
     private final NzymeNode nzyme;
 
@@ -24,19 +20,15 @@ public class ConnectIndicator extends Indicator {
 
     @Override
     protected IndicatorStatus doRun() {
-        if (!nzyme.getConnect().isEnabled()) {
-            return IndicatorStatus.unavailable(this);
-        }
-
-        Optional<String> lastReport = nzyme.getDatabaseCoreRegistry()
-                .getValue(ConnectRegistryKeys.LAST_SUCCESSFUL_REPORT_SUBMISSION.key());
-
-        if (lastReport.isEmpty()) {
-            return IndicatorStatus.red(this);
-        }
-
-        if (DateTime.parse(lastReport.get()).isBefore(DateTime.now().minusMinutes(STALE_AFTER_MINUTES))) {
-            return IndicatorStatus.red(this);
+        switch (nzyme.getConnect().connectionState().summary()) {
+            case DISABLED:
+                return IndicatorStatus.unavailable(this);
+            case PENDING:
+                return NO_RESULT;
+            case FAIL:
+                return IndicatorStatus.red(this);
+            default:
+                break;
         }
 
         return nzyme.getDatabase().withHandle(handle -> {

@@ -81,7 +81,7 @@ export default function ProvidedData({status}) {
     return <p className="mb-0">No data is provided because Nzyme Connect is disabled.</p>
   }
 
-  if (status.connection_summary === "never_connected") {
+  if (!status.last_successful_report_submission) {
     return <p className="mb-0">The provided data is known after the first connection to Nzyme Connect.</p>
   }
 
@@ -92,7 +92,7 @@ export default function ProvidedData({status}) {
         account at <a href="https://connect.nzyme.org/" target="_blank" rel="noreferrer">https://connect.nzyme.org/</a>.
       </p>
 
-      {status.connection_summary === "fail" ? <p>
+      {status.connection_summary === "fail" || status.connection_summary === "pending" ? <p>
         This information may be outdated because the cluster is currently not connected to Nzyme Connect.
       </p> : null}
 

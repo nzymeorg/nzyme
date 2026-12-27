@@ -31,6 +31,7 @@ public class RegistryChangeMonitorImpl implements RegistryChangeMonitor {
 
         this.ignoredKeys = new ArrayList<>(){{
             add("core.connect_last_successful_report");
+            add("core.connect_last_failed_report");
         }};
 
         Executors.newSingleThreadScheduledExecutor(new ThreadFactoryBuilder()

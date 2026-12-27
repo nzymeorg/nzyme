@@ -50278,7 +50278,7 @@
     },
     "/api/system/connect/status" : {
       "get" : {
-        "description" : "The connection summary is disabled when Connect is turned off, never_connected when no report has ever been accepted, fail when the last accepted report is older than two minutes, and ok otherwise. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, devices_defend or devices_mission depending on the device definitions it receives, and bandits_free, bandits_defend or bandits_mission depending on the bandit definitions it receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
+        "description" : "The connection summary is disabled when Connect is turned off, ok when a status report was accepted in the last two minutes, fail when reports are not accepted, and pending when the node that answers has no result of a report yet, which is the case after it started, after Connect was enabled and after the API key changed. The reason is not_enabled, no_api_key or configuration_file for disabled, and api_key_rejected, unreachable, unexpected_response or not_reporting for fail. Reports that were sent with another API key do not count. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, devices_defend or devices_mission depending on the device definitions it receives, and bandits_free, bandits_defend or bandits_mission depending on the bandit definitions it receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
         "operationId" : "findConnectStatus",
         "responses" : {
           "200" : {
@@ -59910,6 +59910,9 @@
             "items" : {
               "type" : "string"
             }
+          },
+          "reason" : {
+            "type" : "string"
           }
         }
       },

@@ -2,14 +2,13 @@ package app.nzyme.core.bluetooth.sig;
 
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.connect.ConnectDataset;
-import app.nzyme.core.connect.ConnectRegistryKeys;
+import app.nzyme.core.connect.ConnectDataRefresher;
 import app.nzyme.core.util.MetricNames;
 import com.codahale.metrics.MetricRegistry;
 import com.codahale.metrics.Timer;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import com.google.common.collect.Maps;
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import tools.jackson.databind.json.JsonMapper;
@@ -18,8 +17,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -31,7 +28,7 @@ public class BluetoothSigService {
     private final Timer companyIdLookupTimer;
     private final Timer serviceUuidLookupTimer;
 
-    private final ScheduledExecutorService refresher;
+    private final ConnectDataRefresher refresher;
 
     private final ConnectDataset companyIdsDataset;
     private final ConnectDataset serviceUuidsDataset;
@@ -95,24 +92,7 @@ public class BluetoothSigService {
                 }
         );
 
-        // Reload on configuration change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_API_KEY.key(), this::reload);
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_ENABLED.key(), this::reload);
-
-        // Reload if provided services by Connect change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.PROVIDED_SERVICES.key(), this::reload);
-
-        refresher = Executors.newSingleThreadScheduledExecutor(
-                new ThreadFactoryBuilder()
-                        .setDaemon(true)
-                        .setNameFormat("btsig-refresher-%d")
-                        .build()
-        );
-
-        refresher.scheduleAtFixedRate(this::reload, 1, 1, TimeUnit.HOURS);
+        this.refresher = new ConnectDataRefresher(nzyme, "btsig", 1, TimeUnit.HOURS, this::reload);
     }
 
     private void setCompanyIds(Map<Integer, String> companyIds) {
@@ -164,7 +144,7 @@ public class BluetoothSigService {
 
         if (companyIdsLoaded && serviceUuidsLoaded) {
             this.isEnabled = true;
-            refresher.execute(this::reload);
+            refresher.refresh();
         } else {
             reload();
         }

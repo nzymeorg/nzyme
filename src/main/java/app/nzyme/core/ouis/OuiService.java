@@ -2,11 +2,10 @@ package app.nzyme.core.ouis;
 
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.connect.ConnectDataset;
-import app.nzyme.core.connect.ConnectRegistryKeys;
+import app.nzyme.core.connect.ConnectDataRefresher;
 import app.nzyme.core.util.MetricNames;
 import com.codahale.metrics.MetricRegistry;
 import com.codahale.metrics.Timer;
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import tools.jackson.databind.DeserializationFeature;
@@ -17,8 +16,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -29,7 +26,7 @@ public class OuiService {
     private final NzymeNode nzyme;
     private final Timer lookupTimer;
 
-    private final ScheduledExecutorService refresher;
+    private final ConnectDataRefresher refresher;
 
     private final ConnectDataset dataset;
 
@@ -62,24 +59,7 @@ public class OuiService {
                 }
         );
 
-        // Reload on configuration change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_API_KEY.key(), this::reload);
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_ENABLED.key(), this::reload);
-
-        // Reload if provided services by Connect change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.PROVIDED_SERVICES.key(), this::reload);
-
-        refresher = Executors.newSingleThreadScheduledExecutor(
-                new ThreadFactoryBuilder()
-                        .setDaemon(true)
-                        .setNameFormat("oui-refresher-%d")
-                        .build()
-        );
-
-        refresher.scheduleAtFixedRate(this::reload, 1, 1, TimeUnit.HOURS);
+        this.refresher = new ConnectDataRefresher(nzyme, "oui", 1, TimeUnit.HOURS, this::reload);
     }
 
     private void setOuis(Map<String, String> ouis) {
@@ -114,7 +94,7 @@ public class OuiService {
 
         if (dataset.loadFromDisk()) {
             this.isEnabled = true;
-            refresher.execute(this::reload);
+            refresher.refresh();
         } else {
             reload();
         }

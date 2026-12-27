@@ -7,13 +7,12 @@ import app.nzyme.core.assets.recognition.db.RecognitionEvidenceEntry;
 import app.nzyme.core.assets.recognition.db.RecognitionExclusionEntry;
 import app.nzyme.core.assets.recognition.definitions.DeviceDefinitions;
 import app.nzyme.core.assets.recognition.definitions.Observable;
+import app.nzyme.core.connect.ConnectDataRefresher;
 import app.nzyme.core.connect.ConnectDataset;
-import app.nzyme.core.connect.ConnectRegistryKeys;
 import app.nzyme.core.ethernet.segmentation.MembershipResolver;
 import app.nzyme.core.ethernet.segmentation.Segment;
 import app.nzyme.core.util.Tools;
 import com.google.common.net.InetAddresses;
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import jakarta.annotation.Nullable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -30,8 +29,6 @@ import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 public class DeviceRecognition {
@@ -67,7 +64,7 @@ public class DeviceRecognition {
 
     private final NzymeNode nzyme;
     private final ConnectDataset dataset;
-    private final ScheduledExecutorService refresher;
+    private final ConnectDataRefresher refresher;
     private final RecognitionSettings settings;
     private final RecognitionExclusions exclusions;
     private final VampireFindings vampireFindings;
@@ -135,20 +132,7 @@ public class DeviceRecognition {
                     }
                 });
 
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_API_KEY.key(), this::reload);
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_ENABLED.key(), this::reload);
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.PROVIDED_SERVICES.key(), this::reload);
-
-        this.refresher = Executors.newSingleThreadScheduledExecutor(
-                new ThreadFactoryBuilder()
-                        .setDaemon(true)
-                        .setNameFormat("device-definitions-refresher-%d")
-                        .build()
-        );
-        refresher.scheduleAtFixedRate(this::reload, 1, 1, TimeUnit.HOURS);
+        this.refresher = new ConnectDataRefresher(nzyme, "device-definitions", 1, TimeUnit.HOURS, this::reload);
     }
 
     public synchronized void initialize() {
@@ -158,7 +142,7 @@ public class DeviceRecognition {
         }
 
         if (dataset.loadFromDisk()) {
-            refresher.execute(this::reload);
+            refresher.refresh();
         } else {
             reload();
         }
@@ -173,7 +157,6 @@ public class DeviceRecognition {
 
             dataset.refresh();
         } catch (Throwable e) {
-            // Also an Error: the hourly task would not run again after one.
             LOG.error("Could not reload device definitions.", e);
         }
     }
@@ -212,18 +195,11 @@ public class DeviceRecognition {
             return true;
         }
 
-        Optional<String> provided = nzyme.getDatabaseCoreRegistry().getValue(ConnectRegistryKeys.PROVIDED_SERVICES.key());
-        if (provided.isEmpty()) {
-            return false;
-        }
-
-        try {
-            // The ID carries the level of the cluster, like devices_mission.
-            return OM.readValue(provided.get(), new TypeReference<List<String>>() { }).stream()
-                    .noneMatch(id -> id.equals(CONNECT_DATA_ID) || id.startsWith(CONNECT_DATA_ID + "_"));
-        } catch (Exception e) {
-            return false;
-        }
+        // The ID carries the level of the cluster, like devices_mission.
+        return nzyme.getConnect().providedData()
+                .map(provided -> provided.stream()
+                        .noneMatch(id -> id.equals(CONNECT_DATA_ID) || id.startsWith(CONNECT_DATA_ID + "_")))
+                .orElse(false);
     }
 
     public long appliedVersion() {

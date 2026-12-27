@@ -9,6 +9,7 @@ import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -19,13 +20,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Queue;
 import java.util.Random;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
+import java.util.zip.GZIPOutputStream;
 
 import static org.testng.Assert.*;
 
@@ -41,10 +46,22 @@ public class ConnectDatasetTest {
         volatile boolean wrongChecksum = false;
         volatile int statusOverride = 0;
         volatile byte[] replaceDataAfterFirstChunk = null;
+        final Queue<byte[]> replaceDataAfterEveryFirstChunk = new ConcurrentLinkedQueue<>();
         volatile int maxRangeLength = Integer.MAX_VALUE;
         volatile long announcedTotal = -1;
         volatile int extraChunkBytes = 0;
         volatile String etagOverride = null;
+
+        volatile boolean compress = false;
+        volatile boolean sendPlainAsCompressed = false;
+        final AtomicInteger compressOnlyFirstChunkTimes = new AtomicInteger(0);
+        volatile String compressionOverride = null;
+        volatile int cutCompressedBytes = 0;
+        volatile boolean corruptCompressed = false;
+        final List<String> queries = new CopyOnWriteArrayList<>();
+
+        private byte[] compressedFrom = null;
+        private byte[] compressed = null;
 
         volatile long failOffset = -1;
         final AtomicInteger failOffsetTimes = new AtomicInteger(0);
@@ -59,11 +76,39 @@ public class ConnectDatasetTest {
             return "\"" + Hashing.sha256().hashBytes(data) + "\"";
         }
 
+        static byte[] gzip(byte[] data) throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (GZIPOutputStream gzip = new GZIPOutputStream(out)) {
+                gzip.write(data);
+            }
+
+            return out.toByteArray();
+        }
+
+        synchronized byte[] compressed(byte[] data) throws IOException {
+            if (sendPlainAsCompressed) {
+                return data;
+            }
+
+            if (compressedFrom != data) {
+                compressed = gzip(data);
+                compressedFrom = data;
+            }
+
+            byte[] body = Arrays.copyOf(compressed, compressed.length - cutCompressedBytes);
+            if (corruptCompressed) {
+                body[body.length / 2] ^= 0x55;
+            }
+
+            return body;
+        }
+
         void start() throws IOException {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.setExecutor(Executors.newCachedThreadPool());
             server.createContext("/data/test", exchange -> {
                 requests.incrementAndGet();
+                queries.add(String.valueOf(exchange.getRequestURI().getQuery()));
 
                 if (!"Bearer test-key".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                     exchange.sendResponseHeaders(401, -1);
@@ -109,6 +154,18 @@ public class ConnectDatasetTest {
                 }
 
                 String range = exchange.getRequestHeaders().getFirst("Range");
+
+                boolean compress = this.compress;
+                if (range != null && range.startsWith("bytes=0-") && compressOnlyFirstChunkTimes.get() > 0) {
+                    compress = compressOnlyFirstChunkTimes.getAndDecrement() > 0;
+                }
+
+                if (compress && "compression=gzip".equals(exchange.getRequestURI().getQuery())) {
+                    exchange.getResponseHeaders().add("X-Nzyme-Data-Compression",
+                            compressionOverride == null ? "gzip" : compressionOverride);
+                    data = compressed(data);
+                }
+
                 if (!supportRanges || range == null) {
                     exchange.sendResponseHeaders(200, data.length);
                     try (OutputStream os = exchange.getResponseBody()) {
@@ -141,6 +198,11 @@ public class ConnectDatasetTest {
                 if (start == 0 && replaceDataAfterFirstChunk != null) {
                     this.data = replaceDataAfterFirstChunk;
                     replaceDataAfterFirstChunk = null;
+                }
+
+                byte[] next = start == 0 ? replaceDataAfterEveryFirstChunk.poll() : null;
+                if (next != null) {
+                    this.data = next;
                 }
             });
             server.start();
@@ -199,6 +261,17 @@ public class ConnectDatasetTest {
     private TestClock clock;
     private Timer refreshTimer;
     private Counter failing;
+
+    // Compresses to about a quarter.
+    private static byte[] compressibleData(int size, long seed) {
+        Random random = new Random(seed);
+        byte[] data = new byte[size];
+        for (int i = 0; i < size; i++) {
+            data[i] = (byte) ('a' + random.nextInt(4));
+        }
+
+        return data;
+    }
 
     private static byte[] randomData(int size, long seed) {
         byte[] data = new byte[size];
@@ -621,6 +694,35 @@ public class ConnectDatasetTest {
     }
 
     @Test
+    public void testDataChangingTwiceDuringDownloadStartsOverTwice() {
+        connect.data = randomData(30 * MIB, 42);
+        byte[] last = randomData(30 * MIB, 44);
+        connect.replaceDataAfterEveryFirstChunk.add(randomData(30 * MIB, 43));
+        connect.replaceDataAfterEveryFirstChunk.add(last);
+
+        assertTrue(dataset(true).refresh());
+        assertEquals(loaded.data, last);
+        assertEquals(loaded.loads.get(), 1);
+    }
+
+    @Test
+    public void testDataChangingDuringEveryDownloadAttemptFails() throws IOException {
+        connect.data = randomData(30 * MIB, 42);
+        byte[] last = randomData(30 * MIB, 45);
+        connect.replaceDataAfterEveryFirstChunk.add(randomData(30 * MIB, 43));
+        connect.replaceDataAfterEveryFirstChunk.add(randomData(30 * MIB, 44));
+        connect.replaceDataAfterEveryFirstChunk.add(last);
+
+        ConnectDataset dataset = dataset(true);
+        assertFalse(dataset.refresh());
+        assertNull(loaded.data);
+        assertNothingOnDisk();
+
+        assertTrue(dataset.refresh());
+        assertEquals(loaded.data, last);
+    }
+
+    @Test
     public void testDataChangingDuringDownloadWithoutVersions() {
         // Without ETag the change shows in the checksum of the assembled file.
         connect.sendEtag = false;
@@ -689,6 +791,211 @@ public class ConnectDatasetTest {
         assertTrue(dataset(true).loadFromDisk());
         assertFalse(Files.exists(directory.resolve("test.tmp")));
         assertEquals(loaded.data, connect.data);
+    }
+
+    @Test
+    public void testCompressedRangedDownload() throws IOException {
+        connect.compress = true;
+        connect.data = compressibleData(50 * MIB + 1, 42);
+        int compressedSize = Connect.gzip(connect.data).length;
+        assertTrue(compressedSize > 8 * MIB && compressedSize < 16 * MIB, "Compressed size: " + compressedSize);
+
+        assertTrue(dataset(true).refresh());
+        assertEquals(loaded.data, connect.data);
+        assertEquals(Files.readAllBytes(dataFile()), connect.data);
+        assertEquals(connect.requests.get(), 2);
+        assertEquals(connect.queries, List.of("compression=gzip", "compression=gzip"));
+
+        try (Stream<Path> files = Files.list(directory)) {
+            assertEquals(files.count(), 2);
+        }
+    }
+
+    @Test
+    public void testCompressedRangedDownloadOfIncompressibleData() {
+        // The compressed file is larger than the data.
+        connect.compress = true;
+        connect.data = randomData(20 * MIB + 1, 42);
+
+        assertTrue(dataset(true).refresh());
+        assertEquals(loaded.data, connect.data);
+        assertEquals(connect.requests.get(), 3);
+    }
+
+    @Test
+    public void testCompressedFullResponseWhenRangesUnsupported() {
+        connect.compress = true;
+        connect.supportRanges = false;
+        connect.data = compressibleData(10 * MIB, 42);
+
+        assertTrue(dataset(true).refresh());
+        assertEquals(loaded.data, connect.data);
+        assertEquals(connect.requests.get(), 1);
+    }
+
+    @Test
+    public void testCompressedUnrangedDownload() throws IOException {
+        connect.compress = true;
+        connect.sendChecksum = false;
+        connect.data = compressibleData(3 * MIB, 42);
+
+        assertTrue(dataset(false).refresh());
+        assertEquals(loaded.data, connect.data);
+        assertEquals(Files.readAllBytes(dataFile()), connect.data);
+        assertEquals(connect.queries, List.of("compression=gzip"));
+    }
+
+    @Test
+    public void testCompressedEmptyData() {
+        connect.compress = true;
+        connect.data = new byte[0];
+
+        assertTrue(dataset(false).refresh());
+        assertEquals(loaded.data, new byte[0]);
+    }
+
+    @Test
+    public void testLocalCopyIsKeptWhenConnectStartsToCompress() throws IOException {
+        ConnectDataset dataset = dataset(true);
+        assertTrue(dataset.refresh());
+
+        connect.compress = true;
+
+        assertTrue(dataset.refresh());
+        assertEquals(loaded.loads.get(), 1);
+        assertEquals(connect.conditions, List.of(Connect.etag(connect.data)));
+    }
+
+    @Test
+    public void testCompressedDataIsNotDownloadedAgain() throws IOException {
+        connect.compress = true;
+        connect.data = compressibleData(MIB, 42);
+        ConnectDataset dataset = dataset(true);
+
+        assertTrue(dataset.refresh());
+        assertTrue(dataset.refresh());
+        assertEquals(loaded.loads.get(), 1);
+        assertEquals(connect.conditions, List.of(Connect.etag(connect.data)));
+
+        // The size of the data is recorded, not that of the download.
+        loaded = new Loaded();
+        assertTrue(dataset(true).loadFromDisk());
+        assertEquals(loaded.data, connect.data);
+    }
+
+    @Test
+    public void testCorruptCompressedDataKeepsPreviousCopy() throws IOException {
+        ConnectDataset dataset = dataset(false);
+        assertTrue(dataset.refresh());
+
+        byte[] previous = connect.data;
+        connect.data = compressibleData(MIB, 43);
+        connect.compress = true;
+        connect.corruptCompressed = true;
+
+        assertTrue(dataset.refresh());
+        assertEquals(loaded.data, previous);
+        assertEquals(Files.readAllBytes(dataFile()), previous);
+        assertEquals(loaded.loads.get(), 1);
+
+        try (Stream<Path> files = Files.list(directory)) {
+            assertEquals(files.count(), 2);
+        }
+    }
+
+    @Test
+    public void testCutOffCompressedDataIsRejected() throws IOException {
+        connect.compress = true;
+        connect.sendChecksum = false;
+        connect.data = compressibleData(MIB, 42);
+        connect.cutCompressedBytes = 20;
+
+        assertFalse(dataset(false).refresh());
+        assertNull(loaded.data);
+        assertNothingOnDisk();
+    }
+
+    @Test
+    public void testCompressedDataWithWrongChecksumIsRejected() throws IOException {
+        connect.compress = true;
+        connect.wrongChecksum = true;
+        connect.data = compressibleData(MIB, 42);
+
+        assertFalse(dataset(true).refresh());
+        assertNull(loaded.data);
+        assertNothingOnDisk();
+    }
+
+    @Test
+    public void testUnrangedDataOverTheLimitAfterDecompressionIsRejected() throws IOException {
+        connect.compress = true;
+        connect.data = new byte[(int) ConnectDataset.MAX_SIZE_UNRANGED + 1];
+        assertTrue(Connect.gzip(connect.data).length < MIB);
+
+        assertFalse(dataset(false).refresh());
+        assertNull(loaded.data);
+        assertNothingOnDisk();
+    }
+
+    @Test
+    public void testUnrangedDataOverTheLimitIsRejected() throws IOException {
+        connect.data = new byte[(int) ConnectDataset.MAX_SIZE_UNRANGED + 1];
+
+        assertFalse(dataset(false).refresh());
+        assertNull(loaded.data);
+        assertNothingOnDisk();
+    }
+
+    @Test
+    public void testDataThatIsNotCompressedAsAnnouncedIsRejected() throws IOException {
+        connect.compress = true;
+        connect.sendPlainAsCompressed = true;
+
+        assertFalse(dataset(true).refresh());
+        assertNull(loaded.data);
+        assertNothingOnDisk();
+    }
+
+    @Test
+    public void testUnknownCompressionIsRejected() throws IOException {
+        connect.compress = true;
+        connect.compressionOverride = "zstd";
+
+        assertFalse(dataset(true).refresh());
+        assertNull(loaded.data);
+        assertNothingOnDisk();
+    }
+
+    @Test
+    public void testCompressionChangingDuringDownloadStartsOver() {
+        // Same version and same announced size, so that only the compression differs between the chunks.
+        connect.data = randomData(30 * MIB, 42);
+        connect.announcedTotal = connect.data.length;
+        connect.compressOnlyFirstChunkTimes.set(1);
+
+        assertTrue(dataset(true).refresh());
+        assertEquals(loaded.data, connect.data);
+        assertEquals(loaded.loads.get(), 1);
+    }
+
+    @Test
+    public void testLeftoverDecompressedFileIsDeletedAtStartup() throws IOException {
+        assertTrue(dataset(true).refresh());
+        Files.write(directory.resolve("test.unpacked.tmp"), new byte[]{1, 2, 3});
+
+        assertTrue(dataset(true).loadFromDisk());
+        assertFalse(Files.exists(directory.resolve("test.unpacked.tmp")));
+    }
+
+    @Test
+    public void testLeftoverDecompressedFileIsReplaced() throws IOException {
+        connect.compress = true;
+        Files.createDirectories(directory);
+        Files.write(directory.resolve("test.unpacked.tmp"), new byte[]{1, 2, 3});
+
+        assertTrue(dataset(true).refresh());
+        assertEquals(loaded.data, connect.data);
+        assertFalse(Files.exists(directory.resolve("test.unpacked.tmp")));
     }
 
     @Test

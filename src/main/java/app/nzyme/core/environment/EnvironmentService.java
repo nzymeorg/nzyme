@@ -1,7 +1,7 @@
 package app.nzyme.core.environment;
 
 import app.nzyme.core.NzymeNode;
-import app.nzyme.core.connect.ConnectRegistryKeys;
+import app.nzyme.core.connect.ConnectDataRefresher;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.environment.dto.EnvironmentData;
@@ -39,7 +39,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -81,7 +80,6 @@ public class EnvironmentService {
 
     private final NzymeNode nzyme;
 
-    private final ScheduledExecutorService refresher;
     private final ReentrantLock lock = new ReentrantLock();
 
     // Can be disabled if Connect is not set up or environment data source is not enabled in Connect.
@@ -96,24 +94,7 @@ public class EnvironmentService {
 
         this.timeZoneEngine = TimeZoneEngine.initialize();
 
-        // Reload on configuration change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_API_KEY.key(), this::reload);
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_ENABLED.key(), this::reload);
-
-        // Reload if provided services by Connect change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.PROVIDED_SERVICES.key(), this::reload);
-
-        refresher = Executors.newSingleThreadScheduledExecutor(
-                new ThreadFactoryBuilder()
-                        .setDaemon(true)
-                        .setNameFormat("environment-refresher-%d")
-                        .build()
-        );
-
-        refresher.scheduleAtFixedRate(this::reload, 30, 30, TimeUnit.MINUTES);
+        new ConnectDataRefresher(nzyme, "environment", 30, TimeUnit.MINUTES, this::reload);
     }
 
     private void reload() {

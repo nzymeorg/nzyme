@@ -19,6 +19,7 @@ import app.nzyme.core.taps.db.metrics.BucketSize;
 import app.nzyme.core.taps.db.metrics.TapMetricsGaugeAggregation;
 import app.nzyme.core.taps.db.metrics.TapMetricsTimerAggregation;
 import app.nzyme.core.taps.db.metrics.TapMetricsTimerHistogramAggregation;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.cfg.DateTimeFeature;
@@ -31,8 +32,8 @@ import okhttp3.*;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.joda.time.DateTime;
-import org.joda.time.DateTimeZone;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +50,7 @@ public class ConnectStatusReporter extends Periodical {
 
     public ConnectStatusReporter(NzymeNode nzyme) {
         this.nzyme = nzyme;
+        nzyme.getConnect().reporterScheduled();
 
         this.httpClient = new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
@@ -69,8 +71,11 @@ public class ConnectStatusReporter extends Periodical {
     protected void execute() {
         if (!nzyme.getConnect().isEnabled()) {
             LOG.debug("Not running Connect status reporter. Connect is disabled.");
+            nzyme.getConnect().reporterRunsDisabled();
             return;
         }
+
+        nzyme.getConnect().reporterRuns();
 
         LOG.debug("Running Connect status reporter.");
 
@@ -79,7 +84,13 @@ public class ConnectStatusReporter extends Periodical {
     }
 
     private void sendStatusReport() {
+        ConnectService connect = nzyme.getConnect();
+        String apiKeyFingerprint = null;
+
         try {
+            String apiKey = connect.getApiKey();
+            apiKeyFingerprint = ConnectService.apiKeyFingerprint(apiKey);
+
             NodeInformation.Info ni = new NodeInformation().collect();
 
             ConnectStatusReport report = ConnectStatusReport.create(
@@ -112,42 +123,45 @@ public class ConnectStatusReporter extends Periodical {
             Request request = new Request.Builder()
                     .post(RequestBody.create(requestBody))
                     .url(url)
-                    .addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + nzyme.getConnect().getApiKey())
+                    .addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
                     .addHeader("Content-Type", "application/json")
                     .addHeader(HttpHeaders.USER_AGENT, "nzyme-node")
                     .build();
-
 
             try (Response response = httpClient.newCall(request).execute();
                  ResponseBody responseBody = response.body()) {
                 if (response.code() != 201) {
                     LOG.error("Could not report node status to Connect. Expected HTTP <201> but " +
                             "received HTTP <{}>.", response.code());
+                    connect.reportFailed(apiKeyFingerprint, response.code() == 401
+                            ? ConnectService.Reason.API_KEY_REJECTED : ConnectService.Reason.UNEXPECTED_RESPONSE);
                 } else {
-                    // Successful report submission.
-                    LOG.debug("Successfully submitted Connect status report.");
-                    nzyme.getDatabaseCoreRegistry().setValue(
-                            ConnectRegistryKeys.LAST_SUCCESSFUL_REPORT_SUBMISSION.key(),
-                            DateTime.now(DateTimeZone.UTC).toString()
-                    );
-
-                    // The response contains all enabled services. Store it.
-                    ObjectMapper om = JsonMapper.builder()
-                            .disable(DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES)
-                            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                            .build();
                     ConnectApiStatusResponse responseData = om.readValue(
                             responseBody.bytes(), ConnectApiStatusResponse.class
                     );
 
-                    nzyme.getDatabaseCoreRegistry().setValue(
-                            ConnectRegistryKeys.PROVIDED_SERVICES.key(),
-                            om.writeValueAsString(responseData.providedData())
-                    );
+                    if (responseData == null) {
+                        LOG.error("Connect answered the status report without the provided data.");
+                        connect.reportFailed(apiKeyFingerprint, ConnectService.Reason.UNEXPECTED_RESPONSE);
+                    } else {
+                        LOG.debug("Successfully submitted Connect status report.");
+                        connect.reportSucceeded(apiKeyFingerprint, responseData.providedData());
+                    }
                 }
+            } catch (JacksonException e) {
+                LOG.error("Could not read response to Connect status report.", e);
+                connect.reportFailed(apiKeyFingerprint, ConnectService.Reason.UNEXPECTED_RESPONSE);
+            } catch (IOException e) {
+                LOG.error("Could not reach Connect to submit status report.", e);
+                connect.reportFailed(apiKeyFingerprint, ConnectService.Reason.UNREACHABLE);
             }
         } catch (Exception e) {
             LOG.error("Could not submit status report to Connect.", e);
+
+            // Without a readable API key nothing is recorded, and the status turns to an error on its own.
+            if (apiKeyFingerprint != null) {
+                connect.reportFailed(apiKeyFingerprint, ConnectService.Reason.NOT_REPORTING);
+            }
         }
     }
 

@@ -45,6 +45,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.zip.GZIPInputStream;
 
 public class ConnectDataset {
 
@@ -57,7 +58,13 @@ public class ConnectDataset {
 
     static final String DIRECTORY_NAME = "connect";
 
+    // The checksum is that of the data, also if it comes compressed.
     private static final String CHECKSUM_HEADER = "X-Nzyme-Data-Sha256";
+
+    // Not Accept-Encoding: the proxy in front of Connect would answer it itself and breaks ranges of encoded data.
+    private static final String COMPRESSION_PARAMETER = "compression";
+    private static final String COMPRESSION_HEADER = "X-Nzyme-Data-Compression";
+    private static final String GZIP = "gzip";
 
     // Connect is behind a proxy that cuts responses off after about two minutes. Large files come in chunks.
     private static final long CHUNK_SIZE = 8L * 1024 * 1024;
@@ -66,6 +73,12 @@ public class ConnectDataset {
     private static final long RETRY_DELAY_MS = 2000;
 
     static final long MAX_SIZE = 8L * 1024 * 1024 * 1024;
+
+    // Data that comes in one response is parsed in memory. Compressed, little has to be sent to fill it.
+    static final long MAX_SIZE_UNRANGED = 64L * 1024 * 1024;
+
+    // A merge on Connect changes what it serves twice: when it releases the compressed copy and when it is done.
+    private static final int DOWNLOAD_ATTEMPTS = 3;
 
     // Anything else is not sent back to Connect, which answers a malformed If-None-Match with HTTP 400.
     private static final Pattern VERSION_PATTERN = Pattern.compile("^(W/)?\"[\\x21\\x23-\\x7E]{1,256}\"$");
@@ -109,6 +122,7 @@ public class ConnectDataset {
     private final String name;
     private final List<String> pathSegments;
     private final boolean ranged;
+    private final long maxSize;
     private final Supplier<Source> source;
     private final Consumer consumer;
     private final Clock clock;
@@ -120,6 +134,7 @@ public class ConnectDataset {
     private final Path dataFile;
     private final Path metaFile;
     private final Path tempFile;
+    private final Path unpackedFile;
 
     private boolean loaded = false;
 
@@ -161,6 +176,7 @@ public class ConnectDataset {
         this.name = name;
         this.pathSegments = pathSegments;
         this.ranged = ranged;
+        this.maxSize = ranged ? MAX_SIZE : MAX_SIZE_UNRANGED;
         this.source = source;
         this.consumer = consumer;
         this.clock = clock;
@@ -172,6 +188,7 @@ public class ConnectDataset {
         this.dataFile = directory.resolve(name + ".data");
         this.metaFile = directory.resolve(name + ".meta");
         this.tempFile = directory.resolve(name + ".tmp");
+        this.unpackedFile = directory.resolve(name + ".unpacked.tmp");
     }
 
     public synchronized boolean loadFromDisk() {
@@ -185,11 +202,7 @@ public class ConnectDataset {
             return false;
         }
 
-        try {
-            Files.deleteIfExists(tempFile);
-        } catch (IOException e) {
-            LOG.warn("Could not delete [{}].", tempFile, e);
-        }
+        deleteTempFiles();
 
         if (isExpired(meta.get().confirmedAt())) {
             LOG.warn("Deleting local copy of Connect data [{}] because Connect has not confirmed it for more " +
@@ -295,9 +308,7 @@ public class ConnectDataset {
             LOG.error("Could not refresh Connect data [{}].", name, e);
             markFailed();
 
-            try {
-                Files.deleteIfExists(tempFile);
-            } catch (IOException ignored) { }
+            deleteTempFiles();
 
             if (loaded && isExpired(confirmedAt)) {
                 LOG.warn("Deleting Connect data [{}] because Connect has not confirmed it for more than [{}] days.",
@@ -367,7 +378,15 @@ public class ConnectDataset {
     }
 
     private void deleteFiles() {
-        for (Path file : List.of(metaFile, dataFile, tempFile)) {
+        deleteIfExists(List.of(metaFile, dataFile, tempFile, unpackedFile));
+    }
+
+    private void deleteTempFiles() {
+        deleteIfExists(List.of(tempFile, unpackedFile));
+    }
+
+    private static void deleteIfExists(List<Path> files) {
+        for (Path file : files) {
             try {
                 Files.deleteIfExists(file);
             } catch (IOException e) {
@@ -387,6 +406,7 @@ public class ConnectDataset {
         }
 
         Files.deleteIfExists(tempFile);
+        Files.deleteIfExists(unpackedFile);
     }
 
     private Request.Builder request(@Nullable String knownVersion) {
@@ -394,6 +414,7 @@ public class ConnectDataset {
 
         HttpUrl.Builder url = source.apiUri().newBuilder();
         pathSegments.forEach(url::addPathSegment);
+        url.addQueryParameter(COMPRESSION_PARAMETER, GZIP);
 
         Request.Builder request = new Request.Builder()
                 .get()
@@ -418,6 +439,7 @@ public class ConnectDataset {
                         return new Fetch(Outcome.FORBIDDEN, null);
                     case 200:
                         writeBody(response);
+                        unpack(response.header(COMPRESSION_HEADER));
                         return new Fetch(Outcome.DOWNLOADED, response.header(HttpHeaders.ETAG));
                     default:
                         throw new IOException("Expected HTTP 200, 304 or 403 but got HTTP " + response.code());
@@ -425,11 +447,16 @@ public class ConnectDataset {
             }
         }
 
-        try {
-            return fetchRanged(knownVersion);
-        } catch (VersionChangedException e) {
-            LOG.info("Connect data [{}] changed during download. Starting over.", name);
-            return fetchRanged(knownVersion);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return fetchRanged(knownVersion);
+            } catch (VersionChangedException e) {
+                if (attempt == DOWNLOAD_ATTEMPTS) {
+                    throw e;
+                }
+
+                LOG.info("Connect data [{}] changed during download. Starting over.", name);
+            }
         }
     }
 
@@ -447,6 +474,7 @@ public class ConnectDataset {
                 case 200:
                     // No support for range requests.
                     writeBody(first);
+                    unpack(first.header(COMPRESSION_HEADER));
                     verifyChecksum(first.header(CHECKSUM_HEADER));
                     return new Fetch(Outcome.DOWNLOADED, first.header(HttpHeaders.ETAG));
                 case 206:
@@ -456,16 +484,20 @@ public class ConnectDataset {
             }
 
             String version = first.header(HttpHeaders.ETAG);
+            String compression = first.header(COMPRESSION_HEADER);
             ContentRange firstRange = parseContentRange(first.header(HttpHeaders.CONTENT_RANGE));
             if (firstRange.start() != 0) {
                 throw new IOException("Received unexpected range start [" + firstRange.start() + "], expected [0].");
             }
 
             long total = firstRange.total();
-            if (total > MAX_SIZE) {
+            if (total > maxSize) {
                 throw new IOException("Connect announced [" + total + "] bytes, more than the allowed ["
-                        + MAX_SIZE + "] bytes.");
+                        + maxSize + "] bytes.");
             }
+
+            LOG.info("Downloading Connect data [{}]. Size: [{}] bytes, Compression: [{}].",
+                    name, total, compression == null ? "none" : compression);
 
             prepareDirectory();
             try (FileChannel channel = FileChannel.open(tempFile, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
@@ -480,7 +512,7 @@ public class ConnectDataset {
                 for (long offset = firstRange.end() + 1; offset < total; offset += CHUNK_SIZE) {
                     final long chunkOffset = offset;
                     chunks.add(pool.submit(() -> {
-                        downloadChunk(channel, chunkOffset, total, version);
+                        downloadChunk(channel, chunkOffset, total, version, compression);
                         return null;
                     }));
                 }
@@ -502,10 +534,11 @@ public class ConnectDataset {
                 }
             }
 
-            verifyChecksum(first.header(CHECKSUM_HEADER));
-
             LOG.info("Download of Connect data [{}] complete. Size: [{}] bytes, Duration: [{}] ms.",
                     name, total, clock.millis() - started);
+
+            unpack(compression);
+            verifyChecksum(first.header(CHECKSUM_HEADER));
 
             return new Fetch(Outcome.DOWNLOADED, version);
         } finally {
@@ -515,19 +548,26 @@ public class ConnectDataset {
         }
     }
 
-    private void downloadChunk(FileChannel channel, long offset, long total, @Nullable String version)
-            throws IOException, InterruptedException {
+    private void downloadChunk(FileChannel channel,
+                               long offset,
+                               long total,
+                               @Nullable String version,
+                               @Nullable String compression) throws IOException, InterruptedException {
         long end = Math.min(offset + CHUNK_SIZE, total) - 1;
 
         // Connect may answer with less than was asked for. The rest is requested until the chunk is complete.
         long next = offset;
         while (next <= end) {
-            next = downloadRange(channel, next, end, total, version) + 1;
+            next = downloadRange(channel, next, end, total, version, compression) + 1;
         }
     }
 
-    private long downloadRange(FileChannel channel, long start, long end, long total, @Nullable String version)
-            throws IOException, InterruptedException {
+    private long downloadRange(FileChannel channel,
+                               long start,
+                               long end,
+                               long total,
+                               @Nullable String version,
+                               @Nullable String compression) throws IOException, InterruptedException {
         IOException lastException = null;
 
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -546,7 +586,10 @@ public class ConnectDataset {
                             + "], asked for [" + start + "-" + end + "].");
                 }
 
-                if (range.total() != total || !Objects.equals(version, response.header(HttpHeaders.ETAG))) {
+                // A compressed and a plain file of the same data have the same version.
+                if (range.total() != total
+                        || !Objects.equals(version, response.header(HttpHeaders.ETAG))
+                        || !Objects.equals(compression, response.header(COMPRESSION_HEADER))) {
                     throw new VersionChangedException("Data changed during download.");
                 }
 
@@ -619,11 +662,38 @@ public class ConnectDataset {
     private void writeBody(Response response) throws IOException {
         prepareDirectory();
 
-        try (InputStream body = ByteStreams.limit(response.body().byteStream(), MAX_SIZE + 1)) {
-            if (Files.copy(body, tempFile) > MAX_SIZE) {
-                throw new IOException("Connect sent more than the allowed [" + MAX_SIZE + "] bytes.");
+        try (InputStream body = ByteStreams.limit(response.body().byteStream(), maxSize + 1)) {
+            if (Files.copy(body, tempFile) > maxSize) {
+                throw new IOException("Connect sent more than the allowed [" + maxSize + "] bytes.");
             }
         }
+    }
+
+    private void unpack(@Nullable String compression) throws IOException {
+        if (compression == null) {
+            return;
+        }
+
+        if (!compression.trim().equalsIgnoreCase(GZIP)) {
+            throw new IOException("Connect sent data with unsupported compression [" + compression + "].");
+        }
+
+        long started = clock.millis();
+        long compressedSize = Files.size(tempFile);
+
+        try (InputStream file = Files.newInputStream(tempFile);
+             InputStream gzip = new GZIPInputStream(file, 65536);
+             InputStream limited = ByteStreams.limit(gzip, maxSize + 1)) {
+            if (Files.copy(limited, unpackedFile, StandardCopyOption.REPLACE_EXISTING) > maxSize) {
+                throw new IOException("Connect sent data that is larger than the allowed [" + maxSize
+                        + "] bytes after decompression.");
+            }
+        }
+
+        Files.move(unpackedFile, tempFile, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+
+        LOG.info("Decompressed Connect data [{}]. Compressed size: [{}] bytes, Size: [{}] bytes, " +
+                "Duration: [{}] ms.", name, compressedSize, Files.size(tempFile), clock.millis() - started);
     }
 
     private void verifyChecksum(@Nullable String expected) throws IOException {

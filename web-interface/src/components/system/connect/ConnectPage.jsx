@@ -8,8 +8,12 @@ import ConnectStatus from "./ConnectStatus";
 import ProvidedData from "./ProvidedData";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import usePageTitle from "../../../util/UsePageTitle";
+import PageActions from "../../shared/PageActions";
+import LoadError from "../../shared/LoadError";
 
 const connectService = new ConnectService();
+
+const STATUS_REFRESH_SECONDS = 5;
 
 export default function ConnectPage() {
 
@@ -19,11 +23,38 @@ export default function ConnectPage() {
   const [localRevision, setLocalRevision] = useState(0)
 
   const [status, setStatus] = useState(null);
+  const [statusError, setStatusError] = useState(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    let timer = null;
+
+    // The next request is scheduled when this one was answered, so that slow answers cannot pile up.
+    const loadStatus = () => connectService.getStatus((status) => {
+      setStatus(status);
+      setStatusError(null);
+      timer = setTimeout(loadStatus, STATUS_REFRESH_SECONDS*1000);
+    }, (error) => {
+      setStatusError(error);
+
+      const notAllowed = error.response && (error.response.status === 401 || error.response.status === 403);
+      if (!notAllowed) {
+        timer = setTimeout(loadStatus, STATUS_REFRESH_SECONDS*1000);
+      }
+    }, controller.signal);
+
     connectService.getConfiguration(setConfiguration)
-    connectService.getStatus(setStatus);
+    loadStatus();
+
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    }
   }, [localRevision])
+
+  if (!status && statusError) {
+    return <LoadError error={statusError} name="Nzyme Connect status" />
+  }
 
   if (!configuration || !status) {
     return <LoadingSpinner />
@@ -32,34 +63,28 @@ export default function ConnectPage() {
   return (
       <React.Fragment>
         <div className="row">
-          <div className="col-md-12">
+          <div className="col-md-10">
             <h1>Nzyme Connect</h1>
+          </div>
+
+          <div className="col-md-2 text-end">
+            <PageActions help="https://go.nzyme.org/connect" />
           </div>
         </div>
 
         <div className="row mt-3">
           <div className="col-md-3">
-            <ConnectStatus status={status}/>
+            <ConnectStatus status={status} refreshFailed={statusError !== null} />
           </div>
           <div className="col-md-9">
             <div className="card">
               <div className="card-body">
-                <p className="mb-3">
-                  The optional Nzyme Connect APIs provide a link to up-to-date information and cluster improvements,
-                  including:
-                </p>
-
-                <ul>
-                  <li>Data enrichment lookup tables (incl. GeoIP and vendor information)</li>
-                  <li>Alert signatures and definitions</li>
-                  <li>Health monitoring for all of your clusters</li>
-                </ul>
+                <CardTitleWithControls title="About Nzyme Connect" />
 
                 <p className="mb-0">
-                  You can get your free API key
-                  at <a href="https://connect.nzyme.org/" target="_blank">https://connect.nzyme.org/</a>. Please refer
-                  to the <a href="https://connect.nzyme.org/faq" target="_blank">frequently asked questions</a> to
-                  learn more.
+                  Nzyme Connect provides data and detection definitions to this cluster and monitors its health. A
+                  free API key is available at{' '}
+                  <a href="https://connect.nzyme.org/" target="_blank" rel="noreferrer">https://connect.nzyme.org/</a>.
                 </p>
               </div>
             </div>
@@ -70,7 +95,7 @@ export default function ConnectPage() {
           <div className="col-md-12">
             <div className="card">
               <div className="card-body">
-                <CardTitleWithControls title="Provided Data" />
+                <CardTitleWithControls title="Provided Data" helpLink="https://go.nzyme.org/connect-data" />
 
                 <ProvidedData status={status} />
               </div>
@@ -82,7 +107,10 @@ export default function ConnectPage() {
           <div className="col-xl-12 col-xxl-6">
             <div className="card">
               <div className="card-body">
-                <table className="table table-sm table-hover table-striped">
+                <CardTitleWithControls title="Configuration"
+                                       helpLink="https://go.nzyme.org/connect-configuration" />
+
+                <table className="table table-sm table-hover table-striped mb-0">
                   <thead>
                   <tr>
                     <th>Configuration</th>

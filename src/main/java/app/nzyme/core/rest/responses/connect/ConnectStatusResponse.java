@@ -13,6 +13,10 @@ public abstract class ConnectStatusResponse {
     @JsonProperty("connection_summary")
     public abstract String connectionSummary();
 
+    @JsonProperty("reason")
+    @Nullable
+    public abstract String reason();
+
     @JsonProperty("last_successful_report_submission")
     @Nullable
     public abstract DateTime lastSuccessfulReportSubmission();
@@ -20,9 +24,13 @@ public abstract class ConnectStatusResponse {
     @JsonProperty("provided_services")
     public abstract List<String> providedServices();
 
-    public static ConnectStatusResponse create(String connectionSummary, DateTime lastSuccessfulReportSubmission, List<String> providedServices) {
+    public static ConnectStatusResponse create(String connectionSummary,
+                                               String reason,
+                                               DateTime lastSuccessfulReportSubmission,
+                                               List<String> providedServices) {
         return builder()
                 .connectionSummary(connectionSummary)
+                .reason(reason)
                 .lastSuccessfulReportSubmission(lastSuccessfulReportSubmission)
                 .providedServices(providedServices)
                 .build();
@@ -35,6 +43,8 @@ public abstract class ConnectStatusResponse {
     @AutoValue.Builder
     public abstract static class Builder {
         public abstract Builder connectionSummary(String connectionSummary);
+
+        public abstract Builder reason(String reason);
 
         public abstract Builder lastSuccessfulReportSubmission(DateTime lastSuccessfulReportSubmission);
 

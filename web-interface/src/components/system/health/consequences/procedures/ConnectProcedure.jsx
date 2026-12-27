@@ -9,7 +9,7 @@ function ConnectProcedure() {
       <ol className="consequence-solution-procedure">
         <li>
           <SolutionCounter counter="1" /> Open the <Link to={ApiRoutes.SYSTEM.CONNECT}>Connect</Link> page and check
-          when the last report was accepted and whether the API key is still valid.
+          the <a href="https://go.nzyme.org/connect-status" target="_blank" rel="noreferrer">connection status</a>.
         </li>
         <li>
           <SolutionCounter counter="2" /> Make sure every Nzyme node can reach the Connect API over HTTPS. Check
@@ -24,8 +24,8 @@ function ConnectProcedure() {
           its <code>data_directory</code> is writable by the user Nzyme runs as and has free disk space.
         </li>
         <li>
-          <SolutionCounter counter="5" /> If you no longer want to use Connect, disable it on the Connect page. The
-          indicator is not applicable while Connect is disabled.
+          <SolutionCounter counter="5" /> <Conditional text="If" /> you no longer want to use Connect, disable it
+          on the Connect page. The indicator is not applicable while Connect is disabled.
         </li>
       </ol>
   )

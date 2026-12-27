@@ -30,6 +30,12 @@ public class ConnectRegistryKeys {
             Optional.empty()
     );
 
+    public static final RegistryKey LAST_FAILED_REPORT_SUBMISSION = RegistryKey.create(
+            "connect_last_failed_report",
+            Optional.empty(),
+            Optional.empty()
+    );
+
     public static final RegistryKey PROVIDED_SERVICES = RegistryKey.create(
             "connect_provided_services",
             Optional.empty(),

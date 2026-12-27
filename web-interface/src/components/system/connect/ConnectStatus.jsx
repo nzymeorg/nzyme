@@ -2,67 +2,82 @@ import React from "react";
 
 import moment from "moment";
 
-export default function ConnectStatus(props) {
+const DISABLED_REASONS = {
+  not_enabled: "Nzyme Connect is not enabled.",
+  no_api_key: "No API key is set. Please enter an API key.",
+  configuration_file: <span>Nzyme Connect is disabled by the <code>connect_skip</code> setting in the node
+    configuration file.</span>
+}
 
-  const status = props.status;
+const FAIL_REASONS = {
+  api_key_rejected: "Nzyme Connect rejected the API key. Please ensure your API key is correct.",
+  unreachable: "Nzyme Connect could not be reached. Please ensure that all Nzyme nodes can connect to it.",
+  unexpected_response: "Nzyme Connect answered with an unexpected response. Please check the logs of your Nzyme nodes.",
+  not_reporting: "Status reports to Nzyme Connect are failing. Please check the logs of your Nzyme nodes."
+}
+
+const text = (texts, reason, fallback) => Object.hasOwn(texts, reason) ? texts[reason] : fallback;
+
+function StatusBox({type, icon, title, refreshFailed, children}) {
+  return (
+      <div className={"connect-status connect-status-" + type}>
+        <div>
+          <div className="connect-status-summary">
+            <i className={icon}></i> {title}
+          </div>
+          <div className="connect-status-meta">
+            {children}
+            {refreshFailed ? " The status could not be refreshed." : null}
+          </div>
+        </div>
+      </div>
+  )
+}
+
+export default function ConnectStatus({status, refreshFailed}) {
+
+  const lastReportAt = status.last_successful_report_submission
+      ? moment(status.last_successful_report_submission) : null;
+  const lastReport = lastReportAt && lastReportAt.isValid() ? lastReportAt.fromNow() : null;
 
   switch (status.connection_summary) {
     case "disabled":
       return (
-          <div className="connect-status connect-status-disabled">
-            <div>
-              <div className="connect-status-summary">
-                <i className="fa-solid fa-link-slash"></i> Disabled
-              </div>
-              <div className="connect-status-meta">
-                This setup is not configured to connect to Nzyme Connect. Please enable it and enter an API key.
-              </div>
-            </div>
-          </div>
+          <StatusBox type="disabled" icon="fa-solid fa-link-slash" title="Disabled" refreshFailed={refreshFailed}>
+            {text(DISABLED_REASONS, status.reason, "Nzyme Connect is disabled.")}
+          </StatusBox>
       )
     case "ok":
       return (
-          <div className="connect-status connect-status-ok">
-            <div>
-              <div className="connect-status-summary">
-                <i className="fa-regular fa-square-check"></i> Connected
-              </div>
-              <div className="connect-status-meta">
-                Last Report: {moment(status.last_successful_report_submission).fromNow()}
-              </div>
-            </div>
-          </div>
+          <StatusBox type="ok" icon="fa-regular fa-square-check" title="Connected" refreshFailed={refreshFailed}>
+            {lastReport
+                ? "The last report was accepted " + lastReport + "."
+                : "Nzyme Connect accepts the status reports of this cluster."}
+          </StatusBox>
       )
     case "fail":
       return (
-          <div className="connect-status connect-status-fail">
-            <div>
-              <div className="connect-status-summary">
-                <i className="fa-solid fa-triangle-exclamation"></i> Error
-              </div>
-              <div className="connect-status-meta">
-                The last successful connection to Connect
-                was {moment(status.last_successful_report_submission).fromNow()}. Please ensure your API key is
-                correct.
-              </div>
-            </div>
-          </div>
+          <StatusBox type="fail" icon="fa-solid fa-triangle-exclamation" title="Error" refreshFailed={refreshFailed}>
+            {text(FAIL_REASONS, status.reason, "Nzyme Connect does not accept the status reports of this cluster.")}
+            {lastReport ? " The last report was accepted " + lastReport + "." : null}
+          </StatusBox>
       )
-    case "never_connected":
+    case "pending":
       return (
-          <div className="connect-status connect-status-pending">
-            <div>
-              <div className="connect-status-summary">
-                <i className="fa-solid fa-triangle-exclamation"></i> Pending
-              </div>
-              <div className="connect-status-meta">
-                This setup has never successfully connect to Connect.{' '}
-                <strong>Note that it can take up to 60 seconds until the first connection attempt after updating the
-                  configuration.</strong> Please ensure your API key is correct if no connection has been established
-                after that time has passed.
-              </div>
-            </div>
-          </div>
+          <StatusBox type="pending" icon="fa-regular fa-hourglass-half" title="Pending" refreshFailed={refreshFailed}>
+            {lastReport
+                ? "This cluster has not reconnected to Nzyme Connect yet. The next status report is sent within a "
+                    + "minute."
+                : "This cluster has not connected to Nzyme Connect yet. The first status report is sent within a "
+                    + "minute."}
+          </StatusBox>
+      )
+    default:
+      return (
+          <StatusBox type="disabled" icon="fa-regular fa-circle-question" title="Unknown"
+                     refreshFailed={refreshFailed}>
+            The connection status is not known.
+          </StatusBox>
       )
   }
 

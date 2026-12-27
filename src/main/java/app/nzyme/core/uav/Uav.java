@@ -1,8 +1,8 @@
 package app.nzyme.core.uav;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.connect.ConnectDataRefresher;
 import app.nzyme.core.connect.ConnectDataset;
-import app.nzyme.core.connect.ConnectRegistryKeys;
 import app.nzyme.core.shared.Classification;
 import app.nzyme.core.uav.db.UavEntry;
 import app.nzyme.core.uav.db.UavTimelineEntry;
@@ -16,7 +16,6 @@ import com.codahale.metrics.Timer;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
-import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import jakarta.validation.constraints.NotNull;
 
 import org.apache.logging.log4j.LogManager;
@@ -26,8 +25,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
@@ -40,7 +37,7 @@ public class Uav {
 
     private final Timer connectModelLookupTimer;
 
-    private final ScheduledExecutorService connectModelsRefresher;
+    private final ConnectDataRefresher connectModelsRefresher;
 
     private final ConnectDataset connectModelsDataset;
 
@@ -87,24 +84,9 @@ public class Uav {
                 }
         );
 
-        // Reload connect models on configuration change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_API_KEY.key(), this::reloadConnectModels);
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.CONNECT_ENABLED.key(), this::reloadConnectModels);
-
-        // Reload if provided services by Connect change.
-        nzyme.getRegistryChangeMonitor()
-                .onChange("core", ConnectRegistryKeys.PROVIDED_SERVICES.key(), this::reloadConnectModels);
-
-        connectModelsRefresher = Executors.newSingleThreadScheduledExecutor(
-                new ThreadFactoryBuilder()
-                        .setDaemon(true)
-                        .setNameFormat("uav-connect-refresher-%d")
-                        .build()
+        this.connectModelsRefresher = new ConnectDataRefresher(
+                nzyme, "uav-connect", 1, TimeUnit.HOURS, this::reloadConnectModels
         );
-
-        connectModelsRefresher.scheduleAtFixedRate(this::reloadConnectModels, 1, 1, TimeUnit.HOURS);
     }
 
     private void setConnectModels(List<ConnectUavModel> models) {
@@ -139,7 +121,7 @@ public class Uav {
 
         if (connectModelsDataset.loadFromDisk()) {
             this.connectModelsIsEnabled = true;
-            connectModelsRefresher.execute(this::reloadConnectModels);
+            connectModelsRefresher.refresh();
         } else {
             reloadConnectModels();
         }

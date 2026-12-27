@@ -3,6 +3,7 @@ package app.nzyme.core.rest.resources.system.connect;
 import app.nzyme.core.registry.RegistryChangeValidator;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.connect.ConnectRegistryKeys;
+import app.nzyme.core.connect.ConnectService;
 import app.nzyme.core.rest.requests.ConnectConfigurationUpdateRequest;
 import app.nzyme.core.rest.responses.connect.ConnectConfigurationResponse;
 import app.nzyme.core.rest.responses.connect.ConnectStatusResponse;
@@ -18,9 +19,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.ObjectMapper;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
@@ -30,7 +28,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.joda.time.DateTime;
 
 import java.util.*;
 
@@ -50,9 +47,13 @@ public class ConnectResource {
     @RESTSecured(PermissionLevel.SUPERADMINISTRATOR)
     @Path("/status")
     @Operation(operationId = "findConnectStatus", summary = "Get Nzyme Connect status",
-            description = "The connection summary is disabled when Connect is turned off, never_connected when no "
-                    + "report has ever been accepted, fail when the last accepted report is older than two minutes, "
-                    + "and ok otherwise. The response also lists the data Connect provides to this cluster, as of "
+            description = "The connection summary is disabled when Connect is turned off, ok when a status report "
+                    + "was accepted in the last two minutes, fail when reports are not accepted, and pending when "
+                    + "the node that answers has no result of a report yet, which is the case after it started, "
+                    + "after Connect was enabled and after the API key changed. The reason is not_enabled, "
+                    + "no_api_key or configuration_file for disabled, and api_key_rejected, unreachable, "
+                    + "unexpected_response or not_reporting for fail. Reports that were sent with another API key "
+                    + "do not count. The response also lists the data Connect provides to this cluster, as of "
                     + "the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or "
                     + "geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, "
                     + "devices_defend or devices_mission depending on the device definitions it receives, and "
@@ -62,52 +63,14 @@ public class ConnectResource {
     @ApiResponse(responseCode = "200", description = "Status found.",
             content = @Content(schema = @Schema(implementation = ConnectStatusResponse.class)))
     public Response status() {
-        Optional<String> lastReport = nzyme.getDatabaseCoreRegistry()
-                .getValue(ConnectRegistryKeys.LAST_SUCCESSFUL_REPORT_SUBMISSION.key());
+        ConnectService.ConnectionState state = nzyme.getConnect().connectionState();
 
-        Optional<String> providedServicesInfo = nzyme.getDatabaseCoreRegistry()
-                .getValue(ConnectRegistryKeys.PROVIDED_SERVICES.key());
-
-        List<String> providedServices;
-        if (providedServicesInfo.isPresent()) {
-            ObjectMapper objectMapper = new ObjectMapper();
-            try {
-                providedServices = objectMapper.readValue(providedServicesInfo.get(), new TypeReference<>() {});
-            } catch (JacksonException e) {
-                LOG.error("Could not parse Connect provided services info.", e);
-                providedServices = Collections.emptyList();
-            }
-        } else {
-            providedServices = Collections.emptyList();
-        }
-
-        ConnectStatusResponse status;
-        if (nzyme.getConnect().isEnabled()) {
-            if (lastReport.isEmpty()) {
-                status = ConnectStatusResponse.create(
-                        "never_connected",
-                        null,
-                        providedServices
-                );
-            } else {
-                DateTime ts = DateTime.parse(lastReport.get());
-
-                String summary;
-                if (ts.isBefore(DateTime.now().minusMinutes(2))) {
-                    summary = "fail";
-                } else {
-                    summary = "ok";
-                }
-
-                status = ConnectStatusResponse.create(summary, ts, providedServices);
-            }
-        } else {
-            status = ConnectStatusResponse.create(
-                    "disabled",
-                    null,
-                    providedServices
-            );
-        }
+        ConnectStatusResponse status = ConnectStatusResponse.create(
+                state.summary().name().toLowerCase(),
+                state.reason() == null ? null : state.reason().name().toLowerCase(),
+                state.lastSuccessfulReport(),
+                nzyme.getConnect().providedData().orElse(Collections.emptyList())
+        );
 
         return Response.ok(status).build();
     }
