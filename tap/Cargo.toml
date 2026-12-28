@@ -47,7 +47,7 @@ members = ["journal"]
 [dependencies]
 nzyme-tap-journal = { path = "journal" }
 flate2 = "1.1.0"
-nix = { version = "0.31.3", features = ["signal", "time"] }
+nix = { version = "0.31.3", features = ["signal", "time", "socket", "uio", "net"] }
 pcap = "2.5.0"
 byteorder = "1.5.0"
 log = "0.4.35"

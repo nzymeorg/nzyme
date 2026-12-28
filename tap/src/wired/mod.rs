@@ -1,4 +1,5 @@
 pub mod rawip;
+pub mod encapsulated;
 pub mod ethernet;
 pub mod types;
 pub mod traffic_direction;

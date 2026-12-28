@@ -23,8 +23,10 @@ function TapThroughputProcedure(props) {
             </li>
             <li className="consequence-solution-sublist">
               <SolutionCounter counter="2.2" /> Ensure that the tap is physically connected to a source it can read traffic from.
-              For ethernet captures, make sure intercepting devices or mirror ports are configured correctly. For wireless
-              captures, ensure the antenna is connected properly and that the WiFi adapter is in monitor mode.
+              For ethernet captures, make sure intercepting devices or mirror ports are configured correctly. For remote
+              mirrors, make sure the sender is sending to the tap, is listed as a sender of the capture and is not blocked
+              by a firewall. For wireless captures, ensure the antenna is connected properly and that the WiFi adapter is
+              in monitor mode.
             </li>
             <li className="consequence-solution-sublist">
               <SolutionCounter counter="2.3" /> Check the local tap log file for any errors or warnings

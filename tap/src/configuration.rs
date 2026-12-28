@@ -8,6 +8,8 @@ use cidr::{Ipv4Cidr, Ipv6Cidr};
 use regex::Regex;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
+use crate::wired::encapsulated;
+use crate::wired::encapsulated::Encapsulation;
 use crate::wireless::bluetooth::adapter::AdapterSelector;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -64,7 +66,28 @@ pub struct General {
 #[derive(Debug, Clone, Deserialize)]
 pub struct EthernetInterface {
     pub active: bool,
-    pub networks: Option<Vec<EthernetInterfaceNetwork>>
+    pub networks: Option<Vec<EthernetInterfaceNetwork>>,
+
+    /*
+     * With a listen address, this is not an interface of the host: the tap receives mirrored frames that a
+     * router, switch or cloud network sends to that address in TZSP or VXLAN, and the name of the section is
+     * only a label.
+     */
+    pub tzsp_listen: Option<SocketAddr>,
+    pub tzsp_senders: Option<Vec<String>>,
+    pub vxlan_listen: Option<SocketAddr>,
+    pub vxlan_senders: Option<Vec<String>>
+}
+
+impl EthernetInterface {
+    pub fn encapsulated(&self) -> Option<(Encapsulation, SocketAddr, &[String])> {
+        if let Some(listen) = self.tzsp_listen {
+            Some((Encapsulation::Tzsp, listen, self.tzsp_senders.as_deref().unwrap_or_default()))
+        } else {
+            self.vxlan_listen
+                .map(|listen| (Encapsulation::Vxlan, listen, self.vxlan_senders.as_deref().unwrap_or_default()))
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -413,6 +436,84 @@ pub fn load(path: String) -> Result<Configuration, Error> {
                         bail!("CIDR [{}] of ethernet interface [{}] is invalid.",
                             network.cidr, interface_name);
                     }
+                }
+            }
+
+            if interface.tzsp_listen.is_some() && interface.vxlan_listen.is_some() {
+                bail!("Ethernet interface [{}] has both `tzsp_listen` and `vxlan_listen`. Use a section for each.",
+                    interface_name);
+            }
+
+            if interface.tzsp_senders.is_some() && interface.tzsp_listen.is_none() {
+                bail!("Ethernet interface [{}] has `tzsp_senders` but no `tzsp_listen`.", interface_name);
+            }
+
+            if interface.vxlan_senders.is_some() && interface.vxlan_listen.is_none() {
+                bail!("Ethernet interface [{}] has `vxlan_senders` but no `vxlan_listen`.", interface_name);
+            }
+
+            if let Some((encapsulation, listen, senders)) = interface.encapsulated() {
+                if !encapsulated::is_valid_name(&interface_name) {
+                    bail!("Ethernet interface [{}] listens for {} and is not an interface of this host. Give it a \
+                        name of up to 32 letters, digits, hyphens or underscores.", interface_name, encapsulation);
+                }
+
+                if listen.port() == 0 {
+                    bail!("Ethernet interface [{}] needs a port to listen on.", interface_name);
+                }
+
+                if senders.is_empty() {
+                    bail!("Ethernet interface [{}] listens for {} and needs the addresses or networks that may \
+                        send to it in `{}_senders`.",
+                        interface_name, encapsulation, encapsulation.to_string().to_lowercase());
+                }
+
+                if let Err(e) = encapsulated::parse_senders(senders) {
+                    bail!("Sender of Ethernet interface [{}] is invalid: {}", interface_name, e);
+                }
+            }
+        }
+    }
+
+    if let Some(ethernet_interfaces) = &doc.ethernet_interfaces {
+        let remote_mirrors: Vec<(&String, &EthernetInterface)> = ethernet_interfaces.iter()
+            .filter(|(_, interface)| interface.encapsulated().is_some())
+            .collect();
+
+        // The node tells the captures of a tap apart by their name, whatever kind they are, and ignores case.
+        let mut names: Vec<&String> = ethernet_interfaces.keys().collect();
+        names.extend(doc.rawip_interfaces.iter().flat_map(|interfaces| interfaces.keys()));
+        names.extend(doc.wifi_interfaces.iter().flat_map(|interfaces| interfaces.keys()));
+        names.extend(doc.wifi_engagement_interfaces.iter().flat_map(|interfaces| interfaces.keys()));
+        names.extend(doc.bluetooth_interfaces.iter().flat_map(|interfaces| interfaces.keys()));
+
+        for (name, _) in &remote_mirrors {
+            if names.iter().filter(|other| other.eq_ignore_ascii_case(name)).count() > 1 {
+                bail!("Ethernet interface [{}] has the name of another interface in this configuration.", name);
+            }
+        }
+
+        for (name, interface) in ethernet_interfaces {
+            for network in interface.networks.iter().flatten() {
+                if let Some(injection_interface) = &network.injection_interface {
+                    if remote_mirrors.iter().any(|(mirror, _)| *mirror == injection_interface) {
+                        bail!("Injection interface [{}] of Ethernet interface [{}] is a remote mirror. It has to \
+                            be an interface of this host.", injection_interface, name);
+                    }
+                }
+            }
+        }
+
+        let active: Vec<(&String, SocketAddr)> = remote_mirrors.iter()
+            .filter(|(_, interface)| interface.active)
+            .filter_map(|(name, interface)| interface.encapsulated().map(|(_, listen, _)| (*name, listen)))
+            .collect();
+
+        for (i, (name, listen)) in active.iter().enumerate() {
+            for (other_name, other_listen) in &active[i+1..] {
+                if encapsulated::listeners_overlap(*listen, *other_listen) {
+                    bail!("Ethernet interfaces [{}] and [{}] cannot both listen on [{}] and [{}].",
+                        name, other_name, listen, other_listen);
                 }
             }
         }

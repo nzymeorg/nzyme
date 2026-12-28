@@ -67,8 +67,8 @@ pub fn transport_is_acceptable(packet: &IpPacket, transport: &[u8], checksum_off
             let accept = ACCEPT_OFFLOADED.load(Ordering::Relaxed);
             if !accept && !OFFLOADING_REPORTED.swap(true, Ordering::Relaxed) {
                 warn!("Dropping packets with a checksum that was left to a network adapter. Turn off offloading \
-                    on all capture interfaces or set `accept_offloaded_checksums` to true. See \
-                    https://go.nzyme.org/taps-offloading");
+                    on all capture interfaces and on the senders of remote mirrors, or set \
+                    `accept_offloaded_checksums` to true. See https://go.nzyme.org/taps-offloading");
             }
 
             accept

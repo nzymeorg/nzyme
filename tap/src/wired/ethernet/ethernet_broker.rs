@@ -1,7 +1,7 @@
 use std::panic::catch_unwind;
 use std::{sync::Arc, thread};
 
-use log::{debug, error, info, warn};
+use log::{debug, error, info};
 use byteorder::{BigEndian, ByteOrder};
 use crate::wired::packets::EthernetData;
 use crate::messagebus::bus::Bus;
@@ -93,7 +93,7 @@ impl EthernetBroker {
             let ipv4 = match ipv4_parser::parse_from_ethernet(&packet) {
                 Ok(x) => x,
                 Err(err) => {
-                    warn!("Could not parse IPv4 packet: {}", err);
+                    debug!("Could not parse IPv4 packet: {}", err);
                     return;
                 }
             };
@@ -120,7 +120,7 @@ impl EthernetBroker {
                         size
                     );
                 },
-                Err(e) => { warn!("Could not parse ARP packet: {}", e) }
+                Err(e) => { debug!("Could not parse ARP packet: {}", e) }
             };
         } else {
             debug!("Unknown packet type {}", packet_type)

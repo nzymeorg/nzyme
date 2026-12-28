@@ -9,6 +9,19 @@ networks = [
   { cidr = "192.168.0.0/24", dns_servers = [ "192.168.0.1:53" ], injection_interface = "enp6s0" }
 ]
 
+# To receive mirrored traffic that a router, switch or cloud network sends to the tap in TZSP or VXLAN, please
+# follow the documentation at: https://go.nzyme.org/ethernet-remote-mirrors
+
+[ethernet_interfaces.tzsp]
+active = false
+tzsp_listen = "0.0.0.0:37008"
+tzsp_senders = ["192.168.0.1"]
+
+[ethernet_interfaces.vxlan]
+active = false
+vxlan_listen = "0.0.0.0:4789"
+vxlan_senders = ["10.0.0.0/16"]
+
 # To configure official Nzyme Sona interfaces, please follow the documentation at:
 # https://go.nzyme.org/sona-docs
 

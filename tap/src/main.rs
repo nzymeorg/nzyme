@@ -351,12 +351,63 @@ fn main() {
 
     // Ethernet Capture.
     let mut ethernet_capture_interfaces: Vec<String> = Vec::new();
+    let mut has_remote_mirrors = false;
     if let Some(ethernet_interfaces) = &configuration.ethernet_interfaces {
         for (interface_name, interface_config) in ethernet_interfaces {
             if !interface_config.active {
                 info!("Skipping disabled Ethernet interface [{}].", interface_name);
                 continue;
             }
+
+            if let Some((encapsulation, listen, senders)) = interface_config.encapsulated() {
+                let senders = match wired::encapsulated::parse_senders(senders) {
+                    Ok(senders) => senders,
+                    Err(e) => {
+                        error!("Skipping Ethernet interface [{}]: {}", interface_name, e);
+                        continue;
+                    }
+                };
+
+                let capture_metrics = metrics.clone();
+                let capture_bus = ethernet_bus.clone();
+                let interface_name = interface_name.clone();
+                thread::spawn(move || {
+                    let mut encapsulated_capture = wired::encapsulated::capture::Capture {
+                        metrics: capture_metrics.clone(),
+                        bus: capture_bus,
+                        buffer_size: capture_buffer_size,
+                        encapsulation,
+                        listen,
+                        senders
+                    };
+
+                    match capture_metrics.lock() {
+                        Ok(mut metrics) => {
+                            metrics.register_new_capture(&interface_name, metrics::CaptureType::Ethernet);
+
+                            // No offloading of this host changes the frames inside of the packets of a mirror.
+                            metrics.set_capture_offloads(&interface_name, Some(Vec::new()));
+                        },
+                        Err(e) => error!("Could not acquire mutex of metrics: {}", e)
+                    }
+
+                    loop {
+                        encapsulated_capture.run(&interface_name);
+
+                        error!("{} capture [{}] stopped. Retrying in 5 seconds.", encapsulation, interface_name);
+                        match capture_metrics.lock() {
+                            Ok(mut metrics) => metrics.mark_capture_as_failed(&interface_name),
+                            Err(e) => error!("Could not acquire mutex of metrics: {}", e)
+                        }
+                        sleep(Duration::from_secs(5));
+                    }
+                });
+
+                // Not an interface of the host, so it has no offload settings to watch.
+                has_remote_mirrors = true;
+                continue;
+            }
+
             ethernet_capture_interfaces.push(interface_name.clone());
             let capture_metrics = metrics.clone();
             let capture_bus = ethernet_bus.clone();
@@ -693,7 +744,9 @@ fn main() {
                 Err(e) => error!("Could not acquire metrics mutex to report file permission state: {}", e)
             }
 
-            let offloads = offload_monitor.check(&ethernet_capture_interfaces, checksum::counters().offloaded);
+            // A sender of a remote mirror can leave checksums unfinished, which says nothing about this host.
+            let unfinished_checksums = if has_remote_mirrors { 0 } else { checksum::counters().offloaded };
+            let offloads = offload_monitor.check(&ethernet_capture_interfaces, unfinished_checksums);
             match runner_metrics.lock() {
                 Ok(mut metrics) => {
                     for (interface, offloads) in offloads {

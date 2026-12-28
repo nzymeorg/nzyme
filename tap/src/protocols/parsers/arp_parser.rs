@@ -13,8 +13,7 @@ pub fn parse(packet: &Arc<EthernetPacket>) -> Result<ArpPacket> {
     trace!("Received ARP packet: {:?}", &packet.data);
 
     if packet.data.len() < 8 {
-        bail!("ARP packet is too small. Wouldn't even fit known-length fields. Skipping. {:?}",
-            &packet.data);
+        bail!("ARP packet is too small. Wouldn't even fit known-length fields. Skipping.");
     }
 
     let hardware_type = find_hardwaretype(BigEndian::read_u16(&packet.data[0..2]));
@@ -24,8 +23,11 @@ pub fn parse(packet: &Arc<EthernetPacket>) -> Result<ArpPacket> {
     let operation = find_arp_opcode(BigEndian::read_u16(&packet.data[6..8]));
 
     if hardware_length != 6 || protocol_length != 4 {
-        bail!("ARP packet is not using ethernet/ipv4 combination. Not supported. Skipping. {:?}",
-            &packet.data);
+        bail!("ARP packet is not using ethernet/ipv4 combination. Not supported. Skipping.");
+    }
+
+    if packet.data.len() < (8+(hardware_length*2)+(protocol_length*2)).into() {
+        bail!("ARP packet is too small. Wouldn't fit addresses. Skipping.");
     }
 
     let mut start = 8;
@@ -43,10 +45,6 @@ pub fn parse(packet: &Arc<EthernetPacket>) -> Result<ArpPacket> {
     start = end;
     end += protocol_length;
     let target_protocol_address = to_ipv4_address_string(&packet.data[start as usize..end as usize]);
-
-    if packet.data.len() < (8+(hardware_length*2)+(protocol_length*2)).into() {
-        bail!("ARP packet is too small. Wouldn't fit addresses. Skipping. {:?}", &packet.data);
-    }
 
     let arp_sender_address = match sender_protocol_address.parse::<IpAddr>() {
         Ok(a) => a,
@@ -73,4 +71,52 @@ pub fn parse(packet: &Arc<EthernetPacket>) -> Result<ArpPacket> {
     };
 
     Ok(p)
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Utc;
+    use super::*;
+    use crate::wired::types::EtherType;
+
+    fn packet(data: &[u8]) -> Arc<EthernetPacket> {
+        Arc::new(EthernetPacket {
+            source_mac: "02:00:00:00:00:01".to_string(),
+            destination_mac: "FF:FF:FF:FF:FF:FF".to_string(),
+            data: data.to_vec(),
+            packet_type: EtherType::Arp,
+            size: data.len() as u32 + 14,
+            timestamp: Utc::now()
+        })
+    }
+
+    const REQUEST: [u8; 28] = [
+        0, 1, 8, 0, 6, 4, 0, 1,
+        2, 0, 0, 0, 0, 1, 10, 0, 0, 1,
+        0, 0, 0, 0, 0, 0, 10, 0, 0, 2
+    ];
+
+    #[test]
+    fn parses_a_request() {
+        let arp = parse(&packet(&REQUEST)).unwrap();
+
+        assert_eq!(arp.arp_sender_address.to_string(), "10.0.0.1");
+        assert_eq!(arp.arp_target_address.to_string(), "10.0.0.2");
+    }
+
+    #[test]
+    fn refuses_every_length_below_a_whole_packet() {
+        for length in 0..REQUEST.len() {
+            assert!(parse(&packet(&REQUEST[..length])).is_err(), "length {length}");
+        }
+    }
+
+    #[test]
+    fn messages_do_not_carry_the_packet() {
+        let mut large = REQUEST.to_vec();
+        large[4] = 8;
+        large.resize(60_000, 0xAB);
+
+        assert!(parse(&packet(&large)).unwrap_err().to_string().len() < 200);
+    }
 }

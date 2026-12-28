@@ -29,6 +29,11 @@ function TapDropProcedure(props) {
               the <a href="https://go.nzyme.org/taps-capture-buffer" target="_blank" rel="noopener">capture buffer size</a> in
               the tap configuration file.
             </li>
+            <li>
+              <SolutionCounter counter="2.4" /> <Conditional text="If" /> the capture is
+              a <a href="https://go.nzyme.org/ethernet-remote-mirrors-dropped-packets" target="_blank" rel="noreferrer">remote mirror</a>,
+              raise <code>net.core.rmem_max</code> on the tap host to the capture buffer size.
+            </li>
           </ol>
         </li>
         <li>
