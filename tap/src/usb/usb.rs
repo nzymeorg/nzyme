@@ -3,6 +3,7 @@ use rusb::{Context as UsbContextType, Device, DeviceDescriptor, UsbContext};
 use crate::usb::nzyme_usb_device::{FirmwareVersion, NzymeUsbDevice};
 
 const NZYME_VID: u16 = 0x390C;
+const SONA_HUB_PID: u16 = 0x0101;
 
 pub fn find_first_nzyme_usb_device_with_pid(pid: u16) -> Result<Option<NzymeUsbDevice>> {
     Ok(detect_nzyme_usb_devices()?
@@ -29,6 +30,11 @@ fn detect_nzyme_usb_devices() -> Result<Vec<NzymeUsbDevice>>  {
         let desc = device.device_descriptor()?;
 
         if desc.vendor_id() == NZYME_VID {
+            if desc.product_id() == SONA_HUB_PID {
+                // We don't care about the hub, and some container runtimes do not pass it through.
+                continue;
+            }
+
             nzyme_devices.push(build_nzyme_device_info(&device, &desc)?);
         }
     }

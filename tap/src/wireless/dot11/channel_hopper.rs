@@ -39,12 +39,8 @@ impl ChannelHopper {
         // Define adapters with their channels
         let mut adapters: HashMap<String, Vec<SupportedFrequency>> = HashMap::new();
 
-        let mut nl = match Nl::new() {
-            Ok(nl) => nl,
-            Err(e) => {
-                bail!("Could not establish Netlink connection: {}", e);
-            }
-        };
+        // Sonas are tuned over USB. Only other adapters need nl80211, which some kernels do not have.
+        let mut nl: Option<Nl> = None;
 
         for (device_name, device_configuration) in &devices {
             if !device_configuration.active {
@@ -60,11 +56,20 @@ impl ChannelHopper {
             if device_name.starts_with("sona-") {
                 adapters.insert(device_name.clone(), getSonaSupportedFrequencies(SonaVersion::One));
             } else {
-                match nl.fetch_device_info(device_name) {
+                if nl.is_none() {
+                    nl = match Nl::new() {
+                        Ok(nl) => Some(nl),
+                        Err(e) => bail!("Could not establish Netlink connection: {}", e)
+                    };
+                }
+
+                if let Some(nl) = nl.as_mut() {
+                    match nl.fetch_device_info(device_name) {
                         Ok(device) => { adapters.insert(device_name.clone(), device.supported_frequencies); },
                         Err(e) => { error!("Could not fetch information of device [{}]. Not assigning to channels: {}", device_name, e); }
                     }
                 }
+            }
         }
 
         info!("Available adapters and channels: {:?}", adapters);
@@ -215,11 +220,15 @@ impl ChannelHopper {
             let channel_change_timer = timer_name(&device);
 
             thread::spawn(move || {
-                let mut nl = match Nl::new() {
-                    Ok(nl) => nl,
-                    Err(e) => {
-                        error!("Could not establish Netlink connection: {}", e);
-                        return
+                let mut nl = if device.starts_with("sona-") {
+                    None
+                } else {
+                    match Nl::new() {
+                        Ok(nl) => Some(nl),
+                        Err(e) => {
+                            error!("Could not establish Netlink connection: {}", e);
+                            return
+                        }
                     }
                 };
 
@@ -255,7 +264,7 @@ impl ChannelHopper {
                                             Sona [{}] to <{}>: {}", device, frequency, e);
                                     }
                                 }
-                            } else {
+                            } else if let Some(nl) = nl.as_mut() {
                                 let changed = nl.set_device_frequency_announced(
                                     &device, frequency, width, || channel_change_guard.begin(&device)
                                 );
