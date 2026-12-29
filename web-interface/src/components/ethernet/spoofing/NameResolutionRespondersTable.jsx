@@ -55,7 +55,7 @@ export default function NameResolutionRespondersTable({responders, page, setPage
               <td>{addressList(r.addresses)}</td>
               <td><NameResolutionProtocols protocols={r.protocols} /></td>
               <td>{numeral(r.name_count).format("0,0")}</td>
-              <td title="Names the device answered with one of its own addresses. A legitimate device has one or two, a poisoner has many.">
+              <td>
                 {r.self_pointing_name_count > 0 ?
                   <span className={r.self_pointing_name_count >= 3 ? "text-danger" : ""}>
                     {numeral(r.self_pointing_name_count).format("0,0")}

@@ -231,7 +231,7 @@ fn parse_string(data: &[u8], full_packet: &[u8], visited_pointer_offsets: &mut V
                 Err(e) => bail!("Recursive pointer parsing failed: {}", e)
             };
 
-            let prev = String::from_utf8_lossy(&chars).to_string();
+            let prev = String::from_utf8_lossy(&chars).to_lowercase();
             let full = prev + "." + res.as_str();
             cursor += 2; // The pointer size.
 
@@ -446,4 +446,33 @@ fn parse_ipv6(data: &[u8]) -> Result<String> {
             BigEndian::read_u16(&[data[12], data[13]]),
             BigEndian::read_u16(&[data[14], data[15]])
     ).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_lowercase_with_and_without_compression() {
+        let mut packet: Vec<u8> = vec![5];
+        packet.extend_from_slice(b"Local");
+        packet.push(0);
+        let inline_at = packet.len();
+        packet.push(6);
+        packet.extend_from_slice(b"Garage");
+        packet.push(5);
+        packet.extend_from_slice(b"LOCAL");
+        packet.push(0);
+        let compressed_at = packet.len();
+        packet.push(6);
+        packet.extend_from_slice(b"Garage");
+        packet.extend_from_slice(&[0xC0, 0x00]);
+
+        let (_, inline) = parse_string(&packet[inline_at..compressed_at], &packet, &mut vec![]).unwrap();
+        let (_, compressed) = parse_string(&packet[compressed_at..], &packet, &mut vec![]).unwrap();
+
+        assert_eq!(inline, "garage.local");
+        assert_eq!(compressed, "garage.local");
+    }
+
 }

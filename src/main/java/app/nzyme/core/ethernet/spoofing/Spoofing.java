@@ -1567,6 +1567,14 @@ public class Spoofing {
         );
     }
 
+    private static final String NAMERES_RESPONDER_NAMES = "array_cat(" +
+            "array_agg(DISTINCT name) FILTER (WHERE NOT webrtc_name), " +
+            "array_agg(DISTINCT name) FILTER (WHERE webrtc_name))";
+
+    /*
+     * Rows are reduced to one per tap and name first: the tap that saw the most of a name counts, and the
+     * distinct aggregates and the name pattern run once per name instead of once per stored answer.
+     */
     public List<NameResolutionResponder> findNameResolutionResponders(List<UUID> taps,
                                                                       TimeRange timeRange,
                                                                       int limit,
@@ -1576,24 +1584,36 @@ public class Spoofing {
         }
 
         return nzyme.getDatabase().withHandle(handle ->
-                handle.createQuery("SELECT responder_mac, " +
-                                "jsonb_agg(DISTINCT host(responder_address)) AS addresses, " +
-                                "jsonb_agg(DISTINCT protocol) AS protocols, " +
-                                "COUNT(DISTINCT name) AS name_count, " +
-                                "COUNT(DISTINCT name) FILTER (WHERE jsonb_exists(answer_addresses, host(responder_address))) " +
+                handle.createQuery("SELECT responder_mac, jsonb_agg(DISTINCT address) AS addresses, " +
+                                "jsonb_agg(DISTINCT protocol) AS protocols, COUNT(DISTINCT name) AS name_count, " +
+                                "COUNT(DISTINCT name) FILTER (WHERE self_pointing AND NOT (protocol = 'MDNS' AND webrtc_name)) " +
                                 "AS self_pointing_name_count, " +
                                 "SUM(response_count) AS response_count, SUM(unicast_count) AS unicast_count, " +
-                                "trim_array(array_agg(DISTINCT name), GREATEST(cardinality(array_agg(DISTINCT name)) - 10, 0)) " +
-                                "AS names_sample, " +
+                                "trim_array(" + NAMERES_RESPONDER_NAMES + ", " +
+                                "GREATEST(cardinality(" + NAMERES_RESPONDER_NAMES + ") - 10, 0)) AS names_sample, " +
+                                "MIN(first_seen) AS first_seen, MAX(last_seen) AS last_seen " +
+                                "FROM (SELECT responder_mac, protocol, address, name, name ~ :webrtc_name AS webrtc_name, " +
+                                "bool_or(self_pointing) AS self_pointing, MAX(response_count) AS response_count, " +
+                                "MAX(unicast_count) AS unicast_count, MIN(first_seen) AS first_seen, " +
+                                "MAX(last_seen) AS last_seen " +
+                                "FROM (SELECT responder_mac, protocol, host(responder_address) AS address, " +
+                                "lower(name) AS name, " +
+                                "bool_or(jsonb_exists(answer_addresses, host(responder_address))) AS self_pointing, " +
+                                "SUM(response_count) AS response_count, SUM(unicast_count) AS unicast_count, " +
                                 "MIN(first_seen) AS first_seen, MAX(last_seen) AS last_seen " +
                                 "FROM name_resolution_responses WHERE tap_uuid IN (<taps>) " +
                                 "AND last_seen >= :tr_from AND first_seen <= :tr_to " +
+                                "GROUP BY responder_mac, protocol, responder_address, lower(name), tap_uuid) AS per_tap " +
+                                "GROUP BY responder_mac, protocol, address, name) AS per_name " +
                                 "GROUP BY responder_mac " +
-                                "ORDER BY self_pointing_name_count DESC, name_count DESC, response_count DESC " +
+                                "ORDER BY self_pointing_name_count DESC, " +
+                                "COUNT(DISTINCT name) FILTER (WHERE NOT (protocol = 'MDNS' AND webrtc_name)) DESC, " +
+                                "response_count DESC, responder_mac ASC " +
                                 "LIMIT :limit OFFSET :offset")
                         .bindList("taps", taps)
                         .bind("tr_from", timeRange.from())
                         .bind("tr_to", timeRange.to())
+                        .bind("webrtc_name", NameResolutionNames.WEBRTC_MDNS_NAME_REGEX)
                         .bind("limit", limit)
                         .bind("offset", offset)
                         .map((rs, ctx) -> {

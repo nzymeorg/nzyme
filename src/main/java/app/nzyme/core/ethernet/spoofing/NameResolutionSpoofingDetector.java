@@ -42,25 +42,25 @@ public class NameResolutionSpoofingDetector {
         this.runTimer = nzyme.getMetrics().timer(MetricNames.SPOOFING_NAMERES_DETECTION_RUN_TIMER);
     }
 
-    private record Row(String protocol,
-                       String responderMac,
-                       String responderAddress,
-                       String name,
-                       List<String> answerAddresses,
-                       long responseCount,
-                       long unicastCount,
-                       List<NameResolutionVictimReport> victims,
-                       DateTime firstSeen,
-                       DateTime lastSeen,
-                       UUID tap) { }
+    record Row(String protocol,
+               String responderMac,
+               String responderAddress,
+               String name,
+               List<String> answerAddresses,
+               long responseCount,
+               long unicastCount,
+               List<NameResolutionVictimReport> victims,
+               DateTime firstSeen,
+               DateTime lastSeen,
+               UUID tap) { }
 
-    private static class NameActivity {
+    static class NameActivity {
         final Set<String> protocols = Sets.newLinkedHashSet();
         final Set<String> answerAddresses = Sets.newLinkedHashSet();
         final List<Row> rows = Lists.newArrayList();
     }
 
-    private static class ResponderActivity {
+    static class ResponderActivity {
         final String mac;
         final Set<String> ownAddresses = Sets.newLinkedHashSet();
         final Map<String, NameActivity> names = Maps.newLinkedHashMap();
@@ -176,14 +176,19 @@ public class NameResolutionSpoofingDetector {
                 .list();
     }
 
-    private static Map<String, ResponderActivity> aggregate(List<Row> rows) {
+    static Map<String, ResponderActivity> aggregate(List<Row> rows) {
         Map<String, ResponderActivity> responders = Maps.newLinkedHashMap();
 
         for (Row row : rows) {
             ResponderActivity responder = responders.computeIfAbsent(row.responderMac, ResponderActivity::new);
             responder.ownAddresses.add(row.responderAddress);
 
-            NameActivity name = responder.names.computeIfAbsent(row.name, k -> new NameActivity());
+            String normalizedName = NameResolutionNames.normalize(row.name);
+            if (NameResolutionNames.isWebRtcName(row.protocol, normalizedName)) {
+                continue;
+            }
+
+            NameActivity name = responder.names.computeIfAbsent(normalizedName, k -> new NameActivity());
             name.protocols.add(row.protocol);
             name.answerAddresses.addAll(row.answerAddresses);
             name.rows.add(row);
@@ -303,7 +308,10 @@ public class NameResolutionSpoofingDetector {
                     }
                 }
 
-                Set<String> names = Sets.newLinkedHashSet(finding.names());
+                Set<String> names = Sets.newLinkedHashSet();
+                for (String name : finding.names()) {
+                    names.add(NameResolutionNames.normalize(name));
+                }
                 for (String name : poisoned.keySet()) {
                     if (names.size() >= NAMES_LIMIT) {
                         break;
@@ -352,7 +360,7 @@ public class NameResolutionSpoofingDetector {
         }
     }
 
-    private static Map<String, NameActivity> poisonedNames(ResponderActivity responder, SpoofingConfiguration config) {
+    static Map<String, NameActivity> poisonedNames(ResponderActivity responder, SpoofingConfiguration config) {
         Map<String, Map<String, NameActivity>> selfPointingByProtocol = Maps.newHashMap();
         Map<String, Map<String, NameActivity>> allByProtocol = Maps.newHashMap();
         Set<String> distinctAnswers = Sets.newHashSet();

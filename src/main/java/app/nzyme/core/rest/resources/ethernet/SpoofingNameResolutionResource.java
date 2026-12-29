@@ -299,8 +299,11 @@ public class SpoofingNameResolutionResource extends TapDataHandlingResource {
     @Operation(operationId = "findNameResolutionResponders", summary = "List devices that answered name queries",
             description = "Returns every device that answered LLMNR, NBT-NS or mDNS queries on the taps of the "
                     + "tenant inside the time range, with how many different names it answered and how many of "
-                    + "those it pointed at its own address. Most suspicious first. Built from the retained name "
-                    + "resolution answers, which are kept for one day. Results are paginated.")
+                    + "those it pointed at its own address. Names are lowercase and compared without case. WebRTC "
+                    + "mDNS names of browsers count as names but not as pointed at its own address. Each responder "
+                    + "carries up to 10 example names. Where several taps saw the same answers, the tap that saw "
+                    + "the most of a name counts. Most suspicious first. Built from the retained name resolution "
+                    + "answers, which are kept for one day. Results are paginated.")
     @ApiResponse(responseCode = "200", description = "Responders found.",
             content = @Content(schema = @Schema(implementation = NameResolutionRespondersListResponse.class)))
     @ApiResponse(responseCode = "404", description = "Organization or tenant not found, or not accessible by the calling user.", content = @Content)

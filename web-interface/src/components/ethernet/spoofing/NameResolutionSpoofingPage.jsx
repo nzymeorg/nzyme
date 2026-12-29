@@ -176,12 +176,11 @@ export default function NameResolutionSpoofingPage() {
           <div className="card">
             <div className="card-body">
               <CardTitleWithControls title="Responders"
-                                     helpLink="https://go.nzyme.org/ethernet-spoofing-nameres-findings"
+                                     helpLink="https://go.nzyme.org/ethernet-spoofing-nameres-responders"
                                      refreshAction={() => setRespondersRevision(new Date())} />
 
               <p className="text-muted">
-                Every device that answered name queries in the selected time range, most suspicious first. The
-                time range cannot reach further back than the configured response retention time.
+                Every device that answered name queries in the selected time range, most suspicious first.
               </p>
 
               {responders ? <p className="mb-3"><strong>Total:</strong> {numeral(responders.total).format("0,0")}</p> : null}
