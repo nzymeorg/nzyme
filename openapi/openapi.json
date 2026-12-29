@@ -2131,7 +2131,7 @@
     },
     "/api/bluetooth/devices/show/{mac}" : {
       "get" : {
-        "description" : "Returns everything Nzyme knows about one Bluetooth device, including the context of its MAC address. Devices are grouped by MAC address, so names, aliases, transports and discovered services arrive as lists.",
+        "description" : "Returns everything Nzyme knows about one Bluetooth device, including the context of its MAC address. Devices are grouped by MAC address, so names, aliases, transports and discovered services arrive as lists. The tags of the device are listed with the first and the last time each of them was recorded.",
         "operationId" : "findBluetoothDevice",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -58474,6 +58474,12 @@
         "properties" : {
           "device" : {
             "$ref" : "#/components/schemas/BluetoothDeviceSummaryDetailsResponse"
+          },
+          "tags" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BluetoothDeviceTagDetailsResponse"
+            }
           }
         }
       },
@@ -58563,6 +58569,22 @@
           "total" : {
             "type" : "integer",
             "format" : "int64"
+          }
+        }
+      },
+      "BluetoothDeviceTagDetailsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "tag" : {
+            "type" : "string"
           }
         }
       },

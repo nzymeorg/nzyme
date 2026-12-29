@@ -23,8 +23,6 @@ public abstract class BluetoothDeviceReport {
     @Nullable
     public abstract Integer rssi();
     @Nullable
-    public abstract Integer companyId();
-    @Nullable
     public abstract Integer classNumber();
     @Nullable
     public abstract Integer appearance();
@@ -33,11 +31,11 @@ public abstract class BluetoothDeviceReport {
     @Nullable
     public abstract Integer txPower();
     @Nullable
-    public abstract String manufacturerData();
+    public abstract Map<Integer, String> manufacturerData();
     @Nullable
     public abstract List<String> uuids();
     @Nullable
-    public abstract List<String> serviceData();
+    public abstract Map<String, String> serviceData();
     @Nullable
     public abstract Map<String, Map<String, Object>> tags();
 
@@ -49,14 +47,13 @@ public abstract class BluetoothDeviceReport {
                                                @JsonProperty("last_seen") DateTime lastSeen,
                                                @JsonProperty("name") String name,
                                                @JsonProperty("rssi") Integer rssi,
-                                               @JsonProperty("company_id") Integer companyId,
                                                @JsonProperty("class") Integer classNumber,
                                                @JsonProperty("appearance") Integer appearance,
                                                @JsonProperty("modalias") String modalias,
                                                @JsonProperty("tx_power") Integer txPower,
-                                               @JsonProperty("manufacturer_data") String manufacturerData,
+                                               @JsonProperty("manufacturer_data") Map<Integer, String> manufacturerData,
                                                @JsonProperty("uuids") List<String> uuids,
-                                               @JsonProperty("service_data") List<String> serviceData,
+                                               @JsonProperty("service_data") Map<String, String> serviceData,
                                                @JsonProperty("tags") Map<String, Map<String, Object>> tags) {
         return builder()
                 .mac(mac)
@@ -66,7 +63,6 @@ public abstract class BluetoothDeviceReport {
                 .lastSeen(lastSeen)
                 .name(name)
                 .rssi(rssi)
-                .companyId(companyId)
                 .classNumber(classNumber)
                 .appearance(appearance)
                 .modalias(modalias)
@@ -98,8 +94,6 @@ public abstract class BluetoothDeviceReport {
 
         public abstract Builder rssi(Integer rssi);
 
-        public abstract Builder companyId(Integer companyId);
-
         public abstract Builder classNumber(Integer classNumber);
 
         public abstract Builder appearance(Integer appearance);
@@ -108,11 +102,11 @@ public abstract class BluetoothDeviceReport {
 
         public abstract Builder txPower(Integer txPower);
 
-        public abstract Builder manufacturerData(String manufacturerData);
+        public abstract Builder manufacturerData(Map<Integer, String> manufacturerData);
 
         public abstract Builder uuids(List<String> uuids);
 
-        public abstract Builder serviceData(List<String> serviceData);
+        public abstract Builder serviceData(Map<String, String> serviceData);
 
         public abstract Builder tags(Map<String, Map<String, Object>> tags);
 

@@ -10,19 +10,32 @@ import com.codahale.metrics.Timer;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
+import jakarta.annotation.Nullable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.jdbi.v3.core.Handle;
 import org.jdbi.v3.core.statement.PreparedBatch;
 import org.joda.time.DateTime;
 
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 public class BluetoothTable implements DataTable {
 
     private static final Logger LOG = LogManager.getLogger(BluetoothTable.class);
+
+    static final int MAX_DATA_ENTRIES = 16;
+    static final int MAX_DATA_LENGTH = 255;
+
+    private static final Pattern SERVICE_UUID = Pattern.compile(
+            "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    );
 
     private final TablesService tablesService;
 
@@ -66,12 +79,17 @@ public class BluetoothTable implements DataTable {
                     .getOuiService()
                     .lookup(device.mac());
 
-            // Manufacturer name.
+            TreeMap<Integer, String> manufacturerData = cleanManufacturerData(device.manufacturerData());
+            TreeMap<String, String> reportedServiceData = cleanServiceData(device.serviceData());
+
+            // The company columns hold one company. A device with several is listed under the lowest ID.
+            Integer companyId = manufacturerData.isEmpty() ? null : manufacturerData.firstKey();
+
             Optional<String> manufacturerName;
-            if (device.companyId() != null) {
+            if (companyId != null) {
                 manufacturerName = tablesService.getNzyme()
                         .getBluetoothSigService()
-                        .lookupCompanyId(device.companyId());
+                        .lookupCompanyId(companyId);
             } else {
                 manufacturerName = Optional.empty();
             }
@@ -95,12 +113,18 @@ public class BluetoothTable implements DataTable {
 
             String uuids = null;
             String serviceData = null;
+            String manufacturerDataJson = null;
             try {
                 // Service UUIDs.
                 if (!serviceUuids.isEmpty()) {
                     uuids = om.writeValueAsString(serviceUuids);
                 }
-                serviceData = om.writeValueAsString(device.serviceData());
+                if (!reportedServiceData.isEmpty()) {
+                    serviceData = om.writeValueAsString(reportedServiceData);
+                }
+                if (!manufacturerData.isEmpty()) {
+                    manufacturerDataJson = om.writeValueAsString(manufacturerData);
+                }
             } catch (JacksonException e) {
                 LOG.warn("Could not serialize Bluetooth device data. Skipping attributes.", e);
             }
@@ -128,12 +152,12 @@ public class BluetoothTable implements DataTable {
                     .bind("transport", device.transport())
                     .bind("name", device.name())
                     .bind("rssi", device.rssi())
-                    .bind("company_id", device.companyId())
+                    .bind("company_id", companyId)
                     .bind("class_number", device.classNumber())
                     .bind("appearance", device.appearance())
                     .bind("modalias", device.modalias())
                     .bind("tx_power", device.txPower())
-                    .bind("manufacturer_data", device.manufacturerData())
+                    .bind("manufacturer_data", manufacturerDataJson)
                     .bind("manufacturer_name", manufacturerName)
                     .bind("uuids", uuids)
                     .bind("service_data", serviceData)
@@ -144,6 +168,46 @@ public class BluetoothTable implements DataTable {
         }
 
         batch.execute();
+    }
+
+    static TreeMap<Integer, String> cleanManufacturerData(@Nullable Map<Integer, String> data) {
+        return cleanData(data, id -> id >= 0 && id <= 0xFFFF);
+    }
+
+    static TreeMap<String, String> cleanServiceData(@Nullable Map<String, String> data) {
+        return cleanData(data, uuid -> SERVICE_UUID.matcher(uuid).matches());
+    }
+
+    private static <K extends Comparable<K>> TreeMap<K, String> cleanData(@Nullable Map<K, String> data,
+                                                                          Predicate<K> validKey) {
+        TreeMap<K, String> clean = new TreeMap<>();
+        if (data == null) {
+            return clean;
+        }
+
+        for (Map.Entry<K, String> entry : data.entrySet()) {
+            if (entry.getKey() != null && validKey.test(entry.getKey()) && isBase64(entry.getValue())) {
+                clean.put(entry.getKey(), entry.getValue());
+
+                if (clean.size() > MAX_DATA_ENTRIES) {
+                    clean.pollLastEntry();
+                }
+            }
+        }
+
+        return clean;
+    }
+
+    private static boolean isBase64(@Nullable String value) {
+        if (value == null || value.length() > (MAX_DATA_LENGTH + 2) / 3 * 4) {
+            return false;
+        }
+
+        try {
+            return Base64.getDecoder().decode(value).length <= MAX_DATA_LENGTH;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     private static String extract16BitUuid(String uuidStr) throws InvalidBluetoothUuidException {

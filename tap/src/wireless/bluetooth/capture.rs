@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::panic::catch_unwind;
 use std::sync::{Arc, Mutex};
 use std::thread::sleep;
@@ -12,6 +12,9 @@ use dbus::blocking::stdintf::org_freedesktop_dbus::Properties;
 use log::{debug, error, info, warn};
 use crate::wireless::bluetooth::adapter::{Adapter, AdapterSelector};
 use crate::wireless::bluetooth::bluetooth_device_advertisement::BluetoothDeviceAdvertisement;
+use crate::wireless::bluetooth::detection::taggers::apple_findmy_tagger::APPLE_COMPANY_ID;
+use crate::wireless::bluetooth::detection::taggers::google_find_hub_tagger::EDDYSTONE_SERVICE_UUID;
+use crate::wireless::bluetooth::detection::taggers::location_tracker_tagger::LOCATION_ENABLED_SERVICE_UUID;
 use crate::configuration::BluetoothInterface;
 use crate::container::{detect_container, user_id};
 use crate::messagebus::bus::Bus;
@@ -27,6 +30,9 @@ pub struct Capture {
 
 const DBUS_INTERFACE: &str = "org.bluez.Adapter1";
 const ADAPTER_PATH_PREFIX: &str = "/org/bluez/";
+
+const MAX_DATA_ENTRIES: usize = 16;
+const MAX_DATA_LENGTH: usize = 255;
 
 fn container_hint(error_name: Option<&str>, message: Option<&str>, user_id: Option<u32>) -> Option<String> {
     match error_name? {
@@ -246,20 +252,14 @@ impl Capture {
                     let appearance = Self::parse_optional_u32_prop(props, "Appearance");
                     let modalias = Self::parse_optional_string_prop(props, "Modalias");
                     let uuids = Self::parse_optional_string_vector(props, "UUIDs");
-                    let service_data = Self::parse_optional_string_vector(props, "ServiceData");
+                    let service_data = props.get("ServiceData").and_then(|v| Self::parse_service_data(&v.0));
+                    let manufacturer_data = props.get("ManufacturerData")
+                        .and_then(|v| Self::parse_manufacturer_data(&v.0));
 
-                    // Manufacturer data incl. company ID.
-                    let (company_id, manufacturer_data) = if let Some(v) = props.get("ManufacturerData") {
-                        Self::parse_manufacturer_data(v)
-                    } else {
-                        (None, None)
-                    };
-                    
                     discovered.insert(mac.clone(), BluetoothDeviceAdvertisement {
                         mac,
                         name,
                         rssi,
-                        company_id,
                         alias,
                         class,
                         appearance,
@@ -426,27 +426,70 @@ impl Capture {
         }
     }
 
-    fn parse_manufacturer_data(manufacturer_data_var: &Variant<Box<dyn RefArg>>)
-        -> (Option<u16>, Option<Vec<u8>>) {
+    fn parse_manufacturer_data(dictionary: &dyn RefArg) -> Option<BTreeMap<u16, Vec<u8>>> {
+        Self::parse_data_dictionary(
+            dictionary,
+            |key| key.as_u64().and_then(|id| u16::try_from(id).ok()),
+            |id| *id == APPLE_COMPANY_ID
+        )
+    }
 
-        let company_id = match manufacturer_data_var.0.as_iter() { Some(mut iter) => {
-            match iter.nth(0) {
-                Some(key) => key.as_u64().map(|val| val as u16),
-                None => None
+    fn parse_service_data(dictionary: &dyn RefArg) -> Option<BTreeMap<String, Vec<u8>>> {
+        Self::parse_data_dictionary(
+            dictionary,
+            |key| key.as_str().filter(|uuid| Self::is_uuid(uuid)).map(|uuid| uuid.to_lowercase()),
+            |uuid| uuid == LOCATION_ENABLED_SERVICE_UUID || uuid == EDDYSTONE_SERVICE_UUID
+        )
+    }
+
+    fn is_uuid(uuid: &str) -> bool {
+        uuid.len() == 36 && uuid.bytes().enumerate().all(|(position, byte)| match position {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit()
+        })
+    }
+
+    fn parse_data_dictionary<K: Ord>(dictionary: &dyn RefArg,
+                                     parse_key: impl Fn(&dyn RefArg) -> Option<K>,
+                                     read_by_tagger: impl Fn(&K) -> bool)
+        -> Option<BTreeMap<K, Vec<u8>>> {
+
+        // A dictionary iterates as key, value, key, value.
+        let mut elements = dictionary.as_iter()?;
+        let mut data = BTreeMap::new();
+
+        while let (Some(key), Some(value)) = (elements.next(), elements.next()) {
+            match (parse_key(key), Self::parse_byte_array_variant(value)) {
+                (Some(key), Some(bytes)) if bytes.len() <= MAX_DATA_LENGTH => {
+                    data.insert(key, bytes);
+                },
+                _ => debug!("Invalid Bluetooth advertisement, skipping data of key [{:?}].", key)
             }
-        } _ => {
+        }
+
+        if data.len() > MAX_DATA_ENTRIES {
+            debug!("Bluetooth advertisement with [{}] data entries, keeping [{}].", data.len(), MAX_DATA_ENTRIES);
+
+            // Entries that taggers read stay, or a sender could push them out with lower keys.
+            let mut others = MAX_DATA_ENTRIES.saturating_sub(data.keys().filter(|key| read_by_tagger(key)).count());
+            data.retain(|key, _| read_by_tagger(key) || {
+                let keep = others > 0;
+                others = others.saturating_sub(1);
+                keep
+            });
+        }
+
+        if data.is_empty() {
             None
-        }};
+        } else {
+            Some(data)
+        }
+    }
 
-        let data = manufacturer_data_var.0.as_iter().and_then(|mut iter| {
-            iter.nth(1)?.as_iter().and_then(|mut iter| {
-                iter.nth(0)?.as_iter().map(|iter| {
-                    iter.filter_map(|val| val.as_u64().map(|v| v as u8)).collect::<Vec<u8>>()
-                })
-            })
-        });
-
-        (company_id, data)
+    fn parse_byte_array_variant(variant: &dyn RefArg) -> Option<Vec<u8>> {
+        variant.as_iter()?.next()?.as_iter()?
+            .map(|byte| byte.as_u64().and_then(|b| u8::try_from(b).ok()))
+            .collect()
     }
 
 }
@@ -454,6 +497,113 @@ impl Capture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn bytes(data: &[u8]) -> Variant<Box<dyn RefArg>> {
+        Variant(Box::new(data.to_vec()))
+    }
+
+    #[test]
+    fn service_data_keeps_the_bytes_of_every_uuid() {
+        let mut dictionary: HashMap<String, Variant<Box<dyn RefArg>>> = HashMap::new();
+        dictionary.insert("0000FEAA-0000-1000-8000-00805F9B34FB".to_string(), bytes(&[0x40, 0x01, 0x02]));
+        dictionary.insert("0000fcb2-0000-1000-8000-00805f9b34fb".to_string(), bytes(&[0x01, 0x01, 0x10, 0x01]));
+        dictionary.insert("0000fe2c-0000-1000-8000-00805f9b34fb".to_string(), bytes(&[]));
+
+        let service_data = Capture::parse_service_data(&dictionary).unwrap();
+
+        assert_eq!(service_data.len(), 3);
+        assert_eq!(service_data["0000feaa-0000-1000-8000-00805f9b34fb"], vec![0x40, 0x01, 0x02]);
+        assert_eq!(service_data["0000fcb2-0000-1000-8000-00805f9b34fb"], vec![0x01, 0x01, 0x10, 0x01]);
+        assert_eq!(service_data["0000fe2c-0000-1000-8000-00805f9b34fb"], Vec::<u8>::new());
+    }
+
+    #[test]
+    fn service_data_skips_entries_it_cannot_read() {
+        let mut dictionary: HashMap<String, Variant<Box<dyn RefArg>>> = HashMap::new();
+        dictionary.insert("feaa".to_string(), bytes(&[0x40]));
+        dictionary.insert("0000feaa+0000-1000-8000-00805f9b34fb".to_string(), bytes(&[0x40]));
+        dictionary.insert("0000fegg-0000-1000-8000-00805f9b34fb".to_string(), bytes(&[0x40]));
+        dictionary.insert("0000fcb2-0000-1000-8000-00805f9b34fb".to_string(), Variant(Box::new("text".to_string())));
+        dictionary.insert("0000fe2c-0000-1000-8000-00805f9b34fb".to_string(), Variant(Box::new(vec![1u16, 300u16])));
+        dictionary.insert("0000fd50-0000-1000-8000-00805f9b34fb".to_string(), bytes(&[0u8; MAX_DATA_LENGTH + 1]));
+        dictionary.insert("0000fcf1-0000-1000-8000-00805f9b34fb".to_string(), bytes(&[0u8; MAX_DATA_LENGTH]));
+
+        let service_data = Capture::parse_service_data(&dictionary).unwrap();
+
+        assert_eq!(service_data.keys().collect::<Vec<_>>(), vec!["0000fcf1-0000-1000-8000-00805f9b34fb"]);
+    }
+
+    #[test]
+    fn service_data_is_none_without_readable_entries() {
+        let empty: HashMap<String, Variant<Box<dyn RefArg>>> = HashMap::new();
+        assert_eq!(Capture::parse_service_data(&empty), None);
+
+        assert_eq!(Capture::parse_service_data(&vec!["0000feaa-0000-1000-8000-00805f9b34fb".to_string()]), None);
+        assert_eq!(Capture::parse_service_data(&"0000feaa-0000-1000-8000-00805f9b34fb".to_string()), None);
+    }
+
+    #[test]
+    fn data_is_limited_to_the_lowest_keys() {
+        let mut dictionary: HashMap<u16, Variant<Box<dyn RefArg>>> = HashMap::new();
+        for company_id in 0..(MAX_DATA_ENTRIES as u16 + 4) {
+            dictionary.insert(company_id, bytes(&[company_id as u8]));
+        }
+
+        let manufacturer_data = Capture::parse_manufacturer_data(&dictionary).unwrap();
+
+        assert_eq!(manufacturer_data.len(), MAX_DATA_ENTRIES);
+        assert_eq!(manufacturer_data.keys().last(), Some(&(MAX_DATA_ENTRIES as u16 - 1)));
+    }
+
+    #[test]
+    fn limit_keeps_the_data_that_taggers_read() {
+        let mut companies: HashMap<u16, Variant<Box<dyn RefArg>>> = HashMap::new();
+        companies.insert(APPLE_COMPANY_ID, bytes(&[0x12, 0x19, 0x20]));
+        for company_id in 0..(MAX_DATA_ENTRIES as u16 + 4) {
+            companies.insert(company_id, bytes(&[]));
+        }
+
+        let manufacturer_data = Capture::parse_manufacturer_data(&companies).unwrap();
+
+        assert_eq!(manufacturer_data.len(), MAX_DATA_ENTRIES);
+        assert_eq!(manufacturer_data[&APPLE_COMPANY_ID], vec![0x12, 0x19, 0x20]);
+        assert_eq!(manufacturer_data.keys().nth(MAX_DATA_ENTRIES - 2), Some(&(MAX_DATA_ENTRIES as u16 - 2)));
+
+        let mut services: HashMap<String, Variant<Box<dyn RefArg>>> = HashMap::new();
+        services.insert(LOCATION_ENABLED_SERVICE_UUID.to_uppercase(), bytes(&[0x01, 0x00]));
+        services.insert(EDDYSTONE_SERVICE_UUID.to_string(), bytes(&[0x41]));
+        for service in 1..=(MAX_DATA_ENTRIES + 4) {
+            services.insert(format!("{:08x}-0000-1000-8000-00805f9b34fb", service), bytes(&[]));
+        }
+
+        let service_data = Capture::parse_service_data(&services).unwrap();
+
+        assert_eq!(service_data.len(), MAX_DATA_ENTRIES);
+        assert_eq!(service_data[LOCATION_ENABLED_SERVICE_UUID], vec![0x01, 0x00]);
+        assert_eq!(service_data[EDDYSTONE_SERVICE_UUID], vec![0x41]);
+        assert!(service_data.contains_key("0000000e-0000-1000-8000-00805f9b34fb"));
+        assert!(!service_data.contains_key("0000000f-0000-1000-8000-00805f9b34fb"));
+    }
+
+    #[test]
+    fn manufacturer_data_keeps_every_company() {
+        let mut dictionary: HashMap<u16, Variant<Box<dyn RefArg>>> = HashMap::new();
+        dictionary.insert(6, bytes(&[0x01, 0x09, 0x20]));
+        dictionary.insert(76, bytes(&[0x12, 0x19, 0x20]));
+
+        let manufacturer_data = Capture::parse_manufacturer_data(&dictionary).unwrap();
+
+        assert_eq!(manufacturer_data.len(), 2);
+        assert_eq!(manufacturer_data[&6], vec![0x01, 0x09, 0x20]);
+        assert_eq!(manufacturer_data[&76], vec![0x12, 0x19, 0x20]);
+    }
+
+    #[test]
+    fn manufacturer_data_skips_keys_that_are_no_company_id() {
+        let mut dictionary: HashMap<u32, Variant<Box<dyn RefArg>>> = HashMap::new();
+        dictionary.insert(70000, bytes(&[0x01]));
+        assert_eq!(Capture::parse_manufacturer_data(&dictionary), None);
+    }
 
     #[test]
     fn container_hint_names_what_the_host_is_missing() {

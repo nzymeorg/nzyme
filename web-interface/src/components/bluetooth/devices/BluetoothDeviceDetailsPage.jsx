@@ -78,21 +78,31 @@ export default function BluetoothDeviceDetailsPage() {
   };
 
   const deviceTags = () => {
-    if (!device.device.tags || device.device.tags.length === 0 || device.device.tags[0] == null) {
-      return <div className="alert alert-info mt-2 mb-0">The make or model of this device was not identified because
-        Nzyme could not determine any specific properties.</div>
+    if (!device.tags || device.tags.length === 0) {
+      return <div className="alert alert-info mt-2 mb-0">No device type was recognized.</div>
     }
 
     return (
-        <React.Fragment>
-          This device has been identified as:
-
-          <ul className="mb-0 mt-2">
-            {device.device.tags.map((t, i) => {
-              return <li key={i}>{transformTag(t)}</li>
-            })}
-          </ul>
-        </React.Fragment>
+        <table className="table table-sm table-hover table-striped mb-0">
+          <thead>
+          <tr>
+            <th>Type</th>
+            <th>First Seen</th>
+            <th>Last Seen</th>
+          </tr>
+          </thead>
+          <tbody>
+          {device.tags.map((t) => {
+            return (
+                <tr key={t.tag}>
+                  <td>{transformTag(t.tag)}</td>
+                  <td>{moment(t.first_seen).format()}</td>
+                  <td>{moment(t.last_seen).format()}</td>
+                </tr>
+            )
+          })}
+          </tbody>
+        </table>
     )
   }
 
@@ -203,7 +213,8 @@ export default function BluetoothDeviceDetailsPage() {
               <div className="col-12">
                 <div className="card">
                   <div className="card-body">
-                    <CardTitleWithControls title="Tags"
+                    <CardTitleWithControls title="Device Types"
+                                           helpLink="https://go.nzyme.org/bluetooth-device-types"
                                            fixedAppliedTimeRange={Presets.ALL_TIME}/>
 
                     {deviceTags()}

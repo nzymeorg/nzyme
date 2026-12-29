@@ -2,6 +2,7 @@ package app.nzyme.core.bluetooth;
 
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.bluetooth.db.BluetoothDeviceSummary;
+import app.nzyme.core.bluetooth.db.BluetoothDeviceTag;
 import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.generic.StringNumberAggregationResult;
 import app.nzyme.core.database.generic.TwoColumnHistogramOrderColumn;
@@ -13,6 +14,7 @@ import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.FilterSql;
 import app.nzyme.core.util.filters.FilterSqlFragment;
 import app.nzyme.core.util.filters.Filters;
+import org.joda.time.DateTime;
 
 import java.util.Collections;
 import java.util.List;
@@ -99,22 +101,23 @@ public class Bluetooth {
                                 "FILTER (WHERE d.transport IS NOT NULL), ARRAY[]::text[]) AS transports, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.name) " +
                                 "FILTER (WHERE d.name IS NOT NULL), ARRAY[]::text[]) AS names, " +
-                                "AVG(d.rssi) AS average_rssi, " +
+                                "AVG(d.rssi) FILTER (WHERE k.n IS NULL OR k.n = 1) AS average_rssi, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.company_id) " +
                                 "FILTER (WHERE d.company_id IS NOT NULL), ARRAY[]::int[]) AS company_ids, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.uuids) " +
                                 "FILTER (WHERE d.uuids IS NOT NULL), ARRAY[]::text[]) AS service_uuids, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.class_number) " +
                                 "FILTER (WHERE d.class_number IS NOT NULL), ARRAY[]::int[]) AS class_numbers, " +
-                                "COALESCE(ARRAY_AGG(DISTINCT tag) " +
-                                "FILTER (WHERE tag IS NOT NULL), ARRAY[]::text[]) AS tags, " +
+                                "COALESCE(ARRAY_AGG(DISTINCT k.tag) " +
+                                "FILTER (WHERE k.tag IS NOT NULL), ARRAY[]::text[]) AS tags, " +
                                 "MIN(d.last_seen) AS first_seen, MAX(d.last_seen) AS last_seen " +
                                 "FROM bluetooth_devices AS d " +
-                                "LEFT JOIN LATERAL (SELECT DISTINCT jsonb_object_keys(d.tags) AS tag) AS ignore ON true " +
+                                // A sighting has one row per tag here. Its signal counts once, with the first.
+                                "LEFT JOIN LATERAL jsonb_object_keys(d.tags) WITH ORDINALITY AS k(tag, n) ON true " +
                                 "WHERE d.last_seen >= :tr_from AND d.last_seen <= :tr_to " +
                                 "AND d.tap_uuid IN (<taps>) " + filterFragment.whereSql() +
                                 "GROUP BY d.mac HAVING 1=1 " + filterFragment.havingSql() + " " +
-                                "ORDER BY <order_column> <order_direction> " +
+                                "ORDER BY <order_column> <order_direction>, d.mac ASC " +
                                 "LIMIT :limit OFFSET :offset")
                         .bind("tr_from", timeRange.from())
                         .bind("tr_to", timeRange.to())
@@ -295,24 +298,47 @@ public class Bluetooth {
                                 "FILTER (WHERE d.transport IS NOT NULL), ARRAY[]::text[]) AS transports, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.name) " +
                                 "FILTER (WHERE d.name IS NOT NULL), ARRAY[]::text[]) AS names, " +
-                                "AVG(d.rssi) AS average_rssi, " +
+                                "AVG(d.rssi) FILTER (WHERE k.n IS NULL OR k.n = 1) AS average_rssi, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.company_id) " +
                                 "FILTER (WHERE d.company_id IS NOT NULL), ARRAY[]::int[]) AS company_ids, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.uuids) " +
                                 "FILTER (WHERE d.uuids IS NOT NULL), ARRAY[]::text[]) AS service_uuids, " +
                                 "COALESCE(ARRAY_AGG(DISTINCT d.class_number) " +
                                 "FILTER (WHERE d.class_number IS NOT NULL), ARRAY[]::int[]) AS class_numbers, " +
-                                "COALESCE(ARRAY_AGG(DISTINCT tag) " +
-                                "FILTER (WHERE tag IS NOT NULL), ARRAY[]::text[]) AS tags, " +
+                                "COALESCE(ARRAY_AGG(DISTINCT k.tag) " +
+                                "FILTER (WHERE k.tag IS NOT NULL), ARRAY[]::text[]) AS tags, " +
                                 "MIN(d.last_seen) AS first_seen, MAX(d.last_seen) AS last_seen " +
                                 "FROM bluetooth_devices AS d " +
-                                "LEFT JOIN LATERAL (SELECT DISTINCT jsonb_object_keys(d.tags) AS tag) AS ignore ON true " +
+                                // A sighting has one row per tag here. Its signal counts once, with the first.
+                                "LEFT JOIN LATERAL jsonb_object_keys(d.tags) WITH ORDINALITY AS k(tag, n) ON true " +
                                 "WHERE mac = :mac AND d.tap_uuid IN (<taps>) " +
                                 "GROUP BY d.mac")
                         .bind("mac", mac)
                         .bindList("taps", taps)
                         .mapTo(BluetoothDeviceSummary.class)
                         .findOne()
+        );
+    }
+
+    public List<BluetoothDeviceTag> findTagsOfDevice(String mac, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT k.tag, MIN(d.last_seen) AS first_seen, MAX(d.last_seen) AS last_seen " +
+                                "FROM bluetooth_devices AS d " +
+                                "CROSS JOIN LATERAL jsonb_object_keys(d.tags) AS k(tag) " +
+                                "WHERE d.mac = :mac AND d.tap_uuid IN (<taps>) " +
+                                "GROUP BY k.tag ORDER BY last_seen DESC, k.tag ASC")
+                        .bind("mac", mac)
+                        .bindList("taps", taps)
+                        .map((rs, ctx) -> new BluetoothDeviceTag(
+                                rs.getString("tag"),
+                                new DateTime(rs.getTimestamp("first_seen")),
+                                new DateTime(rs.getTimestamp("last_seen"))
+                        ))
+                        .list()
         );
     }
 

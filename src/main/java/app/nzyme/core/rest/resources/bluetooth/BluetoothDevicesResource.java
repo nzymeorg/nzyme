@@ -7,6 +7,7 @@ import app.nzyme.core.dot11.trilateration.LocationSolver;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.bluetooth.Bluetooth;
 import app.nzyme.core.bluetooth.db.BluetoothDeviceSummary;
+import app.nzyme.core.bluetooth.db.BluetoothDeviceTag;
 import app.nzyme.core.bluetooth.sig.BluetoothDeviceClass;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.database.OrderDirection;
@@ -234,7 +235,8 @@ public class BluetoothDevicesResource extends TapDataHandlingResource {
     @Operation(operationId = "findBluetoothDevice", summary = "Get a Bluetooth device",
             description = "Returns everything Nzyme knows about one Bluetooth device, including the context of its "
                     + "MAC address. Devices are grouped by MAC address, so names, aliases, transports and "
-                    + "discovered services arrive as lists.")
+                    + "discovered services arrive as lists. The tags of the device are listed with the first "
+                    + "and the last time each of them was recorded.")
     @ApiResponse(responseCode = "200", description = "Device found.",
             content = @Content(schema = @Schema(implementation = BluetoothDeviceDetailsResponse.class)))
     @ApiResponse(responseCode = "404", description = "Device not found, or organization or tenant not accessible by the calling user.", content = @Content)
@@ -256,8 +258,14 @@ public class BluetoothDevicesResource extends TapDataHandlingResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
+        List<BluetoothDeviceTagDetailsResponse> tags = Lists.newArrayList();
+        for (BluetoothDeviceTag tag : nzyme.getBluetooth().findTagsOfDevice(mac, tapUuids)) {
+            tags.add(BluetoothDeviceTagDetailsResponse.create(tag.tag(), tag.firstSeen(), tag.lastSeen()));
+        }
+
         return Response.ok(BluetoothDeviceDetailsResponse.create(
-                buildResponse(device.get(), organizationId, tenantId)
+                buildResponse(device.get(), organizationId, tenantId),
+                tags
         )).build();
     }
 

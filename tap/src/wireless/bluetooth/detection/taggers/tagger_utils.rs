@@ -1,11 +1,19 @@
-pub fn mac_is_locally_administered_or_multicast(mac: &str) -> bool {
-    // Extract the first byte (two characters) of the MAC address and convert to an integer
-    if let Some(first_byte_str) = mac.split(':').next() {
-        if let Ok(first_byte) = u8::from_str_radix(first_byte_str, 16) {
-            // Check if the second least significant bit (locally administered) or the least significant bit (multicast) is set
-            return (first_byte & 0b00000010 != 0) || (first_byte & 0b00000001 != 0);
-        }
+#[cfg(test)]
+pub fn test_advertisement() -> crate::wireless::bluetooth::bluetooth_device_advertisement::BluetoothDeviceAdvertisement {
+    crate::wireless::bluetooth::bluetooth_device_advertisement::BluetoothDeviceAdvertisement {
+        mac: "DE:AD:BE:EF:00:01".to_string(),
+        name: None,
+        rssi: Some(-60),
+        alias: "DE-AD-BE-EF-00-01".to_string(),
+        class: None,
+        appearance: None,
+        modalias: None,
+        tx_power: None,
+        manufacturer_data: None,
+        uuids: None,
+        service_data: None,
+        device: "hci0".to_string(),
+        transport: "le".to_string(),
+        timestamp: chrono::Utc::now()
     }
-
-    false
 }

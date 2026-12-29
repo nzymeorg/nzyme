@@ -34,6 +34,7 @@ export default function BluetoothDevicesPage() {
             <div className="card">
               <div className="card-body">
                 <CardTitleWithControls title="Filters"
+                                       helpLink="https://go.nzyme.org/bluetooth-device-types"
                                        timeRange={timeRange}
                                        setTimeRange={setTimeRange}
                                        refreshAction={() => setRevision(new Date())} />
