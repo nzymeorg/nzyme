@@ -82,7 +82,6 @@ public class BluetoothTable implements DataTable {
             TreeMap<Integer, String> manufacturerData = cleanManufacturerData(device.manufacturerData());
             TreeMap<String, String> reportedServiceData = cleanServiceData(device.serviceData());
 
-            // The company columns hold one company. A device with several is listed under the lowest ID.
             Integer companyId = manufacturerData.isEmpty() ? null : manufacturerData.firstKey();
 
             Optional<String> manufacturerName;

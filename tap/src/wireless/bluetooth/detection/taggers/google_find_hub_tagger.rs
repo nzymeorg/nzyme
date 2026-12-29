@@ -15,7 +15,6 @@ pub fn tag(advertisement: &Arc<BluetoothDeviceAdvertisement>)
         return None
     }
 
-    // Other frame types on this UUID are Eddystone beacons.
     let separated = match payload[0] {
         0x40 => false,
         0x41 => true,

@@ -10,7 +10,6 @@ pub fn tag(advertisement: &Arc<BluetoothDeviceAdvertisement>)
 
     let payload = advertisement.service_data.as_ref()?.get(LOCATION_ENABLED_SERVICE_UUID)?;
 
-    // Network ID, then a byte with the near-owner bit. Vendor data may follow.
     if payload.len() < 2 {
         return None
     }

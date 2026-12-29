@@ -3,9 +3,12 @@ use std::sync::Arc;
 use crate::wireless::bluetooth::bluetooth_device_advertisement::BluetoothDeviceAdvertisement;
 use crate::wireless::bluetooth::detection::device_tagger::TagValue;
 use crate::wireless::bluetooth::detection::taggers::apple_findmy_tagger::APPLE_COMPANY_ID;
+use crate::wireless::bluetooth::detection::taggers::tagger_utils::continuity_message;
 
 const PROXIMITY_PAIRING_MESSAGE: u8 = 0x07;
 const PROXIMITY_PAIRING_LENGTH: usize = 25;
+
+const HEADPHONES_PRODUCT_ID_PREFIX: u16 = 0x20;
 
 const STATE_AIRTAG_SETUP: u8 = 0x05;
 const STATE_PAIRING_MODE: u8 = 0x07;
@@ -33,8 +36,7 @@ pub fn tag(advertisement: &Arc<BluetoothDeviceAdvertisement>)
     let payload = advertisement.manufacturer_data.as_ref()?.get(&APPLE_COMPANY_ID)?;
     let message = proximity_pairing(payload)?;
 
-    // All headphones have a product ID of 0x20xx. An AirTag sends the same message while it waits for setup.
-    if message.is_airtag_setup() || message.product_id >> 8 != 0x20 {
+    if message.is_airtag_setup() || message.product_id >> 8 != HEADPHONES_PRODUCT_ID_PREFIX {
         return None
     }
 
@@ -72,24 +74,6 @@ pub fn proximity_pairing(payload: &[u8]) -> Option<ProximityPairing> {
     })
 }
 
-// Apple manufacturer data is a list of messages, each with a type and a length byte in front.
-fn continuity_message(payload: &[u8], message_type: u8) -> Option<&[u8]> {
-    let mut remaining = payload;
-
-    while remaining.len() >= 2 {
-        let end = 2 + remaining[1] as usize;
-        let message = remaining.get(2..end)?;
-
-        if remaining[0] == message_type {
-            return Some(message)
-        }
-
-        remaining = &remaining[end..];
-    }
-
-    None
-}
-
 fn model(product_id: u16) -> (Brand, &'static str) {
     match product_id {
         0x2002 => (Brand::AirPods, "AirPods (1st generation)"),
@@ -124,8 +108,6 @@ mod tests {
     use super::*;
     use crate::wireless::bluetooth::detection::taggers::tagger_utils::test_advertisement;
 
-    // Recorded from AirPods Max, from AirPods Pro 3 in their open case and from the same AirPods Pro 3 in
-    // pairing mode. The encrypted part is zeroed.
     const AIRPODS_MAX: &str = "0719010a20020580020f4000000000000000000000000000000000";
     const AIRPODS_PRO_3: &str = "071901272055aab931000400000000000000000000000000000000";
     const AIRPODS_PRO_3_PAIRING: &str = "071907272035e4e462728500000000000000000000000000000000";
@@ -236,7 +218,6 @@ mod tests {
 
     #[test]
     fn other_messages_are_not_tagged() {
-        // The message of 17 bytes that some Find My accessories send has no model.
         assert!(tag(&advertisement(bytes("07110600000000000000000000000000000000"))).is_none());
         assert!(tag(&advertisement(bytes("12026e0307110600000000000000000000000000000000"))).is_none());
         assert!(tag(&advertisement(bytes("12021403"))).is_none());

@@ -21,9 +21,9 @@ pub struct BluetoothDeviceReport {
     pub appearance: Option<u32>,
     pub modalias: Option<String>,
     pub tx_power: Option<i16>,
-    pub manufacturer_data: Option<BTreeMap<u16, String>>, // Base64
+    pub manufacturer_data: Option<BTreeMap<u16, String>>,
     pub uuids: Option<Vec<String>>,
-    pub service_data: Option<BTreeMap<String, String>>, // Base64
+    pub service_data: Option<BTreeMap<String, String>>,
     pub device: String,
     pub transport: String,
     pub tags: Option<HashMap<String, HashMap<String, TagValue>>>,

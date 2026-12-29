@@ -23,7 +23,6 @@ public class BluetoothTableTest {
     private static final String LOCATION_SERVICE_UUID = "0000fcb2-0000-1000-8000-00805f9b34fb";
     private static final String FAST_PAIR_UUID = "0000fe2c-0000-1000-8000-00805f9b34fb";
 
-    // Same modules and features as the mapper of NzymeHttpServer.
     private final ObjectMapper om = JsonMapper.builder()
             .addModule(new JodaModule())
             .addModule(new JavaTimeModule())

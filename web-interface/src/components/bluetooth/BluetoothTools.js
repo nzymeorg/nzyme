@@ -14,6 +14,8 @@ export const transformTransport = (transport, fullName) => {
 
 const TAG_LABELS = {
   apple_find_my_paired: "Apple \"Find My\" (Paired)",
+  apple_find_my_near_owner: "Apple \"Find My\" (Near Owner)",
+  apple_find_my_separated: "Apple \"Find My\" (Separated)",
   apple_find_my_unpaired: "Apple \"Find My\" (Unpaired)",
   apple_airpods: "Apple AirPods",
   apple_airpods_pairing_mode: "Apple AirPods (Pairing Mode)",
