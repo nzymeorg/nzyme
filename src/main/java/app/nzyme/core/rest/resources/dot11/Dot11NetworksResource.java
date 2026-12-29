@@ -403,6 +403,51 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
             return Response.status(422).build();
         }
 
+        return Response.ok(fingerprintsResponse(fingerprints, observations, tapUuids)).build();
+    }
+
+    @GET
+    @Path("/bssids/show/{bssid}/ssids/show/{ssid}/fingerprints")
+    @Operation(operationId = "findDot11SsidFingerprints", summary = "List the fingerprints of an SSID of a BSSID",
+            description = "Returns the fingerprints the selected taps recorded for one SSID as advertised by one "
+                    + "BSSID in the time range, the one held by the most reports first, and for every other one the "
+                    + "parameters in which it differs from that most common fingerprint and the resolutions at "
+                    + "which the two are the same. At most 50 fingerprints are returned. Taps report the frame "
+                    + "types of a fingerprint per BSSID: where a tap report holds several fingerprints for the "
+                    + "SSID, in_beacons and in_probe_responses are those of the BSSID in that report, as far as "
+                    + "the SSID was sent in such frames.")
+    @ApiResponse(responseCode = "200", description = "Fingerprints found. The list is empty if there are none.",
+            content = @Content(schema = @Schema(implementation = BSSIDFingerprintsResponse.class)))
+    @ApiResponse(responseCode = "400", description = "The BSSID is not a MAC address.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The time range holds more reports than can be read in time.", content = @Content)
+    public Response ssidFingerprints(@Parameter(hidden = true) @Context SecurityContext sc,
+                                     @Parameter(description = "BSSID MAC address.") @PathParam("bssid") String bssidParam,
+                                     @Parameter(description = "SSID name.") @PathParam("ssid") String ssid,
+                                     @Parameter(description = "Time range selector. Accepts the same format as the web interface time range picker.") @QueryParam("time_range") @Valid String timeRangeParameter,
+                                     @Parameter(description = "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.") @QueryParam("taps") String taps) {
+        AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+        List<UUID> tapUuids = parseAndValidateTapIds(authenticatedUser, nzyme, taps);
+        TimeRange timeRange = parseTimeRangeQueryParameter(timeRangeParameter);
+
+        if (!Tools.isValidMacAddress(bssidParam)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Fingerprints fingerprints = nzyme.getDot11().fingerprints();
+
+        List<Fingerprints.Observation> observations;
+        try {
+            observations = fingerprints.findObservationsOfSSID(bssidParam.toUpperCase(), ssid, timeRange, tapUuids);
+        } catch (TooMuchDataException e) {
+            return Response.status(422).build();
+        }
+
+        return Response.ok(fingerprintsResponse(fingerprints, observations, tapUuids)).build();
+    }
+
+    private static BSSIDFingerprintsResponse fingerprintsResponse(Fingerprints fingerprints,
+                                                                  List<Fingerprints.Observation> observations,
+                                                                  List<UUID> tapUuids) {
         boolean limited = observations.size() > Fingerprints.MAX_FINGERPRINTS_OF_BSSID;
         if (limited) {
             observations = observations.subList(0, Fingerprints.MAX_FINGERPRINTS_OF_BSSID);
@@ -442,9 +487,7 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
             ));
         }
 
-        return Response.ok(
-                BSSIDFingerprintsResponse.create(response, limited, Fingerprints.MAX_FINGERPRINTS_OF_BSSID)
-        ).build();
+        return BSSIDFingerprintsResponse.create(response, limited, Fingerprints.MAX_FINGERPRINTS_OF_BSSID);
     }
 
     @GET

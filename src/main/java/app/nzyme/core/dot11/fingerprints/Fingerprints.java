@@ -509,6 +509,48 @@ public class Fingerprints {
         );
     }
 
+    // Taps tell the frame types of a fingerprint per BSSID only. A report with several fingerprints for the SSID
+    // takes them from the BSSID of the same report.
+    public List<Observation> findObservationsOfSSID(String bssid, String ssid, TimeRange timeRange, List<UUID> taps) {
+        if (taps.isEmpty()) {
+            return List.of();
+        }
+
+        return StatementTimeLimit.run(nzyme.getDatabase(), STATEMENT_TIMEOUT_MS, handle ->
+                handle.createQuery("SELECT u.fp AS fingerprint, MIN(s.created_at) AS first_seen, " +
+                            "MAX(s.created_at) AS last_seen, COUNT(*) AS reports, " +
+                            "COALESCE(BOOL_OR(s.beacon_advertisements > 0 AND (CARDINALITY(s.fingerprints) = 1 " +
+                            "OR f.frame_types IN (1, 3))), false) AS in_beacons, " +
+                            "COALESCE(BOOL_OR(s.proberesp_advertisements > 0 AND (CARDINALITY(s.fingerprints) = 1 " +
+                            "OR f.frame_types IN (2, 3))), false) AS in_probe_responses " +
+                            "FROM dot11_ssids AS s " +
+                            "CROSS JOIN LATERAL UNNEST(s.fingerprints) AS u(fp) " +
+                            "LEFT JOIN LATERAL (" +
+                            "SELECT BIT_OR(t.frame_type) AS frame_types FROM dot11_bssids AS b " +
+                            "CROSS JOIN LATERAL UNNEST(b.fingerprints, b.fingerprint_frame_types) AS t(fp, frame_type) " +
+                            "WHERE b.id = s.bssid_id AND CARDINALITY(s.fingerprints) > 1 AND t.fp = u.fp" +
+                            ") AS f ON TRUE " +
+                            "WHERE s.bssid = :bssid AND s.ssid = :ssid AND s.tap_uuid IN (<taps>) " +
+                            "AND s.created_at >= :tr_from AND s.created_at <= :tr_to AND u.fp IS NOT NULL " +
+                            "GROUP BY u.fp ORDER BY reports DESC, u.fp LIMIT :limit")
+                    .bind("bssid", bssid)
+                    .bind("ssid", ssid)
+                    .bindList("taps", taps)
+                    .bind("tr_from", timeRange.from())
+                    .bind("tr_to", timeRange.to())
+                    .bind("limit", MAX_FINGERPRINTS_OF_BSSID + 1)
+                    .map((rs, ctx) -> new Observation(
+                            rs.getString("fingerprint"),
+                            new DateTime(rs.getTimestamp("first_seen")),
+                            new DateTime(rs.getTimestamp("last_seen")),
+                            rs.getLong("reports"),
+                            rs.getBoolean("in_beacons"),
+                            rs.getBoolean("in_probe_responses")
+                    ))
+                    .list()
+        );
+    }
+
     /*
      * The fingerprints of an access point are those of its rows that match the filters, not all it was recorded with.
      * Throws TooMuchDataException if the taps recorded more than can be read in time.

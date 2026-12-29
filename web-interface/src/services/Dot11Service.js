@@ -75,6 +75,13 @@ class Dot11Service {
         (response) => successCallback(response.data), errorCallback, signal)
   }
 
+  findFingerprintsOfSSID(bssid, ssid, timeRange, taps, successCallback, errorCallback, signal = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/networks/bssids/show/" + bssid + "/ssids/show/" + encodeURIComponent(ssid) + "/fingerprints",
+        { time_range: timeRange, taps: tapsList }, (response) => successCallback(response.data), errorCallback, signal)
+  }
+
   findFingerprint(fingerprint, taps, successCallback, errorCallback, signal = undefined) {
     const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
 

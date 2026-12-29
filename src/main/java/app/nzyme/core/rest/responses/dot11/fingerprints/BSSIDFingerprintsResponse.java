@@ -12,7 +12,7 @@ public abstract class BSSIDFingerprintsResponse {
     @JsonProperty("fingerprints")
     public abstract List<BSSIDFingerprintResponse> fingerprints();
 
-    @Schema(description = "True if the BSSID had more fingerprints in the time range than are returned.")
+    @Schema(description = "True if there were more fingerprints in the time range than are returned.")
     @JsonProperty("limited")
     public abstract boolean limited();
 

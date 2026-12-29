@@ -37,7 +37,7 @@ public abstract class BSSIDFingerprintResponse {
     @JsonProperty("parameters_known")
     public abstract boolean parametersKnown();
 
-    @Schema(description = "Parameters that differ from the most common fingerprint of the BSSID, the first of the list. Null if the parameters of one of the two are not known.")
+    @Schema(description = "Parameters that differ from the most common fingerprint, the first of the list. Null if the parameters of one of the two are not known.")
     @JsonProperty("differences")
     @Nullable
     public abstract List<FingerprintParameterReferenceResponse> differences();

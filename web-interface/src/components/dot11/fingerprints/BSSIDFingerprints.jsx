@@ -16,7 +16,7 @@ const dot11Service = new Dot11Service();
 const PARAMETERS = "parameters";
 const COMPARISON = "comparison";
 
-export default function BSSIDFingerprints({bssid, timeRange, setTimeRange}) {
+export default function BSSIDFingerprints({bssid, ssid = null, timeRange, setTimeRange}) {
 
   const tapContext = useContext(TapContext);
   const selectedTaps = tapContext.taps;
@@ -36,11 +36,16 @@ export default function BSSIDFingerprints({bssid, timeRange, setTimeRange}) {
     setFingerprints(null);
     setFailed(false);
     setSelected(null);
-    dot11Service.findFingerprintsOfBSSID(bssid, timeRange, selectedTaps, setFingerprints, () => setFailed(true),
-        controller.signal);
+    if (ssid === null) {
+      dot11Service.findFingerprintsOfBSSID(bssid, timeRange, selectedTaps, setFingerprints, () => setFailed(true),
+          controller.signal);
+    } else {
+      dot11Service.findFingerprintsOfSSID(bssid, ssid, timeRange, selectedTaps, setFingerprints,
+          () => setFailed(true), controller.signal);
+    }
 
     return () => controller.abort();
-  }, [bssid, timeRange, tapsKey]);
+  }, [bssid, ssid, timeRange, tapsKey]);
 
   // The card opens below a list of up to 50 fingerprints.
   useEffect(() => {

@@ -17,6 +17,7 @@ import numeral from "numeral";
 import {dot11FrequencyToChannel} from "../../../../util/Tools";
 import ChannelSelector, {preferredFrequency} from "../../util/ChannelSelector";
 import SSIDMonitoredInformation from "./SSIDMonitoredInformation";
+import BSSIDFingerprints from "../../fingerprints/BSSIDFingerprints";
 import DiscoHistogram from "../../disco/DiscoHistogram";
 import {disableTapSelector, enableTapSelector} from "../../../misc/TapSelector";
 import Dot11MacAddress from "../../../shared/context/macs/Dot11MacAddress";
@@ -53,6 +54,7 @@ function SSIDDetailsPage() {
 
   const [advertisementHistogramType, setHistogramAdvertisementType] = useState("beacon_count");
   const [advertisementHistogramTimeRange, setAdvertisementHistogramTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "ssid_advertisements");
+  const [fingerprintsTimeRange, setFingerprintsTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "fingerprints");
   const [channelUsageHistogramTimeRange, setChannelUsageHistogramTimeRange] = useState(Presets.RELATIVE_MINUTES_15);
   const [signalWaterfallTimeRange, setSignalWaterfallTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "signal_waterfall");
   const [signalTrackNetwork, setSignalTrackNetwork] = useState(null);
@@ -208,27 +210,15 @@ function SSIDDetailsPage() {
               </div>
             </div>
           </div>
-          <div className="row mt-2">
-            <div className="col-md-12">
-              <div className="card">
-                <div className="card-body">
-                  <CardTitleWithControls title="Fingerprints"
-                                         helpLink="https://go.nzyme.org/wifi-fingerprinting"
-                                         fixedAppliedTimeRange={ssidTimeRange} />
-
-                  <ul className="mb-0">
-                  {ssid.fingerprints.map(function (fp) {
-                    return <li key={"fp-" +fp}>{fp}</li>
-                  })}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
       <SSIDMonitoredInformation ssid={ssid} />
+
+      <BSSIDFingerprints bssid={ssid.bssid.address}
+                         ssid={ssid.ssid}
+                         timeRange={fingerprintsTimeRange}
+                         setTimeRange={setFingerprintsTimeRange} />
 
       <div className="row mt-3">
         <div className="col-md-12">

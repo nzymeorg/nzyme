@@ -14016,6 +14016,69 @@
         "tags" : [ "Networks" ]
       }
     },
+    "/api/dot11/networks/bssids/show/{bssid}/ssids/show/{ssid}/fingerprints" : {
+      "get" : {
+        "description" : "Returns the fingerprints the selected taps recorded for one SSID as advertised by one BSSID in the time range, the one held by the most reports first, and for every other one the parameters in which it differs from that most common fingerprint and the resolutions at which the two are the same. At most 50 fingerprints are returned. Taps report the frame types of a fingerprint per BSSID: where a tap report holds several fingerprints for the SSID, in_beacons and in_probe_responses are those of the BSSID in that report, as far as the SSID was sent in such frames.",
+        "operationId" : "findDot11SsidFingerprints",
+        "parameters" : [ {
+          "description" : "BSSID MAC address.",
+          "in" : "path",
+          "name" : "bssid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "SSID name.",
+          "in" : "path",
+          "name" : "ssid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BSSIDFingerprintsResponse"
+                }
+              }
+            },
+            "description" : "Fingerprints found. The list is empty if there are none."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The BSSID is not a MAC address."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The time range holds more reports than can be read in time."
+          }
+        },
+        "summary" : "List the fingerprints of an SSID of a BSSID",
+        "tags" : [ "Networks" ]
+      }
+    },
     "/api/dot11/networks/bssids/show/{bssid}/ssids/show/{ssid}/frequencies/histogram" : {
       "get" : {
         "description" : "Returns the channels this SSID of this BSSID declared as its own in the time range, with the number of beacon and probe response frames that declared each, and the frequencies taps were tuned to when they recorded it, with the number of frames and bytes recorded on each. Taps also record frames of neighboring channels, so the tap frequencies are not the channels of the SSID.",
@@ -56804,7 +56867,7 @@
         "properties" : {
           "differences" : {
             "type" : "array",
-            "description" : "Parameters that differ from the most common fingerprint of the BSSID, the first of the list. Null if the parameters of one of the two are not known.",
+            "description" : "Parameters that differ from the most common fingerprint, the first of the list. Null if the parameters of one of the two are not known.",
             "items" : {
               "$ref" : "#/components/schemas/FingerprintParameterReferenceResponse"
             }
@@ -56866,7 +56929,7 @@
           },
           "limited" : {
             "type" : "boolean",
-            "description" : "True if the BSSID had more fingerprints in the time range than are returned."
+            "description" : "True if there were more fingerprints in the time range than are returned."
           }
         }
       },
@@ -65018,7 +65081,7 @@
       },
       "FingerprintParameterReferenceResponse" : {
         "type" : "object",
-        "description" : "Parameters this resolution leaves out.",
+        "description" : "One of the parameters that fingerprints are built from.",
         "properties" : {
           "parameter" : {
             "type" : "string"
