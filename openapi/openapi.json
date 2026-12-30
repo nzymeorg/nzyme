@@ -5351,7 +5351,7 @@
     },
     "/api/dot11/bandits/custom" : {
       "post" : {
-        "description" : "Creates a custom bandit of a tenant. It is applied to reports of the taps of the tenant within 30 seconds. A value of a fingerprint condition has 64 hexadecimal characters. Values of BSSID conditions are whole bytes for the match types equals, prefix and suffix. Globs know * and ?. Regular expressions are searched for in the observed value, without regard to case, and cannot use backreferences, lookarounds, named or atomic groups, possessive quantifiers or nested character classes. A part of an expression that can match nothing cannot be repeated and cannot be an alternative. An expression that takes too many steps on a value counts as not matching it. A rule needs one condition that is not negated. A bandit has up to 32 rules of up to 8 conditions of up to 256 values, up to 8,192 values in all, and up to 512 values in conditions with a match type other than equals. All custom bandits of a tenant together have up to 50,000 values, and up to 2,000 in conditions with a match type other than equals.",
+        "description" : "Creates a custom bandit of a tenant. It is applied to reports of the taps of the tenant within 30 seconds. A value of a fingerprint condition has 64 hexadecimal characters. Values of BSSID conditions are whole bytes for the match types equals, prefix and suffix. Globs know * and ?. Regular expressions are searched for in the observed value, without regard to case, and cannot use backreferences, lookarounds, named or atomic groups, possessive quantifiers or nested character classes. A part of an expression that can match nothing cannot be repeated and cannot be an alternative. An expression that takes too many steps on a value counts as not matching it. A rule needs one condition that is not negated. A bandit has up to 128 rules of up to 8 conditions of up to 256 values, up to 8,192 values in all, and up to 512 values in conditions with a match type other than equals. All custom bandits of a tenant together have up to 50,000 values, and up to 2,000 in conditions with a match type other than equals.",
         "operationId" : "createCustomBandit",
         "requestBody" : {
           "content" : {
@@ -57617,7 +57617,7 @@
       },
       "BanditRule" : {
         "type" : "object",
-        "description" : "The rules, at most 32. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
+        "description" : "The rules, at most 128. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
         "properties" : {
           "conditions" : {
             "type" : "array",
@@ -60211,7 +60211,7 @@
           },
           "rules" : {
             "type" : "array",
-            "description" : "The rules, at most 32. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
+            "description" : "The rules, at most 128. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
             "items" : {
               "$ref" : "#/components/schemas/BanditRule"
             },
@@ -77005,7 +77005,7 @@
           },
           "rules" : {
             "type" : "array",
-            "description" : "The rules, at most 32. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
+            "description" : "The rules, at most 128. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.",
             "items" : {
               "$ref" : "#/components/schemas/BanditRule"
             },

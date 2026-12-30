@@ -260,7 +260,7 @@ public class BanditsResource extends UserAuthenticatedResource {
                     + "possessive quantifiers or nested character classes. A part of an expression that can match "
                     + "nothing cannot be repeated and cannot be an alternative. An expression that takes too many "
                     + "steps on a value counts as not matching it. A rule needs one condition that is not negated. "
-                    + "A bandit has up to 32 rules of up to 8 conditions of up to 256 values, up to 8,192 values in "
+                    + "A bandit has up to 128 rules of up to 8 conditions of up to 256 values, up to 8,192 values in "
                     + "all, and up to 512 values in conditions with a match type other than equals. All custom "
                     + "bandits of a tenant together have up to 50,000 values, and up to 2,000 in conditions with a "
                     + "match type other than equals.")

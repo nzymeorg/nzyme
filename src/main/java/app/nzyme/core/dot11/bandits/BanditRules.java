@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 // The same rules Nzyme Connect holds its definitions to.
 public class BanditRules {
 
-    public static final int MAX_RULES = 32;
+    public static final int MAX_RULES = 128;
     public static final int MAX_CONDITIONS = 8;
     public static final int MAX_VALUES = 256;
     public static final int MAX_STRING_LENGTH = 256;

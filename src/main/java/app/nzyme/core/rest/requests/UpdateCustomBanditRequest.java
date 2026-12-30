@@ -26,7 +26,7 @@ public abstract class UpdateCustomBanditRequest {
                                                    @JsonProperty("name") String name,
                                                    @Schema(description = "Optional description of the bandit, at most 2,000 characters.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                                                    @JsonProperty("description") String description,
-                                                   @Schema(description = "The rules, at most 32. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.", requiredMode = Schema.RequiredMode.REQUIRED)
+                                                   @Schema(description = "The rules, at most 128. The bandit matches when any of its rules matches. A rule has an id, an optional description and up to 8 conditions, which all have to match. A condition names an observable, a match type, up to 256 values of which any may match, and whether it is negated.", requiredMode = Schema.RequiredMode.REQUIRED)
                                                    @JsonProperty("rules") List<BanditRule> rules) {
         return builder()
                 .name(name)
