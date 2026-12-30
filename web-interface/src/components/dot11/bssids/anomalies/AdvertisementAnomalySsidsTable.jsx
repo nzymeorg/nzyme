@@ -168,12 +168,12 @@ export default function AdvertisementAnomalySsidsTable({ssids, page, setPage, pe
                   </tr>
                   {(hasRequesters(ssid) || hasMoreBssids(ssid)) && expanded.includes(ssid.ssid) ?
                       <tr className="table-detail-row">
-                        <td colSpan={swarm ? 9 : 6} className="anomaly-detail-cell">
-                          <div className="anomaly-detail">
+                        <td colSpan={swarm ? 9 : 6} className="row-detail-cell">
+                          <div className="row-detail">
                             {hasMoreBssids(ssid) ?
-                                <div className="anomaly-detail-section">
+                                <div className="row-detail-section">
                                   <div>
-                                    <div className="anomaly-detail-label">BSSIDs That Advertised This SSID</div>
+                                    <div className="row-detail-label">BSSIDs That Advertised This SSID</div>
                                     <div className="text-muted">
                                       {numeral(ssid.bssid_count).format("0,0")} BSSIDs
                                     </div>
@@ -200,9 +200,9 @@ export default function AdvertisementAnomalySsidsTable({ssids, page, setPage, pe
                                 </div> : null}
 
                             {hasRequesters(ssid) ?
-                                <div className="anomaly-detail-section">
+                                <div className="row-detail-section">
                                   <div>
-                                    <div className="anomaly-detail-label">Clients That Asked for This SSID First</div>
+                                    <div className="row-detail-label">Clients That Asked for This SSID First</div>
                                     <div className="text-muted">
                                       {numeral(ssid.requested_by_count).format("0,0")}{" "}
                                       {ssid.requested_by_count === 1 ? "client" : "clients"}

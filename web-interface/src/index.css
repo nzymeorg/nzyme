@@ -713,29 +713,57 @@ div.node-process-arguments .btn-link {
     --bs-table-color-state: var(--bs-table-color);
 }
 
-.table > tbody > tr.table-detail-row > td.anomaly-detail-cell {
+.table > tbody > tr.table-detail-row > td.row-detail-cell {
     padding: 6px 12px 14px 28px;
 }
 
-div.anomaly-detail {
+div.row-detail {
     border: 1px solid #dfe2e6;
     border-radius: 4px;
     background-color: #fff;
 }
 
-div.anomaly-detail-section {
+div.row-detail-section {
     display: grid;
     grid-template-columns: 270px minmax(0, 1fr);
     column-gap: 20px;
     padding: 10px 14px;
 }
 
-div.anomaly-detail-section + div.anomaly-detail-section {
+div.row-detail-section + div.row-detail-section {
     border-top: 1px solid #dfe2e6;
 }
 
-div.anomaly-detail-label {
+div.row-detail-label {
     font-weight: 600;
+}
+
+table.row-detail-table th {
+    font-weight: normal;
+    color: #6c757d;
+}
+
+table.row-detail-table th,
+table.row-detail-table td {
+    padding: 0 24px 3px 0;
+    vertical-align: top;
+}
+
+table.row-detail-table th,
+table.row-detail-table td[rowspan] {
+    white-space: nowrap;
+}
+
+table.row-detail-table td:last-child {
+    padding-right: 0;
+}
+
+table.row-detail-table > tbody:last-child > tr:last-child > * {
+    padding-bottom: 0;
+}
+
+table.row-detail-table > tbody + tbody > tr:first-child > * {
+    padding-top: 6px;
 }
 
 div.anomaly-address-list {
@@ -751,7 +779,7 @@ div.anomaly-address-list > div {
 }
 
 @media (max-width: 991.98px) {
-    div.anomaly-detail-section {
+    div.row-detail-section {
         grid-template-columns: minmax(0, 1fr);
         row-gap: 6px;
     }

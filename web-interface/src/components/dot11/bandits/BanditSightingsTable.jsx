@@ -11,8 +11,35 @@ import {sortRows} from "../../ethernet/assets/details/AssetProfileHelpers";
 const COLUMNS = 6;
 const PER_PAGE = 10;
 
+const DETAIL_TITLES = {
+  identity: "Identity",
+  name: "Name",
+  pwnd_run: "Handshakes Captured, This Run",
+  pwnd_tot: "Handshakes Captured, Total",
+  uptime: "Uptime",
+  version: "Version"
+};
+
 const detailTitle = (key) => {
-  return key.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+  return DETAIL_TITLES[key]
+      || key.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+}
+
+const detailValue = (key, value) => {
+  if (key === "uptime" && /^\d+$/.test(value)) {
+    return numeral(value).format("0,0") + " seconds";
+  }
+
+  return value;
+}
+
+const section = (label, content) => {
+  return (
+      <div className="row-detail-section">
+        <div className="row-detail-label">{label}</div>
+        <div>{content}</div>
+      </div>
+  )
 }
 
 export default function BanditSightingsTable({sightings, timeRange}) {
@@ -48,63 +75,55 @@ export default function BanditSightingsTable({sightings, timeRange}) {
     const reported = sighting.details ? Object.keys(sighting.details).sort() : [];
 
     return (
-        <div className="p-2">
-          <h6>Matched Conditions</h6>
-          <table className="table table-sm mb-3">
-            <thead>
-            <tr>
-              <th>Observable</th>
-              <th>Match</th>
-              <th>Value of the Rule</th>
-              <th>Observed Value</th>
-            </tr>
-            </thead>
-            <tbody>
-            {sighting.evidence.map((evidence, i) => {
-              return (
-                  <tr key={i}>
-                    <td>{evidence.observable_title}</td>
-                    <td>{evidence.match_title}</td>
-                    <td className="text-break"><bdi>{evidence.value}</bdi></td>
-                    <td className="text-break"><bdi>{evidence.observed}</bdi></td>
-                  </tr>
-              )
-            })}
-            </tbody>
-          </table>
-
-          <h6>Advertised SSIDs</h6>
-          <p className="text-break">
-            {sighting.ssids.length === 0 ? <span className="text-muted">None</span>
-                : sighting.ssids.map((ssid, i) => <span key={i}>{i === 0 ? null : ", "}<bdi>{ssid}</bdi></span>)}
-          </p>
-
-          <h6>Fingerprints</h6>
-          {sighting.fingerprints.length === 0 ? <p className="text-muted">None</p>
-              : <ul className="list-unstyled">
-                {sighting.fingerprints.map((fingerprint) => {
+        <div className="row-detail">
+          {section("Matched Conditions",
+              <table className="row-detail-table">
+                {sighting.evidence.map((evidence, i) => {
                   return (
-                      <li key={fingerprint}>
-                        <AccessPointFingerprint fingerprint={fingerprint} timeRange={timeRange} />
-                      </li>
+                      <tbody key={i}>
+                      <tr>
+                        <td rowSpan={2}>{evidence.observable_title}</td>
+                        <th scope="row">{evidence.match_title}</th>
+                        <td className="text-break"><bdi>{evidence.value}</bdi></td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Observed</th>
+                        <td className="text-break"><bdi>{evidence.observed}</bdi></td>
+                      </tr>
+                      </tbody>
                   )
                 })}
-              </ul>}
+              </table>)}
 
-          {reported.length > 0 ?
-              <React.Fragment>
-                <h6>Reported by the Tap</h6>
-                <dl className="mb-0">
-                  {reported.map((key) => {
+          {section("Advertised SSIDs",
+              sighting.ssids.length === 0 ? <span className="text-muted">None</span>
+                  : <span className="text-break">
+                    {sighting.ssids.map((ssid, i) => <span key={i}>{i === 0 ? null : ", "}<bdi>{ssid}</bdi></span>)}
+                  </span>)}
+
+          {section("Fingerprints",
+              sighting.fingerprints.length === 0 ? <span className="text-muted">None</span>
+                  : sighting.fingerprints.map((fingerprint) => {
                     return (
-                        <React.Fragment key={key}>
-                          <dt>{detailTitle(key)}</dt>
-                          <dd className="text-break"><bdi>{sighting.details[key]}</bdi></dd>
-                        </React.Fragment>
+                        <div key={fingerprint}>
+                          <AccessPointFingerprint fingerprint={fingerprint} timeRange={timeRange} />
+                        </div>
                     )
-                  })}
-                </dl>
-              </React.Fragment> : null}
+                  }))}
+
+          {reported.length > 0 ? section("Reported by the Tap",
+              <table className="row-detail-table">
+                <tbody>
+                {reported.map((key) => {
+                  return (
+                      <tr key={key}>
+                        <th scope="row">{detailTitle(key)}</th>
+                        <td className="text-break"><bdi>{detailValue(key, sighting.details[key])}</bdi></td>
+                      </tr>
+                  )
+                })}
+                </tbody>
+              </table>) : null}
         </div>
     )
   }
@@ -151,7 +170,7 @@ export default function BanditSightingsTable({sightings, timeRange}) {
                 </tr>
                 {isOpen ?
                     <tr className="table-detail-row">
-                      <td colSpan={COLUMNS}>{details(sighting)}</td>
+                      <td colSpan={COLUMNS} className="row-detail-cell">{details(sighting)}</td>
                     </tr> : null}
               </React.Fragment>
           )

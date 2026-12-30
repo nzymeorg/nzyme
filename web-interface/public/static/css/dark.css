@@ -1538,13 +1538,22 @@ input.form-control[type="file"]::file-selector-button:hover {
     color: #c4c4d4;
 }
 
-div.anomaly-detail {
+div.row-detail {
     border-color: #33333d;
     background-color: #15151a;
 }
 
-div.anomaly-detail-section + div.anomaly-detail-section {
+div.row-detail-section + div.row-detail-section {
     border-top-color: #33333d;
+}
+
+.table table.row-detail-table th,
+.table table.row-detail-table td {
+    background-color: transparent;
+}
+
+.table table.row-detail-table th {
+    color: #9a9ab0;
 }
 
 .dropdown-menu {
