@@ -147,15 +147,13 @@ export default function BanditExclusionForm({organizationId, tenantId, initialVa
         </p>
 
         <div className="mb-3">
-          <label className="form-label">Bandit <small>Optional</small></label>
-          <BanditPicker organizationId={organizationId}
+          <label htmlFor="exclusion-bandit" className="form-label">Bandit <small>Optional</small></label>
+          <BanditPicker id="exclusion-bandit"
+                        organizationId={organizationId}
                         tenantId={tenantId}
                         selected={values.bandit}
                         onSelect={(bandit) => setValues({...values, bandit: bandit})} />
-          <div className="form-text">
-            Without a bandit, the exclusion applies to every bandit. With only a bandit, that bandit is switched
-            off.
-          </div>
+          <div className="form-text">With only a bandit, that bandit is switched off.</div>
         </div>
 
         <div className="mb-3">

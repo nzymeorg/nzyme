@@ -34,6 +34,7 @@ public class Bandits {
     public static final String CONNECT_DATA_ID = "bandits";
 
     public static final int MAX_CUSTOM_BANDITS = 500;
+    public static final int MAX_DISABLED_BANDITS = 10_000;
     public static final int MAX_NAME_LENGTH = 128;
 
     public static final int TENANT_STATE_SECONDS = 30;
@@ -97,9 +98,12 @@ public class Bandits {
 
     }
 
+    public record Disabled(BanditSource source, String id, DateTime at, @Nullable String byName) { }
+
     record TenantState(Configuration configuration,
                        BanditMatcher custom,
                        Set<String> customIds,
+                       Set<String> disabled,
                        List<BanditExclusions.Exclusion> exclusions) { }
 
     public Bandits(NzymeNode nzyme) {
@@ -261,6 +265,117 @@ public class Bandits {
         return tenantState(organizationId, tenantId).customIds().contains(id);
     }
 
+    public boolean enabled(BanditSource source, String id, UUID organizationId, UUID tenantId) {
+        return !tenantState(organizationId, tenantId).disabled().contains(disabledKey(source, id));
+    }
+
+    public static String disabledKey(BanditSource source, String id) {
+        return source.name() + ":" + id;
+    }
+
+    public Map<String, Disabled> findDisabled(UUID organizationId, UUID tenantId) {
+        Map<String, Disabled> disabled = new HashMap<>();
+
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createQuery("SELECT bandit_source, bandit_id, disabled_at, disabled_by_name " +
+                                "FROM dot11_bandits_disabled WHERE organization_id = :organization_id " +
+                                "AND tenant_id = :tenant_id ORDER BY id ASC LIMIT :limit")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("limit", MAX_DISABLED_BANDITS)
+                        .map((rs, ctx) -> {
+                            BanditSource source = BanditSource.ofName(rs.getString("bandit_source")).orElse(null);
+
+                            return source == null ? null : new Disabled(source, rs.getString("bandit_id"),
+                                    new DateTime(rs.getTimestamp("disabled_at")), rs.getString("disabled_by_name"));
+                        })
+                        .forEach(d -> {
+                            if (d != null) {
+                                disabled.put(disabledKey(d.source(), d.id()), d);
+                            }
+                        })
+        );
+
+        return disabled;
+    }
+
+    public Optional<Disabled> findDisabled(BanditSource source, String id, UUID organizationId, UUID tenantId) {
+        return nzyme.getDatabase().withHandle(handle ->
+                handle.createQuery("SELECT disabled_at, disabled_by_name FROM dot11_bandits_disabled " +
+                                "WHERE organization_id = :organization_id AND tenant_id = :tenant_id " +
+                                "AND bandit_source = :bandit_source AND bandit_id = :bandit_id")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("bandit_source", source.name())
+                        .bind("bandit_id", id)
+                        .map((rs, ctx) -> new Disabled(source, id, new DateTime(rs.getTimestamp("disabled_at")),
+                                rs.getString("disabled_by_name")))
+                        .findOne()
+        );
+    }
+
+    public boolean disable(BanditSource source,
+                           String id,
+                           UUID organizationId,
+                           UUID tenantId,
+                           @Nullable UUID byUserId,
+                           @Nullable String byName,
+                           @Nullable String byEmail) {
+        boolean disabled = nzyme.getDatabase().inTransaction(handle -> {
+            // Requests at the same time would all count before one of them inserts.
+            handle.createQuery("SELECT pg_advisory_xact_lock(hashtext(:key))::text")
+                    .bind("key", "dot11_bandits_disabled|" + tenantId)
+                    .mapTo(String.class)
+                    .list();
+
+            boolean exists = handle.createQuery("SELECT COUNT(*) FROM dot11_bandits_disabled " +
+                            "WHERE tenant_id = :tenant_id AND bandit_source = :bandit_source " +
+                            "AND bandit_id = :bandit_id")
+                    .bind("tenant_id", tenantId)
+                    .bind("bandit_source", source.name())
+                    .bind("bandit_id", id)
+                    .mapTo(Long.class)
+                    .one() > 0;
+            if (exists) {
+                return true;
+            }
+
+            return handle.createUpdate("INSERT INTO dot11_bandits_disabled(organization_id, tenant_id, " +
+                            "bandit_source, bandit_id, disabled_by_user_id, disabled_by_name, " +
+                            "disabled_by_email, disabled_at) SELECT :organization_id, :tenant_id, " +
+                            ":bandit_source, :bandit_id, :by_user_id, :by_name, :by_email, NOW() " +
+                            "WHERE (SELECT COUNT(*) FROM dot11_bandits_disabled WHERE tenant_id = :tenant_id) " +
+                            "< :limit")
+                    .bind("organization_id", organizationId)
+                    .bind("tenant_id", tenantId)
+                    .bind("bandit_source", source.name())
+                    .bind("bandit_id", id)
+                    .bind("by_user_id", byUserId)
+                    .bind("by_name", byName)
+                    .bind("by_email", byEmail)
+                    .bind("limit", MAX_DISABLED_BANDITS)
+                    .execute() > 0;
+        });
+
+        changed(organizationId, tenantId);
+        return disabled;
+    }
+
+    public void enable(BanditSource source, String id, UUID organizationId, UUID tenantId) {
+        nzyme.getDatabase().useHandle(handle ->
+                handle.createUpdate("DELETE FROM dot11_bandits_disabled WHERE organization_id = :organization_id " +
+                                "AND tenant_id = :tenant_id AND bandit_source = :bandit_source " +
+                                "AND bandit_id = :bandit_id")
+                        .bind("organization_id", organizationId)
+                        .bind("tenant_id", tenantId)
+                        .bind("bandit_source", source.name())
+                        .bind("bandit_id", id)
+                        .execute()
+        );
+
+        changed(organizationId, tenantId);
+    }
+
     public boolean detects(BanditSource source, UUID organizationId, UUID tenantId) {
         Configuration configuration = tenantState(organizationId, tenantId).configuration();
 
@@ -271,12 +386,15 @@ public class Bandits {
     TenantState tenantState(UUID organizationId, UUID tenantId) {
         try {
             return tenantStates.get(organizationId + "/" + tenantId, () -> {
+                Set<String> disabled = findDisabled(organizationId, tenantId).keySet();
+
                 List<BanditDefinition> custom = new ArrayList<>();
                 Set<String> customIds = new HashSet<>();
                 for (CustomBandit bandit : findAllCustom(organizationId, tenantId, MAX_CUSTOM_BANDITS, 0)) {
                     customIds.add(bandit.definition().id());
 
-                    if (!bandit.rules().isEmpty()) {
+                    if (!bandit.rules().isEmpty()
+                            && !disabled.contains(disabledKey(BanditSource.CUSTOM, bandit.definition().id()))) {
                         custom.add(bandit.definition());
                     }
                 }
@@ -285,6 +403,7 @@ public class Bandits {
                         configuration(organizationId, tenantId),
                         new BanditMatcher(custom),
                         customIds,
+                        disabled,
                         exclusions.findEnabled(organizationId, tenantId)
                 );
             });
@@ -465,11 +584,18 @@ public class Bandits {
     }
 
     public void deleteCustom(CustomBandit bandit) {
-        nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("DELETE FROM dot11_bandits WHERE id = :id")
-                        .bind("id", bandit.id())
-                        .execute()
-        );
+        nzyme.getDatabase().useTransaction(handle -> {
+            handle.createUpdate("DELETE FROM dot11_bandits WHERE id = :id")
+                    .bind("id", bandit.id())
+                    .execute();
+
+            handle.createUpdate("DELETE FROM dot11_bandits_disabled WHERE tenant_id = :tenant_id " +
+                            "AND bandit_source = :bandit_source AND bandit_id = :bandit_id")
+                    .bind("tenant_id", bandit.tenantId())
+                    .bind("bandit_source", BanditSource.CUSTOM.name())
+                    .bind("bandit_id", bandit.uuid().toString())
+                    .execute();
+        });
 
         changed(bandit.organizationId(), bandit.tenantId());
     }

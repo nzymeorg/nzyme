@@ -482,6 +482,12 @@ button.btn-text:focus {
     color: #60a5fa;
 }
 
+.alert-secondary {
+    background-color: #25252d;
+    border-color: #33333d;
+    color: #d6d6e0;
+}
+
 .table {
     color: #c4c4d4 !important;
     background-color: #1c1c22;
@@ -1554,6 +1560,7 @@ div.anomaly-detail-section + div.anomaly-detail-section {
     --bs-dropdown-link-disabled-color: #80859a;
     --bs-dropdown-header-color: #8b8fa3;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    scrollbar-color: #4a4a58 transparent;
 }
 
 .classification-select.form-select-sm {

@@ -193,6 +193,17 @@ export default function BanditDetectionDetailsPage() {
           </div>
         </div>
 
+        {detection.bandit_enabled === false ?
+            <div className="row mt-3">
+              <div className="col-md-12">
+                <div className="alert alert-warning mb-0">
+                  <i className="fa-solid fa-triangle-exclamation"></i>{" "}
+                  The bandit of this detection is disabled. The detection is no longer updated and does not raise
+                  alerts.
+                </div>
+              </div>
+            </div> : null}
+
         {detection.excluded_by && detection.excluded_by.length > 0 ?
             <div className="row mt-3">
               <div className="col-md-12">
@@ -281,7 +292,8 @@ export default function BanditDetectionDetailsPage() {
                         <BanditDetectionActiveIndicator active={detection.is_active}
                                                         excluded={detection.is_excluded}
                                                         definitionExists={detection.definition_exists}
-                                                        detectionEnabled={detection.detection_enabled} />{' '}
+                                                        detectionEnabled={detection.detection_enabled}
+                                                        banditEnabled={detection.bandit_enabled} />{' '}
                         {moment(detection.last_seen).format()}
                       </dd>
                     </dl>

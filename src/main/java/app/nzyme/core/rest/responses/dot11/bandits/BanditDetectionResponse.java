@@ -51,8 +51,8 @@ public abstract class BanditDetectionResponse {
     public abstract DateTime lastSeen();
 
     @Schema(description = "If the selected taps recorded the detection in the previous 5 minutes, no enabled "
-            + "exclusion leaves it out, the definition of its bandit still exists and its bandit is detected "
-            + "by the settings of the tenant.")
+            + "exclusion leaves it out, the definition of its bandit still exists, its bandit is not disabled "
+            + "and its bandit is detected by the settings of the tenant.")
     @JsonProperty("is_active")
     public abstract boolean isActive();
 
@@ -70,6 +70,11 @@ public abstract class BanditDetectionResponse {
             + "Connect are not detected.")
     @JsonProperty("detection_enabled")
     public abstract boolean detectionEnabled();
+
+    @Schema(description = "If the bandit is enabled for the tenant. A disabled bandit records no new "
+            + "detections.")
+    @JsonProperty("bandit_enabled")
+    public abstract boolean banditEnabled();
 
     @Schema(description = "The enabled exclusions that match the detection. An exclusion matches when the "
             + "detection has its bandit, BSSID and device ID, a tap the calling user can access recorded its SSID "
@@ -108,6 +113,7 @@ public abstract class BanditDetectionResponse {
                                                  boolean isActive,
                                                  boolean definitionExists,
                                                  boolean detectionEnabled,
+                                                 boolean banditEnabled,
                                                  List<BanditDetectionExclusionResponse> excludedBy,
                                                  int tapCount,
                                                  @Nullable Integer signalStrength,
@@ -129,6 +135,7 @@ public abstract class BanditDetectionResponse {
                 .isExcluded(!excludedBy.isEmpty())
                 .definitionExists(definitionExists)
                 .detectionEnabled(detectionEnabled)
+                .banditEnabled(banditEnabled)
                 .excludedBy(excludedBy)
                 .tapCount(tapCount)
                 .signalStrength(signalStrength)
@@ -175,6 +182,8 @@ public abstract class BanditDetectionResponse {
         public abstract Builder definitionExists(boolean definitionExists);
 
         public abstract Builder detectionEnabled(boolean detectionEnabled);
+
+        public abstract Builder banditEnabled(boolean banditEnabled);
 
         public abstract Builder tapCount(int tapCount);
 

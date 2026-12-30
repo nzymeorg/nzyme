@@ -302,7 +302,9 @@ public class BanditDetectionsResource extends Dot11BssidScopedResource {
                 bandit.map(b -> BanditsResource.definitionResponse(
                         manages ? b : new BanditDefinition(b.source(), b.id(), b.name(), b.description(), b.level(),
                                 List.of()), 0, null, null,
-                        getAuthenticatedUser(sc).isSuperAdministrator())).orElse(null),
+                        getAuthenticatedUser(sc).isSuperAdministrator(),
+                        nzyme.getDot11().bandits().enabled(b.source(), b.id(), organizationId, tenantId),
+                        null)).orElse(null),
                 sightings,
                 senders == null ? null : senders.senders().stream()
                         .map(sender -> BanditSenderResponse.create(
@@ -561,6 +563,8 @@ public class BanditDetectionsResource extends Dot11BssidScopedResource {
                 .defined(detection.banditSource(), detection.banditId(), organizationId, tenantId);
         boolean detected = nzyme.getDot11().bandits()
                 .detects(detection.banditSource(), organizationId, tenantId);
+        boolean enabled = nzyme.getDot11().bandits()
+                .enabled(detection.banditSource(), detection.banditId(), organizationId, tenantId);
         List<BanditDetectionExclusionResponse> excludedBy = exclusions.stream()
                 .map(e -> BanditDetectionExclusionResponse.create(e.uuid(), e.name()))
                 .toList();
@@ -578,10 +582,11 @@ public class BanditDetectionsResource extends Dot11BssidScopedResource {
                 detection.ssids(),
                 detection.firstSeen(),
                 detection.lastSeen(),
-                defined && detected && excludedBy.isEmpty()
+                defined && detected && enabled && excludedBy.isEmpty()
                         && detection.lastSeen().isAfter(DateTime.now().minusMinutes(BanditDetections.ACTIVE_MINUTES)),
                 defined,
                 detected,
+                enabled,
                 excludedBy,
                 detection.tapCount(),
                 detection.signalStrength(),

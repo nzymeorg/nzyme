@@ -258,7 +258,8 @@ public class BanditScan {
     }
 
     private void detect(BanditMatcher.Match match, BanditObservation observation, @Nullable Integer signalStrength) {
-        if (detected.size() >= MAX_MATCHES_PER_REPORT) {
+        if (detected.size() >= MAX_MATCHES_PER_REPORT || state.disabled().contains(
+                Bandits.disabledKey(match.definition().source(), match.definition().id()))) {
             return;
         }
 

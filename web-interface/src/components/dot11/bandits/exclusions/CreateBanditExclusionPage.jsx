@@ -58,11 +58,11 @@ export default function CreateBanditExclusionPage() {
     if (banditSource === "CUSTOM") {
       dot11Service.findCustomBandit(banditId, found, notFound, request.signal);
     } else {
-      dot11Service.findConnectBandit(banditId, found, notFound, request.signal);
+      dot11Service.findConnectBandit(banditId, organizationId, tenantId, found, notFound, request.signal);
     }
 
     return () => request.abort();
-  }, [banditSource, banditId]);
+  }, [banditSource, banditId, organizationId, tenantId]);
 
   const create = (payload, onError) => {
     dot11Service.createBanditExclusion(organizationId, tenantId, payload, (response) => {

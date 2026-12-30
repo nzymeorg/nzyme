@@ -39,6 +39,23 @@ public abstract class BanditDefinitionResponse {
     public abstract int unusableRules();
 
     @Nullable
+    @Schema(description = "If the bandit is detected for the tenant. A disabled bandit records no new "
+            + "detections and raises no alerts. Not given for a bandit from Nzyme Connect that was requested "
+            + "without a tenant.")
+    @JsonProperty("enabled")
+    public abstract Boolean enabled();
+
+    @Nullable
+    @Schema(description = "When the bandit was disabled for the tenant.")
+    @JsonProperty("disabled_at")
+    public abstract DateTime disabledAt();
+
+    @Nullable
+    @Schema(description = "Name of the user who disabled the bandit.")
+    @JsonProperty("disabled_by_name")
+    public abstract String disabledByName();
+
+    @Nullable
     @JsonProperty("created_at")
     public abstract DateTime createdAt();
 
@@ -54,6 +71,9 @@ public abstract class BanditDefinitionResponse {
                                                   @Nullable String level,
                                                   List<BanditRule> rules,
                                                   int unusableRules,
+                                                  @Nullable Boolean enabled,
+                                                  @Nullable DateTime disabledAt,
+                                                  @Nullable String disabledByName,
                                                   @Nullable DateTime createdAt,
                                                   @Nullable DateTime updatedAt) {
         return builder()
@@ -65,6 +85,9 @@ public abstract class BanditDefinitionResponse {
                 .level(level)
                 .rules(rules)
                 .unusableRules(unusableRules)
+                .enabled(enabled)
+                .disabledAt(disabledAt)
+                .disabledByName(disabledByName)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
                 .build();
@@ -91,6 +114,12 @@ public abstract class BanditDefinitionResponse {
         public abstract Builder rules(List<BanditRule> rules);
 
         public abstract Builder unusableRules(int unusableRules);
+
+        public abstract Builder enabled(@Nullable Boolean enabled);
+
+        public abstract Builder disabledAt(@Nullable DateTime disabledAt);
+
+        public abstract Builder disabledByName(@Nullable String disabledByName);
 
         public abstract Builder createdAt(@Nullable DateTime createdAt);
 

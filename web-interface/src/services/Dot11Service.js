@@ -337,9 +337,15 @@ class Dot11Service {
         (response) => setBandits(response.data), onError, signal)
   }
 
-  findConnectBandit(id, setBandit, onError = undefined, signal = undefined) {
-    RESTClient.get("/dot11/bandits/connect/show/" + encodeURIComponent(id), {},
+  findConnectBandit(id, organizationId, tenantId, setBandit, onError = undefined, signal = undefined) {
+    RESTClient.get("/dot11/bandits/connect/show/" + encodeURIComponent(id),
+        { organization_id: organizationId, tenant_id: tenantId },
         (response) => setBandit(response.data), onError, signal)
+  }
+
+  setBanditEnabled(source, id, organizationId, tenantId, enabled, successCallback, errorCallback = undefined) {
+    RESTClient.put(`/dot11/bandits/organization/${organizationId}/tenant/${tenantId}/definitions/${source}/`
+        + `${encodeURIComponent(id)}/enabled/${enabled}`, {}, successCallback, errorCallback)
   }
 
   findBanditRuleOptions(setOptions, onError = undefined, signal = undefined) {

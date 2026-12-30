@@ -1,6 +1,7 @@
 import React from "react";
 
-export default function BanditDetectionActiveIndicator({active, excluded, definitionExists, detectionEnabled}) {
+export default function BanditDetectionActiveIndicator({active, excluded, definitionExists, detectionEnabled,
+                                                        banditEnabled}) {
 
   if (active) {
     return <i className="fa-solid fa-circle text-success blink"
@@ -15,6 +16,11 @@ export default function BanditDetectionActiveIndicator({active, excluded, defini
   if (detectionEnabled === false) {
     return <i className="fa-solid fa-circle text-muted"
               title="Detection is not active. The detection of this bandit is switched off in the settings."></i>
+  }
+
+  if (banditEnabled === false) {
+    return <i className="fa-solid fa-circle text-muted"
+              title="Detection is not active. The bandit is disabled."></i>
   }
 
   if (excluded) {

@@ -5317,6 +5317,7 @@
     },
     "/api/dot11/bandits/connect/show/{id}" : {
       "get" : {
+        "description" : "With an organization and a tenant, the response says if the bandit is enabled for that tenant.",
         "operationId" : "findConnectBandit",
         "parameters" : [ {
           "description" : "Id of the bandit.",
@@ -5325,6 +5326,22 @@
           "required" : true,
           "schema" : {
             "type" : "string"
+          }
+        }, {
+          "description" : "Organization UUID. Optional.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID. Optional.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
           }
         } ],
         "responses" : {
@@ -5338,11 +5355,17 @@
             },
             "description" : "Bandit found."
           },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Only one of organization and tenant was passed."
+          },
           "404" : {
             "content" : {
               "application/json" : { }
             },
-            "description" : "No bandit with this id in the loaded definitions."
+            "description" : "No bandit with this id in the loaded definitions, or the organization or tenant is not accessible by the calling user."
           }
         },
         "summary" : "Get a bandit from Nzyme Connect",
@@ -5526,7 +5549,7 @@
     },
     "/api/dot11/bandits/definitions" : {
       "get" : {
-        "description" : "Returns the bandit definitions this node loaded from Nzyme Connect together with the custom bandits of a tenant, as one list. Each definition names its source, CONNECT or CUSTOM. The response also holds the version of the definitions from Nzyme Connect and when this node loaded them. Without Nzyme Connect, or when the cluster does not get bandit definitions, loaded is false and the list holds the custom bandits only. The list also holds the custom bandits only when the tenant does not detect bandits from Nzyme Connect. Definitions and rules from Nzyme Connect that this version of Nzyme cannot use are counted and left out. A tenant can have up to 500 custom bandits. Results are paginated.",
+        "description" : "Returns the bandit definitions this node loaded from Nzyme Connect together with the custom bandits of a tenant, as one list. Each definition names its source, CONNECT or CUSTOM. The response also holds the version of the definitions from Nzyme Connect and when this node loaded them. Without Nzyme Connect, or when the cluster does not get bandit definitions, loaded is false and the list holds the custom bandits only. The list also holds the custom bandits only when the tenant does not detect bandits from Nzyme Connect. Definitions and rules from Nzyme Connect that this version of Nzyme cannot use are counted and left out. A tenant can have up to 500 custom bandits. Each definition says if it is enabled for the tenant. Results are paginated.",
         "operationId" : "findBanditDefinitions",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -5545,14 +5568,14 @@
             "format" : "uuid"
           }
         }, {
-          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules.",
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules, enabled.",
           "in" : "query",
           "name" : "filters",
           "schema" : {
             "type" : "string"
           }
         }, {
-          "description" : "Sorting column: NAME, SOURCE or RULES. Omit to sort by NAME.",
+          "description" : "Sorting column: NAME, SOURCE, RULES or ENABLED. Omit to sort by NAME.",
           "in" : "query",
           "name" : "order_column",
           "schema" : {
@@ -6650,6 +6673,87 @@
           }
         },
         "summary" : "Update the bandit configuration of a tenant",
+        "tags" : [ "Bandits" ]
+      }
+    },
+    "/api/dot11/bandits/organization/{organization_id}/tenant/{tenant_id}/definitions/{source}/{id}/enabled/{enabled}" : {
+      "put" : {
+        "description" : "Disables or enables a bandit from Nzyme Connect or a custom bandit for a tenant. A disabled bandit records no new detections and raises no alerts. Its recorded detections stay. The change applies to reports of taps within 30 seconds. A bandit from Nzyme Connect stays disabled when its definition changes. A tenant can have up to 10,000 disabled bandits.",
+        "operationId" : "setBanditEnabled",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Source of the bandit, CONNECT or CUSTOM.",
+          "in" : "path",
+          "name" : "source",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Id of the bandit from Nzyme Connect, or UUID of the custom bandit.",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "true or false.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Bandit enabled or disabled."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The source is neither CONNECT nor CUSTOM, or the enabled state is neither true nor false."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found or not accessible by the calling user, no bandit of this source and id to disable, or no custom bandit of this id to enable."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The tenant has 10,000 disabled bandits. The response body contains the reason."
+          }
+        },
+        "summary" : "Enable or disable a bandit",
         "tags" : [ "Bandits" ]
       }
     },
@@ -57070,6 +57174,19 @@
           "description" : {
             "type" : "string"
           },
+          "disabled_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "When the bandit was disabled for the tenant."
+          },
+          "disabled_by_name" : {
+            "type" : "string",
+            "description" : "Name of the user who disabled the bandit."
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "If the bandit is detected for the tenant. A disabled bandit records no new detections and raises no alerts. Not given for a bandit from Nzyme Connect that was requested without a tenant."
+          },
           "id" : {
             "type" : "string"
           },
@@ -57298,6 +57415,10 @@
       "BanditDetectionResponse" : {
         "type" : "object",
         "properties" : {
+          "bandit_enabled" : {
+            "type" : "boolean",
+            "description" : "If the bandit is enabled for the tenant. A disabled bandit records no new detections."
+          },
           "bandit_id" : {
             "type" : "string"
           },
@@ -57340,7 +57461,7 @@
           },
           "is_active" : {
             "type" : "boolean",
-            "description" : "If the selected taps recorded the detection in the previous 5 minutes, no enabled exclusion leaves it out, the definition of its bandit still exists and its bandit is detected by the settings of the tenant."
+            "description" : "If the selected taps recorded the detection in the previous 5 minutes, no enabled exclusion leaves it out, the definition of its bandit still exists, its bandit is not disabled and its bandit is detected by the settings of the tenant."
           },
           "is_excluded" : {
             "type" : "boolean",

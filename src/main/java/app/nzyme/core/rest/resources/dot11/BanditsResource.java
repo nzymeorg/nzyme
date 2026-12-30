@@ -94,7 +94,8 @@ public class BanditsResource extends UserAuthenticatedResource {
                     + "The list also holds the custom bandits only when the tenant does not detect bandits from "
                     + "Nzyme Connect. "
                     + "Definitions and rules from Nzyme Connect that this version of Nzyme cannot use are counted "
-                    + "and left out. A tenant can have up to 500 custom bandits. Results are paginated.")
+                    + "and left out. A tenant can have up to 500 custom bandits. Each definition says if it is "
+                    + "enabled for the tenant. Results are paginated.")
     @ApiResponse(responseCode = "200", description = "Definitions found.",
             content = @Content(schema = @Schema(implementation = BanditDefinitionsResponse.class)))
     @ApiResponse(responseCode = "400", description = "Missing organization or tenant, invalid filters or sorting, page size above 250, or a negative page size or offset.", content = @Content)
@@ -102,8 +103,8 @@ public class BanditsResource extends UserAuthenticatedResource {
     public Response findAllDefinitions(@Parameter(hidden = true) @Context SecurityContext sc,
                                        @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                        @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
-                                       @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules.") @QueryParam("filters") @Nullable String filtersParameter,
-                                       @Parameter(description = "Sorting column: NAME, SOURCE or RULES. Omit to sort by NAME.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                                       @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules, enabled.") @QueryParam("filters") @Nullable String filtersParameter,
+                                       @Parameter(description = "Sorting column: NAME, SOURCE, RULES or ENABLED. Omit to sort by NAME.") @QueryParam("order_column") @Nullable String orderColumnParam,
                                        @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
                                        @Parameter(description = "Page size. Cannot exceed 250.") @QueryParam("limit") int limit,
                                        @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
@@ -130,18 +131,21 @@ public class BanditsResource extends UserAuthenticatedResource {
         Optional<BanditDefinitions> catalog = bandits.catalog();
 
         boolean connectDetected = bandits.configuration(organizationId, tenantId).connectEnabled();
+        Map<String, Bandits.Disabled> disabled = bandits.findDisabled(organizationId, tenantId);
 
         List<BanditDefinitionResponse> rows = Lists.newArrayList();
         if (catalog.isPresent() && connectDetected) {
             for (BanditDefinition definition : catalog.get().definitions()) {
-                rows.add(definitionResponse(definition, 0, null, null, levelVisible(sc)));
+                Bandits.Disabled d = disabled.get(Bandits.disabledKey(definition.source(), definition.id()));
+                rows.add(definitionResponse(definition, 0, null, null, levelVisible(sc), d == null, d));
             }
         }
 
         int connectDefinitions = rows.size();
         for (Bandits.CustomBandit bandit : bandits.findAllCustom(organizationId, tenantId,
                 Bandits.MAX_CUSTOM_BANDITS, 0)) {
-            rows.add(customResponse(bandit));
+            rows.add(customResponse(bandit,
+                    disabled.get(Bandits.disabledKey(BanditSource.CUSTOM, bandit.uuid().toString()))));
         }
 
         List<BanditDefinitionResponse> matching = Lists.newArrayList();
@@ -168,6 +172,7 @@ public class BanditsResource extends UserAuthenticatedResource {
             case NAME -> byName;
             case SOURCE -> Comparator.comparing(BanditDefinitionResponse::sourceTitle);
             case RULES -> Comparator.comparingInt((BanditDefinitionResponse d) -> d.rules().size());
+            case ENABLED -> Comparator.comparing((BanditDefinitionResponse d) -> Boolean.TRUE.equals(d.enabled()));
         };
         matching.sort((direction == OrderDirection.DESC ? by.reversed() : by).thenComparing(byName));
 
@@ -191,18 +196,41 @@ public class BanditsResource extends UserAuthenticatedResource {
 
     @GET
     @Path("/connect/show/{id}")
-    @Operation(operationId = "findConnectBandit", summary = "Get a bandit from Nzyme Connect")
+    @Operation(operationId = "findConnectBandit", summary = "Get a bandit from Nzyme Connect",
+            description = "With an organization and a tenant, the response says if the bandit is enabled for "
+                    + "that tenant.")
     @ApiResponse(responseCode = "200", description = "Bandit found.",
             content = @Content(schema = @Schema(implementation = BanditDefinitionResponse.class)))
-    @ApiResponse(responseCode = "404", description = "No bandit with this id in the loaded definitions.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "Only one of organization and tenant was passed.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "No bandit with this id in the loaded definitions, or the organization or tenant is not accessible by the calling user.", content = @Content)
     public Response findOneConnect(@Parameter(hidden = true) @Context SecurityContext sc,
-                                   @Parameter(description = "Id of the bandit.") @PathParam("id") String id) {
+                                   @Parameter(description = "Id of the bandit.") @PathParam("id") String id,
+                                   @Parameter(description = "Organization UUID. Optional.") @QueryParam("organization_id") @Nullable UUID organizationId,
+                                   @Parameter(description = "Tenant UUID. Optional.") @QueryParam("tenant_id") @Nullable UUID tenantId) {
+        if ((organizationId == null) != (tenantId == null)) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        if (organizationId != null && (!passedTenantDataAccessible(sc, organizationId, tenantId)
+                || !tenantExists(organizationId, tenantId))) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
         Optional<BanditDefinition> definition = nzyme.getDot11().bandits().catalog().flatMap(c -> c.definition(id));
         if (definition.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        return Response.ok(definitionResponse(definition.get(), 0, null, null, levelVisible(sc))).build();
+        if (organizationId == null) {
+            return Response.ok(definitionResponse(definition.get(), 0, null, null, levelVisible(sc), null, null))
+                    .build();
+        }
+
+        Bandits.Disabled disabled = nzyme.getDot11().bandits()
+                .findDisabled(BanditSource.CONNECT, definition.get().id(), organizationId, tenantId).orElse(null);
+
+        return Response.ok(definitionResponse(definition.get(), 0, null, null, levelVisible(sc), disabled == null,
+                disabled)).build();
     }
 
     @GET
@@ -246,7 +274,9 @@ public class BanditsResource extends UserAuthenticatedResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        return Response.ok(customResponse(bandit.get())).build();
+        return Response.ok(customResponse(bandit.get(), nzyme.getDot11().bandits().findDisabled(
+                BanditSource.CUSTOM, bandit.get().uuid().toString(), bandit.get().organizationId(),
+                bandit.get().tenantId()).orElse(null))).build();
     }
 
     @POST
@@ -356,6 +386,63 @@ public class BanditsResource extends UserAuthenticatedResource {
         return Response.ok().build();
     }
 
+    @PUT
+    @Path("/organization/{organization_id}/tenant/{tenant_id}/definitions/{source}/{id}/enabled/{enabled}")
+    @Operation(operationId = "setBanditEnabled", summary = "Enable or disable a bandit",
+            description = "Disables or enables a bandit from Nzyme Connect or a custom bandit for a tenant. A "
+                    + "disabled bandit records no new detections and raises no alerts. Its recorded detections "
+                    + "stay. The change applies to reports of taps within 30 seconds. A bandit from Nzyme "
+                    + "Connect stays disabled when its definition changes. A tenant can have up to 10,000 "
+                    + "disabled bandits.")
+    @ApiResponse(responseCode = "200", description = "Bandit enabled or disabled.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "The source is neither CONNECT nor CUSTOM, or the enabled state is neither true nor false.", content = @Content)
+    @ApiResponse(responseCode = "404", description = "Organization or tenant not found or not accessible by the calling user, no bandit of this source and id to disable, or no custom bandit of this id to enable.", content = @Content)
+    @ApiResponse(responseCode = "422", description = "The tenant has 10,000 disabled bandits. The response body contains the reason.",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    public Response setEnabled(@Parameter(hidden = true) @Context SecurityContext sc,
+                               @Parameter(description = "Organization UUID.") @PathParam("organization_id") UUID organizationId,
+                               @Parameter(description = "Tenant UUID.") @PathParam("tenant_id") UUID tenantId,
+                               @Parameter(description = "Source of the bandit, CONNECT or CUSTOM.") @PathParam("source") String sourceParam,
+                               @Parameter(description = "Id of the bandit from Nzyme Connect, or UUID of the custom bandit.") @PathParam("id") String id,
+                               @Parameter(description = "true or false.") @PathParam("enabled") String enabledParam) {
+        if (!passedTenantDataAccessible(sc, organizationId, tenantId) || !tenantExists(organizationId, tenantId)) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        Optional<BanditSource> source = BanditSource.ofName(sourceParam);
+        if (source.isEmpty() || (!"true".equals(enabledParam) && !"false".equals(enabledParam))) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        Bandits bandits = nzyme.getDot11().bandits();
+        Optional<BanditDefinition> definition = bandits.findDefinition(source.get(), id, organizationId, tenantId);
+
+        if (Boolean.parseBoolean(enabledParam)) {
+            // A bandit that left the definitions from Nzyme Connect while it was disabled can still be enabled.
+            if (definition.isEmpty() && source.get() == BanditSource.CUSTOM) {
+                return Response.status(Response.Status.NOT_FOUND).build();
+            }
+
+            bandits.enable(source.get(), definition.map(BanditDefinition::id).orElse(id), organizationId, tenantId);
+            return Response.ok().build();
+        }
+
+        if (definition.isEmpty()) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+
+        // The id is stored as the definition has it, never as it was passed.
+        boolean disabled = bandits.disable(source.get(), definition.get().id(), organizationId, tenantId,
+                getAuthenticatedUser(sc).getUserId(), getAuthenticatedUser(sc).getName(),
+                getAuthenticatedUser(sc).getEmail());
+        if (!disabled) {
+            return unprocessable("There cannot be more than " + Bandits.MAX_DISABLED_BANDITS
+                    + " disabled bandits.");
+        }
+
+        return Response.ok().build();
+    }
+
     @DELETE
     @Path("/custom/show/{id}")
     @Operation(operationId = "deleteCustomBandit", summary = "Delete a custom bandit",
@@ -449,14 +536,15 @@ public class BanditsResource extends UserAuthenticatedResource {
     }
 
     private enum DefinitionOrder {
-        NAME, SOURCE, RULES
+        NAME, SOURCE, RULES, ENABLED
     }
 
     private static final Map<String, FilterMatcher.Type> DEFINITION_FILTER_FIELDS = Map.of(
             "name", FilterMatcher.Type.STRING,
             "source", FilterMatcher.Type.STRING,
             "description", FilterMatcher.Type.STRING,
-            "rules", FilterMatcher.Type.NUMBER
+            "rules", FilterMatcher.Type.NUMBER,
+            "enabled", FilterMatcher.Type.BOOLEAN
     );
 
     @Nullable
@@ -466,6 +554,7 @@ public class BanditsResource extends UserAuthenticatedResource {
             case "source" -> row.source();
             case "description" -> row.description();
             case "rules" -> row.rules().size();
+            case "enabled" -> Boolean.TRUE.equals(row.enabled());
             default -> null;
         };
     }
@@ -485,16 +574,19 @@ public class BanditsResource extends UserAuthenticatedResource {
                 .filter(bandit -> passedTenantDataAccessible(sc, bandit.organizationId(), bandit.tenantId()));
     }
 
-    private static BanditDefinitionResponse customResponse(Bandits.CustomBandit bandit) {
+    private static BanditDefinitionResponse customResponse(Bandits.CustomBandit bandit,
+                                                           @Nullable Bandits.Disabled disabled) {
         return definitionResponse(bandit.definition(), bandit.unusableRules(), bandit.createdAt(), bandit.updatedAt(),
-                false);
+                false, disabled == null, disabled);
     }
 
     static BanditDefinitionResponse definitionResponse(BanditDefinition definition,
                                                        int unusableRules,
                                                        @Nullable DateTime createdAt,
                                                        @Nullable DateTime updatedAt,
-                                                       boolean levelVisible) {
+                                                       boolean levelVisible,
+                                                       @Nullable Boolean enabled,
+                                                       @Nullable Bandits.Disabled disabled) {
         return BanditDefinitionResponse.create(
                 definition.source().name(),
                 definition.source().title(),
@@ -504,6 +596,9 @@ public class BanditsResource extends UserAuthenticatedResource {
                 levelVisible ? definition.level() : null,
                 definition.rules(),
                 unusableRules,
+                enabled,
+                disabled == null ? null : disabled.at(),
+                disabled == null ? null : disabled.byName(),
                 createdAt,
                 updatedAt
         );

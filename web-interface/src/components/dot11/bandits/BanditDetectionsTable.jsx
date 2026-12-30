@@ -136,7 +136,8 @@ export default function BanditDetectionsTable(props) {
                     <BanditDetectionActiveIndicator active={detection.is_active}
                                                     excluded={detection.is_excluded}
                                                     definitionExists={detection.definition_exists}
-                                                    detectionEnabled={detection.detection_enabled} />
+                                                    detectionEnabled={detection.detection_enabled}
+                                                    banditEnabled={detection.bandit_enabled} />
                   </td>
                   <td className="text-break" style={{minWidth: 160, maxWidth: 320}}>
                     <Link to={ApiRoutes.DOT11.BANDITS.DETECTION_DETAILS(detection.uuid)}>

@@ -102,7 +102,7 @@ export default function TimeZoneSelect({id, value, onChange}) {
              onKeyDown={onKeyDown} />
 
       {open ?
-        <ul className="dropdown-menu show w-100" id={id + "-list"} role="listbox"
+        <ul className="dropdown-menu show w-100" id={id + "-list"} role="listbox" tabIndex={-1}
             style={{maxHeight: 280, overflowY: "auto"}}>
           {matches.length === 0 ? <li className="dropdown-item-text text-muted">No time zone matches.</li> : null}
 

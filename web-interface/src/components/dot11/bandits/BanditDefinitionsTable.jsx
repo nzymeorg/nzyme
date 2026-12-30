@@ -48,6 +48,7 @@ export default function BanditDefinitionsTable({definitions, failed, filtered, p
           <tr>
             <th>Name {sorting("name")}</th>
             <th>Source {sorting("source")}</th>
+            <th>Status {sorting("enabled")}</th>
             <th>Rules {sorting("rules")}</th>
             <th>Description</th>
           </tr>
@@ -65,6 +66,13 @@ export default function BanditDefinitionsTable({definitions, failed, filtered, p
                                      fields={BANDIT_DEFINITION_FILTER_FIELDS}
                                      field="source"
                                      value={bandit.source} />
+                  </td>
+                  <td>
+                    {bandit.enabled ? "Enabled" : <span className="text-warning">Disabled</span>}
+                    <FilterValueIcon setFilters={setFilters}
+                                     fields={BANDIT_DEFINITION_FILTER_FIELDS}
+                                     field="enabled"
+                                     value={bandit.enabled ? "true" : "false"} />
                   </td>
                   <td>
                     {bandit.rules.length === 0 ? <span className="text-warning">None</span>

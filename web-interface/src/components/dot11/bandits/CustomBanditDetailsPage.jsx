@@ -7,6 +7,7 @@ import ApiRoutes from "../../../util/ApiRoutes";
 import Dot11Service from "../../../services/Dot11Service";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import usePageTitle from "../../../util/UsePageTitle";
+import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import PageActions, {PageAction} from "../../shared/PageActions";
 import CardTitleWithControls from "../../shared/CardTitleWithControls";
 import PivotLink from "../../shared/PivotLink";
@@ -17,26 +18,56 @@ import useBanditRuleOptions from "./useBanditRuleOptions";
 
 const dot11Service = new Dot11Service();
 
+const SOURCE = "CUSTOM";
+
 export default function CustomBanditDetailsPage() {
 
   const {id} = useParams();
+  const [organizationId, tenantId] = useSelectedTenant();
 
   const [bandit, setBandit] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [redirect, setRedirect] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [revision, setRevision] = useState(new Date());
   const options = useBanditRuleOptions();
 
   usePageTitle(bandit ? `Bandit: ${bandit.name}` : "Bandit Details");
 
+  useEffect(() => setBandit(null), [id]);
+
   useEffect(() => {
     const request = new AbortController();
 
-    setBandit(null);
     setLoadError(null);
     dot11Service.findCustomBandit(id, setBandit, setLoadError, request.signal);
 
     return () => request.abort();
-  }, [id]);
+  }, [id, revision]);
+
+  useEffect(() => setToggling(false), [bandit, loadError]);
+
+  const onToggleEnabled = (e) => {
+    e.preventDefault();
+
+    if (toggling) {
+      return;
+    }
+
+    if (bandit.enabled && !confirm("Really disable this bandit? It is no longer detected and raises no alerts. "
+        + "Detections that were recorded for it stay.")) {
+      return;
+    }
+
+    setToggling(true);
+    dot11Service.setBanditEnabled(SOURCE, bandit.id, organizationId, tenantId, !bandit.enabled, () => {
+      toast.success(bandit.enabled ? "Bandit disabled." : "Bandit enabled.");
+      setRevision(new Date());
+    }, () => {
+      toast.error(bandit.enabled ? "The bandit could not be disabled." : "The bandit could not be enabled.");
+      setToggling(false);
+    });
+  }
 
   const onDelete = (e) => {
     e.preventDefault();
@@ -96,6 +127,9 @@ export default function CustomBanditDetailsPage() {
               <PageAction to={createBanditExclusionLink({bandit_source: "CUSTOM", bandit_id: bandit.id})}>
                 Create Exclusion
               </PageAction>
+              <PageAction onClick={onToggleEnabled} disabled={toggling}>
+                {bandit.enabled ? "Disable Bandit" : "Enable Bandit"}
+              </PageAction>
               <PageAction onClick={onDelete} danger={true}>Delete</PageAction>
             </PageActions>
           </div>
@@ -112,6 +146,16 @@ export default function CustomBanditDetailsPage() {
                   <dd className="text-break">{bandit.name}</dd>
                   <dt>Source</dt>
                   <dd>Custom</dd>
+                  <dt>Status</dt>
+                  <dd>{bandit.enabled ? "Enabled" : <span className="text-warning">Disabled</span>}</dd>
+                  {bandit.enabled ? null :
+                      <React.Fragment>
+                        <dt>Disabled</dt>
+                        <dd className="text-break" title={moment(bandit.disabled_at).fromNow()}>
+                          {moment(bandit.disabled_at).format()}
+                          {bandit.disabled_by_name ? <span> by <bdi>{bandit.disabled_by_name}</bdi></span> : null}
+                        </dd>
+                      </React.Fragment>}
                   <dt>Description</dt>
                   <dd>
                     {bandit.description ?

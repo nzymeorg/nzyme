@@ -16827,4 +16827,39 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="create_dot11_bandits_disabled" author="lennartkoopmann">
+        <createTable tableName="dot11_bandits_disabled">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bandit_source" type="varchar(16)">
+                <constraints nullable="false" />
+            </column>
+            <column name="bandit_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="disabled_by_user_id" type="uuid" />
+            <column name="disabled_by_name" type="text" />
+            <column name="disabled_by_email" type="text" />
+            <column name="disabled_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_bandits_disabled"
+                             constraintName="dot11_bandits_disabled_tenant_id_bandit_key"
+                             columnNames="tenant_id, bandit_source, bandit_id" />
+        <addForeignKeyConstraint baseTableName="dot11_bandits_disabled"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="dot11_bandits_disabled_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+    </changeSet>
+
 </databaseChangeLog>
