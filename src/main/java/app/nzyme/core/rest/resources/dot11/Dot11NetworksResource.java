@@ -14,6 +14,7 @@ import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.generic.ThreeColumnWithKeyHistogramOrderColumn;
 import app.nzyme.core.dot11.AccessPointSiblings;
 import app.nzyme.core.dot11.Dot11;
+import app.nzyme.core.dot11.bandits.BanditDefinitions;
 import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
 import app.nzyme.core.dot11.db.*;
 import app.nzyme.core.dot11.tracks.Track;
@@ -24,6 +25,7 @@ import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.core.rest.TapDataHandlingResource;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.responses.dot11.*;
+import app.nzyme.core.rest.responses.dot11.devices.Dot11RecognizedDeviceSummaryResponse;
 import app.nzyme.core.rest.responses.shared.HistogramValueStructureResponse;
 import app.nzyme.core.rest.responses.shared.HistogramValueType;
 import app.nzyme.core.rest.responses.shared.TapBasedSignalStrengthResponse;
@@ -137,6 +139,8 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
         );
 
         Map<String, AccessPointSiblings.Siblings> siblings = siblingsOfHiddenBssids(summaries, timeRange, tapUuids);
+        Map<String, List<Dot11RecognizedDeviceSummaryResponse>> devices = recognizedDevices(
+                summaries, timeRange, tapUuids);
 
         for (BSSIDSummary bssid : summaries) {
             Optional<MacAddressContextEntry> bssidContext = nzyme.getContextService().findMacAddressContext(
@@ -167,11 +171,38 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                     bssid.ssids(),
                     bssid.hiddenSSIDFrames() > 0,
                     bssid.infrastructureTypes(),
-                    siblings.containsKey(bssid.bssid()) ? siblings.get(bssid.bssid()).ssids() : List.of()
+                    siblings.containsKey(bssid.bssid()) ? siblings.get(bssid.bssid()).ssids() : List.of(),
+                    devices.getOrDefault(bssid.bssid().toUpperCase(), List.of())
             ));
         }
 
         return Response.ok(BSSIDListResponse.create(total, bssids)).build();
+    }
+
+    private Map<String, List<Dot11RecognizedDeviceSummaryResponse>> recognizedDevices(List<BSSIDSummary> summaries,
+                                                                                      TimeRange timeRange,
+                                                                                      List<UUID> tapUuids) {
+        Optional<BanditDefinitions> catalog = nzyme.getDot11().bandits().catalog();
+        if (catalog.isEmpty() || summaries.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<String, List<String>> recognized;
+        try {
+            recognized = nzyme.getDot11().bandits().recognitions().findDefinitionsOfBssids(
+                    summaries.stream().map(summary -> summary.bssid().toUpperCase()).toList(), timeRange, tapUuids);
+        } catch (Exception e) {
+            LOG.warn("Could not look up the recognized devices of BSSIDs.", e);
+            return Map.of();
+        }
+
+        Map<String, List<Dot11RecognizedDeviceSummaryResponse>> devices = Maps.newHashMap();
+        for (Map.Entry<String, List<String>> ofBssid : recognized.entrySet()) {
+            devices.put(ofBssid.getKey(),
+                    Dot11DeviceDefinitionsResource.summaryResponses(catalog.get(), ofBssid.getValue()));
+        }
+
+        return devices;
     }
 
     // A hint next to rows without a name. The list is returned without it if the lookup fails or takes too long.
@@ -319,6 +350,7 @@ public class Dot11NetworksResource extends TapDataHandlingResource {
                 bssid.ssids(),
                 bssid.hiddenSSIDFrames() > 0,
                 bssid.infrastructureTypes(),
+                List.of(),
                 List.of()
         );
 

@@ -43,6 +43,8 @@ struct Settings {
 // Data
 // ---------------------------------------------------------------------------------------------------------------
 
+const DEVICE_COLUMN_MINIMUM_WIDTH: u16 = 130;
+
 struct BssidRow {
     bssid: String,
     vendor: String,
@@ -51,6 +53,8 @@ struct BssidRow {
     mode: String,
     signal: String,
     clients: String,
+    device: String,
+    bandit: bool,
     last_seen_unix: Option<i64>,
 }
 
@@ -127,11 +131,23 @@ fn to_row(b: &BssidSummaryDetailsResponse) -> BssidRow {
     let mut mode: Vec<&str> = b.infrastructure_types.iter().flatten().map(|s| s.as_str()).collect();
     mode.sort_unstable();
 
+    let mut devices: Vec<(bool, &str)> = b.recognized_devices.iter()
+        .filter_map(|d| d.name.as_deref().map(|name| (d.bandit != Some(true), name)))
+        .collect();
+    devices.sort_unstable();
+    let device = match devices.as_slice() {
+        [] => String::new(),
+        [(_, name)] => name.to_string(),
+        [(_, name), more @ ..] => format!("{} +{}", name, more.len()),
+    };
+
     BssidRow {
         bssid,
         vendor,
         ssids,
         security,
+        device,
+        bandit: b.recognized_devices.iter().any(|d| d.bandit == Some(true)),
         mode: mode.join("/"),
         signal: b.signal_strength_average.map(|s| format!("{:.0} dBm", s)).unwrap_or_default(),
         clients: b.client_count.map(|c| c.to_string()).unwrap_or_default(),
@@ -371,9 +387,13 @@ fn render_table(f: &mut Frame, area: Rect, data: Option<&Data>, empty_text: &str
 
     let now = now_unix();
 
-    let header = Row::new(["BSSID", "Vendor / Context", "SSIDs", "Security", "Mode", "Signal", "Clients", "Last Seen"]
-        .into_iter()
-        .map(header_cell));
+    let with_device = area.width >= DEVICE_COLUMN_MINIMUM_WIDTH;
+
+    let mut titles = vec!["BSSID", "Vendor / Context", "SSIDs", "Security", "Mode", "Signal", "Clients", "Last Seen"];
+    if with_device {
+        titles.insert(3, "Device");
+    }
+    let header = Row::new(titles.into_iter().map(header_cell));
 
     let rows = data.rows.iter().map(|r| {
         let age = r.last_seen_unix.map(|t| now - t);
@@ -392,7 +412,9 @@ fn render_table(f: &mut Frame, area: Rect, data: Option<&Data>, empty_text: &str
             Style::default()
         };
 
-        Row::new(vec![
+        let device_style = if r.bandit { Style::default().fg(Color::Red) } else { Style::default() };
+
+        let mut cells = vec![
             Cell::from(Span::styled(r.bssid.clone(), Style::default().add_modifier(Modifier::BOLD))),
             Cell::from(r.vendor.clone()),
             Cell::from(r.ssids.clone()),
@@ -401,19 +423,27 @@ fn render_table(f: &mut Frame, area: Rect, data: Option<&Data>, empty_text: &str
             Cell::from(r.signal.clone()),
             Cell::from(r.clients.clone()),
             Cell::from(Span::styled(last_seen, last_seen_style)),
-        ])
+        ];
+        if with_device {
+            cells.insert(3, Cell::from(Span::styled(r.device.clone(), device_style)));
+        }
+
+        Row::new(cells)
     });
 
-    let widths = [
+    let mut widths = vec![
         Constraint::Length(17),
         Constraint::Min(14),
-        Constraint::Percentage(30),
+        Constraint::Percentage(if with_device { 24 } else { 30 }),
         Constraint::Length(15),
         Constraint::Length(15),
         Constraint::Length(8),
         Constraint::Length(7),
         Constraint::Length(9),
     ];
+    if with_device {
+        widths.insert(3, Constraint::Percentage(16));
+    }
 
     let widget = Table::new(rows, widths)
         .header(header)

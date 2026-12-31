@@ -62,7 +62,7 @@ function NodeTimers(props) {
           {timers.router_detection_run ?
             <TimerRow title="Router Detection: Run per Tenant" timer={timers.router_detection_run} /> : null}
           {timers.dot11_bandit_matching ?
-            <TimerRow title="WiFi Bandits: Matching per Report" timer={timers.dot11_bandit_matching} /> : null}
+            <TimerRow title="WiFi Device Definitions: Matching per Report" timer={timers.dot11_bandit_matching} /> : null}
         </tbody>
       </table>
   )

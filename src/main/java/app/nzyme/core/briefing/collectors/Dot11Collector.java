@@ -5,6 +5,9 @@ import app.nzyme.core.dot11.monitoring.ssids.KnownSSIDsRegistryKeys;
 import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.detection.alerts.db.DetectionAlertEntry;
 import app.nzyme.core.dot11.Dot11;
+import app.nzyme.core.dot11.bandits.Bandits;
+import app.nzyme.core.dot11.bandits.BanditDefinitions;
+import app.nzyme.core.dot11.bandits.DeviceRecognitions;
 import app.nzyme.core.dot11.db.BSSIDAndSSIDCountHistogramEntry;
 import app.nzyme.core.dot11.db.DiscoHistogramEntry;
 import app.nzyme.core.dot11.db.monitoring.MonitoredBSSID;
@@ -20,12 +23,18 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import jakarta.annotation.Nullable;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.util.*;
 
 import static app.nzyme.core.briefing.BriefingItems.plural;
 
 public class Dot11Collector {
+
+    private static final Logger LOG = LogManager.getLogger(Dot11Collector.class);
+
+    private static final int MAX_BANDIT_NAMES = 5;
 
     // Described per network here, so the alerts collector skips them.
     public static final Set<DetectionType> NETWORK_ALERT_TYPES = Sets.newHashSet(
@@ -59,6 +68,9 @@ public class Dot11Collector {
     private long knownNetworksNew;
     private long hiddenAccessPointsPending;
     private long hiddenAccessPointsNew;
+    @Nullable
+    private DeviceRecognitions.Summary recognizedDevices;
+    private boolean banditsDetected;
 
     public Dot11Collector(BriefingContext ctx, AlertsCollector alerts) {
         this.ctx = ctx;
@@ -69,6 +81,7 @@ public class Dot11Collector {
         loadMonitoredNetworks();
         loadChannelCoverage();
         loadApprovals();
+        loadRecognizedDevices();
 
         return this;
     }
@@ -239,7 +252,38 @@ public class Dot11Collector {
                     BriefingLinks.to("DOT11_MONITORING")));
         }
 
+        if (recognizedDevices != null) {
+            checks.add(recognizedDevicesCheck());
+        }
+
         return checks;
+    }
+
+    private BriefingCheckResponse recognizedDevicesCheck() {
+        long recognized = recognizedDevices.recognizedBssids();
+        long bandits = recognizedDevices.banditBssids();
+
+        if (bandits == 0) {
+            return BriefingItems.ok("dot11_recognized_bandits", "No BSSIDs were recognized as bandits",
+                    recognized == 0 ? null : recognized + " " + plural(recognized, "BSSID was", "BSSIDs were")
+                            + " recognized as " + recognizedDevices.devices().size() + " "
+                            + plural(recognizedDevices.devices().size(), "device", "devices") + ".",
+                    BriefingLinks.to("DOT11_DEVICE_DEFINITIONS"));
+        }
+
+        List<String> names = recognizedDevices.devices().stream()
+                .filter(device -> device.definition().bandit())
+                .map(device -> device.definition().name())
+                .toList();
+        String devices = String.join(", ", names.subList(0, Math.min(names.size(), MAX_BANDIT_NAMES)))
+                + (names.size() > MAX_BANDIT_NAMES ? " and " + (names.size() - MAX_BANDIT_NAMES) + " more" : "");
+
+        return BriefingItems.warn("dot11_recognized_bandits",
+                bandits + " " + plural(bandits, "BSSID was recognized as a bandit", "BSSIDs were recognized as bandits"),
+                "Recognized: " + devices + "." + (banditsDetected ? ""
+                        : " Bandit detection does not run for the bandits of Connect, so there are no detections "
+                                + "or alerts for them."),
+                BriefingLinks.to("DOT11_RECOGNIZED_BANDITS"));
     }
 
     public Map<String, Object> activity() {
@@ -393,6 +437,25 @@ public class Dot11Collector {
                         .bind("to", ctx.window().to())
                         .mapTo(Long.class)
                         .one());
+    }
+
+    private void loadRecognizedDevices() {
+        recognizedDevices = null;
+
+        Bandits bandits = ctx.nzyme().getDot11().bandits();
+        Optional<BanditDefinitions> definitions = bandits.catalog();
+        if (definitions.isEmpty() || ctx.taps().isEmpty()) {
+            return;
+        }
+
+        Bandits.Configuration configuration = bandits.configuration(ctx.organizationId(), ctx.tenantId());
+        banditsDetected = configuration.detectionEnabled() && configuration.connectEnabled();
+
+        try {
+            recognizedDevices = bandits.recognitions().summarize(definitions.get(), ctx.window().current(), ctx.taps());
+        } catch (Exception e) {
+            LOG.warn("Could not count the recognized WiFi devices for a briefing.", e);
+        }
     }
 
     private static boolean isMethodEnabled(MonitoredSSID network, DetectionType type) {

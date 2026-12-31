@@ -12,6 +12,7 @@ import Dot11MacAddress from "../../shared/context/macs/Dot11MacAddress";
 import {BSSID_FILTER_FIELDS} from "./BssidFilterFields";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import {translateInfrastructureType} from "../util/InfrastructureTypeTranslator";
+import RecognizedDeviceIcon from "./devices/RecognizedDeviceIcon";
 
 const dot11Service = new Dot11Service();
 
@@ -54,10 +55,15 @@ function BSSIDRow(props) {
           <td>
             <Dot11MacAddress addressWithContext={bssid.bssid}
                              withAssetName
-                             filterElement={<FilterValueIcon setFilters={setFilters}
-                                                             fields={BSSID_FILTER_FIELDS}
-                                                             field="bssid"
-                                                             value={bssid.bssid.address} />}
+                             filterElement={
+                               <React.Fragment>
+                                 <RecognizedDeviceIcon devices={bssid.recognized_devices} />
+                                 <FilterValueIcon setFilters={setFilters}
+                                                  fields={BSSID_FILTER_FIELDS}
+                                                  field="bssid"
+                                                  value={bssid.bssid.address} />
+                               </React.Fragment>
+                             }
                              onClick={(e) => onExpandClick(e, bssid.bssid.address)} />
           </td>
           <td>

@@ -1,5 +1,7 @@
 package app.nzyme.core.rest.responses.context;
 
+import app.nzyme.core.rest.responses.dot11.devices.Dot11RecognizedDeviceSummaryResponse;
+import app.nzyme.core.rest.responses.ethernet.assets.recognition.AssetRecognitionReferenceResponse;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -26,12 +28,25 @@ public abstract class EnrichedMacAddressContextDetailsResponse {
     @JsonProperty("tags")
     public abstract List<MacAddressTagResponse> tags();
 
-    public static EnrichedMacAddressContextDetailsResponse create(MacAddressContextDetailsResponse context, MacAddressContextTypeResponse contextType, Dot11MonitoredNetworkContextResponse servesDot11MonitoredNetwork, List<MacAddressTagResponse> tags) {
+    @Schema(description = "Devices that the asset that has this MAC address is currently recognized as by the "
+            + "Ethernet device definitions. Empty if there is no such asset or it is recognized as nothing.")
+    @JsonProperty("asset_recognitions")
+    public abstract List<AssetRecognitionReferenceResponse> assetRecognitions();
+
+    @Schema(description = "Devices that taps the calling user can access recognized this MAC address as when it "
+            + "acted as a BSSID, by the WiFi device definitions, ordered by name. Up to 100. Empty if it was "
+            + "recognized as nothing.")
+    @JsonProperty("dot11_recognized_devices")
+    public abstract List<Dot11RecognizedDeviceSummaryResponse> dot11RecognizedDevices();
+
+    public static EnrichedMacAddressContextDetailsResponse create(MacAddressContextDetailsResponse context, MacAddressContextTypeResponse contextType, Dot11MonitoredNetworkContextResponse servesDot11MonitoredNetwork, List<MacAddressTagResponse> tags, List<AssetRecognitionReferenceResponse> assetRecognitions, List<Dot11RecognizedDeviceSummaryResponse> dot11RecognizedDevices) {
         return builder()
                 .context(context)
                 .contextType(contextType)
                 .servesDot11MonitoredNetwork(servesDot11MonitoredNetwork)
                 .tags(tags)
+                .assetRecognitions(assetRecognitions)
+                .dot11RecognizedDevices(dot11RecognizedDevices)
                 .build();
     }
 
@@ -48,6 +63,10 @@ public abstract class EnrichedMacAddressContextDetailsResponse {
         public abstract Builder servesDot11MonitoredNetwork(Dot11MonitoredNetworkContextResponse servesDot11MonitoredNetwork);
 
         public abstract Builder tags(List<MacAddressTagResponse> tags);
+
+        public abstract Builder assetRecognitions(List<AssetRecognitionReferenceResponse> assetRecognitions);
+
+        public abstract Builder dot11RecognizedDevices(List<Dot11RecognizedDeviceSummaryResponse> dot11RecognizedDevices);
 
         public abstract EnrichedMacAddressContextDetailsResponse build();
     }

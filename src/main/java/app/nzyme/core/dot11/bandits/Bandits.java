@@ -11,6 +11,7 @@ import com.google.common.cache.CacheBuilder;
 import jakarta.annotation.Nullable;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.jdbi.v3.core.Handle;
 import org.joda.time.DateTime;
 
 import java.nio.file.Path;
@@ -31,8 +32,6 @@ public class Bandits {
 
     private static final Logger LOG = LogManager.getLogger(Bandits.class);
 
-    public static final String CONNECT_DATA_ID = "bandits";
-
     public static final int MAX_CUSTOM_BANDITS = 500;
     public static final int MAX_DISABLED_BANDITS = 10_000;
     public static final int MAX_NAME_LENGTH = 128;
@@ -47,6 +46,8 @@ public class Bandits {
     private final BanditDetections detections;
     private final BanditExclusions exclusions;
     private final BanditSenderNames senderNames;
+    private final DeviceRecognitions recognitions;
+    private final DeviceRecognitionExclusions recognitionExclusions;
 
     private final Cache<String, TenantState> tenantStates = CacheBuilder.newBuilder()
             .maximumSize(1000)
@@ -93,7 +94,8 @@ public class Bandits {
                                DateTime updatedAt) {
 
         public BanditDefinition definition() {
-            return new BanditDefinition(BanditSource.CUSTOM, uuid.toString(), name, description, null, rules);
+            return new BanditDefinition(BanditSource.CUSTOM, uuid.toString(), name, description, null, true, null,
+                    rules);
         }
 
     }
@@ -104,29 +106,39 @@ public class Bandits {
                        BanditMatcher custom,
                        Set<String> customIds,
                        Set<String> disabled,
-                       List<BanditExclusions.Exclusion> exclusions) { }
+                       List<BanditExclusions.Exclusion> exclusions,
+                       DeviceRecognitionExclusions.Enabled recognitionExclusions) { }
 
     public Bandits(NzymeNode nzyme) {
         this.nzyme = nzyme;
         this.detections = new BanditDetections(nzyme);
         this.exclusions = new BanditExclusions(nzyme);
         this.senderNames = new BanditSenderNames(nzyme);
+        this.recognitions = new DeviceRecognitions(nzyme);
+        this.recognitionExclusions = new DeviceRecognitionExclusions(nzyme);
         this.longMatching = new Semaphore(
                 Math.max(1, nzyme.getConfiguration().performance().databasePoolSize() / LONG_MATCHING_SHARE_OF_POOL));
 
-        this.dataset = ConnectDataset.create(nzyme, "bandit-definitions", List.of("data", "bandits", "definitions"),
-                false, new ConnectDataset.Consumer() {
+        this.dataset = ConnectDataset.create(nzyme, "wifi-device-definitions",
+                List.of("data", "wifi-devices", "definitions"), false, new ConnectDataset.Consumer() {
                     @Override
                     public void load(Path file) throws Exception {
                         BanditDefinitions loaded = BanditDefinitions.load(file);
                         if (loaded.skippedDefinitions() > 0 || loaded.skippedRules() > 0) {
-                            LOG.warn("<{}> bandit definitions and <{}> rules of version [{}] could not be used by "
-                                            + "this node.", loaded.skippedDefinitions(), loaded.skippedRules(),
-                                    loaded.versionHash());
+                            LOG.warn("<{}> WiFi device definitions and <{}> rules of version [{}] could not be "
+                                            + "used by this node.", loaded.skippedDefinitions(),
+                                    loaded.skippedRules(), loaded.versionHash());
                         }
 
                         catalog = loaded;
                         loadedAt = DateTime.now();
+
+                        try {
+                            recognitionExclusions.definitionsLoaded(loaded);
+                        } catch (Exception e) {
+                            LOG.warn("Could not update the device definition names of WiFi device recognition "
+                                    + "exclusions.", e);
+                        }
                     }
 
                     @Override
@@ -136,7 +148,7 @@ public class Bandits {
                     }
                 });
 
-        this.refresher = new ConnectDataRefresher(nzyme, "bandit-definitions", 1, TimeUnit.HOURS, this::reload);
+        this.refresher = new ConnectDataRefresher(nzyme, "wifi-device-definitions", 1, TimeUnit.HOURS, this::reload);
     }
 
     public synchronized void initialize() {
@@ -161,7 +173,7 @@ public class Bandits {
 
             dataset.refresh();
         } catch (Throwable e) {
-            LOG.error("Could not reload bandit definitions.", e);
+            LOG.error("Could not reload WiFi device definitions.", e);
         }
     }
 
@@ -189,10 +201,18 @@ public class Bandits {
         return senderNames;
     }
 
+    public DeviceRecognitionExclusions recognitionExclusions() {
+        return recognitionExclusions;
+    }
+
+    public DeviceRecognitions recognitions() {
+        return recognitions;
+    }
+
     public Optional<BanditDefinition> findDefinition(BanditSource source, String id, UUID organizationId, UUID tenantId) {
         if (source == BanditSource.CONNECT) {
             BanditDefinitions c = catalog;
-            return c == null ? Optional.empty() : c.definition(id);
+            return c == null ? Optional.empty() : c.bandit(id);
         }
 
         try {
@@ -214,6 +234,13 @@ public class Bandits {
     private boolean booleanValue(RegistryKey key, UUID organizationId, UUID tenantId) {
         return Boolean.parseBoolean(nzyme.getDatabaseCoreRegistry().getValue(key.key(), organizationId, tenantId)
                 .orElse(key.defaultValue().orElseThrow()));
+    }
+
+    static void lock(Handle handle, String key) {
+        handle.createQuery("SELECT pg_advisory_xact_lock(hashtext(:key))::text")
+                .bind("key", key)
+                .mapTo(String.class)
+                .list();
     }
 
     public void changed(UUID organizationId, UUID tenantId) {
@@ -259,7 +286,7 @@ public class Bandits {
     public boolean defined(BanditSource source, String id, UUID organizationId, UUID tenantId) {
         if (source == BanditSource.CONNECT) {
             BanditDefinitions c = catalog;
-            return c != null && c.definition(id).isPresent();
+            return c != null && c.bandit(id).isPresent();
         }
 
         return tenantState(organizationId, tenantId).customIds().contains(id);
@@ -322,11 +349,7 @@ public class Bandits {
                            @Nullable String byName,
                            @Nullable String byEmail) {
         boolean disabled = nzyme.getDatabase().inTransaction(handle -> {
-            // Requests at the same time would all count before one of them inserts.
-            handle.createQuery("SELECT pg_advisory_xact_lock(hashtext(:key))::text")
-                    .bind("key", "dot11_bandits_disabled|" + tenantId)
-                    .mapTo(String.class)
-                    .list();
+            lock(handle, "dot11_bandits_disabled|" + tenantId);
 
             boolean exists = handle.createQuery("SELECT COUNT(*) FROM dot11_bandits_disabled " +
                             "WHERE tenant_id = :tenant_id AND bandit_source = :bandit_source " +
@@ -404,7 +427,8 @@ public class Bandits {
                         new BanditMatcher(custom),
                         customIds,
                         disabled,
-                        exclusions.findEnabled(organizationId, tenantId)
+                        exclusions.findEnabled(organizationId, tenantId),
+                        recognitionExclusions.findEnabled(organizationId, tenantId)
                 );
             });
         } catch (Exception e) {
@@ -412,9 +436,22 @@ public class Bandits {
         }
     }
 
+    // The cached state misses an exclusion that another node wrote.
+    TenantState withCurrentRecognitionExclusions(Handle handle, Tap tap, TenantState state) {
+        if (state.recognitionExclusions().signature()
+                .equals(recognitionExclusions.signature(handle, tap.organizationId(), tap.tenantId()))) {
+            return state;
+        }
+
+        changed(tap.organizationId(), tap.tenantId());
+
+        return new TenantState(state.configuration(), state.custom(), state.customIds(), state.disabled(),
+                state.exclusions(), recognitionExclusions.findEnabled(handle, tap.organizationId(), tap.tenantId()));
+    }
+
     public BanditScan scan(Tap tap) {
         TenantState state = tenantState(tap.organizationId(), tap.tenantId());
-        BanditDefinitions c = state.configuration().connectEnabled() ? catalog : null;
+        BanditDefinitions c = catalog;
 
         return new BanditScan(nzyme, this, tap, state, c == null ? null : c.matcher(),
                 nzyme.getMetrics().timer(MetricNames.DOT11_BANDIT_MATCHING_TIMER));
@@ -507,10 +544,10 @@ public class Bandits {
     void matchingStopped(Tap tap, int notCompared, boolean forOthers) {
         if (forOthers) {
             if (warned.asMap().putIfAbsent("others|" + tap.uuid(), true) == null) {
-                LOG.warn("Comparing a report of tap [{}] with the bandits was stopped after {} ms, because the "
-                                + "node was comparing as many other reports for longer as it does at the same "
-                                + "time. {} of its BSSIDs were not compared and come first in its next report. "
-                                + "Reported once in ten minutes for a tap.",
+                LOG.warn("Comparing a report of tap [{}] with the WiFi device definitions was stopped after {} ms, "
+                                + "because the node was comparing as many other reports for longer as it does at "
+                                + "the same time. {} of its BSSIDs were not compared and come first in its next "
+                                + "report. Reported once in ten minutes for a tap.",
                         tap.uuid(), BanditScan.LONG_MATCHING_MS, notCompared);
             }
 
@@ -518,9 +555,10 @@ public class Bandits {
         }
 
         if (warned.asMap().putIfAbsent("time|" + tap.uuid(), true) == null) {
-            LOG.warn("Comparing a report of tap [{}] with the bandits took longer than {} ms. {} of its BSSIDs "
-                            + "were not compared and come first in its next report. Custom bandits with many "
-                            + "values or regular expressions cause this. Reported once in ten minutes for a tap.",
+            LOG.warn("Comparing a report of tap [{}] with the WiFi device definitions took longer than {} ms. {} of "
+                            + "its BSSIDs were not compared and come first in its next report. Custom bandits "
+                            + "with many values or regular expressions cause this. Reported once in ten minutes "
+                            + "for a tap.",
                     tap.uuid(), matchingBudgetMs, notCompared);
         }
     }
@@ -529,6 +567,14 @@ public class Bandits {
         if (warned.asMap().putIfAbsent("report|" + tap.uuid(), true) == null) {
             LOG.warn("A report of tap [{}] had {} matches with bandits or more, of which {} are recorded. "
                             + "Reported once in ten minutes for a tap.", tap.uuid(), matches, stored);
+        }
+    }
+
+    void recognitionLimitReached(Tap tap) {
+        if (warned.asMap().putIfAbsent("recognitions|" + tap.uuid(), true) == null) {
+            LOG.warn("A report of tap [{}] had more than {} recognitions of WiFi devices. The others are recorded "
+                            + "with its next reports. Reported once in ten minutes for a tap.",
+                    tap.uuid(), DeviceRecognitions.MAX_PER_REPORT);
         }
     }
 
@@ -544,11 +590,7 @@ public class Bandits {
         UUID uuid = UUID.randomUUID();
 
         int created = nzyme.getDatabase().inTransaction(handle -> {
-            // Requests at the same time would all count before one of them inserts.
-            handle.createQuery("SELECT pg_advisory_xact_lock(hashtext(:key))::text")
-                    .bind("key", "dot11_bandits|" + tenantId)
-                    .mapTo(String.class)
-                    .list();
+            lock(handle, "dot11_bandits|" + tenantId);
 
             return handle.createUpdate("INSERT INTO dot11_bandits(uuid, organization_id, tenant_id, name, " +
                                 "description, rules, created_at, updated_at) SELECT :uuid, :organization_id, " +

@@ -3,6 +3,7 @@ import AlertSubscriptionsTable from "./AlertSubscriptionsTable";
 import WildcardAlertSubscriptions from "./WildcardAlertSubscriptions";
 import usePageTitle from "../../../util/UsePageTitle";
 import PageActions from "../../shared/PageActions";
+import CardTitleWithControls from "../../shared/CardTitleWithControls";
 
 function AlertSubscriptionsPage() {
 
@@ -26,7 +27,7 @@ function AlertSubscriptionsPage() {
           <div className="col-md-12">
             <div className="card">
               <div className="card-body">
-                <h3>Alert Subscriptions</h3>
+                <CardTitleWithControls title="Alert Subscriptions" />
 
                 <AlertSubscriptionsTable />
               </div>
@@ -38,7 +39,7 @@ function AlertSubscriptionsPage() {
           <div className="col-md-12">
             <div className="card">
               <div className="card-body">
-                <h3>Wildcard Alert Subscriptions</h3>
+                <CardTitleWithControls title="Wildcard Alert Subscriptions" />
 
                 <p className="text-muted">
                   You can use <i>Wildcard Alert Subscriptions</i> to subscribe an action to all detection alert

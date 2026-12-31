@@ -29,7 +29,7 @@ public class BanditExclusions {
 
     static final int OCCASION_GAP_MINUTES = 15;
 
-    private static final Pattern BSSID = Pattern.compile("^([0-9A-F]{2}:){5}[0-9A-F]{2}$");
+    static final Pattern BSSID = Pattern.compile("^([0-9A-F]{2}:){5}[0-9A-F]{2}$");
     private static final Pattern FINGERPRINT = Pattern.compile("^[0-9a-f]{64}$");
     private static final Pattern CONNECT_ID = Pattern.compile("^[a-z0-9][a-z0-9._-]{0,63}$");
 
@@ -385,11 +385,18 @@ public class BanditExclusions {
     }
 
     void recordMatch(long id, DateTime at) {
+        recordMatch(nzyme, "dot11_bandit_exclusions", id, at);
+    }
+
+    // Counts occasions, not reports: what is excluded is in every report of every tap while it is on air.
+    static void recordMatch(NzymeNode nzyme, String table, long id, DateTime at) {
         nzyme.getDatabase().useHandle(handle ->
-                handle.createUpdate("UPDATE dot11_bandit_exclusions SET " +
+                handle.createUpdate("UPDATE <table> SET " +
                                 "match_count = match_count + CASE WHEN last_matched_at IS NULL " +
                                 "OR :at > last_matched_at + :gap * INTERVAL '1 minute' THEN 1 ELSE 0 END, " +
-                                "last_matched_at = GREATEST(last_matched_at, :at) WHERE id = :id")
+                                "last_matched_at = GREATEST(last_matched_at, :at) WHERE id = :id " +
+                                "AND (last_matched_at IS NULL OR :at > last_matched_at + INTERVAL '1 minute')")
+                        .define("table", table)
                         .bind("id", id)
                         .bind("at", at)
                         .bind("gap", OCCASION_GAP_MINUTES)

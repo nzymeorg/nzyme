@@ -329,6 +329,79 @@ class Dot11Service {
         successCallback, errorCallback);
   }
 
+  findDeviceDefinitions(filters, orderColumn, orderDirection, limit, offset, setDefinitions, onError = undefined,
+                        signal = undefined) {
+    RESTClient.get("/dot11/devices/definitions",
+        { filters: filters, order_column: orderColumn, order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setDefinitions(response.data), onError, signal)
+  }
+
+  findDeviceDefinition(id, setDefinition, onError = undefined, signal = undefined) {
+    RESTClient.get("/dot11/devices/definitions/show/" + encodeURIComponent(id), {},
+        (response) => setDefinition(response.data), onError, signal)
+  }
+
+  findBssidsOfDeviceDefinition(id, timeRange, taps, orderColumn, orderDirection, limit, offset, setBssids,
+                               onError = undefined, signal = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/devices/definitions/show/" + encodeURIComponent(id) + "/bssids",
+        { time_range: timeRange, taps: tapsList, order_column: orderColumn, order_direction: orderDirection,
+          limit: limit, offset: offset },
+        (response) => setBssids(response.data), onError, signal)
+  }
+
+  findRecognizedDevicesOfBssid(bssid, timeRange, taps, setDevices, onError = undefined, signal = undefined) {
+    const tapsList = Array.isArray(taps) ? taps.join(",") : (taps === "*" ? "*" : null)
+
+    RESTClient.get("/dot11/devices/bssids/show/" + encodeURIComponent(bssid),
+        { time_range: timeRange, taps: tapsList }, (response) => setDevices(response.data), onError, signal)
+  }
+
+  findDeviceExclusions(organizationId, tenantId, filters, orderColumn, orderDirection, limit, offset, setExclusions,
+                       onError = undefined, signal = undefined) {
+    RESTClient.get("/dot11/devices/exclusions",
+        { organization_id: organizationId, tenant_id: tenantId, filters: filters, order_column: orderColumn,
+          order_direction: orderDirection, limit: limit, offset: offset },
+        (response) => setExclusions(response.data), onError, signal)
+  }
+
+  findDeviceExclusion(uuid, organizationId, tenantId, setExclusion, onError = undefined, signal = undefined) {
+    RESTClient.get(`/dot11/devices/exclusions/show/${uuid}`,
+        { organization_id: organizationId, tenant_id: tenantId },
+        (response) => setExclusion(response.data), onError, signal)
+  }
+
+  previewDeviceExclusion(organizationId, tenantId, exclusion, exceptUuid, setImpact, errorCallback) {
+    RESTClient.post(`/dot11/devices/exclusions/organization/${organizationId}/tenant/${tenantId}/preview`
+        + (exceptUuid ? `?except=${exceptUuid}` : ""), exclusion, (response) => setImpact(response.data), errorCallback)
+  }
+
+  createDeviceExclusion(organizationId, tenantId, exclusion, successCallback, errorCallback) {
+    RESTClient.post(`/dot11/devices/exclusions/organization/${organizationId}/tenant/${tenantId}`,
+        exclusion, successCallback, errorCallback)
+  }
+
+  updateDeviceExclusion(uuid, organizationId, tenantId, exclusion, successCallback, errorCallback) {
+    RESTClient.put(`/dot11/devices/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        exclusion, successCallback, errorCallback)
+  }
+
+  setDeviceExclusionEnabled(uuid, organizationId, tenantId, enabled, successCallback, errorCallback = undefined) {
+    RESTClient.put(`/dot11/devices/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/enabled/${enabled}`,
+        {}, successCallback, errorCallback)
+  }
+
+  applyDeviceExclusion(uuid, organizationId, tenantId, successCallback, errorCallback) {
+    RESTClient.post(`/dot11/devices/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}/apply`,
+        {}, successCallback, errorCallback);
+  }
+
+  deleteDeviceExclusion(uuid, organizationId, tenantId, successCallback) {
+    RESTClient.delete(`/dot11/devices/exclusions/organization/${organizationId}/tenant/${tenantId}/show/${uuid}`,
+        successCallback)
+  }
+
   findBanditDefinitions(organizationId, tenantId, filters, orderColumn, orderDirection, limit, offset, setBandits,
                         onError = undefined, signal = undefined) {
     RESTClient.get("/dot11/bandits/definitions",

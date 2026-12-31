@@ -6,6 +6,7 @@ import app.nzyme.core.assets.tags.AssetTag;
 import app.nzyme.core.context.db.MacAddressContextEntry;
 import app.nzyme.core.context.db.MacAddressTransparentContextEntry;
 import app.nzyme.core.dot11.Dot11MacAddressMetadata;
+import app.nzyme.core.dot11.bandits.BanditDefinitions;
 import app.nzyme.core.dot11.db.monitoring.MonitoredBSSID;
 import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
 import app.nzyme.core.rest.RestHelpers;
@@ -16,8 +17,12 @@ import app.nzyme.core.rest.misc.CategorizedTransparentContextData;
 import app.nzyme.core.rest.requests.CreateMacAddressContextRequest;
 import app.nzyme.core.rest.requests.UpdateMacAddressContextNameRequest;
 import app.nzyme.core.rest.requests.UpdateMacAddressContextRequest;
+import app.nzyme.core.rest.resources.dot11.Dot11DeviceDefinitionsResource;
 import app.nzyme.core.rest.responses.context.*;
+import app.nzyme.core.rest.responses.dot11.devices.Dot11RecognizedDeviceSummaryResponse;
+import app.nzyme.core.rest.responses.ethernet.assets.recognition.AssetRecognitionReferenceResponse;
 import app.nzyme.core.rest.responses.misc.ErrorResponse;
+import app.nzyme.core.util.TimeRangeFactory;
 import app.nzyme.core.util.Tools;
 import app.nzyme.plugin.distributed.messaging.ClusterMessage;
 import app.nzyme.plugin.distributed.messaging.MessageType;
@@ -41,6 +46,8 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import javax.annotation.Nullable;
 import java.net.InetAddress;
 import java.util.List;
@@ -58,6 +65,8 @@ import java.util.UUID;
         externalDocs = @ExternalDocumentation(description = "Context in the Nzyme documentation",
                 url = "https://go.nzyme.org/context"))
 public class AssetContextResource extends UserAuthenticatedResource {
+
+    private static final Logger LOG = LogManager.getLogger(AssetContextResource.class);
 
     @Inject
     private NzymeNode nzyme;
@@ -137,7 +146,8 @@ public class AssetContextResource extends UserAuthenticatedResource {
     @Path("/show/{mac}")
     @Operation(operationId = "findAssetContextByMac", summary = "Get enriched MAC address context",
             description = "Returns the context of a MAC address together with what Nzyme learned about the address "
-                    + "itself: if it acts as a WiFi access point or client, and if it serves a monitored network. The "
+                    + "itself: if it acts as a WiFi access point or client, if it serves a monitored network, and "
+                    + "which devices it is recognized as by the Ethernet and WiFi device definitions. The "
                     + "context is null when you have not created one for this address yet.")
     @ApiResponse(responseCode = "200", description = "Address found.",
             content = @Content(schema = @Schema(implementation = EnrichedMacAddressContextDetailsResponse.class)))
@@ -166,10 +176,10 @@ public class AssetContextResource extends UserAuthenticatedResource {
             contextDetails = null;
         }
 
-        Dot11MacAddressMetadata dot11Metadata = nzyme.getDot11().getMacAddressMetadata(
-                mac,
-                nzyme.getTapManager().allTapUUIDsAccessibleByUser(authenticatedUser, organizationId, tenantId)
-        );
+        List<UUID> taps = nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(authenticatedUser, organizationId, tenantId);
+
+        Dot11MacAddressMetadata dot11Metadata = nzyme.getDot11().getMacAddressMetadata(mac, taps);
 
         // This is where will hook in for Ethernet types.
         MacAddressContextTypeResponse contextType;
@@ -204,16 +214,43 @@ public class AssetContextResource extends UserAuthenticatedResource {
         }
 
         List<MacAddressTagResponse> tags = Lists.newArrayList();
+        List<AssetRecognitionReferenceResponse> assetRecognitions = List.of();
         Optional<AssetEntry> asset = nzyme.getAssetsManager().findAssetByMac(mac, organizationId, tenantId);
         if (asset.isPresent()) {
             for (AssetTag tag : nzyme.getAssetsManager().tags().findTagsOfAsset(asset.get().id())) {
                 tags.add(MacAddressTagResponse.create(tag.uuid(), tag.name(), tag.description()));
             }
+
+            assetRecognitions = nzyme.getAssetsManager().recognition()
+                    .findActiveOfMacs(organizationId, tenantId, List.of(asset.get().mac()))
+                    .getOrDefault(asset.get().mac(), List.of()).stream()
+                    .map(r -> AssetRecognitionReferenceResponse.create(r.definitionId(), r.definitionName(),
+                            r.categoryId(), r.categoryName(), r.vampire(), r.conflicting()))
+                    .toList();
         }
 
         return Response.ok(EnrichedMacAddressContextDetailsResponse.create(
-                contextDetails, contextType, servesMonitoredNetwork, tags
+                contextDetails, contextType, servesMonitoredNetwork, tags, assetRecognitions,
+                recognizedDot11Devices(mac, taps)
         )).build();
+    }
+
+    private List<Dot11RecognizedDeviceSummaryResponse> recognizedDot11Devices(String mac, List<UUID> taps) {
+        Optional<BanditDefinitions> catalog = nzyme.getDot11().bandits().catalog();
+        if (catalog.isEmpty()) {
+            return List.of();
+        }
+
+        String bssid = mac.toUpperCase();
+        try {
+            return Dot11DeviceDefinitionsResource.summaryResponses(catalog.get(),
+                    nzyme.getDot11().bandits().recognitions()
+                            .findDefinitionsOfBssids(List.of(bssid), TimeRangeFactory.allTime(), taps)
+                            .getOrDefault(bssid, List.of()));
+        } catch (Exception e) {
+            LOG.warn("Could not look up the recognized devices of BSSID [{}].", bssid, e);
+            return List.of();
+        }
     }
 
     @POST

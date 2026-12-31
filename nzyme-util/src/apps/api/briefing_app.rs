@@ -455,7 +455,7 @@ pub fn activity_series(activity: &std::collections::BTreeMap<String, Value>, bri
     };
 
     let dot11 = |push: &mut dyn FnMut(String, Option<&'static str>, Option<&Value>), a: &Value, prefix: &str| {
-        push(format!("{}Access points seen", prefix), None, a.get("bssids"));
+        push(format!("{}BSSIDs seen", prefix), None, a.get("bssids"));
         push(format!("{}Networks seen", prefix), None, a.get("ssids"));
         push(format!("{}Disconnection frames", prefix), None, a.get("disco"));
     };

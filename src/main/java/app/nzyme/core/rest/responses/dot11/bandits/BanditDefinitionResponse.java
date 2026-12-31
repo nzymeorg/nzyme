@@ -28,6 +28,11 @@ public abstract class BanditDefinitionResponse {
     public abstract String description();
 
     @Nullable
+    @Schema(description = "Name of the category of a definition from Nzyme Connect. Custom bandits have none.")
+    @JsonProperty("category")
+    public abstract String category();
+
+    @Nullable
     @Schema(description = "Level of a definition from Nzyme Connect: free, defend or mission. Only given to super administrators.")
     @JsonProperty("level")
     public abstract String level();
@@ -68,6 +73,7 @@ public abstract class BanditDefinitionResponse {
                                                   String id,
                                                   String name,
                                                   @Nullable String description,
+                                                  @Nullable String category,
                                                   @Nullable String level,
                                                   List<BanditRule> rules,
                                                   int unusableRules,
@@ -82,6 +88,7 @@ public abstract class BanditDefinitionResponse {
                 .id(id)
                 .name(name)
                 .description(description)
+                .category(category)
                 .level(level)
                 .rules(rules)
                 .unusableRules(unusableRules)
@@ -108,6 +115,8 @@ public abstract class BanditDefinitionResponse {
         public abstract Builder name(String name);
 
         public abstract Builder description(@Nullable String description);
+
+        public abstract Builder category(@Nullable String category);
 
         public abstract Builder level(@Nullable String level);
 

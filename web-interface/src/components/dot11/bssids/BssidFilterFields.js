@@ -43,5 +43,8 @@ export const BSSID_FILTER_FIELDS = {
   security: { title: "Security", type: FILTER_TYPE.STRING_ARRAY, value_transform: transformSecurity },
   fingerprint_high: { title: "Fingerprint (High Resolution)", type: FILTER_TYPE.STRING_ARRAY },
   fingerprint_medium: { title: "Fingerprint (Medium Resolution)", type: FILTER_TYPE.STRING_ARRAY },
-  fingerprint_low: { title: "Fingerprint (Low Resolution)", type: FILTER_TYPE.STRING_ARRAY }
+  fingerprint_low: { title: "Fingerprint (Low Resolution)", type: FILTER_TYPE.STRING_ARRAY },
+  device: { title: "Device", type: FILTER_TYPE.STRING },
+  device_category: { title: "Device Category", type: FILTER_TYPE.STRING },
+  device_bandit: { title: "Recognized as Bandit", type: FILTER_TYPE.BOOLEAN }
 }

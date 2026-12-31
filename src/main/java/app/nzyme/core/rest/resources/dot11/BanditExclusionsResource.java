@@ -14,9 +14,6 @@ import app.nzyme.core.rest.responses.dot11.bandits.BanditExclusionMatchedDetecti
 import app.nzyme.core.rest.responses.dot11.bandits.BanditExclusionResponse;
 import app.nzyme.core.rest.responses.dot11.bandits.BanditExclusionsListResponse;
 import app.nzyme.core.rest.responses.misc.ErrorResponse;
-import app.nzyme.core.util.filters.Filter;
-import app.nzyme.core.util.filters.FilterGroup;
-import app.nzyme.core.util.filters.FilterNode;
 import app.nzyme.core.util.filters.Filters;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
@@ -61,7 +58,7 @@ import java.util.UUID;
         + "recorded. Reports are held against the 5,000 newest enabled exclusions of a tenant.",
         externalDocs = @ExternalDocumentation(description = "WiFi bandits in the Nzyme documentation",
                 url = "https://go.nzyme.org/wifi-bandits"))
-public class BanditExclusionsResource extends Dot11BssidScopedResource {
+public class BanditExclusionsResource extends Dot11ExclusionsResource {
 
     private static final String MANAGE_PERMISSION = "dot11_monitoring_manage";
 
@@ -114,8 +111,8 @@ public class BanditExclusionsResource extends Dot11BssidScopedResource {
         // Sorting or filtering by matches would tell a user who is not shown them what they are.
         boolean byMatches = orderColumn == BanditExclusions.OrderColumn.MATCH_COUNT
                 || orderColumn == BanditExclusions.OrderColumn.LAST_MATCHED_AT
-                || usesField(filters.root(), "match_count");
-        if (byMatches && !accessesAllTaps(taps, organizationId, tenantId)) {
+                || filters.uses("match_count");
+        if (byMatches && !accessesAllTaps(getAuthenticatedUser(sc), organizationId, tenantId)) {
             return Response.status(Response.Status.BAD_REQUEST).build();
         }
 
@@ -194,8 +191,8 @@ public class BanditExclusionsResource extends Dot11BssidScopedResource {
         BanditExclusions.Criteria criteria;
         String banditName;
         try {
-            name = validateName(req.name());
-            description = validateDescription(req.description());
+            name = validateName(req.name(), BanditExclusions.MAX_NAME_LENGTH);
+            description = validateDescription(req.description(), BanditExclusions.MAX_DESCRIPTION_LENGTH);
             criteria = criteria(req);
             banditName = banditName(criteria, null, organizationId, tenantId);
 
@@ -273,8 +270,8 @@ public class BanditExclusionsResource extends Dot11BssidScopedResource {
         BanditExclusions.Criteria criteria;
         String banditName;
         try {
-            name = validateName(req.name());
-            description = validateDescription(req.description());
+            name = validateName(req.name(), BanditExclusions.MAX_NAME_LENGTH);
+            description = validateDescription(req.description(), BanditExclusions.MAX_DESCRIPTION_LENGTH);
             criteria = criteria(req);
             banditName = banditName(criteria, existing.get(), organizationId, tenantId);
 
@@ -396,23 +393,6 @@ public class BanditExclusionsResource extends Dot11BssidScopedResource {
         return Response.ok(BanditDetectionsDeletedResponse.create(deleted)).build();
     }
 
-    private List<UUID> accessibleTaps(SecurityContext sc, UUID organizationId, UUID tenantId) {
-        return nzyme.getTapManager().allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId);
-    }
-
-    private boolean accessesAllTaps(List<UUID> taps, UUID organizationId, UUID tenantId) {
-        return nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId).stream()
-                .allMatch(tap -> taps.contains(tap.uuid()));
-    }
-
-    private static boolean usesField(FilterNode node, String field) {
-        if (node instanceof Filter filter) {
-            return field.equals(filter.field());
-        }
-
-        return node instanceof FilterGroup group && group.items().stream().anyMatch(item -> usesField(item, field));
-    }
-
     private static BanditExclusions.Criteria criteria(BanditExclusionRequest req) {
         BanditSource source = null;
         if (req.banditSource() != null && !req.banditSource().isBlank()) {
@@ -448,38 +428,6 @@ public class BanditExclusionsResource extends Dot11BssidScopedResource {
         throw new IllegalArgumentException("There is no such bandit.");
     }
 
-    private static String validateName(@Nullable String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException("The name cannot be empty.");
-        }
-
-        if (trimmed.length() > BanditExclusions.MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException("The name cannot be longer than " + BanditExclusions.MAX_NAME_LENGTH
-                    + " characters.");
-        }
-
-        return trimmed;
-    }
-
-    @Nullable
-    private static String validateDescription(@Nullable String description) {
-        if (description == null || description.trim().isEmpty()) {
-            return null;
-        }
-
-        if (description.trim().length() > BanditExclusions.MAX_DESCRIPTION_LENGTH) {
-            throw new IllegalArgumentException("The description cannot be longer than "
-                    + BanditExclusions.MAX_DESCRIPTION_LENGTH + " characters.");
-        }
-
-        return description.trim();
-    }
-
-    private static Response unprocessable(String message) {
-        return Response.status(422).entity(ErrorResponse.create(message)).build();
-    }
-
     private BanditExclusionResponse toResponse(BanditExclusions.Exclusion exclusion,
                                                AuthenticatedUser user,
                                                List<UUID> taps,
@@ -487,7 +435,7 @@ public class BanditExclusionsResource extends Dot11BssidScopedResource {
                                                UUID tenantId,
                                                boolean withImpact) {
         // Matches are counted over all taps of the tenant, and who created an exclusion is for those who manage them.
-        boolean allTaps = accessesAllTaps(taps, organizationId, tenantId);
+        boolean allTaps = accessesAllTaps(user, organizationId, tenantId);
         boolean manages = userHasPermission(user, MANAGE_PERMISSION);
 
         String banditName = exclusion.banditName();

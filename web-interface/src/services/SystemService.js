@@ -33,19 +33,21 @@ class SystemService {
         })
   }
 
-  findAllEventTypes(setEventTypes, limit, offset, categories) {
-    RESTClient.get('/system/events/types',
-        {limit: limit, offset: offset, categories: categories.join(",")}, function (response) {
-          setEventTypes(response.data);
-        })
-  }
+  findAllEventTypes(organizationId, categories, filters, orderColumn, orderDirection, limit, offset, setEventTypes,
+                    onError = undefined, signal = undefined) {
+    const parameters = {
+      categories: categories.join(","),
+      filters: filters,
+      order_column: orderColumn,
+      order_direction: orderDirection,
+      limit: limit,
+      offset: offset
+    };
+    if (organizationId) {
+      parameters.organization_id = organizationId;
+    }
 
-  findAllEventTypesOfOrganization(setEventTypes, organizationId, limit, offset, categories) {
-    RESTClient.get('/system/events/types',
-        {organization_id: organizationId, limit: limit, offset: offset, categories: categories.join(",")},
-        function (response) {
-      setEventTypes(response.data);
-        })
+    RESTClient.get('/system/events/types', parameters, (response) => setEventTypes(response.data), onError, signal)
   }
 
   getDatabaseGlobalSizes(setSizes) {

@@ -39,6 +39,14 @@ const alertsPath = (params, window) => {
   return path;
 }
 
+const recognizedBanditsPath = (window) => {
+  const filters = {device_bandit: [{field: "device_bandit", operator: "boolean", value: "true"}]};
+  const range = encodeRange(window);
+
+  return ApiRoutes.DOT11.NETWORKS.BSSIDS.INDEX + "?filters=" + encodeURIComponent(JSON.stringify(filters))
+    + (range ? "&tr_timerange=" + range : "");
+}
+
 // Open links are a review queue, not events of the window, so the page opens with the status filter and all time.
 const openAssetLinksPath = () => {
   const filters = {status: [{field: "status", operator: "equals", value: "OPEN"}]};
@@ -88,6 +96,8 @@ export function resolveBriefingLink(link, window) {
     case "DOT11_MONITORED_CLIENTS": return ApiRoutes.DOT11.MONITORING.CLIENTS_CONFIGURATION(p.uuid);
     case "DOT11_KNOWN_NETWORKS": return ApiRoutes.DOT11.MONITORING.SSIDS.INDEX;
     case "DOT11_HIDDEN_ACCESS_POINTS": return ApiRoutes.DOT11.MONITORING.SSIDS.HIDDEN_ACCESS_POINTS;
+    case "DOT11_DEVICE_DEFINITIONS": return ApiRoutes.DOT11.NETWORKS.BSSIDS.DEVICE_DEFINITIONS.INDEX;
+    case "DOT11_RECOGNIZED_BANDITS": return recognizedBanditsPath(window);
     case "ETHERNET_ASSETS": return withRange(ApiRoutes.ETHERNET.ASSETS.INDEX, window);
     case "ETHERNET_ASSET": return ApiRoutes.ETHERNET.ASSETS.DETAILS(p.uuid);
     case "BEACONS": return withRange(ApiRoutes.ETHERNET.BEACONS.INDEX, window);
@@ -138,11 +148,12 @@ const LINK_LABELS = {
   SYSTEM_EVENTS: "System events", SESSIONS: "Sessions", ORGANIZATION: "Organization", LOCATIONS: "Locations", LOCATION: "Location",
   DOT11_BRIEFING: "WiFi briefing", ETHERNET_BRIEFING: "Ethernet briefing", BLUETOOTH_BRIEFING: "Bluetooth briefing",
   BLUETOOTH_MONITORS: "Monitors",
-  DOT11_BSSIDS: "Access points", DOT11_BSSID: "Access point", DOT11_CLIENTS: "Clients", DOT11_CLIENT: "Client",
+  DOT11_BSSIDS: "BSSIDs", DOT11_BSSID: "BSSID", DOT11_CLIENTS: "Clients", DOT11_CLIENT: "Client",
   DOT11_DISCO: "Disconnection activity", DOT11_MONITORING: "Monitored networks",
   DOT11_MONITORING_CREATE: "Add monitored network", DOT11_MONITORED_NETWORK: "Network configuration",
   DOT11_MONITORED_CLIENTS: "Client monitoring", DOT11_KNOWN_NETWORKS: "Known networks",
   DOT11_HIDDEN_ACCESS_POINTS: "Hidden access points",
+  DOT11_DEVICE_DEFINITIONS: "Device definitions", DOT11_RECOGNIZED_BANDITS: "BSSIDs",
   ETHERNET_ASSETS: "Assets", ETHERNET_ASSET: "Asset", BEACONS: "Beacons", BEACON: "Beacon",
   RECON_SCANS: "Recon scans", RECON_SCAN: "Scan", SPOOFING_ARP: "ARP and NDP spoofing", SPOOFING_DHCP: "DHCP servers and routers",
   SPOOFING_DNS: "DNS spoofing", SPOOFING_NAMERES: "Name resolution spoofing",

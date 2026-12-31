@@ -98,6 +98,20 @@
     "description" : "WiFi clients that taps recorded on the air. A client is connected if it was seen exchanging frames with an access point, and disconnected if it was only seen probing or sending frames that are not tied to a BSSID.",
     "name" : "Clients"
   }, {
+    "description" : "A WiFi device definition says what the device behind a BSSID likely is, like a mobile hotspot of a phone or a WiFi attack platform. Definitions come from Nzyme Connect, according to the level of the cluster, and are organized in categories. A definition has rules, and a BSSID that a tap records is recognized as the device when it matches one of them. A rule has conditions on what was observed of the BSSID: its fingerprints at high, medium or low resolution, the SSIDs it advertises, the BSSID itself, its hardware vendor, or a detection the tap made. The rules are not returned here. Reports of taps are compared with the definitions as they arrive. A recognition is recorded per tap, BSSID and definition, with the time it was first and last seen, and is retention cleaned with the other WiFi data. A report records at most 2,000 recognitions. Recognitions of a definition that Nzyme Connect no longer provides are not returned. A definition that is marked as a bandit is also a bandit definition, and a BSSID that matches it is also a detected bandit if the tenant detects bandits.",
+    "externalDocs" : {
+      "description" : "WiFi device definitions in the Nzyme documentation",
+      "url" : "https://go.nzyme.org/wifi-device-definitions"
+    },
+    "name" : "WiFi Device Definitions"
+  }, {
+    "description" : "An exclusion keeps BSSIDs from being recognized by the WiFi device definitions, for example when a definition matches a device it does not describe. An exclusion names a device definition, a BSSID or both. With both, the BSSID is not recognized as that device. With a BSSID only, the BSSID is not recognized as any device. With a device definition only, no BSSID is recognized as that device. What is excluded is not recorded as a recognition and, if the device definition is a bandit, not detected as that bandit either. Custom bandits are not affected. An exclusion applies to all taps of the tenant, within 30 seconds, and does not change recognitions that are already recorded. A tenant can have up to 5,000 exclusions.",
+    "externalDocs" : {
+      "description" : "WiFi device definition exclusions in the Nzyme documentation",
+      "url" : "https://go.nzyme.org/wifi-device-definitions-exclusions"
+    },
+    "name" : "WiFi Device Recognition Exclusions"
+  }, {
     "description" : "Nzyme looks for the patterns that forced disconnections leave behind: disconnection frames that a real access point or client would not send that way, frames that arrive with another signal strength than the access point they name, authentication floods and unexpected EAPOL frames. Each pattern a tap observed around one access point, and one client where it concerns a single client, is recorded as an anomaly that stays open while the pattern continues. Anomalies are recorded per tap and are retention cleaned with the other WiFi data. Detection runs every minute and records at most 200 new anomalies per run and tenant, those of monitored networks first.",
     "name" : "Disconnection Anomalies"
   }, {
@@ -623,7 +637,7 @@
     },
     "/api/alerts/detections/types" : {
       "get" : {
-        "description" : "Returns all detection types Nzyme can raise alerts for, together with the event action subscriptions of the organization for each type. The wildcard type is left out of the list and has its own endpoints. Super administrators have to pass an organization, for all other users the organization of the calling user is used. Requires organization administrator permissions.",
+        "description" : "Returns all detection types Nzyme can raise alerts for, together with the event action subscriptions of the organization for each type. The wildcard type is left out of the list and has its own endpoints. Super administrators have to pass an organization, for all other users the organization of the calling user is used. The subscriptions filter and sorting column are the number of subscriptions of a type. Results are paginated. Requires organization administrator permissions.",
         "operationId" : "findAlertTypes",
         "parameters" : [ {
           "description" : "Page size.",
@@ -657,6 +671,27 @@
           "schema" : {
             "type" : "string"
           }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, subsystem, subscriptions.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, SUBSYSTEM or SUBSCRIPTIONS. Omit to keep the order of the detection types.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -673,7 +708,7 @@
             "content" : {
               "application/json" : { }
             },
-            "description" : "A super administrator did not pass an organization, or the subsystem is unknown."
+            "description" : "A super administrator did not pass an organization, the subsystem is unknown, the filters or the sorting are invalid, or the page size or offset is negative."
           }
         },
         "summary" : "List detection types",
@@ -2789,7 +2824,7 @@
     },
     "/api/context/mac/show/{mac}" : {
       "get" : {
-        "description" : "Returns the context of a MAC address together with what Nzyme learned about the address itself: if it acts as a WiFi access point or client, and if it serves a monitored network. The context is null when you have not created one for this address yet.",
+        "description" : "Returns the context of a MAC address together with what Nzyme learned about the address itself: if it acts as a WiFi access point or client, if it serves a monitored network, and which devices it is recognized as by the Ethernet and WiFi device definitions. The context is null when you have not created one for this address yet.",
         "operationId" : "findAssetContextByMac",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -3993,7 +4028,7 @@
     },
     "/api/dashboards/show/{dashboard_uuid}/content" : {
       "get" : {
-        "description" : "Returns the widgets of the dashboard and the current data of each widget, keyed by widget ID. The data covers the scope and the time window of the dashboard, independent of the taps the calling user can access. A result is reused for up to 10 seconds. A widget whose subsystem is disabled has no data, and neither has a clock, a text or a topology, which has a feed of its own. The throughput metric has no data for a time window of more than a day, because tap metrics are kept for a day. A metric has no previous value if nothing is kept of the time before the window. The alerts widget returns up to 25 alerts with the total. The taps widget returns the state of every tap as one character per tap and location (X offline, A alert, D degraded, O fine; A only on a dashboard with widgets that show alerts), the names of all taps if there are at most 250, and the details of up to 50 taps that are not fine. The locations widget returns up to 100 locations with the total, those with alerts or offline taps first. The devices widget returns up to 30 recognized devices with the total, those with vampires first, then those with the most assets. Requires the dashboards_view or the dashboards_manage feature permission.",
+        "description" : "Returns the widgets of the dashboard and the current data of each widget, keyed by widget ID. The data covers the scope and the time window of the dashboard, independent of the taps the calling user can access. A result is reused for up to 10 seconds. A widget whose subsystem is disabled has no data, and neither has a clock, a text or a topology, which has a feed of its own. The throughput metric has no data for a time window of more than a day, because tap metrics are kept for a day. A metric has no previous value if nothing is kept of the time before the window. The alerts widget returns up to 25 alerts with the total. The taps widget returns the state of every tap as one character per tap and location (X offline, A alert, D degraded, O fine; A only on a dashboard with widgets that show alerts), the names of all taps if there are at most 250, and the details of up to 50 taps that are not fine. The locations widget returns up to 100 locations with the total, those with alerts or offline taps first. The devices widget returns up to 30 recognized devices with the total, those with vampires first, then those with the most assets. The WiFi devices widget returns up to 30 devices that BSSIDs were recognized as with the total, bandits first with up to 3 of their BSSIDs, then those with the most BSSIDs. Requires the dashboards_view or the dashboards_manage feature permission.",
         "operationId" : "findDashboardContent",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -5549,7 +5584,7 @@
     },
     "/api/dot11/bandits/definitions" : {
       "get" : {
-        "description" : "Returns the bandit definitions this node loaded from Nzyme Connect together with the custom bandits of a tenant, as one list. Each definition names its source, CONNECT or CUSTOM. The response also holds the version of the definitions from Nzyme Connect and when this node loaded them. Without Nzyme Connect, or when the cluster does not get bandit definitions, loaded is false and the list holds the custom bandits only. The list also holds the custom bandits only when the tenant does not detect bandits from Nzyme Connect. Definitions and rules from Nzyme Connect that this version of Nzyme cannot use are counted and left out. A tenant can have up to 500 custom bandits. Each definition says if it is enabled for the tenant. Results are paginated.",
+        "description" : "Returns the bandit definitions this node loaded from Nzyme Connect together with the custom bandits of a tenant, as one list. Of the WiFi device definitions of Nzyme Connect, only the ones that are marked as a bandit are bandit definitions. Each definition names its source, CONNECT or CUSTOM. The response also holds the version of the definitions from Nzyme Connect and when this node loaded them. Without Nzyme Connect, or when the cluster does not get bandit definitions, loaded is false and the list holds the custom bandits only. The list also holds the custom bandits only when the tenant does not detect bandits from Nzyme Connect. Definitions and rules from Nzyme Connect that this version of Nzyme cannot use are counted and left out. A tenant can have up to 500 custom bandits. Each definition says if it is enabled for the tenant. Results are paginated.",
         "operationId" : "findBanditDefinitions",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -5568,14 +5603,14 @@
             "format" : "uuid"
           }
         }, {
-          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules, enabled.",
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, category, rules, enabled.",
           "in" : "query",
           "name" : "filters",
           "schema" : {
             "type" : "string"
           }
         }, {
-          "description" : "Sorting column: NAME, SOURCE, RULES or ENABLED. Omit to sort by NAME.",
+          "description" : "Sorting column: NAME, CATEGORY, SOURCE, RULES or ENABLED. Omit to sort by NAME.",
           "in" : "query",
           "name" : "order_column",
           "schema" : {
@@ -8618,6 +8653,797 @@
         },
         "summary" : "Get disconnected signal strength histogram of a client",
         "tags" : [ "Clients" ]
+      }
+    },
+    "/api/dot11/devices/bssids/show/{bssid}" : {
+      "get" : {
+        "description" : "Returns the definitions that the selected taps saw the BSSID match at any point inside the time range, sorted by name, with the rule and what it matched on. Up to 100 definitions are returned, and limited says if there are more.",
+        "operationId" : "findDot11DevicesOfBssid",
+        "parameters" : [ {
+          "description" : "BSSID MAC address.",
+          "in" : "path",
+          "name" : "bssid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11RecognizedDevicesResponse"
+                }
+              }
+            },
+            "description" : "Recognized devices found. The list is empty if there are none."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Not a MAC address."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The recognitions could not be read in time."
+          }
+        },
+        "summary" : "List the WiFi devices a BSSID was recognized as",
+        "tags" : [ "WiFi Device Definitions" ]
+      }
+    },
+    "/api/dot11/devices/definitions" : {
+      "get" : {
+        "description" : "Returns the WiFi device definitions this node loaded from Nzyme Connect, with their version and when this node loaded them. Without Nzyme Connect, or when the cluster does not get WiFi device definitions, loaded is false and the list is empty. Definitions and rules that this version of Nzyme cannot use are counted and left out. Sorts by name unless you pass a sorting column and direction. Results are paginated.",
+        "operationId" : "findDot11DeviceDefinitions",
+        "parameters" : [ {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, description, category, bandit, rules.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, CATEGORY, BANDIT or RULES. Omit to sort by NAME.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceDefinitionsResponse"
+                }
+              }
+            },
+            "description" : "Definitions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Invalid filters or sorting, page size above 250, or a negative page size or offset."
+          }
+        },
+        "summary" : "List WiFi device definitions",
+        "tags" : [ "WiFi Device Definitions" ]
+      }
+    },
+    "/api/dot11/devices/definitions/show/{id}" : {
+      "get" : {
+        "operationId" : "findDot11DeviceDefinition",
+        "parameters" : [ {
+          "description" : "Id of the definition.",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceDefinitionResponse"
+                }
+              }
+            },
+            "description" : "Definition found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "No definition with this id in the loaded definitions."
+          }
+        },
+        "summary" : "Get a WiFi device definition",
+        "tags" : [ "WiFi Device Definitions" ]
+      }
+    },
+    "/api/dot11/devices/definitions/show/{id}/bssids" : {
+      "get" : {
+        "description" : "Returns the BSSIDs that the selected taps recognized as the device at any point inside the time range. Sorts by the time a BSSID was last recognized, descending, unless you pass a sorting column and direction. Results are paginated.",
+        "operationId" : "findDot11DeviceDefinitionBssids",
+        "parameters" : [ {
+          "description" : "Id of the definition.",
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Time range selector. Accepts the same format as the web interface time range picker.",
+          "in" : "query",
+          "name" : "time_range",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Comma separated list of tap UUIDs to include. Use * for all taps the user can access. Without the parameter, no taps are selected and the result is empty.",
+          "in" : "query",
+          "name" : "taps",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: BSSID, TAP_COUNT, FIRST_SEEN or LAST_SEEN. Omit to sort by LAST_SEEN.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceBssidsResponse"
+                }
+              }
+            },
+            "description" : "BSSIDs found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, page size above 250, or a negative page size or offset."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "No definition with this id in the loaded definitions."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The selected taps hold more recognitions of the device than can be read in time."
+          }
+        },
+        "summary" : "List the BSSIDs recognized as a WiFi device",
+        "tags" : [ "WiFi Device Definitions" ]
+      }
+    },
+    "/api/dot11/devices/exclusions" : {
+      "get" : {
+        "description" : "Returns the exclusions of the tenant, sorted by name by default. Each exclusion has the number of recorded recognitions that match it at the taps the calling user can access. The number of matches and the time of the last one are counted over all taps of the tenant and are null for a user who cannot access all of them. Who created an exclusion is null for a user without the dot11_monitoring_manage feature permission. Results are paginated.",
+        "operationId" : "findDot11DeviceExclusions",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, description, enabled, device, bssid, match_count.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, ENABLED, DEFINITION, BSSID, LAST_MATCHED_AT, MATCH_COUNT, CREATED_AT or UPDATED_AT. Defaults to NAME.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Page size. Cannot exceed 250.",
+          "in" : "query",
+          "name" : "limit",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "description" : "Page offset.",
+          "in" : "query",
+          "name" : "offset",
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceExclusionsListResponse"
+                }
+              }
+            },
+            "description" : "Exclusions found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Unknown sorting column or direction, page size above 250, or sorting or filtering by matches as a user who cannot access all taps of the tenant."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "List WiFi device recognition exclusions of a tenant",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
+      }
+    },
+    "/api/dot11/devices/exclusions/organization/{organization_id}/tenant/{tenant_id}" : {
+      "post" : {
+        "description" : "Creates an exclusion. It takes effect within 30 seconds. Recognitions that are already recorded stay. A tenant can have one exclusion per combination of device definition and BSSID and up to 5,000 exclusions. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "createDot11DeviceExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Dot11DeviceExclusionRequest"
+              }
+            }
+          },
+          "description" : "The exclusion.",
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion created."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, device definition or BSSID, an exclusion for the same device definition and BSSID exists, or the tenant has 5,000 exclusions. The response body contains the reason."
+          }
+        },
+        "summary" : "Create a WiFi device recognition exclusion",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
+      }
+    },
+    "/api/dot11/devices/exclusions/organization/{organization_id}/tenant/{tenant_id}/preview" : {
+      "post" : {
+        "description" : "Validates the device definition and BSSID and returns the number of recorded recognitions that match them at the taps the calling user can access, without saving anything. If the tenant has an exclusion for the same device definition and BSSID already, it is part of the response. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "previewDot11DeviceExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "UUID of an exclusion that is not reported as existing, for the exclusion that is being edited.",
+          "in" : "query",
+          "name" : "except",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Dot11DeviceExclusionRequest"
+              }
+            }
+          },
+          "description" : "The device definition and BSSID. Name and description are ignored.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceExclusionImpactResponse"
+                }
+              }
+            },
+            "description" : "Impact calculated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid device definition ID or BSSID, or neither of them. The response body contains the reason."
+          }
+        },
+        "summary" : "Preview what a WiFi device recognition exclusion matches",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
+      }
+    },
+    "/api/dot11/devices/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}" : {
+      "delete" : {
+        "description" : "Deletes an exclusion. What it excluded is recognized again. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "deleteDot11DeviceExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion deleted."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Delete a WiFi device recognition exclusion",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
+      },
+      "put" : {
+        "description" : "Replaces name, description, enabled state, device definition and BSSID of an exclusion. The number of matches starts at zero again if the device definition or the BSSID changes. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "updateDot11DeviceExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/Dot11DeviceExclusionRequest"
+              }
+            }
+          },
+          "description" : "The new exclusion data.",
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Missing request body."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "Invalid name, device definition or BSSID, or another exclusion for the same device definition and BSSID exists. The response body contains the reason."
+          }
+        },
+        "summary" : "Update a WiFi device recognition exclusion",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
+      }
+    },
+    "/api/dot11/devices/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/apply" : {
+      "post" : {
+        "description" : "Deletes the recognitions that the taps of the tenant that the calling user can access recorded and that match the exclusion. This cannot be undone. A deleted recognition is recorded again if the BSSID matches the device definition while the exclusion is not enabled. Detected bandits are not deleted. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "applyDot11DeviceExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceRecognitionsDeletedResponse"
+                }
+              }
+            },
+            "description" : "Exclusion applied. The response holds the number of deleted recognitions."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          },
+          "422" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description" : "The exclusion has invalid criteria."
+          }
+        },
+        "summary" : "Apply a WiFi device recognition exclusion to the recorded recognitions",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
+      }
+    },
+    "/api/dot11/devices/exclusions/organization/{organization_id}/tenant/{tenant_id}/show/{exclusion_uuid}/enabled/{enabled}" : {
+      "put" : {
+        "description" : "A disabled exclusion is kept but no longer applied. Requires the dot11_monitoring_manage feature permission.",
+        "operationId" : "setDot11DeviceExclusionEnabled",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "path",
+          "name" : "organization_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "path",
+          "name" : "tenant_id",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "true or false.",
+          "in" : "path",
+          "name" : "enabled",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion updated."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "The enabled state is neither true nor false."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Enable or disable a WiFi device recognition exclusion",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
+      }
+    },
+    "/api/dot11/devices/exclusions/show/{exclusion_uuid}" : {
+      "get" : {
+        "description" : "Returns one exclusion with the number of recorded recognitions that match it at the taps the calling user can access.",
+        "operationId" : "findDot11DeviceExclusion",
+        "parameters" : [ {
+          "description" : "Organization UUID.",
+          "in" : "query",
+          "name" : "organization_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Tenant UUID.",
+          "in" : "query",
+          "name" : "tenant_id",
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "description" : "Exclusion UUID.",
+          "in" : "path",
+          "name" : "exclusion_uuid",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Dot11DeviceExclusionResponse"
+                }
+              }
+            },
+            "description" : "Exclusion found."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Exclusion, organization or tenant not found, or not accessible by the calling user."
+          }
+        },
+        "summary" : "Get a WiFi device recognition exclusion",
+        "tags" : [ "WiFi Device Recognition Exclusions" ]
       }
     },
     "/api/dot11/disco/anomalies" : {
@@ -50445,7 +51271,7 @@
     },
     "/api/system/connect/status" : {
       "get" : {
-        "description" : "The connection summary is disabled when Connect is turned off, ok when a status report was accepted in the last two minutes, fail when reports are not accepted, and pending when the node that answers has no result of a report yet, which is the case after it started, after Connect was enabled and after the API key changed. The reason is not_enabled, no_api_key or configuration_file for disabled, and api_key_rejected, unreachable, unexpected_response or not_reporting for fail. Reports that were sent with another API key do not count. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, devices_defend or devices_mission depending on the device definitions it receives, and bandits_free, bandits_defend or bandits_mission depending on the bandit definitions it receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
+        "description" : "The connection summary is disabled when Connect is turned off, ok when a status report was accepted in the last two minutes, fail when reports are not accepted, and pending when the node that answers has no result of a report yet, which is the case after it started, after Connect was enabled and after the API key changed. The reason is not_enabled, no_api_key or configuration_file for disabled, and api_key_rejected, unreachable, unexpected_response or not_reporting for fail. Reports that were sent with another API key do not count. The response also lists the data Connect provides to this cluster, as of the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, devices_defend or devices_mission depending on the device definitions it receives, and wifi_devices_free, wifi_devices_defend or wifi_devices_mission depending on the WiFi device definitions it receives. A data type that is disabled in Connect is not listed. Requires super administrator permissions.",
         "operationId" : "findConnectStatus",
         "responses" : {
           "200" : {
@@ -52040,7 +52866,7 @@
     },
     "/api/system/events/types" : {
       "get" : {
-        "description" : "Returns the available event types with the event actions subscribed to each of them. You have to pass at least one category: an empty categories parameter returns an empty list. Passing organization_id returns the organization scoped types, omitting it returns the remaining types and is reserved for super administrators. Requires organization administrator permissions.",
+        "description" : "Returns the available event types with the event actions subscribed to each of them. You have to pass at least one category: an empty categories parameter returns an empty list. Passing organization_id returns the organization scoped types, omitting it returns the remaining types and is reserved for super administrators. The category filter matches the name of a category as the web interface shows it. The subscriptions filter and sorting column are the number of subscriptions of a type. Results are paginated. Requires organization administrator permissions.",
         "operationId" : "findEventTypes",
         "parameters" : [ {
           "description" : "Page size.",
@@ -52073,6 +52899,27 @@
             "type" : "string",
             "format" : "uuid"
           }
+        }, {
+          "description" : "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, category, subscriptions.",
+          "in" : "query",
+          "name" : "filters",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting column: NAME, CATEGORY or SUBSCRIPTIONS. Omit to keep the order of the event types.",
+          "in" : "query",
+          "name" : "order_column",
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "Sorting direction, ASC or DESC.",
+          "in" : "query",
+          "name" : "order_direction",
+          "schema" : {
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -52084,6 +52931,12 @@
               }
             },
             "description" : "Event types found."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : { }
+            },
+            "description" : "Invalid filters or sorting, or a negative page size or offset."
           },
           "403" : {
             "content" : {
@@ -56356,6 +57209,7 @@
       },
       "AssetRecognitionReferenceResponse" : {
         "type" : "object",
+        "description" : "A device definition that an asset is recognized as.",
         "properties" : {
           "category_id" : {
             "type" : "string"
@@ -57130,6 +57984,13 @@
               "description" : "Up to 5 SSIDs advertised by access points with a neighboring address, which are likely the same device. Only filled in the list of BSSIDs, and there only for BSSIDs without an SSID of their own. A hint only."
             }
           },
+          "recognized_devices" : {
+            "type" : "array",
+            "description" : "The WiFi devices the selected taps recognized the BSSID as in the time range, sorted by name. Only filled in the list of BSSIDs.",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11RecognizedDeviceSummaryResponse"
+            }
+          },
           "security_protocols" : {
             "type" : "array",
             "items" : {
@@ -57167,6 +58028,10 @@
       "BanditDefinitionResponse" : {
         "type" : "object",
         "properties" : {
+          "category" : {
+            "type" : "string",
+            "description" : "Name of the category of a definition from Nzyme Connect. Custom bandits have none."
+          },
           "created_at" : {
             "type" : "string",
             "format" : "date-time"
@@ -57510,6 +58375,7 @@
       },
       "BanditEvidenceResponse" : {
         "type" : "object",
+        "description" : "A condition of a rule that matched, with the value that was observed.",
         "properties" : {
           "match" : {
             "type" : "string"
@@ -61617,7 +62483,7 @@
           },
           "widgets" : {
             "type" : "array",
-            "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT, TOPOLOGY, SEGMENTATION or DEVICES), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
+            "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT, TOPOLOGY, SEGMENTATION, DEVICES or WIFI_DEVICES), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
             "items" : {
               "$ref" : "#/components/schemas/DashboardWidget"
             },
@@ -61747,7 +62613,7 @@
       },
       "DashboardWidget" : {
         "type" : "object",
-        "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT, TOPOLOGY, SEGMENTATION or DEVICES), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
+        "description" : "The widgets of the dashboard, placed on a grid of 12 columns and 6 rows. Up to 24. Each widget has a unique id, a type (STATUS, ALERTS, TAPS, METRIC, CLOCK, LOCATIONS, TEXT, TOPOLOGY, SEGMENTATION, DEVICES or WIFI_DEVICES), its position x and y, its size w and h and options. All widgets accept the option title, ALERTS and the alert metrics accept the option subsystem (ETHERNET, DOT11 or BLUETOOTH) to only cover the alerts of that subsystem, METRIC needs the option metric, CLOCK needs the option time_zone, an IANA time zone like Europe/Berlin, and TEXT needs the option text, up to 2000 characters that are shown as they are, and accepts the option size (SMALL, MEDIUM or LARGE). TOPOLOGY accepts the options filters, a JSON encoded filter definition as a string with the fields of the TCP/UDP sessions list, internal_level (HOST, SUBNET or TAP), external_level (HOST, NETWORK or COUNTRY) and connections (50, 100 or 250).",
         "properties" : {
           "h" : {
             "type" : "integer",
@@ -64355,6 +65221,277 @@
           }
         }
       },
+      "Dot11DeviceBssidResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bssid" : {
+            "$ref" : "#/components/schemas/Dot11MacAddressResponse"
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "tap_count" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of selected taps that recognized the device at the BSSID."
+          }
+        }
+      },
+      "Dot11DeviceBssidsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bssids" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11DeviceBssidResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Dot11DeviceDefinitionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bandit" : {
+            "type" : "boolean",
+            "description" : "If the definition describes a WiFi attack platform. Such a definition is also a bandit definition."
+          },
+          "category" : {
+            "type" : "string",
+            "description" : "Name of the category. Not given when Nzyme Connect named a category that it does not describe."
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "level" : {
+            "type" : "string",
+            "description" : "Level of the definition: free, defend or mission. Only given to super administrators."
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "rule_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "Dot11DeviceDefinitionsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bandit_count" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of all definitions that are marked as a bandit."
+          },
+          "category_count" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "connect_enabled" : {
+            "type" : "boolean"
+          },
+          "definition_count" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of all definitions, whatever the filters."
+          },
+          "definitions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11DeviceDefinitionResponse"
+            }
+          },
+          "level" : {
+            "type" : "string",
+            "description" : "Level of the definitions of the cluster. Only given to super administrators."
+          },
+          "loaded" : {
+            "type" : "boolean",
+            "description" : "If this node holds WiFi device definitions of Nzyme Connect."
+          },
+          "loaded_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of definitions that match the filters."
+          },
+          "unusable_definitions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Definitions of Nzyme Connect that this version of Nzyme cannot use."
+          },
+          "unusable_rules" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "version" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Dot11DeviceExclusionImpactResponse" : {
+        "type" : "object",
+        "properties" : {
+          "existing_exclusion" : {
+            "$ref" : "#/components/schemas/Dot11DeviceExclusionReferenceResponse"
+          },
+          "matching_recognitions" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of recorded recognitions that match, at the taps the calling user can access."
+          }
+        }
+      },
+      "Dot11DeviceExclusionReferenceResponse" : {
+        "type" : "object",
+        "description" : "The exclusion of the tenant with the same device definition and BSSID, if there is one.",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "Dot11DeviceExclusionRequest" : {
+        "type" : "object",
+        "description" : "Body for creating, updating or previewing a WiFi device recognition exclusion. A device definition, a BSSID or both are required.",
+        "properties" : {
+          "bssid" : {
+            "type" : "string",
+            "description" : "BSSID like AA:BB:CC:DD:EE:FF that is not recognized. Without it, no BSSID is recognized as the device.",
+            "writeOnly" : true
+          },
+          "definition_id" : {
+            "type" : "string",
+            "description" : "ID of the device definition that is not recognized. Without it, the BSSID is not recognized as any device.",
+            "writeOnly" : true
+          },
+          "description" : {
+            "type" : "string",
+            "description" : "Optional description of why the exclusion exists.",
+            "writeOnly" : true
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "Whether the exclusion is active. Defaults to true.",
+            "writeOnly" : true
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "Name of the exclusion. Required when creating or updating, ignored for previews.",
+            "writeOnly" : true
+          }
+        }
+      },
+      "Dot11DeviceExclusionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "bssid" : {
+            "$ref" : "#/components/schemas/Dot11MacLinkMetadataResponse"
+          },
+          "created_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "created_by_email" : {
+            "type" : "string",
+            "description" : "Null for a user without the dot11_monitoring_manage feature permission."
+          },
+          "created_by_name" : {
+            "type" : "string",
+            "description" : "Null for a user without the dot11_monitoring_manage feature permission."
+          },
+          "definition_available" : {
+            "type" : "boolean",
+            "description" : "Whether Nzyme Connect provides the device definition. False for an exclusion without a device definition."
+          },
+          "definition_id" : {
+            "type" : "string",
+            "description" : "ID of the device definition the exclusion is for. Null for an exclusion that is for all device definitions."
+          },
+          "definition_name" : {
+            "type" : "string",
+            "description" : "Name of the device definition, as Nzyme Connect provides it now or, if it no longer does, as it was when the exclusion was saved."
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "last_matched_at" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "Null for a user who cannot access all taps of the tenant."
+          },
+          "match_count" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of occasions on which the exclusion kept a BSSID from being recognized, over all taps of the tenant. Reports within 15 minutes of each other count as one occasion. Null for a user who cannot access all taps of the tenant."
+          },
+          "matching_recognitions" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "Number of recorded recognitions that match the exclusion, at the taps the calling user can access."
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "updated_at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "uuid" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "Dot11DeviceExclusionsListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "exclusions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11DeviceExclusionResponse"
+            }
+          },
+          "total" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "Dot11DeviceRecognitionsDeletedResponse" : {
+        "type" : "object",
+        "properties" : {
+          "deleted" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
       "Dot11DiscoMonitorAnomalyDetailsResponse" : {
         "type" : "object",
         "properties" : {
@@ -64438,6 +65575,84 @@
           "uuid" : {
             "type" : "string",
             "format" : "uuid"
+          }
+        }
+      },
+      "Dot11RecognizedDeviceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "definition" : {
+            "$ref" : "#/components/schemas/Dot11RecognizedDeviceSummaryResponse"
+          },
+          "evidence" : {
+            "type" : "array",
+            "description" : "What the rule matched on, of the selected tap that recognized the device last.",
+            "items" : {
+              "$ref" : "#/components/schemas/BanditEvidenceResponse"
+            }
+          },
+          "first_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "last_seen" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "rule_description" : {
+            "type" : "string",
+            "description" : "Description of that rule, if the definition still has it."
+          },
+          "rule_id" : {
+            "type" : "string",
+            "description" : "The rule that matched in the last report that was recorded."
+          },
+          "tap_count" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Number of selected taps that recognized the device at the BSSID."
+          }
+        }
+      },
+      "Dot11RecognizedDeviceSummaryResponse" : {
+        "type" : "object",
+        "description" : "A WiFi device definition that a BSSID was recognized as.",
+        "properties" : {
+          "bandit" : {
+            "type" : "boolean"
+          },
+          "category" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "Dot11RecognizedDevicesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "devices" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11RecognizedDeviceResponse"
+            }
+          },
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "The most devices that are returned."
+          },
+          "limited" : {
+            "type" : "boolean",
+            "description" : "If the BSSID was recognized as more devices than were returned."
+          },
+          "loaded" : {
+            "type" : "boolean",
+            "description" : "If this node holds WiFi device definitions of Nzyme Connect."
           }
         }
       },
@@ -64638,12 +65853,26 @@
       "EnrichedMacAddressContextDetailsResponse" : {
         "type" : "object",
         "properties" : {
+          "asset_recognitions" : {
+            "type" : "array",
+            "description" : "Devices that the asset that has this MAC address is currently recognized as by the Ethernet device definitions. Empty if there is no such asset or it is recognized as nothing.",
+            "items" : {
+              "$ref" : "#/components/schemas/AssetRecognitionReferenceResponse"
+            }
+          },
           "context" : {
             "$ref" : "#/components/schemas/MacAddressContextDetailsResponse"
           },
           "context_type" : {
             "type" : "string",
             "enum" : [ "DOT11_CLIENT", "DOT11_AP", "DOT11_MIXED", "UNKNOWN" ]
+          },
+          "dot11_recognized_devices" : {
+            "type" : "array",
+            "description" : "Devices that taps the calling user can access recognized this MAC address as when it acted as a BSSID, by the WiFi device definitions, ordered by name. Up to 100. Empty if it was recognized as nothing.",
+            "items" : {
+              "$ref" : "#/components/schemas/Dot11RecognizedDeviceSummaryResponse"
+            }
           },
           "serves_dot11_monitored_network" : {
             "$ref" : "#/components/schemas/Dot11MonitoredNetworkContextResponse"
@@ -78236,7 +79465,7 @@
     "tags" : [ "Alerts", "Monitors", "Timelines", "Events", "Event Actions" ]
   }, {
     "name" : "WiFi",
-    "tags" : [ "Networks", "Clients", "Advertisement Anomalies", "Advertisement Exclusions", "Disconnection Monitoring", "Disconnection Anomalies", "Channel Switch Announcements", "Monitoring", "Bandits", "Detected Bandits", "Bandit Exclusions", "Trilateration" ]
+    "tags" : [ "Networks", "Clients", "WiFi Device Definitions", "WiFi Device Recognition Exclusions", "Advertisement Anomalies", "Advertisement Exclusions", "Disconnection Monitoring", "Disconnection Anomalies", "Channel Switch Announcements", "Monitoring", "Bandits", "Detected Bandits", "Bandit Exclusions", "Trilateration" ]
   }, {
     "name" : "Ethernet: Network",
     "tags" : [ "Topology", "Segmentation", "L4", "IP Addresses", "ICMP" ]

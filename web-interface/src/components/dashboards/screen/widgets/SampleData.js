@@ -152,6 +152,19 @@ export default function sampleData(widgets, metrics, windowMinutes) {
           ]
         };
         break;
+      case "WIFI_DEVICES":
+        data[widget.id] = {
+          active_bssids: 236, recognized_bssids: 58, bandit_bssids: 1, total_devices: 5,
+          devices: [
+            {name: "WiFi Pineapple PineAP", category: "Attack Platforms", bssids: 1, bandit_bssids: 1,
+              bandit_bssid_addresses: ["AA:BB:CC:00:11:22"]},
+            {name: "Ubiquiti UniFi", category: "Access Points", bssids: 31, bandit_bssids: 0},
+            {name: "Apple iPhone Hotspot", category: "Mobile Access Points", bssids: 14, bandit_bssids: 0},
+            {name: "HP Printer", category: "Printers", bssids: 9, bandit_bssids: 0},
+            {name: "Raspberry Pi Access Point", category: "Mobile Access Points", bssids: 3, bandit_bssids: 0}
+          ]
+        };
+        break;
       case "LOCATIONS":
         data[widget.id] = {
           total: 4,

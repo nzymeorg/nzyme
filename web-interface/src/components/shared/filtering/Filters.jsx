@@ -81,6 +81,7 @@ export default function Filters(props) {
   const quickFilters = props.quickFilters;
   // An embedded instance, like one inside a form, keeps the page URL as it is.
   const embedded = Boolean(props.embedded);
+  const urlParameter = props.urlParameter ? props.urlParameter : "filters";
 
   const onSaveAsMonitor = props.onSaveAsMonitor;
   const monitorType = props.monitorType;
@@ -213,7 +214,7 @@ export default function Filters(props) {
     }
 
     const queryParams = new URLSearchParams(window.location.search);
-    const currentFilters = queryParams.get("filters");
+    const currentFilters = queryParams.get(urlParameter);
 
     if (previousFiltersRef.current !== filtersSignature && !appliedMonitor) {
       previousFiltersRef.current = filtersSignature;
@@ -222,7 +223,7 @@ export default function Filters(props) {
         const sameFilters = filtersSignature
             === JSON.stringify(filtersToQueryParameters(queryParametersToFilters(currentFilters, fields) || {}));
 
-        queryParams.set("filters", filtersSignature);
+        queryParams.set(urlParameter, filtersSignature);
         navigate({ search: queryParams.toString() }, { replace: sameFilters });
       }
     }

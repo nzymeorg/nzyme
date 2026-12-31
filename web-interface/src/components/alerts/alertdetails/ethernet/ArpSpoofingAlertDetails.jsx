@@ -2,6 +2,7 @@ import React from "react";
 import {Link} from "react-router-dom";
 import numeral from "numeral";
 import ApiRoutes from "../../../../util/ApiRoutes";
+import InlineValue from "../../../shared/InlineValue";
 
 export default function ArpSpoofingAlertDetails({alert}) {
 
@@ -62,7 +63,7 @@ export default function ArpSpoofingAlertDetails({alert}) {
                 <li>A device that was cloned or misconfigured with an address that is still in use.</li>
                 {ndp ?
                   <li>A tap that sees several VLANs on which routers use the same link-local address, like
-                    {' '}<span className="machine-data">fe80::1</span>, with different MAC addresses. Add an
+                    {' '}<InlineValue>fe80::1</InlineValue>, with different MAC addresses. Add an
                     exclusion for the address.</li> : null}
               </ul>
             </div>

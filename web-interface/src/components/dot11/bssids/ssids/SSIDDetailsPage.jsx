@@ -33,6 +33,9 @@ import {useUrlTimeRange} from "../../../shared/timerange/TimeRangeUrl";
 import {toast} from "react-toastify";
 import useCardTap from "../../../shared/taps/useCardTap";
 import CardTapSelector from "../../../shared/taps/CardTapSelector";
+import RecognizedDevices from "../devices/RecognizedDevices";
+import RecognizedAs from "../devices/RecognizedAs";
+import {DEVICE_DEFINITIONS_HELP_LINKS} from "../devices/DeviceDefinitionLinks";
 
 const dot11Service = new Dot11Service();
 
@@ -61,6 +64,7 @@ function SSIDDetailsPage() {
   const signalTap = useCardTap("signal_tap", ssid ? ssid.signal_strength : null);
 
   const [discoActivityTimeRange, setDiscoActivityTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "disco_activity");
+  const [devicesTimeRange, setDevicesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "devices");
 
   usePageTitle(ssid ? `SSID: ${ssid.ssid}` : "SSID Details");
 
@@ -172,6 +176,8 @@ function SSIDDetailsPage() {
                                    withAssetName
                                    showOui={true} />
                 </dd>
+                <dt>BSSID Recognized As</dt>
+                <dd className="text-break"><RecognizedAs bssid={ssid.bssid.address} timeRange={ssidTimeRange} /></dd>
                 <dt>Name</dt>
                 <dd>{ssid.ssid}</dd>
                 <dt>Signal Strength</dt>
@@ -361,6 +367,22 @@ function SSIDDetailsPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="row mt-3">
+        <div className="col-md-12">
+          <div className="card">
+            <div className="card-body">
+              <CardTitleWithControls title="Recognized Devices of BSSID"
+                                     urlKey="devices"
+                                     timeRange={devicesTimeRange}
+                                     setTimeRange={setDevicesTimeRange}
+                                     helpLink={DEVICE_DEFINITIONS_HELP_LINKS.RECOGNITION} />
+
+              <RecognizedDevices bssid={ssid.bssid.address} timeRange={devicesTimeRange} />
             </div>
           </div>
         </div>

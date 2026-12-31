@@ -1,5 +1,6 @@
 package app.nzyme.core.rest.responses.dot11;
 
+import app.nzyme.core.rest.responses.dot11.devices.Dot11RecognizedDeviceSummaryResponse;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -48,7 +49,12 @@ public abstract class BSSIDSummaryDetailsResponse {
     @JsonProperty("likely_same_device_ssids")
     public abstract List<String> likelySameDeviceSsids();
 
-    public static BSSIDSummaryDetailsResponse create(Dot11MacAddressResponse bssid, List<String> securityProtocols, float signalStrengthAverage, DateTime firstSeen, DateTime lastSeen, long clientCount, List<String> fingerprints, List<String> advertisedSSIDNames, boolean hasHiddenSSIDAdvertisements, List<String> infrastructureTypes, List<String> likelySameDeviceSsids) {
+    @Schema(description = "The WiFi devices the selected taps recognized the BSSID as in the time range, sorted "
+            + "by name. Only filled in the list of BSSIDs.")
+    @JsonProperty("recognized_devices")
+    public abstract List<Dot11RecognizedDeviceSummaryResponse> recognizedDevices();
+
+    public static BSSIDSummaryDetailsResponse create(Dot11MacAddressResponse bssid, List<String> securityProtocols, float signalStrengthAverage, DateTime firstSeen, DateTime lastSeen, long clientCount, List<String> fingerprints, List<String> advertisedSSIDNames, boolean hasHiddenSSIDAdvertisements, List<String> infrastructureTypes, List<String> likelySameDeviceSsids, List<Dot11RecognizedDeviceSummaryResponse> recognizedDevices) {
         return builder()
                 .bssid(bssid)
                 .securityProtocols(securityProtocols)
@@ -61,6 +67,7 @@ public abstract class BSSIDSummaryDetailsResponse {
                 .hasHiddenSSIDAdvertisements(hasHiddenSSIDAdvertisements)
                 .infrastructureTypes(infrastructureTypes)
                 .likelySameDeviceSsids(likelySameDeviceSsids)
+                .recognizedDevices(recognizedDevices)
                 .build();
     }
 
@@ -91,6 +98,8 @@ public abstract class BSSIDSummaryDetailsResponse {
         public abstract Builder infrastructureTypes(List<String> infrastructureTypes);
 
         public abstract Builder likelySameDeviceSsids(List<String> likelySameDeviceSsids);
+
+        public abstract Builder recognizedDevices(List<Dot11RecognizedDeviceSummaryResponse> recognizedDevices);
 
         public abstract BSSIDSummaryDetailsResponse build();
     }

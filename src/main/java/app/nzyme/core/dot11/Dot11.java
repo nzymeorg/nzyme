@@ -549,12 +549,16 @@ public class Dot11 {
         );
     }
 
+    public Dot11BSSIDFilters bssidFilters() {
+        return new Dot11BSSIDFilters(bandits.catalog(), bandits.recognitions());
+    }
+
     public long countBSSIDs(TimeRange timeRange, Filters filters, List<UUID> taps) {
         if (taps.isEmpty()) {
             return 0;
         }
 
-        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11BSSIDFilters());
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, bssidFilters());
 
         // We need the entire query, including SELECTs here to make the HAVING filters work.
         return nzyme.getDatabase().withHandle(handle ->
@@ -595,7 +599,7 @@ public class Dot11 {
             return Collections.emptyList();
         }
 
-        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11BSSIDFilters());
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, bssidFilters());
 
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT b.bssid, AVG(b.signal_strength_average) AS signal_strength_average, " +
@@ -970,7 +974,7 @@ public class Dot11 {
             return Collections.emptyList();
         }
 
-        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11BSSIDFilters());
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, bssidFilters());
 
         return nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT COUNT(DISTINCT b.bssid) AS bssid_count, " +

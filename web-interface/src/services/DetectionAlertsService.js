@@ -3,11 +3,16 @@ import {requestFilters} from "../components/shared/filtering/FilterTree";
 
 class DetectionAlertsService {
 
-  findAllAlertTypes(setAlertTypes, organizationUUID, limit, offset) {
-    RESTClient.get('/alerts/detections/types',
-        {limit: limit, offset: offset, organization_uuid: organizationUUID}, function (response) {
-      setAlertTypes(response.data)
-    })
+  findAllAlertTypes(organizationUUID, filters, orderColumn, orderDirection, limit, offset, setAlertTypes,
+                    onError = undefined, signal = undefined) {
+    RESTClient.get('/alerts/detections/types', {
+      organization_uuid: organizationUUID,
+      filters: filters,
+      order_column: orderColumn,
+      order_direction: orderDirection,
+      limit: limit,
+      offset: offset
+    }, (response) => setAlertTypes(response.data), onError, signal)
   }
 
   findAllAlerts(setAlerts, organizationId, tenantId, timeRange, filters, orderColumn, orderDirection, limit, offset) {

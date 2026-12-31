@@ -4,7 +4,6 @@ import app.nzyme.core.NzymeNode;
 import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.database.StatementTimeLimit;
 import app.nzyme.core.database.generic.ThreeColumnWithKeyHistogramOrderColumn;
-import app.nzyme.core.dot11.db.filters.Dot11BSSIDFilters;
 import app.nzyme.core.util.TimeRange;
 import app.nzyme.core.util.filters.FilterSql;
 import app.nzyme.core.util.filters.FilterSqlFragment;
@@ -567,7 +566,7 @@ public class Fingerprints {
             return new Distribution(0, 0, 0, 0, 0, List.of());
         }
 
-        FilterSqlFragment filterFragment = FilterSql.generate(filters, new Dot11BSSIDFilters());
+        FilterSqlFragment filterFragment = FilterSql.generate(filters, nzyme.getDot11().bssidFilters());
 
         String resolved;
         String resolving;

@@ -122,6 +122,8 @@ export default function ConnectBanditDetailsPage() {
                 <dl className="mb-0">
                   <dt>Name</dt>
                   <dd className="text-break">{bandit.name}</dd>
+                  <dt>Category</dt>
+                  <dd className="text-break">{bandit.category ? <bdi>{bandit.category}</bdi> : <span className="text-muted">None</span>}</dd>
                   <dt>Source</dt>
                   <dd>Nzyme Connect</dd>
                   {bandit.level ?
@@ -163,9 +165,17 @@ export default function ConnectBanditDetailsPage() {
                   bandit off.
                 </p>
 
-                <PivotLink to={banditDetectionsLink("CONNECT", bandit.id, Presets.ALL_TIME)}>
-                  Detections of This Bandit
-                </PivotLink>
+                <div>
+                  <PivotLink to={banditDetectionsLink("CONNECT", bandit.id, Presets.ALL_TIME)}>
+                    Detections of This Bandit
+                  </PivotLink>
+                </div>
+
+                <div>
+                  <PivotLink to={ApiRoutes.DOT11.NETWORKS.BSSIDS.DEVICE_DEFINITIONS.DETAILS(bandit.id)}>
+                    Device Definition of This Bandit
+                  </PivotLink>
+                </div>
               </div>
             </div>
           </div>

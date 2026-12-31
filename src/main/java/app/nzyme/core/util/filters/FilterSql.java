@@ -33,6 +33,8 @@ public class FilterSql {
             bindings.put(ASSET_TAG_SCOPE_TENANT, filters.scope().tenantId());
         }
 
+        bindings.putAll(filterProvider.bindings());
+
         return FilterSqlFragment.create(whereSql, havingSql, bindings);
     }
 
@@ -56,7 +58,8 @@ public class FilterSql {
             String bindId = UUID.randomUUID().toString().replace("-", "_");
             bindings.put(bindId, filter.value());
 
-            GeneratedSql generatedSql = buildSql(filterProvider, bindId, filter.field(), filter.operator());
+            GeneratedSql generatedSql = buildSql(filterProvider, bindId, filter.field(), filter.operator(),
+                    filter.value());
             boolean aggregated = generatedSql.where().isEmpty();
 
             return new Rendered("(" + (aggregated ? generatedSql.having() : generatedSql.where()) + ")", aggregated);
@@ -99,9 +102,9 @@ public class FilterSql {
 
     // Providers reject fields they do not know and operators a field does not take. Both come from the request.
     private static GeneratedSql buildSql(SqlFilterProvider filterProvider, String bindId, String fieldName,
-                                         FilterOperator operator) {
+                                         FilterOperator operator, Object value) {
         try {
-            return filterProvider.buildSql(bindId, fieldName, operator);
+            return filterProvider.buildSql(bindId, fieldName, operator, value);
         } catch (RuntimeException e) {
             throw new IllegalArgumentException("Invalid filter on field [" + fieldName + "].", e);
         }

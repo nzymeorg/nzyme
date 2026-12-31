@@ -11,6 +11,9 @@ import app.nzyme.core.dashboards.db.DashboardEntry;
 import app.nzyme.core.detection.alerts.DetectionAlertService;
 import app.nzyme.core.detection.alerts.DetectionType;
 import app.nzyme.core.detection.alerts.db.DetectionAlertEntry;
+import app.nzyme.core.database.StatementTimeLimit;
+import app.nzyme.core.dot11.bandits.BanditDefinitions;
+import app.nzyme.core.dot11.bandits.DeviceRecognitions;
 import app.nzyme.core.dot11.db.BSSIDAndSSIDCountHistogramEntry;
 import app.nzyme.core.floorplans.db.TenantLocationEntry;
 import app.nzyme.core.rest.responses.briefing.BriefingHistogramBucketResponse;
@@ -57,6 +60,8 @@ public class DashboardContent {
 
     private static final long ACTIVE_ASSETS_BUCKET_MS = 60 * 60 * 1000;
 
+    private static final int WIFI_DEVICES_TIME_LIMIT_MS = 30_000;
+
     public static final int MAXIMUM_ALERTS = 25;
     // Names are sent for as many taps as a large panel can show by name. The screen decides if they fit.
     public static final int MAXIMUM_TAP_CELLS = 250;
@@ -65,6 +70,7 @@ public class DashboardContent {
     public static final int MAXIMUM_SEGMENTATION_POLICIES = 6;
     public static final int MAXIMUM_DEVICES = 30;
     public static final int MAXIMUM_VAMPIRE_ASSET_NAMES = 3;
+    public static final int MAXIMUM_BANDIT_BSSID_ADDRESSES = 3;
 
     private static final long DEGRADED_CLOCK_DRIFT_MS = 5000;
 
@@ -98,10 +104,13 @@ public class DashboardContent {
 
     private record CachedDevices(long builtAt, DevicesWidgetResponse devices) { }
 
+    private record CachedWifiDevices(long builtAt, @Nullable WifiDevicesWidgetResponse devices) { }
+
     private final NzymeNode nzyme;
     private final Cache<String, DashboardContentResponse> cache;
     private final Cache<String, CachedMetric> metricCache;
     private final Cache<String, CachedDevices> devicesCache;
+    private final Cache<String, CachedWifiDevices> wifiDevicesCache;
     private final Timer buildTimer;
 
     public DashboardContent(NzymeNode nzyme) {
@@ -116,6 +125,10 @@ public class DashboardContent {
                 .maximumSize(10000)
                 .build();
         this.devicesCache = CacheBuilder.newBuilder()
+                .expireAfterWrite(10, TimeUnit.MINUTES)
+                .maximumSize(1000)
+                .build();
+        this.wifiDevicesCache = CacheBuilder.newBuilder()
                 .expireAfterWrite(10, TimeUnit.MINUTES)
                 .maximumSize(1000)
                 .build();
@@ -187,6 +200,10 @@ public class DashboardContent {
                 data.put(entry.getKey(), DevicesWidgetResponse.create(devices.definitionsAvailable(), true,
                         List.of(), devices.activeAssets(), devices.recognizedAssets(), devices.vampireAssets(),
                         devices.vampiresLimited(), devices.categories().size(), devices.categories()));
+            } else if (entry.getValue() instanceof WifiDevicesWidgetResponse devices) {
+                data.put(entry.getKey(), WifiDevicesWidgetResponse.create(devices.definitionsAvailable(), true,
+                        List.of(), devices.activeBssids(), devices.recognizedBssids(), devices.banditBssids(),
+                        devices.categories().size(), devices.categories()));
             } else {
                 data.put(entry.getKey(), entry.getValue());
             }
@@ -323,6 +340,7 @@ public class DashboardContent {
                     yield segmentationWidget.orElse(null);
                 }
                 case DEVICES -> cachedDevices();
+                case WIFI_DEVICES -> cachedWifiDevices();
             };
         }
 
@@ -469,6 +487,90 @@ public class DashboardContent {
                     recognized,
                     vampires.openAssets(),
                     vampires.limited(),
+                    devices.size(),
+                    devices.stream().limit(MAXIMUM_DEVICES).toList()
+            );
+        }
+
+        @Nullable
+        private WifiDevicesWidgetResponse cachedWifiDevices() {
+            if (disabled(Subsystem.DOT11)) {
+                return null;
+            }
+
+            String key = cacheKey(dashboard);
+            CachedWifiDevices cached = wifiDevicesCache.getIfPresent(key);
+            long maximumAge = metricCacheSeconds(dashboard.settings().windowMinutes()) * 1000;
+            if (cached != null && System.currentTimeMillis() - cached.builtAt() < maximumAge) {
+                return cached.devices();
+            }
+
+            WifiDevicesWidgetResponse built;
+            try {
+                built = wifiDevices();
+            } catch (Exception e) {
+                LOG.warn("Could not build recognized WiFi devices of dashboard [{}].", dashboard.uuid(), e);
+                built = null;
+            }
+            wifiDevicesCache.put(key, new CachedWifiDevices(System.currentTimeMillis(), built));
+
+            return built;
+        }
+
+        private WifiDevicesWidgetResponse wifiDevices() {
+            Optional<BanditDefinitions> definitions = nzyme.getDot11().bandits().catalog();
+            if (tapIds.isEmpty() || definitions.isEmpty()) {
+                return WifiDevicesWidgetResponse.create(definitions.isPresent(), false, List.of(), 0, 0, 0, 0,
+                        List.of());
+            }
+
+            TimeRange window = TimeRange.create(from, to, false);
+            DeviceRecognitions.Summary summary = nzyme.getDot11().bandits().recognitions()
+                    .summarize(definitions.get(), window, tapIds);
+
+            long active = StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(),
+                    WIFI_DEVICES_TIME_LIMIT_MS, handle ->
+                            // A COUNT(DISTINCT) sorts every row, on disk when they are many.
+                            handle.createQuery("SELECT COUNT(*) FROM (SELECT DISTINCT bssid FROM dot11_bssids " +
+                                            "WHERE created_at >= :start AND created_at <= :end " +
+                                            "AND tap_uuid IN (<taps>)) AS active")
+                                    .bindList("taps", tapIds)
+                                    .bind("start", from)
+                                    .bind("end", to)
+                                    .mapTo(Long.class)
+                                    .one());
+
+            List<WifiDevicesWidgetDeviceResponse> categories = summary.categories().stream()
+                    .map(c -> WifiDevicesWidgetDeviceResponse.create(c.category(), "", c.bssids(),
+                            c.banditBssids(), null))
+                    .sorted(Comparator.comparing((WifiDevicesWidgetDeviceResponse d) -> -d.banditBssids())
+                            .thenComparing(d -> -d.bssids())
+                            .thenComparing(d -> d.name().toLowerCase()))
+                    .toList();
+
+            List<WifiDevicesWidgetDeviceResponse> devices = summary.devices().stream()
+                    .map(d -> {
+                        boolean bandit = d.definition().bandit();
+                        List<String> addresses = summary.bssidsOfBandits().getOrDefault(d.definition().id(), List.of());
+
+                        return WifiDevicesWidgetDeviceResponse.create(d.definition().name(),
+                                d.definition().category() == null ? "" : d.definition().category(), d.bssids(),
+                                bandit ? d.bssids() : 0,
+                                bandit ? addresses.stream().limit(MAXIMUM_BANDIT_BSSID_ADDRESSES).toList() : null);
+                    })
+                    .sorted(Comparator.comparing((WifiDevicesWidgetDeviceResponse d) -> -d.banditBssids())
+                            .thenComparing(d -> -d.bssids())
+                            .thenComparing(d -> d.name().toLowerCase()))
+                    .toList();
+
+            return WifiDevicesWidgetResponse.create(
+                    true,
+                    false,
+                    categories,
+                    // Counted one after the other, so a BSSID can be recognized that is not counted yet.
+                    Math.max(active, summary.recognizedBssids()),
+                    summary.recognizedBssids(),
+                    summary.banditBssids(),
                     devices.size(),
                     devices.stream().limit(MAXIMUM_DEVICES).toList()
             );

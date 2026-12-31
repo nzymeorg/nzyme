@@ -17,6 +17,9 @@ import {discoAnomaliesLink} from "../disco/signal/DiscoSignalLinks";
 import AdvertisementAnomalies from "./anomalies/AdvertisementAnomalies";
 import {advertisementAnomaliesLink} from "./anomalies/AdvertisementAnomalyLinks";
 import BanditDetections from "../bandits/BanditDetections";
+import RecognizedDevices from "./devices/RecognizedDevices";
+import RecognizedAs from "./devices/RecognizedAs";
+import {DEVICE_DEFINITIONS_HELP_LINKS} from "./devices/DeviceDefinitionLinks";
 import {BANDITS_HELP_LINKS, banditDetectionsOfBssidLink} from "../bandits/BanditLinks";
 import {disableTapSelector, enableTapSelector} from "../../misc/TapSelector";
 import Dot11MacAddress from "../../shared/context/macs/Dot11MacAddress";
@@ -63,6 +66,7 @@ function BSSIDDetailsPage() {
   const [discoAnomaliesTimeRange, setDiscoAnomaliesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "disco_anomalies");
   const [advertisementAnomaliesTimeRange, setAdvertisementAnomaliesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "advertisement_anomalies");
   const [banditsTimeRange, setBanditsTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "bandits");
+  const [devicesTimeRange, setDevicesTimeRange] = useUrlTimeRange(Presets.RELATIVE_HOURS_24, "devices");
 
   const [waterfallFrequency, setWaterfallFrequency] = useState(0);
   const signalTap = useCardTap("signal_tap", bssid ? bssid.signal_strength : null);
@@ -217,6 +221,8 @@ function BSSIDDetailsPage() {
                   <dd>
                     {bssid.summary.bssid.oui ? bssid.summary.bssid.oui : "Unknown"}
                   </dd>
+                  <dt>Recognized As</dt>
+                  <dd className="text-break"><RecognizedAs bssid={bssid.summary.bssid.address} timeRange={Presets.ALL_TIME} /></dd>
                   <dt>Name &amp; Description (from Context)</dt>
                   <dd>
                     <MacAddressContextLine address={bssid.summary.bssid.address}
@@ -530,6 +536,22 @@ function BSSIDDetailsPage() {
                 <AdvertisementAnomalies bssids={[bssid.summary.bssid.address]}
                                         timeRange={advertisementAnomaliesTimeRange}
                                         perPage={10} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-12">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Recognized Devices"
+                                       urlKey="devices"
+                                       timeRange={devicesTimeRange}
+                                       setTimeRange={setDevicesTimeRange}
+                                       helpLink={DEVICE_DEFINITIONS_HELP_LINKS.RECOGNITION} />
+
+                <RecognizedDevices bssid={bssid.summary.bssid.address} timeRange={devicesTimeRange} />
               </div>
             </div>
           </div>

@@ -15,7 +15,8 @@ export const WIDGET_TYPES = {
   TEXT: {title: "Text", w: 4, h: 2, minimumW: 2, minimumH: 1},
   TOPOLOGY: {title: "Live Topology", w: 6, h: 4, minimumW: 4, minimumH: 2},
   SEGMENTATION: {title: "Segmentation", w: 4, h: 3, minimumW: 3, minimumH: 1},
-  DEVICES: {title: "Recognized Devices", w: 5, h: 3, minimumW: 3, minimumH: 1}
+  DEVICES: {title: "Recognized Devices", w: 5, h: 3, minimumW: 3, minimumH: 1},
+  WIFI_DEVICES: {title: "Recognized WiFi Devices", w: 5, h: 3, minimumW: 3, minimumH: 1}
 };
 
 export const padCount = (value) => numeral(value).format(value < 100 ? "00" : "0,0");
@@ -137,7 +138,8 @@ export const TEMPLATES = [
       widget("ssids", "METRIC", 3, 0, 3, 2, {metric: "DOT11_SSIDS"}),
       widget("disconnections", "METRIC", 6, 0, 3, 2, {metric: "DOT11_DISCONNECTIONS"}),
       widget("alerts-new", "METRIC", 9, 0, 3, 2, {metric: "ALERTS_NEW", subsystem: "DOT11"}),
-      widget("alerts", "ALERTS", 0, 2, 7, 4, {subsystem: "DOT11"}),
+      widget("alerts", "ALERTS", 0, 2, 7, 2, {subsystem: "DOT11"}),
+      widget("devices", "WIFI_DEVICES", 0, 4, 7, 2),
       widget("taps", "TAPS", 7, 2, 5, 4)
     ]
   },

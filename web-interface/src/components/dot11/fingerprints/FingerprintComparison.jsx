@@ -2,6 +2,7 @@ import React, {useContext, useEffect, useState} from "react";
 import Dot11Service from "../../../services/Dot11Service";
 import {TapContext} from "../../../App";
 import LoadingSpinner from "../../misc/LoadingSpinner";
+import InlineValue from "../../shared/InlineValue";
 import {fieldTitle, isUnset} from "./FingerprintFields";
 
 const dot11Service = new Dot11Service();
@@ -61,7 +62,7 @@ export default function FingerprintComparison({left, right, alertUuid, leftTitle
 
     return (
         <div className="alert alert-info mb-0">
-          The parameters of fingerprint <span className="machine-data text-break">{unknown}</span> are not known.
+          The parameters of fingerprint <InlineValue>{unknown}</InlineValue> are not known.
         </div>
     )
   }

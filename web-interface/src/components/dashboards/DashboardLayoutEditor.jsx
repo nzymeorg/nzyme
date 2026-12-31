@@ -45,6 +45,10 @@ export default function DashboardLayoutEditor({widgets, setWidgets, windowMinute
       return subsystems.includes("ETHERNET");
     }
 
+    if (type === "WIFI_DEVICES") {
+      return subsystems.includes("DOT11");
+    }
+
     return type !== "METRIC" || selectableMetrics.length > 0;
   }
 

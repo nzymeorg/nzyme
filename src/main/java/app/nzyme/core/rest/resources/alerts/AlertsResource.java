@@ -25,6 +25,7 @@ import app.nzyme.core.rest.responses.shared.TwoColumnTableHistogramValueResponse
 import app.nzyme.core.shared.db.GenericIntegerHistogramEntry;
 import app.nzyme.core.util.Bucketing;
 import app.nzyme.core.util.TimeRange;
+import app.nzyme.core.util.filters.FilterMatcher;
 import app.nzyme.core.util.filters.Filters;
 import app.nzyme.core.ethernet.L4Type;
 import app.nzyme.core.detection.alerts.db.DetectionAlertAttributeEntry;
@@ -73,6 +74,7 @@ import org.joda.time.DateTime;
 import org.joda.time.Duration;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -750,17 +752,25 @@ public class AlertsResource extends UserAuthenticatedResource {
             description = "Returns all detection types Nzyme can raise alerts for, together with the event action "
                     + "subscriptions of the organization for each type. The wildcard type is left out of the list "
                     + "and has its own endpoints. Super administrators have to pass an organization, for all other "
-                    + "users the organization of the calling user is used. Requires organization administrator "
-                    + "permissions.")
+                    + "users the organization of the calling user is used. The subscriptions filter and sorting "
+                    + "column are the number of subscriptions of a type. Results are paginated. Requires "
+                    + "organization administrator permissions.")
     @ApiResponse(responseCode = "200", description = "Detection types found.",
             content = @Content(schema = @Schema(implementation = DetectionAlertTypeListResponse.class)))
-    @ApiResponse(responseCode = "400", description = "A super administrator did not pass an organization, or the subsystem is unknown.", content = @Content)
+    @ApiResponse(responseCode = "400", description = "A super administrator did not pass an organization, the subsystem is unknown, the filters or the sorting are invalid, or the page size or offset is negative.", content = @Content)
     public Response findAllDetectionTypes(@Parameter(hidden = true) @Context SecurityContext sc,
                                           @Parameter(description = "Page size.") @QueryParam("limit") int limit,
                                           @Parameter(description = "Page offset.") @QueryParam("offset") int offset,
                                           @Parameter(description = "Organization UUID. Required for super administrators.") @QueryParam("organization_uuid") @NotNull UUID filterOrganizationId,
-                                          @Parameter(description = "Name of a subsystem to filter by. Omit for all subsystems.") @QueryParam("filter_subsystem") @Nullable String filterSubsystem) {
+                                          @Parameter(description = "Name of a subsystem to filter by. Omit for all subsystems.") @QueryParam("filter_subsystem") @Nullable String filterSubsystem,
+                                          @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, subsystem, subscriptions.") @QueryParam("filters") @Nullable String filtersParameter,
+                                          @Parameter(description = "Sorting column: NAME, SUBSYSTEM or SUBSCRIPTIONS. Omit to keep the order of the detection types.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                                          @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam) {
         AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
+
+        if (limit < 0 || offset < 0) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
 
         UUID organizationId;
         if (authenticatedUser.isSuperAdministrator()) {
@@ -784,17 +794,57 @@ public class AlertsResource extends UserAuthenticatedResource {
             }
         }
 
-        // Find all detection types.
-        List<DetectionType> types = nzyme.getDetectionAlertService().findAllDetectionTypes(subsystem, limit, offset);
-        long totalCount = nzyme.getDetectionAlertService().countAllDetectionTypes(subsystem);
+        DetectionTypeOrder order = null;
+        OrderDirection direction = OrderDirection.ASC;
+        if (orderColumnParam != null && orderDirectionParam != null) {
+            try {
+                order = DetectionTypeOrder.valueOf(orderColumnParam.toUpperCase());
+                direction = OrderDirection.valueOf(orderDirectionParam.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                return Response.status(Response.Status.BAD_REQUEST).build();
+            }
+        }
 
         EventEngineImpl eventEngine = (EventEngineImpl) nzyme.getEventEngine();
-        List<DetectionAlertTypeDetailsResponse> typesList = Lists.newArrayList();
-        for (DetectionType type : types) {
-            if (type.equals(DetectionType.WILDCARD)) {
-                continue;
-            }
+        Map<String, Long> subscriptionCounts = eventEngine.countSubscriptions(organizationId, EventType.DETECTION);
 
+        List<DetectionType> all = nzyme.getDetectionAlertService()
+                .findAllDetectionTypes(subsystem, Integer.MAX_VALUE, 0).stream()
+                .filter(type -> !type.equals(DetectionType.WILDCARD))
+                .toList();
+
+        List<DetectionType> types = Lists.newArrayList();
+        try {
+            FilterMatcher filters = FilterMatcher.of(parseFilters(filtersParameter, sc), DETECTION_TYPE_FILTER_FIELDS);
+            filters.prepare(nzyme.getDatabase(), field -> all.stream()
+                    .map(type -> detectionTypeFilterValue(type, field, subscriptionCounts) instanceof String text
+                            ? text : null)
+                    .toList());
+
+            for (DetectionType type : all) {
+                if (filters.matches(field -> detectionTypeFilterValue(type, field, subscriptionCounts))) {
+                    types.add(type);
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        if (order != null) {
+            Comparator<DetectionType> byName = Comparator
+                    .comparing((DetectionType type) -> type.getTitle().toLowerCase())
+                    .thenComparing(DetectionType::name);
+            Comparator<DetectionType> by = switch (order) {
+                case NAME -> byName;
+                case SUBSYSTEM -> Comparator.comparing((DetectionType type) -> type.getSubsystem().name());
+                case SUBSCRIPTIONS -> Comparator.comparingLong(
+                        (DetectionType type) -> subscriptionCounts.getOrDefault(type.name(), 0L));
+            };
+            types.sort((direction == OrderDirection.DESC ? by.reversed() : by).thenComparing(byName));
+        }
+
+        List<DetectionAlertTypeDetailsResponse> typesList = Lists.newArrayList();
+        for (DetectionType type : types.stream().skip(offset).limit(limit).toList()) {
             List<SubscriptionDetailsResponse> subscriptions = Lists.newArrayList();
             for (SubscriptionEntry sub : eventEngine
                     .findAllActionsOfSubscription(organizationId, EventType.DETECTION, type.name())) {
@@ -811,8 +861,27 @@ public class AlertsResource extends UserAuthenticatedResource {
             ));
         }
 
-        // Build response.
-        return Response.ok(DetectionAlertTypeListResponse.create(totalCount, typesList)).build();
+        return Response.ok(DetectionAlertTypeListResponse.create(types.size(), typesList)).build();
+    }
+
+    private enum DetectionTypeOrder {
+        NAME, SUBSYSTEM, SUBSCRIPTIONS
+    }
+
+    private static final Map<String, FilterMatcher.Type> DETECTION_TYPE_FILTER_FIELDS = Map.of(
+            "name", FilterMatcher.Type.STRING,
+            "subsystem", FilterMatcher.Type.STRING,
+            "subscriptions", FilterMatcher.Type.NUMBER
+    );
+
+    @Nullable
+    private static Object detectionTypeFilterValue(DetectionType type, String field, Map<String, Long> subscriptions) {
+        return switch (field) {
+            case "name" -> type.getTitle();
+            case "subsystem" -> type.getSubsystem().name();
+            case "subscriptions" -> subscriptions.getOrDefault(type.name(), 0L);
+            default -> null;
+        };
     }
 
     @GET

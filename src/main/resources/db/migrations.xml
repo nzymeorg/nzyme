@@ -16862,4 +16862,113 @@
                                  onDelete="CASCADE" />
     </changeSet>
 
+    <changeSet id="create_dot11_device_recognitions" author="lennartkoopmann">
+        <createTable tableName="dot11_device_recognitions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="tap_uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="bssid" type="varchar(17)">
+                <constraints nullable="false" />
+            </column>
+            <column name="definition_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="rule_id" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="evidence" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="first_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_seen" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_device_recognitions"
+                             constraintName="dot11_device_recognitions_bssid_tap_uuid_definition_id_key"
+                             columnNames="bssid, tap_uuid, definition_id" />
+        <createIndex tableName="dot11_device_recognitions"
+                     indexName="dot11_device_recognitions_tap_uuid_last_seen_idx">
+            <column name="tap_uuid" />
+            <column name="last_seen" />
+        </createIndex>
+        <createIndex tableName="dot11_device_recognitions"
+                     indexName="dot11_device_recognitions_definition_id_tap_uuid_last_seen_idx">
+            <column name="definition_id" />
+            <column name="tap_uuid" />
+            <column name="last_seen" />
+        </createIndex>
+    </changeSet>
+
+    <changeSet id="create_dot11_device_recognition_exclusions" author="lennartkoopmann">
+        <createTable tableName="dot11_device_recognition_exclusions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="description" type="text" />
+            <column name="enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false" />
+            </column>
+            <column name="definition_id" type="text" />
+            <column name="definition_name" type="text" />
+            <column name="bssid" type="text" />
+            <column name="match_count" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false" />
+            </column>
+            <column name="last_matched_at" type="timestamptz" />
+            <column name="created_by_user_id" type="uuid" />
+            <column name="created_by_name" type="text" />
+            <column name="created_by_email" type="text" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="dot11_device_recognition_exclusions"
+                             constraintName="dot11_device_recognition_exclusions_uuid_key"
+                             columnNames="uuid" />
+        <createIndex tableName="dot11_device_recognition_exclusions"
+                     indexName="dot11_device_recognition_exclusions_organization_id_tenant_id_idx">
+            <column name="organization_id" />
+            <column name="tenant_id" />
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="dot11_device_recognition_exclusions"
+                                 baseColumnNames="tenant_id"
+                                 constraintName="dot11_device_recognition_exclusions_tenant_id_fkey"
+                                 referencedTableName="auth_tenants"
+                                 referencedColumnNames="uuid"
+                                 onDelete="CASCADE" />
+        <sql>
+            ALTER TABLE dot11_device_recognition_exclusions ADD CONSTRAINT dot11_device_recognition_exclusions_criterion_check
+                CHECK (definition_id IS NOT NULL OR bssid IS NOT NULL);
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_dot11_device_recognition_exclusions_criteria_key" author="lennartkoopmann">
+        <sql>
+            DROP INDEX IF EXISTS dot11_device_recognition_exclusions_organization_id_tenant_id_i;
+            CREATE UNIQUE INDEX dot11_device_recognition_exclusions_criteria_key ON dot11_device_recognition_exclusions
+                (organization_id, tenant_id, COALESCE(definition_id, ''), COALESCE(bssid, ''));
+        </sql>
+    </changeSet>
+
 </databaseChangeLog>

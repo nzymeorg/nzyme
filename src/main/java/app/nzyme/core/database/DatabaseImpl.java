@@ -647,6 +647,12 @@ public class DatabaseImpl implements Database {
                 ));
 
                 tables.add(new DataTableInformation(
+                        "dot11_device_recognitions",
+                        "SELECT COUNT(*) FROM dot11_device_recognitions WHERE tap_uuid IN (<taps>)",
+                        "DELETE FROM dot11_device_recognitions WHERE last_seen < :since AND tap_uuid IN (<taps>)"
+                ));
+
+                tables.add(new DataTableInformation(
                         "dot11_bandit_device_signals",
                         "SELECT COUNT(*) FROM dot11_bandit_device_signals WHERE tap_uuid IN (<taps>)",
                         "DELETE FROM dot11_bandit_device_signals WHERE bucket < :since AND tap_uuid IN (<taps>)"

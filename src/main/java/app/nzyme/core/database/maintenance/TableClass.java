@@ -20,7 +20,7 @@ public enum TableClass {
                     "segmentation_crossings", "assets_recognitions", "assets_mdns_services", "assets_vampire_findings",
                     "dot11_advertisement_anomaly_ssids", "dot11_advertisement_anomaly_clients",
                     "dot11_bandit_detections", "dot11_bandit_device_signals", "dot11_bandit_sender_signals",
-                    "dot11_bandit_sender_names")
+                    "dot11_bandit_sender_names", "dot11_device_recognitions")
     ),
 
     APPEND(
@@ -62,7 +62,7 @@ public enum TableClass {
                     "segmentation_engine_state", "segmentation_exclusions", "portal_integrity_control_urls",
                     "tap_backfills", "tap_backfill_replays", "assets_recognition_state", "assets_recognition_marks",
                     "assets_recognition_exclusions", "dot11_advertisement_exclusions",
-                    "dot11_bandit_exclusions")
+                    "dot11_bandit_exclusions", "dot11_device_recognition_exclusions")
     );
 
     private final String key;

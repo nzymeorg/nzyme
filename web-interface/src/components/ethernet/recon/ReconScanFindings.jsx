@@ -3,6 +3,7 @@ import moment from "moment";
 import numeral from "numeral";
 import GenericWidgetLoadingSpinner from "../../widgets/GenericWidgetLoadingSpinner";
 import IPAddressLink from "../shared/IPAddressLink";
+import InlineValue from "../../shared/InlineValue";
 
 export default function ReconScanFindings({scan, summary}) {
 
@@ -39,7 +40,7 @@ export default function ReconScanFindings({scan, summary}) {
         {stealthNote}
         <p>
           <strong>{numeral(total).format("0,0")}</strong> {total === 1 ? "port" : "ports"} stayed silent
-          {scan.target_address ? <span> on <span className="machine-data">{scan.target_address}</span></span> : null}.
+          {scan.target_address ? <span> on <InlineValue>{scan.target_address}</InlineValue></span> : null}.
           The scanner now knows these ports are open or filtered:
         </p>
 
@@ -97,7 +98,7 @@ export default function ReconScanFindings({scan, summary}) {
         {stealthNote}
         <p>
           <strong>{numeral(total).format("0,0")}</strong> {total === 1 ? "port" : "ports"} answered
-          {scan.target_address ? <span> on <span className="machine-data">{scan.target_address}</span></span> : null}.
+          {scan.target_address ? <span> on <InlineValue>{scan.target_address}</InlineValue></span> : null}.
           The scanner now knows these services exist:
         </p>
 

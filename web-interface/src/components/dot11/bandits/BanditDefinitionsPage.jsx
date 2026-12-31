@@ -111,10 +111,6 @@ export default function BanditDefinitionsPage() {
               <div className="card-body">
                 <CardTitleWithControls title="Definitions" helpLink={BANDITS_HELP_LINKS.DEFINITIONS} refreshAction={refresh} />
 
-                <p className="text-muted">
-                  Up to 500 custom bandits can be created.
-                </p>
-
                 <p>
                   <Link to={ApiRoutes.DOT11.BANDITS.CREATE} className="btn btn-sm btn-primary">
                     Create Custom Bandit

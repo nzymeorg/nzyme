@@ -2,7 +2,9 @@ package app.nzyme.core.rest.responses.dot11.bandits;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 
+@Schema(description = "A condition of a rule that matched, with the value that was observed.")
 @AutoValue
 public abstract class BanditEvidenceResponse {
 

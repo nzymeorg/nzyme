@@ -2,7 +2,9 @@ package app.nzyme.core.rest.responses.ethernet.assets.recognition;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 
+@Schema(description = "A device definition that an asset is recognized as.")
 @AutoValue
 public abstract class AssetRecognitionReferenceResponse {
 

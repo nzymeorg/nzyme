@@ -187,6 +187,14 @@ pub struct BssidSummaryDetailsResponse {
     pub client_count: Option<i64>,
     pub has_hidden_ssid_advertisements: Option<bool>,
     pub last_seen: Option<String>,
+    #[serde(default)]
+    pub recognized_devices: Vec<RecognizedWifiDeviceResponse>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct RecognizedWifiDeviceResponse {
+    pub name: Option<String>,
+    pub bandit: Option<bool>,
 }
 
 #[derive(Deserialize, Debug, Clone)]

@@ -7,10 +7,17 @@ import {truncate} from "../../../../../util/Tools";
 import FirstContextIpAddress from "./FirstContextIpAddress";
 import FirstContextHostname from "./FirstContextHostname";
 import FirstContextTag from "./FirstContextTag";
+import FirstContextDevice from "./FirstContextDevice";
+import {recognizedDeviceNames} from "../../../../ethernet/assets/AssetRecognizedDevices";
 import useSelectedTenant from "../../../../system/tenantselector/useSelectedTenant";
 import ContextOverlayLoading from "../../ContextOverlayLoading";
 
 const contextService = new ContextService();
+
+const recognizedDevices = (ctx) => {
+  return <FirstContextDevice names={recognizedDeviceNames(ctx.asset_recognitions)}
+                             alert={(ctx.asset_recognitions || []).some((r) => r.vampire)} />
+}
 
 export default function EthernetMacAddressContextOverlay(props) {
 
@@ -58,11 +65,13 @@ export default function EthernetMacAddressContextOverlay(props) {
               <i className="fa-solid fa-circle-info"></i> This MAC address has no context.
             </p>
 
-            <dl>
+            <dl className="mac-address">
               <dt>Device Type:</dt>
               <dd>Ethernet</dd>
               <dt>OUI:</dt>
               <dd>{oui ? truncate(oui, 20) : <span className="text-muted">Unknown</span>}</dd>
+              <dt>Recognized As:</dt>
+              <dd>{recognizedDevices(ctx)}</dd>
               <dt>Tags</dt>
               <dd><FirstContextTag tags={ctx.tags}/></dd>
               <dt>Has Notes:</dt>
@@ -98,11 +107,13 @@ export default function EthernetMacAddressContextOverlay(props) {
                 ? ctx.context.description : "No Description"}
           </p>
 
-          <dl>
+          <dl className="mac-address">
             <dt>Device Type:</dt>
             <dd>Ethernet Device</dd>
             <dt>OUI:</dt>
             <dd>{oui ? truncate(oui, 20) : <span className="text-muted">Unknown</span>}</dd>
+            <dt>Recognized As:</dt>
+            <dd>{recognizedDevices(ctx)}</dd>
             <dt>IP Address</dt>
             <dd><FirstContextIpAddress addresses={ctx.context.transparent_ip_addresses}/></dd>
             <dt>Hostname</dt>

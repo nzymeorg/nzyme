@@ -26,4 +26,16 @@ public record Filters(FilterGroup root, FilterScope scope) {
         return new Filters(root, scope);
     }
 
+    public boolean uses(String field) {
+        return uses(root, field);
+    }
+
+    private static boolean uses(FilterNode node, String field) {
+        if (node instanceof Filter filter) {
+            return field.equals(filter.field());
+        }
+
+        return node instanceof FilterGroup group && group.items().stream().anyMatch(item -> uses(item, field));
+    }
+
 }

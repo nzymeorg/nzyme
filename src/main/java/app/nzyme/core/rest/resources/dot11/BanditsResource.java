@@ -87,8 +87,10 @@ public class BanditsResource extends UserAuthenticatedResource {
     @Path("/definitions")
     @Operation(operationId = "findBanditDefinitions", summary = "List bandit definitions",
             description = "Returns the bandit definitions this node loaded from Nzyme Connect together with the "
-                    + "custom bandits of a tenant, as one list. Each definition names its source, CONNECT or "
-                    + "CUSTOM. The response also holds the version of the definitions from Nzyme "
+                    + "custom bandits of a tenant, as one list. Of the WiFi device definitions of Nzyme Connect, "
+                    + "only the ones that are marked as a bandit are bandit definitions. Each definition names its "
+                    + "source, "
+                    + "CONNECT or CUSTOM. The response also holds the version of the definitions from Nzyme "
                     + "Connect and when this node loaded them. Without Nzyme Connect, or when the cluster does not "
                     + "get bandit definitions, loaded is false and the list holds the custom bandits only. "
                     + "The list also holds the custom bandits only when the tenant does not detect bandits from "
@@ -103,8 +105,8 @@ public class BanditsResource extends UserAuthenticatedResource {
     public Response findAllDefinitions(@Parameter(hidden = true) @Context SecurityContext sc,
                                        @Parameter(description = "Organization UUID.") @QueryParam("organization_id") UUID organizationId,
                                        @Parameter(description = "Tenant UUID.") @QueryParam("tenant_id") UUID tenantId,
-                                       @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, rules, enabled.") @QueryParam("filters") @Nullable String filtersParameter,
-                                       @Parameter(description = "Sorting column: NAME, SOURCE, RULES or ENABLED. Omit to sort by NAME.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                                       @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, source, description, category, rules, enabled.") @QueryParam("filters") @Nullable String filtersParameter,
+                                       @Parameter(description = "Sorting column: NAME, CATEGORY, SOURCE, RULES or ENABLED. Omit to sort by NAME.") @QueryParam("order_column") @Nullable String orderColumnParam,
                                        @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam,
                                        @Parameter(description = "Page size. Cannot exceed 250.") @QueryParam("limit") int limit,
                                        @Parameter(description = "Page offset.") @QueryParam("offset") int offset) {
@@ -135,7 +137,7 @@ public class BanditsResource extends UserAuthenticatedResource {
 
         List<BanditDefinitionResponse> rows = Lists.newArrayList();
         if (catalog.isPresent() && connectDetected) {
-            for (BanditDefinition definition : catalog.get().definitions()) {
+            for (BanditDefinition definition : catalog.get().bandits()) {
                 Bandits.Disabled d = disabled.get(Bandits.disabledKey(definition.source(), definition.id()));
                 rows.add(definitionResponse(definition, 0, null, null, levelVisible(sc), d == null, d));
             }
@@ -170,6 +172,8 @@ public class BanditsResource extends UserAuthenticatedResource {
                 .thenComparing(BanditDefinitionResponse::id);
         Comparator<BanditDefinitionResponse> by = switch (order) {
             case NAME -> byName;
+            case CATEGORY -> Comparator.comparing((BanditDefinitionResponse d) ->
+                    d.category() == null ? "" : d.category().toLowerCase());
             case SOURCE -> Comparator.comparing(BanditDefinitionResponse::sourceTitle);
             case RULES -> Comparator.comparingInt((BanditDefinitionResponse d) -> d.rules().size());
             case ENABLED -> Comparator.comparing((BanditDefinitionResponse d) -> Boolean.TRUE.equals(d.enabled()));
@@ -216,7 +220,7 @@ public class BanditsResource extends UserAuthenticatedResource {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
 
-        Optional<BanditDefinition> definition = nzyme.getDot11().bandits().catalog().flatMap(c -> c.definition(id));
+        Optional<BanditDefinition> definition = nzyme.getDot11().bandits().catalog().flatMap(c -> c.bandit(id));
         if (definition.isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
@@ -536,13 +540,14 @@ public class BanditsResource extends UserAuthenticatedResource {
     }
 
     private enum DefinitionOrder {
-        NAME, SOURCE, RULES, ENABLED
+        NAME, CATEGORY, SOURCE, RULES, ENABLED
     }
 
     private static final Map<String, FilterMatcher.Type> DEFINITION_FILTER_FIELDS = Map.of(
             "name", FilterMatcher.Type.STRING,
             "source", FilterMatcher.Type.STRING,
             "description", FilterMatcher.Type.STRING,
+            "category", FilterMatcher.Type.STRING,
             "rules", FilterMatcher.Type.NUMBER,
             "enabled", FilterMatcher.Type.BOOLEAN
     );
@@ -553,6 +558,7 @@ public class BanditsResource extends UserAuthenticatedResource {
             case "name" -> row.name();
             case "source" -> row.source();
             case "description" -> row.description();
+            case "category" -> row.category();
             case "rules" -> row.rules().size();
             case "enabled" -> Boolean.TRUE.equals(row.enabled());
             default -> null;
@@ -593,6 +599,7 @@ public class BanditsResource extends UserAuthenticatedResource {
                 definition.id(),
                 definition.name(),
                 definition.description(),
+                definition.category(),
                 levelVisible ? definition.level() : null,
                 definition.rules(),
                 unusableRules,

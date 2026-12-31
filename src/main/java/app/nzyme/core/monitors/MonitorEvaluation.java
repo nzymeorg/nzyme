@@ -38,6 +38,8 @@ import app.nzyme.core.util.filters.FilterParser;
 import app.nzyme.core.util.filters.FilterScope;
 import app.nzyme.core.util.filters.Filters;
 import app.nzyme.core.util.filters.SqlFilterProvider;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Maps;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -46,10 +48,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 public class MonitorEvaluation {
 
     private static final Logger LOG = LogManager.getLogger(MonitorEvaluation.class);
+
+    private static final Cache<UUID, Boolean> WARNED = CacheBuilder.newBuilder()
+            .expireAfterWrite(10, TimeUnit.MINUTES)
+            .maximumSize(10_000)
+            .build();
 
     private final NzymeNode nzyme;
 
@@ -95,6 +103,19 @@ public class MonitorEvaluation {
     public void evaluate(MonitorEntry monitor, MonitorType type, TimeRange lookback, DateTime at) {
         Filters filters = FilterParser.parseFiltersQueryParameter(
                 monitor.filters(), FilterScope.tenant(monitor.organizationId(), monitor.tenantId()));
+
+        // Without definitions, a monitor of BSSIDs that are not a certain device would count all of them.
+        if (type == MonitorType.DOT11_BSSID && nzyme.getDot11().bandits().catalog().isEmpty()
+                && Dot11BSSIDFilters.DEVICE_FIELDS.stream().anyMatch(filters::uses)) {
+            if (WARNED.asMap().putIfAbsent(monitor.uuid(), true) == null) {
+                LOG.warn("Monitor [{}] filters BSSIDs by recognized devices, but this node has no WiFi device "
+                        + "definitions loaded. It is not evaluated. Reported once in ten minutes for a monitor.",
+                        monitor.uuid());
+            }
+
+            return;
+        }
+
         List<UUID> taps;
         if (monitor.taps() != null) {
             taps = monitor.taps();

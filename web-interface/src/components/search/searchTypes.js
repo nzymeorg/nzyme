@@ -29,6 +29,7 @@ const ICONS = {
   DOT11_MONITORED_PROBE_REQUEST: "fa-solid fa-shield-halved",
   DOT11_BANDIT: "fa-solid fa-shield-halved",
   DOT11_BANDIT_DETECTION: "fa-solid fa-user-secret",
+  DOT11_DEVICE_DEFINITION: "fa-solid fa-fingerprint",
   DOT11_BSSID: "fa-solid fa-tower-cell",
   DOT11_SSID: "fa-solid fa-wifi",
   DOT11_CLIENT: "fa-solid fa-mobile-screen-button",

@@ -29,7 +29,11 @@ export function discoFramesLink(filters, timeRange) {
 }
 
 export function discoAnomaliesLink(bssid, anomalyType, timeRange) {
-  const filters = macFilter("bssid", bssid);
+  const filters = {};
+  const bssids = [].concat(bssid);
+  if (bssids.length > 0) {
+    filters.bssid = bssids.flatMap((b) => macFilter("bssid", b).bssid);
+  }
   if (anomalyType) {
     filters.anomaly_type = [{field: "anomaly_type", operator: "disco_anomaly_type_equals", value: anomalyType}];
   }

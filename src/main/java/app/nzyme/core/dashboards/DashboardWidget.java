@@ -23,7 +23,8 @@ public record DashboardWidget(String id,
         TEXT(2, 1),
         TOPOLOGY(4, 2),
         SEGMENTATION(3, 1),
-        DEVICES(3, 1);
+        DEVICES(3, 1),
+        WIFI_DEVICES(3, 1);
 
         private final int minimumWidth;
         private final int minimumHeight;

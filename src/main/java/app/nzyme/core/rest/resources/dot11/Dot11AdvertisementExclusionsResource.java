@@ -10,9 +10,6 @@ import app.nzyme.core.rest.responses.dot11.advertisements.AdvertisementExclusion
 import app.nzyme.core.rest.responses.dot11.advertisements.AdvertisementExclusionResponse;
 import app.nzyme.core.rest.responses.dot11.advertisements.AdvertisementExclusionsListResponse;
 import app.nzyme.core.rest.responses.misc.ErrorResponse;
-import app.nzyme.core.util.filters.Filter;
-import app.nzyme.core.util.filters.FilterGroup;
-import app.nzyme.core.util.filters.FilterNode;
 import app.nzyme.core.util.filters.Filters;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
@@ -45,7 +42,7 @@ import java.util.UUID;
         + "BSSIDs with that fingerprint, for devices of one make that keep appearing together. Frames that "
         + "someone else sends from an excluded BSSID or with an excluded fingerprint are left out as well. An "
         + "exclusion applies to all taps of the tenant and does not change anomalies that are already recorded.")
-public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResource {
+public class Dot11AdvertisementExclusionsResource extends Dot11ExclusionsResource {
 
     private static final String MANAGE_PERMISSION = "dot11_monitoring_manage";
 
@@ -100,8 +97,8 @@ public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResour
         // Sorting or filtering by matches would tell a user who is not shown them what they are.
         boolean byMatches = orderColumn == AdvertisementExclusions.OrderColumn.MATCH_COUNT
                 || orderColumn == AdvertisementExclusions.OrderColumn.LAST_MATCHED_AT
-                || usesField(filters.root(), "match_count");
-        if (byMatches && !accessesAllTaps(taps, organizationId, tenantId)) {
+                || filters.uses("match_count");
+        if (byMatches && !accessesAllTaps(getAuthenticatedUser(sc), organizationId, tenantId)) {
             return Response.status(Response.Status.BAD_REQUEST).build();
         }
 
@@ -223,8 +220,8 @@ public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResour
         String description;
         AdvertisementExclusions.Criteria criteria;
         try {
-            name = validateName(req.name());
-            description = validateDescription(req.description());
+            name = validateName(req.name(), MAXIMUM_NAME_LENGTH);
+            description = validateDescription(req.description(), MAXIMUM_DESCRIPTION_LENGTH);
             criteria = criteria(req).normalized();
             refuseDuplicate(exclusions, criteria, organizationId, tenantId, null);
         } catch (IllegalArgumentException e) {
@@ -294,8 +291,8 @@ public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResour
         String description;
         AdvertisementExclusions.Criteria criteria;
         try {
-            name = validateName(req.name());
-            description = validateDescription(req.description());
+            name = validateName(req.name(), MAXIMUM_NAME_LENGTH);
+            description = validateDescription(req.description(), MAXIMUM_DESCRIPTION_LENGTH);
             criteria = criteria(req).normalized();
             refuseDuplicate(exclusions, criteria, organizationId, tenantId, existing.get().id());
         } catch (IllegalArgumentException e) {
@@ -417,23 +414,6 @@ public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResour
         return Response.ok().build();
     }
 
-    private List<UUID> accessibleTaps(SecurityContext sc, UUID organizationId, UUID tenantId) {
-        return nzyme.getTapManager().allTapUUIDsAccessibleByUser(getAuthenticatedUser(sc), organizationId, tenantId);
-    }
-
-    private boolean accessesAllTaps(List<UUID> taps, UUID organizationId, UUID tenantId) {
-        return nzyme.getTapManager().findAllTapsOfTenant(organizationId, tenantId).stream()
-                .allMatch(tap -> taps.contains(tap.uuid()));
-    }
-
-    private static boolean usesField(FilterNode node, String field) {
-        if (node instanceof Filter filter) {
-            return field.equals(filter.field());
-        }
-
-        return node instanceof FilterGroup group && group.items().stream().anyMatch(item -> usesField(item, field));
-    }
-
     private static AdvertisementExclusions.Criteria criteria(AdvertisementExclusionRequest req) {
         return new AdvertisementExclusions.Criteria(req.bssid(), req.fingerprint());
     }
@@ -450,35 +430,6 @@ public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResour
         }
     }
 
-    private static String validateName(String name) {
-        String trimmed = name == null ? "" : name.trim();
-        if (trimmed.isEmpty()) {
-            throw new IllegalArgumentException("The name cannot be empty.");
-        }
-
-        if (trimmed.length() > MAXIMUM_NAME_LENGTH) {
-            throw new IllegalArgumentException("The name cannot be longer than " + MAXIMUM_NAME_LENGTH + " characters.");
-        }
-
-        return trimmed;
-    }
-
-    private static String validateDescription(String description) {
-        if (description == null || description.trim().isEmpty()) {
-            return null;
-        }
-
-        if (description.length() > MAXIMUM_DESCRIPTION_LENGTH) {
-            throw new IllegalArgumentException("The description is too long.");
-        }
-
-        return description.trim();
-    }
-
-    private static Response unprocessable(String message) {
-        return Response.status(422).entity(ErrorResponse.create(message)).build();
-    }
-
     private AdvertisementExclusionResponse toResponse(AdvertisementExclusions.Exclusion exclusion,
                                                       AuthenticatedUser user,
                                                       List<UUID> taps,
@@ -493,7 +444,7 @@ public class Dot11AdvertisementExclusionsResource extends Dot11BssidScopedResour
         }
 
         // Matches are counted over all taps of the tenant, and who created an exclusion is for those who manage them.
-        boolean allTaps = accessesAllTaps(taps, organizationId, tenantId);
+        boolean allTaps = accessesAllTaps(user, organizationId, tenantId);
         boolean manages = userHasPermission(user, MANAGE_PERMISSION);
 
         return AdvertisementExclusionResponse.create(

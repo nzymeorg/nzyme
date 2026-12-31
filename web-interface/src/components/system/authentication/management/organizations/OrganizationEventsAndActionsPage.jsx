@@ -6,7 +6,7 @@ import OrganizationHeader from "./OrganizationHeader";
 import SectionMenuBar from "../../../../shared/SectionMenuBar";
 import {ORGANIZATION_MENU_ITEMS} from "./OrganizationMenuItems";
 import ApiRoutes from "../../../../../util/ApiRoutes";
-import OrganizationEventSubscriptions from "./events/subscriptions/OrganizationEventSubscriptions";
+import EventSubscriptions from "../../../events/subscriptions/EventSubscriptions";
 import OrganizationActions from "./events/actions/OrganizationActions";
 import WildcardEventSubscriptions from "../../../events/shared/subscriptions/WildcardEventSubscriptions";
 import OrganizationEvents from "./events/OrganizationEvents";
@@ -61,7 +61,7 @@ export default function OrganizationEventsAndActionsPage() {
                       their respective subscribed actions.
                     </p>
 
-                    <OrganizationEventSubscriptions organizationId={organizationId}/>
+                    <EventSubscriptions organizationId={organizationId} />
                   </div>
                 </div>
               </div>

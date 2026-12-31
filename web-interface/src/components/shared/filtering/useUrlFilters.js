@@ -15,10 +15,10 @@ import {filtersToQueryParameters, queryParametersToFilters} from "./FilterQueryP
  * While a monitor is applied, the URL carries a "monitor" parameter and no "filters" parameter, and the Filters
  * component loads the filters from that monitor. The hook leaves the state alone in that case.
  */
-export default function useUrlFilters(fields, defaultFilters = null) {
+export default function useUrlFilters(fields, defaultFilters = null, parameter = "filters") {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
-  const raw = params.has("filters") ? params.get("filters") : null;
+  const raw = params.has(parameter) ? params.get(parameter) : null;
   const monitorApplied = params.has("monitor");
 
   const fromUrl = (r) => r === null ? defaultFilters : queryParametersToFilters(r, fields);

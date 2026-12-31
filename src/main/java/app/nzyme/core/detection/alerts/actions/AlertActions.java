@@ -61,6 +61,7 @@ import static app.nzyme.core.detection.alerts.actions.AlertActionType.*;
 public class AlertActions {
 
     public static final int MAX_FINGERPRINTS_WITH_BSSID = 25;
+    public static final int MAX_BSSIDS_IN_FILTER = 25;
 
     private static final String DOT11_PERMISSION = "dot11_monitoring_manage";
     private static final String ETHERNET_PERMISSION = "ethernet_monitoring_manage";
@@ -280,9 +281,12 @@ public class AlertActions {
                 actions.add(AlertAction.available(DOT11_OPEN_SIGNAL_TRACK_CONFIGURATION, "network_uuid", networkUuid));
             }
             // The alert of a recorded anomaly carries its type, the alert of the frame count threshold does not.
-            case DOT11_MONITOR_DISCO_ANOMALIES -> actions.add(scope.attribute("anomaly_type") == null
-                    ? AlertAction.available(DOT11_OPEN_DISCO_CONFIGURATION, "network_uuid", networkUuid)
-                    : AlertAction.available(DOT11_OPEN_DISCO_DETECTION_SETTINGS));
+            case DOT11_MONITOR_DISCO_ANOMALIES -> {
+                discoAnomalies(scope, network, actions);
+                actions.add(scope.attribute("anomaly_type") == null
+                        ? AlertAction.available(DOT11_OPEN_DISCO_CONFIGURATION, "network_uuid", networkUuid)
+                        : AlertAction.available(DOT11_OPEN_DISCO_DETECTION_SETTINGS));
+            }
             case DOT11_MONITOR_CHANNEL_SWITCH_ANOMALIES -> actions.add(
                     AlertAction.available(DOT11_OPEN_CHANNEL_SWITCH_CONFIGURATION, "network_uuid", networkUuid));
             case DOT11_MONITOR_MULTIPLE_CHANNELS ->
@@ -319,6 +323,40 @@ public class AlertActions {
             }
             default -> { }
         }
+    }
+
+    private void discoAnomalies(Scope scope, MonitoredSSID network, List<AlertAction> actions) {
+        UUID tap = scope.uuidAttribute("tap_id");
+        if (tap == null || !nzyme.getTapManager()
+                .allTapUUIDsAccessibleByUser(scope.user(), scope.organizationId(), scope.tenantId()).contains(tap)) {
+            return;
+        }
+
+        String anomalyType = scope.attribute("anomaly_type");
+        if (anomalyType != null) {
+            String bssid = scope.attribute("bssid");
+            if (bssid != null && Tools.isValidMacAddress(bssid)) {
+                actions.add(AlertAction.available(DOT11_OPEN_DISCO_ANOMALIES,
+                        "bssids", bssid, "anomaly_type", anomalyType, "tap_name", scope.attribute("tap_name")));
+            }
+            return;
+        }
+
+        List<String> bssids = nzyme.getDot11().findMonitoredBSSIDsOfMonitoredNetwork(network.id()).stream()
+                .map(MonitoredBSSID::bssid)
+                .filter(Tools::isValidMacAddress)
+                .distinct()
+                .toList();
+        if (bssids.isEmpty()) {
+            return;
+        }
+
+        // The filters travel in the address of the page. More BSSIDs than this do not fit.
+        boolean limited = bssids.size() > MAX_BSSIDS_IN_FILTER;
+        actions.add(AlertAction.available(DOT11_OPEN_DISCO_ANOMALIES,
+                "bssids", limited ? null : Joiner.on(",").join(bssids),
+                "bssids_limited", String.valueOf(limited),
+                "tap_name", scope.attribute("tap_name")));
     }
 
     private List<MonitoredBSSID> findMonitoredBssids(MonitoredSSID network, String bssid) {

@@ -14,6 +14,7 @@ import usePageTitle from "../../../util/UsePageTitle";
 import {BSSIDS_MENU_ITEMS} from "./BSSIDsMenuItems";
 import AdvertisementExclusionsTable from "./anomalies/exclusions/AdvertisementExclusionsTable";
 import {ADVERTISEMENT_EXCLUSIONS_FILTER_FIELDS} from "./anomalies/exclusions/AdvertisementExclusionsFilterFields";
+import DeviceExclusions from "./devices/exclusions/DeviceExclusions";
 
 const dot11Service = new Dot11Service();
 
@@ -155,22 +156,7 @@ export default function BSSIDsSettingsPage() {
           <div className="col-md-12">
             <div className="card">
               <div className="card-body">
-                <CardTitleWithControls title="Exclusion Filters" />
-
-                <Filters filters={filters}
-                         setFilters={applyFilters}
-                         fields={ADVERTISEMENT_EXCLUSIONS_FILTER_FIELDS}
-                         onMonitorsReady={() => {}} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="row mt-3">
-          <div className="col-md-12">
-            <div className="card">
-              <div className="card-body">
-                <CardTitleWithControls title="Exclusions"
+                <CardTitleWithControls title="Advertisement Exclusions"
                                        helpLink="https://go.nzyme.org/wifi-advertisement-anomalies-exclusions"
                                        refreshAction={() => setRevision(new Date())} />
 
@@ -184,6 +170,13 @@ export default function BSSIDsSettingsPage() {
                         Create Exclusion
                       </Link>
                     </p> : null}
+
+                <div className="mb-3">
+                  <Filters filters={filters}
+                           setFilters={applyFilters}
+                           fields={ADVERTISEMENT_EXCLUSIONS_FILTER_FIELDS}
+                           onMonitorsReady={() => {}} />
+                </div>
 
                 <AdvertisementExclusionsTable exclusions={exclusions}
                                               page={exclusionsPage}
@@ -200,6 +193,8 @@ export default function BSSIDsSettingsPage() {
             </div>
           </div>
         </div>
+
+        <DeviceExclusions organizationId={organizationId} tenantId={tenantId} />
       </React.Fragment>
   )
 

@@ -11,6 +11,7 @@ import TextWidget from "./TextWidget";
 import TopologyWidget from "./TopologyWidget";
 import SegmentationWidget from "./SegmentationWidget";
 import DevicesWidget from "./DevicesWidget";
+import WifiDevicesWidget from "./WifiDevicesWidget";
 
 const AGGREGATIONS = {LATEST: "Now", SUM: "Total", AVERAGE: "Avg", PEAK: "Peak", DISTINCT: "Distinct"};
 
@@ -54,6 +55,7 @@ const meta = (widget, data, now) => {
       return numeral(policies).format("0,0") + (policies === 1 ? " active policy" : " active policies");
     }
     case "DEVICES":
+    case "WIFI_DEVICES":
       return numeral(data.total_devices).format("0,0") + (data.by_category
           ? (data.total_devices === 1 ? " category" : " categories")
           : (data.total_devices === 1 ? " device type" : " device types"));
@@ -99,6 +101,8 @@ const body = (widget, data, now, clockFormat, windowLabel, setLiveMeta) => {
       return <SegmentationWidget data={data} />
     case "DEVICES":
       return <DevicesWidget data={data} />
+    case "WIFI_DEVICES":
+      return <WifiDevicesWidget data={data} />
     default:
       return <div className="dashboard-widget-note">Not available</div>
   }

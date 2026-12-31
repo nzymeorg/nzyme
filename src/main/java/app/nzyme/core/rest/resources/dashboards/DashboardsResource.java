@@ -294,7 +294,9 @@ public class DashboardsResource extends UserAuthenticatedResource {
                     + "most 250, and the details of up to 50 taps that are not fine. The locations widget returns up to 100 "
                     + "locations with the total, those with alerts or offline taps first. The devices widget returns "
                     + "up to 30 recognized devices with the total, those with vampires first, then those with the "
-                    + "most assets. Requires the dashboards_view or the "
+                    + "most assets. The WiFi devices widget returns up to 30 devices that BSSIDs were recognized as "
+                    + "with the total, bandits first with up to 3 of their BSSIDs, then those with the most BSSIDs. "
+                    + "Requires the dashboards_view or the "
                     + "dashboards_manage feature permission.")
     @ApiResponse(responseCode = "200", description = "Content built.",
             content = @Content(schema = @Schema(implementation = DashboardContentResponse.class)))

@@ -210,6 +210,8 @@ public class NzymeHttpServer {
         resourceConfig.register(BriefingResource.class);
         resourceConfig.register(SearchResource.class);
         resourceConfig.register(BanditsResource.class);
+        resourceConfig.register(Dot11DeviceDefinitionsResource.class);
+        resourceConfig.register(Dot11DeviceExclusionsResource.class);
         resourceConfig.register(BanditDetectionsResource.class);
         resourceConfig.register(BanditExclusionsResource.class);
         resourceConfig.register(Dot11DiscoResource.class);

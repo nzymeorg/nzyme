@@ -470,6 +470,15 @@ const ApiRoutes = {
           INDEX: '/dot11/bssids/anomalies',
           DETAILS: (uuid) => `/dot11/bssids/anomalies/show/${uuid}`
         },
+        DEVICE_DEFINITIONS: {
+          INDEX: '/dot11/bssids/devicedefinitions',
+          DETAILS: (id) => `/dot11/bssids/devicedefinitions/show/${encodeURIComponent(id)}`,
+          EXCLUSIONS: {
+            CREATE: '/dot11/bssids/settings/devicedefinitions/exclusions/create',
+            DETAILS: (uuid) => `/dot11/bssids/settings/devicedefinitions/exclusions/show/${uuid}`,
+            EDIT: (uuid) => `/dot11/bssids/settings/devicedefinitions/exclusions/edit/${uuid}`
+          }
+        },
         SETTINGS: '/dot11/bssids/settings',
         EXCLUSIONS: {
           CREATE: '/dot11/bssids/settings/exclusions/create',

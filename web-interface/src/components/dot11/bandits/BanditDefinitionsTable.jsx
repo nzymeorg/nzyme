@@ -47,6 +47,7 @@ export default function BanditDefinitionsTable({definitions, failed, filtered, p
           <thead>
           <tr>
             <th>Name {sorting("name")}</th>
+            <th>Category {sorting("category")}</th>
             <th>Source {sorting("source")}</th>
             <th>Status {sorting("enabled")}</th>
             <th>Rules {sorting("rules")}</th>
@@ -59,6 +60,17 @@ export default function BanditDefinitionsTable({definitions, failed, filtered, p
                 <tr key={bandit.source + ":" + bandit.id}>
                   <td className="text-break" style={{maxWidth: 320}}>
                     <Link to={banditDefinitionLink(bandit.source, bandit.id)}><bdi>{bandit.name}</bdi></Link>
+                  </td>
+                  <td className="text-break" style={{maxWidth: 240}}>
+                    {bandit.category ?
+                        <React.Fragment>
+                          <bdi>{bandit.category}</bdi>
+                          <FilterValueIcon setFilters={setFilters}
+                                           fields={BANDIT_DEFINITION_FILTER_FIELDS}
+                                           field="category"
+                                           value={bandit.category} />
+                        </React.Fragment>
+                        : <span className="text-muted">None</span>}
                   </td>
                   <td>
                     {banditSourceToName(bandit.source, bandit.source_title)}

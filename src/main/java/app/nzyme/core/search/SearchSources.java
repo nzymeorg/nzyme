@@ -20,8 +20,9 @@ public class SearchSources {
 
         sources.addAll(EthernetSearch.sources());
         sources.addAll(ContextSearch.sources());
-        sources.addAll(Dot11Search.sources((organizationId, tenantId) ->
-                nzyme.getDot11().bandits().catalog(organizationId, tenantId)));
+        sources.addAll(Dot11Search.sources(
+                (organizationId, tenantId) -> nzyme.getDot11().bandits().catalog(organizationId, tenantId),
+                () -> nzyme.getDot11().bandits().catalog()));
         sources.addAll(DeviceSearch.sources());
         sources.add(new AlertSearch());
         sources.addAll(TrafficSearch.sources());

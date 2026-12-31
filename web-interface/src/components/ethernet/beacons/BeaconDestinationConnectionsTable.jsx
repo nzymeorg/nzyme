@@ -4,6 +4,7 @@ import numeral from "numeral";
 import moment from "moment";
 import LoadingSpinner from "../../misc/LoadingSpinner";
 import ApiRoutes from "../../../util/ApiRoutes";
+import InlineValue from "../../shared/InlineValue";
 
 export default function BeaconDestinationConnectionsTable({connections}) {
 
@@ -35,7 +36,7 @@ export default function BeaconDestinationConnectionsTable({connections}) {
 
   if (connections.connections.length === 0) {
     return <div className="alert alert-info mb-0">
-      No connections to <span className="machine-data">{connections.destination_address}</span> recorded in the
+      No connections to <InlineValue>{connections.destination_address}</InlineValue> recorded in the
       selected time range.
     </div>
   }

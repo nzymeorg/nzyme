@@ -13,6 +13,8 @@ import {countryCodeToName, isCountryCode} from "../../dot11/monitoring/CountryCo
 import {createBanditExclusionLink} from "../../dot11/bandits/BanditLinks";
 import {Absolute} from "../../shared/timerange/TimeRange";
 import {serializeTimeRange} from "../../shared/timerange/TimeRangeUrl";
+import InlineValue from "../../shared/InlineValue";
+import {discoAnomaliesLink, discoAnomalySignalTimeRange} from "../../dot11/disco/signal/DiscoSignalLinks";
 
 const dot11Service = new Dot11Service();
 const spoofingService = new SpoofingService();
@@ -29,7 +31,7 @@ const uavClassificationToName = (c) => capitalizeFirstLetter(c.toLowerCase());
 const UAV_CLASSIFICATIONS = ["UNKNOWN", "FRIENDLY", "NEUTRAL", "HOSTILE"]
   .map((c) => ({value: c, title: uavClassificationToName(c)}));
 
-const value = (v) => <span className="machine-data">{v}</span>
+const value = (v) => <InlineValue>{v}</InlineValue>
 
 const countryValue = (code) => isCountryCode(code) ? value(code) : <span>&quot;{countryCodeToName(code)}&quot;</span>
 
@@ -46,6 +48,9 @@ const portalValues = (target) => {
 const fingerprintsOf = (target) => target.fingerprints ? target.fingerprints.split(",") : [];
 
 const SIGNAL_TRACK_MONITOR_HOURS = 8;
+
+// The disconnection monitor of a monitored network looks at the last 24 hours with every run.
+const DISCO_MONITOR_HOURS = 24;
 
 const link = (title, description, to) => ({
   kind: "link",
@@ -230,6 +235,31 @@ const AlertActionDefinitions = {
     "Open Signal Track Monitor Configuration",
     () => "Change the thresholds and the minimum duration of the signal track monitor of the monitored network.",
     (t) => ApiRoutes.DOT11.MONITORING.SIGNAL_TRACK_CONFIGURATION(t.network_uuid)),
+
+  DOT11_OPEN_DISCO_ANOMALIES: link(
+    "Open Disconnection Anomalies",
+    (t) => {
+      const tap = <span>Select tap {value(t.tap_name)} in the header of the page to see what it recorded.</span>
+
+      if (t.anomaly_type) {
+        return <span>The anomalies page opens with the anomalies of this type that were recorded for
+          BSSID {value(t.bssids)} around the time of the alert. {tap}</span>
+      }
+
+      return t.bssids_limited === "true"
+        ? <span>The anomalies page opens with the anomalies that were recorded from 24 hours before the alert was
+            first seen until it was last seen. The monitored network has too many BSSIDs for a filter, so
+            anomalies of other BSSIDs are included. {tap}</span>
+        : <span>The anomalies page opens with the anomalies that were recorded for the BSSIDs of the monitored
+            network from 24 hours before the alert was first seen until it was last seen. {tap}</span>
+    },
+    (t, alert) => discoAnomaliesLink(
+      t.bssids ? t.bssids.split(",") : [],
+      t.anomaly_type,
+      t.anomaly_type
+        ? discoAnomalySignalTimeRange(alert.created_at, alert.last_seen)
+        : Absolute(moment(alert.created_at).subtract(DISCO_MONITOR_HOURS, "hours").toDate(),
+            moment(alert.last_seen).toDate()))),
 
   DOT11_OPEN_DISCO_CONFIGURATION: link(
     "Open Disconnection Detection Configuration",

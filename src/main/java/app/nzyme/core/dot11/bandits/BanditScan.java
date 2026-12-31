@@ -52,7 +52,7 @@ public class BanditScan {
     private final NzymeNode nzyme;
     private final Bandits bandits;
     private final Tap tap;
-    private final Bandits.TenantState state;
+    private Bandits.TenantState state;
     @Nullable
     private final BanditMatcher connect;
     private final Timer timer;
@@ -69,12 +69,15 @@ public class BanditScan {
 
     private final List<Reported> reported = new ArrayList<>();
     private final List<BanditDetections.New> detected = new ArrayList<>();
+    private final Map<String, DeviceRecognitions.New> recognized = new LinkedHashMap<>();
     private final Set<Long> matchedExclusions = new LinkedHashSet<>();
+    private final Set<Long> matchedRecognitionExclusions = new LinkedHashSet<>();
     private final Map<String, List<Dot11BSSIDSenderReport>> sendersOfBssids = new HashMap<>();
     private List<BanditDetections.ReportedSender> senders = List.of();
     private long matchingNanos = 0;
     private int notCompared = 0;
     private boolean stoppedForOthers = false;
+    private boolean recognitionsLeftOut = false;
     @Nullable
     private BanditDetections.Recorded recorded = null;
 
@@ -93,8 +96,11 @@ public class BanditScan {
     }
 
     public boolean isActive() {
-        return state.configuration().detectionEnabled()
-                && ((connect != null && !connect.isEmpty()) || !state.custom().isEmpty());
+        return (connect != null && !connect.isEmpty()) || (detecting() && !state.custom().isEmpty());
+    }
+
+    private boolean detecting() {
+        return state.configuration().detectionEnabled();
     }
 
     public void observe(String bssid,
@@ -122,6 +128,7 @@ public class BanditScan {
         }
 
         String last = null;
+        String lastRecognized = null;
         boolean passedOver = false;
         boolean longRunning = false;
         try {
@@ -164,11 +171,14 @@ public class BanditScan {
                     break;
                 } catch (Exception e) {
                     StorageErrors.rethrowIfFromDatabase(e);
-                    LOG.error("Could not compare BSSID [{}] that tap [{}] reported with the bandits. Skipping it.",
-                            bssid.bssid(), tap.uuid(), e);
+                    LOG.error("Could not compare BSSID [{}] that tap [{}] reported with the WiFi device definitions. "
+                            + "Skipping it.", bssid.bssid(), tap.uuid(), e);
                 }
                 matchingNanos += System.nanoTime() - started;
                 last = bssid.bssid();
+                if (!recognitionsLeftOut) {
+                    lastRecognized = last;
+                }
             }
         } finally {
             if (longRunning) {
@@ -176,7 +186,13 @@ public class BanditScan {
             }
         }
 
-        bandits.resumeAfter(tap, notCompared > 0 || passedOver ? last : null);
+        // What was compared but not recorded as recognized for the limit of a report comes first in the next one,
+        // or the same BSSIDs would be left out every time.
+        if (recognitionsLeftOut) {
+            bandits.resumeAfter(tap, lastRecognized);
+        } else {
+            bandits.resumeAfter(tap, notCompared > 0 || passedOver ? last : null);
+        }
     }
 
     private void match(String bssid,
@@ -232,9 +248,25 @@ public class BanditScan {
 
         List<BanditMatcher.Match> matches = new ArrayList<>();
         if (connect != null) {
-            matches.addAll(connect.match(observation, deadlineNanos));
+            boolean connectBandits = detecting() && state.configuration().connectEnabled();
+            for (BanditMatcher.Match match : connect.match(observation, deadlineNanos)) {
+                Optional<Long> excluded = state.recognitionExclusions()
+                        .covering(match.definition().id(), observation.bssid());
+                if (excluded.isPresent()) {
+                    matchedRecognitionExclusions.add(excluded.get());
+                    continue;
+                }
+
+                recognize(match, observation);
+
+                if (connectBandits && match.definition().bandit()) {
+                    matches.add(match);
+                }
+            }
         }
-        matches.addAll(state.custom().match(observation, deadlineNanos));
+        if (detecting()) {
+            matches.addAll(state.custom().match(observation, deadlineNanos));
+        }
 
         for (BanditMatcher.Match match : matches) {
             boolean ofDevices = match.evidence().stream()
@@ -257,6 +289,15 @@ public class BanditScan {
         }
     }
 
+    private void recognize(BanditMatcher.Match match, BanditObservation observation) {
+        if (recognized.size() < DeviceRecognitions.MAX_PER_REPORT) {
+            recognized.putIfAbsent(observation.bssid() + "|" + match.definition().id(), new DeviceRecognitions.New(
+                    observation.bssid(), match.definition().id(), match.rule().id(), match.evidence()));
+        } else {
+            recognitionsLeftOut = true;
+        }
+    }
+
     private void detect(BanditMatcher.Match match, BanditObservation observation, @Nullable Integer signalStrength) {
         if (detected.size() >= MAX_MATCHES_PER_REPORT || state.disabled().contains(
                 Bandits.disabledKey(match.definition().source(), match.definition().id()))) {
@@ -275,14 +316,20 @@ public class BanditScan {
     }
 
     private boolean uses(BanditObservable observable) {
-        return (connect != null && connect.uses(observable)) || state.custom().uses(observable);
+        return (connect != null && connect.uses(observable)) || (detecting() && state.custom().uses(observable));
     }
 
     public void store(Handle handle, DateTime at) {
         if (isActive()) {
+            if (connect != null) {
+                state = bandits.withCurrentRecognitionExclusions(handle, tap, state);
+            }
+
             compare();
             timer.update(matchingNanos, TimeUnit.NANOSECONDS);
         }
+
+        bandits.recognitions().record(handle, tap.uuid(), recognized.values(), at);
 
         BanditDetections.Recorded result = bandits.detections()
                 .record(handle, tap.organizationId(), tap.tenantId(), withinReportLimit(), at);
@@ -376,11 +423,23 @@ public class BanditScan {
             bandits.reportLimitReached(tap, detected.size(), MAX_DETECTIONS_PER_REPORT);
         }
 
+        if (recognitionsLeftOut) {
+            bandits.recognitionLimitReached(tap);
+        }
+
         for (long exclusion : matchedExclusions) {
             try {
                 bandits.exclusions().recordMatch(exclusion, at);
             } catch (Exception e) {
                 LOG.error("Could not record match of bandit exclusion [{}].", exclusion, e);
+            }
+        }
+
+        for (long exclusion : matchedRecognitionExclusions) {
+            try {
+                bandits.recognitionExclusions().recordMatch(exclusion, at);
+            } catch (Exception e) {
+                LOG.error("Could not record match of device recognition exclusion [{}].", exclusion, e);
             }
         }
 

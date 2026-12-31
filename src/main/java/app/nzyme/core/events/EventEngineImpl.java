@@ -8,11 +8,14 @@ import app.nzyme.core.events.db.EventEntry;
 import app.nzyme.core.events.db.SubscriptionEntry;
 import app.nzyme.core.events.types.*;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.jdbi.v3.core.statement.Query;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -342,6 +345,25 @@ public class EventEngineImpl implements EventEngine {
                             .list()
             );
         }
+    }
+
+    public Map<String, Long> countSubscriptions(@Nullable UUID organizationId, EventType eventType) {
+        return nzyme.getDatabase().withHandle(handle -> {
+            Query query = handle.createQuery("SELECT s.reference, COUNT(*) AS subscriptions " +
+                            "FROM event_subscriptions AS s WHERE s.event_type = :event_type AND " +
+                            (organizationId == null ? "s.organization_id IS NULL " : "s.organization_id = :organization_id ") +
+                            "AND EXISTS (SELECT 1 FROM event_actions AS a WHERE a.uuid = s.action_id) " +
+                            "GROUP BY s.reference")
+                    .bind("event_type", eventType);
+            if (organizationId != null) {
+                query.bind("organization_id", organizationId);
+            }
+
+            return query.reduceResultSet(Maps.<String, Long>newHashMap(), (counts, rs, ctx) -> {
+                counts.put(rs.getString("reference"), rs.getLong("subscriptions"));
+                return counts;
+            });
+        });
     }
 
     public List<SystemEventType> findAllSystemEventTypesActionIsSubscribedTo(UUID actionId) {

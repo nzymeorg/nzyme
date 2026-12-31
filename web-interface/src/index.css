@@ -1198,6 +1198,11 @@ h1 .machine-data {
     font-size: 18px;
 }
 
+.inline-value {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
 /* Layers of a TCP fingerprint: stack keeps the text color, link and application parts are colored. */
 .tcp-fp-link {
     color: #1f6fd0;
@@ -1366,8 +1371,16 @@ div.context-overlay dd {
     margin-bottom: 1px;
 }
 
-div.context-overlay dl.ip-address dd {
+div.context-overlay dl.ip-address dd, div.context-overlay dl.mac-address dd {
     margin-left: 110px;
+}
+
+div.context-overlay dl.mac-address dd {
+    margin-bottom: 0;
+}
+
+div.context-overlay .context-overlay-content dl.mac-address {
+    margin-bottom: 0;
 }
 
 span.context-name {
@@ -1417,6 +1430,16 @@ div.context-overlay i.context-owner-information {
 i.additional-context-available {
     margin-left: 5px;
     color: #707070;
+}
+
+i.recognized-device {
+    margin-left: 5px;
+    margin-right: 2px;
+    color: #707070;
+}
+
+i + i.recognized-device {
+    margin-left: 7px;
 }
 
 div.rendered-markdown h1 {

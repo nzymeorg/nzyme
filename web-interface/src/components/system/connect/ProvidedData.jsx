@@ -42,8 +42,8 @@ const leveled = (provided, type, description) => {
 const deviceDefinitions = (provided) => leveled(provided, "devices",
     "Definitions that device recognition uses to tell what an Ethernet asset likely is.");
 
-const banditDefinitions = (provided) => leveled(provided, "bandits",
-    "Definitions of known WiFi attack platforms that taps look for.");
+const wifiDeviceDefinitions = (provided) => leveled(provided, "wifi_devices",
+    "Definitions that tell what the device behind a BSSID likely is. The ones that describe WiFi attack platforms are also detected as bandits.");
 
 const dataTypes = (provided) => [
   {
@@ -59,8 +59,8 @@ const dataTypes = (provided) => [
     provided: provided.includes("bluetooth")
   },
   {name: "GeoIP", ...geoIp(provided)},
-  {name: "Device Definitions", ...deviceDefinitions(provided)},
-  {name: "Bandit Definitions", ...banditDefinitions(provided)},
+  {name: "Ethernet Device Definitions", ...deviceDefinitions(provided)},
+  {name: "WiFi Device Definitions", ...wifiDeviceDefinitions(provided)},
   {
     name: "UAV",
     description: "Make, model and classification of unmanned aerial vehicles.",

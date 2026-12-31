@@ -300,8 +300,8 @@ public class BanditDetectionsResource extends Dot11BssidScopedResource {
                                 .getOrDefault(uuid, List.of()),
                         null),
                 bandit.map(b -> BanditsResource.definitionResponse(
-                        manages ? b : new BanditDefinition(b.source(), b.id(), b.name(), b.description(), b.level(),
-                                List.of()), 0, null, null,
+                        manages ? b : new BanditDefinition(b.source(), b.id(), b.name(), b.description(),
+                                b.category(), b.bandit(), b.level(), List.of()), 0, null, null,
                         getAuthenticatedUser(sc).isSuperAdministrator(),
                         nzyme.getDot11().bandits().enabled(b.source(), b.id(), organizationId, tenantId),
                         null)).orElse(null),
@@ -594,7 +594,7 @@ public class BanditDetectionsResource extends Dot11BssidScopedResource {
         );
     }
 
-    private static BanditEvidenceResponse evidence(BanditMatcher.Evidence evidence) {
+    static BanditEvidenceResponse evidence(BanditMatcher.Evidence evidence) {
         return BanditEvidenceResponse.create(
                 evidence.observable(),
                 BanditObservable.ofKey(evidence.observable()).map(BanditObservable::title).orElse(evidence.observable()),

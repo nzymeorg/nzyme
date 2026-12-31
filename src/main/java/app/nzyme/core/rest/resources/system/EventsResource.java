@@ -1,6 +1,7 @@
 package app.nzyme.core.rest.resources.system;
 
 import app.nzyme.core.NzymeNode;
+import app.nzyme.core.database.OrderDirection;
 import app.nzyme.core.events.EventEngineImpl;
 import app.nzyme.core.events.db.EventActionEntry;
 import app.nzyme.core.events.db.EventEntry;
@@ -14,6 +15,7 @@ import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.rest.requests.SystemEventSubscriptionRequest;
 import app.nzyme.core.rest.responses.events.*;
 import app.nzyme.core.rest.responses.misc.ErrorResponse;
+import app.nzyme.core.util.filters.FilterMatcher;
 import app.nzyme.plugin.rest.security.PermissionLevel;
 import app.nzyme.plugin.rest.security.RESTSecured;
 import com.google.common.base.Splitter;
@@ -42,11 +44,12 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.SecurityContext;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @Path("/api/system/events")
 @Produces(MediaType.APPLICATION_JSON)
@@ -126,16 +129,22 @@ public class EventsResource extends UserAuthenticatedResource {
             description = "Returns the available event types with the event actions subscribed to each of them. You "
                     + "have to pass at least one category: an empty categories parameter returns an empty list. "
                     + "Passing organization_id returns the organization scoped types, omitting it returns the "
-                    + "remaining types and is reserved for super administrators. Requires organization administrator "
-                    + "permissions.")
+                    + "remaining types and is reserved for super administrators. The category filter matches the "
+                    + "name of a category as the web interface shows it. The subscriptions filter and sorting "
+                    + "column are the number of subscriptions of a type. Results are paginated. Requires "
+                    + "organization administrator permissions.")
     @ApiResponse(responseCode = "200", description = "Event types found.",
             content = @Content(schema = @Schema(implementation = EventTypesListResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Invalid filters or sorting, or a negative page size or offset.", content = @Content)
     @ApiResponse(responseCode = "403", description = "The requested organization is not administered by the calling user.", content = @Content)
     public Response findAllEventTypes(@Parameter(hidden = true) @Context SecurityContext sc,
                                       @Parameter(description = "Page size.") @QueryParam("limit") int limit,
                                       @Parameter(description = "Page offset.") @QueryParam("offset") int offset,
                                       @Parameter(description = "Comma separated list of event category names to include. An empty value returns no event types.") @QueryParam("categories") String eventCategories,
-                                      @Parameter(description = "Organization UUID. Super administrators can omit this to query the types that are not organization scoped.") @QueryParam("organization_id") @Nullable UUID organizationId) {
+                                      @Parameter(description = "Organization UUID. Super administrators can omit this to query the types that are not organization scoped.") @QueryParam("organization_id") @Nullable UUID organizationId,
+                                      @Parameter(description = "JSON encoded filter definition as produced by the web interface filter builder. Fields: name, category, subscriptions.") @QueryParam("filters") @Nullable String filtersParameter,
+                                      @Parameter(description = "Sorting column: NAME, CATEGORY or SUBSCRIPTIONS. Omit to keep the order of the event types.") @QueryParam("order_column") @Nullable String orderColumnParam,
+                                      @Parameter(description = "Sorting direction, ASC or DESC.") @QueryParam("order_direction") @Nullable String orderDirectionParam) {
         AuthenticatedUser authenticatedUser = getAuthenticatedUser(sc);
 
         // Org admins can only request data for own org. (types are always the same, but subs are not)
@@ -145,14 +154,28 @@ public class EventsResource extends UserAuthenticatedResource {
             }
         }
 
+        if (limit < 0 || offset < 0) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        EventTypeOrder order = null;
+        OrderDirection direction = OrderDirection.ASC;
+        if (orderColumnParam != null && orderDirectionParam != null) {
+            try {
+                order = EventTypeOrder.valueOf(orderColumnParam.toUpperCase());
+                direction = OrderDirection.valueOf(orderDirectionParam.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                return Response.status(Response.Status.BAD_REQUEST).build();
+            }
+        }
+
         if (Strings.isNullOrEmpty(eventCategories)) {
             return Response.ok(EventTypesListResponse.create(0, Collections.emptyList())).build();
         }
 
         List<String> categories = Splitter.on(",").splitToList(eventCategories);
 
-        List<SystemEventType> types = Lists.newArrayList();
-        int totalEvents = 0;
+        List<SystemEventType> all = Lists.newArrayList();
         for (SystemEventType type : SystemEventType.values()) {
             if (organizationId == null && type.getScope().equals(SystemEventScope.ORGANIZATION)) {
                 // Skip organization event types for system/superadmin view.
@@ -165,20 +188,46 @@ public class EventsResource extends UserAuthenticatedResource {
             }
 
             if (categories.contains(type.getCategory().toString())) {
-                types.add(type);
-                totalEvents++;
+                all.add(type);
             }
         }
 
-        List<SystemEventType> page = types.stream()
-                .skip(offset)
-                .limit(limit)
-                .collect(Collectors.toList());
-
         EventEngineImpl eventEngine = ((EventEngineImpl) nzyme.getEventEngine());
+        Map<String, Long> subscriptionCounts = eventEngine.countSubscriptions(organizationId, EventType.SYSTEM);
+
+        List<SystemEventType> types = Lists.newArrayList();
+        try {
+            FilterMatcher filters = FilterMatcher.of(parseFilters(filtersParameter, sc), EVENT_TYPE_FILTER_FIELDS);
+            filters.prepare(nzyme.getDatabase(), field -> all.stream()
+                    .map(type -> eventTypeFilterValue(type, field, subscriptionCounts) instanceof String text
+                            ? text : null)
+                    .toList());
+
+            for (SystemEventType type : all) {
+                if (filters.matches(field -> eventTypeFilterValue(type, field, subscriptionCounts))) {
+                    types.add(type);
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).build();
+        }
+
+        if (order != null) {
+            Comparator<SystemEventType> byName = Comparator
+                    .comparing((SystemEventType type) -> type.getHumanReadableName().toLowerCase())
+                    .thenComparing(SystemEventType::name);
+            Comparator<SystemEventType> by = switch (order) {
+                case NAME -> byName;
+                case CATEGORY -> Comparator.comparing(
+                        (SystemEventType type) -> type.getCategory().getHumanReadableName().toLowerCase());
+                case SUBSCRIPTIONS -> Comparator.comparingLong(
+                        (SystemEventType type) -> subscriptionCounts.getOrDefault(type.name(), 0L));
+            };
+            types.sort((direction == OrderDirection.DESC ? by.reversed() : by).thenComparing(byName));
+        }
 
         List<SystemEventTypeDetailsResponse> result = Lists.newArrayList();
-        for (SystemEventType entry : page) {
+        for (SystemEventType entry : types.stream().skip(offset).limit(limit).toList()) {
             List<SubscriptionDetailsResponse> subscriptions = Lists.newArrayList();
             for (SubscriptionEntry sub : eventEngine
                     .findAllActionsOfSubscription(organizationId, EventType.SYSTEM, entry.name())) {
@@ -197,7 +246,27 @@ public class EventsResource extends UserAuthenticatedResource {
             ));
         }
 
-        return Response.ok(EventTypesListResponse.create(totalEvents, result)).build();
+        return Response.ok(EventTypesListResponse.create(types.size(), result)).build();
+    }
+
+    private enum EventTypeOrder {
+        NAME, CATEGORY, SUBSCRIPTIONS
+    }
+
+    private static final Map<String, FilterMatcher.Type> EVENT_TYPE_FILTER_FIELDS = Map.of(
+            "name", FilterMatcher.Type.STRING,
+            "category", FilterMatcher.Type.STRING,
+            "subscriptions", FilterMatcher.Type.NUMBER
+    );
+
+    @Nullable
+    private static Object eventTypeFilterValue(SystemEventType type, String field, Map<String, Long> subscriptions) {
+        return switch (field) {
+            case "name" -> type.getHumanReadableName();
+            case "category" -> type.getCategory().getHumanReadableName();
+            case "subscriptions" -> subscriptions.getOrDefault(type.name(), 0L);
+            default -> null;
+        };
     }
 
     @GET
