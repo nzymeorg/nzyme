@@ -916,9 +916,17 @@ public class AssetExport {
                                                     boolean asClient) {
         String side = asClient ? "client" : "server";
 
+        String columns = "s." + side + "_version_version AS version, s." + side + "_version_software AS software, s."
+                + side + "_version_comments AS comments, l.destination_port AS port, s." + side
+                + "_algorithms AS offered_algorithms";
+        List<String> names = new ArrayList<>(List.of("version", "software", "comments", "port", "offered_algorithms"));
+        if (!asClient) {
+            columns += ", s.host_key_type, s.host_key_bits, s.host_key_fingerprint, s.host_key_certificate";
+            names.addAll(List.of("host_key_type", "host_key_bits", "host_key_fingerprint", "host_key_certificate"));
+        }
+
         return perTap(handle, asset, timeRange, taps,
-                "s." + side + "_version_version AS version, s." + side + "_version_software AS software, s." + side
-                        + "_version_comments AS comments, l.destination_port AS port",
+                columns,
                 List.of(),
                 "COUNT(*)", "sessions", "s.most_recent_segment_time",
                 "ssh_sessions AS s JOIN l4_sessions AS l ON l.tap_uuid = s.tap_uuid AND l.l4_type = 'TCP' "
@@ -926,7 +934,7 @@ public class AssetExport {
                 "s.tap_uuid",
                 "s.most_recent_segment_time >= :from AND s.most_recent_segment_time <= :to AND l."
                         + (asClient ? "source_mac" : "destination_mac") + " = :mac",
-                "version", "software", "comments", "port");
+                names.toArray(new String[0]));
     }
 
     private ResultIterable<Map<String, Object>> vnc(Handle handle, AssetEntry asset, TimeRange timeRange, List<UUID> taps,

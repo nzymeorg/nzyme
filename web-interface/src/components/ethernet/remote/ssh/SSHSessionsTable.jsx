@@ -71,6 +71,7 @@ export default function SSHSessionsTable(props) {
             <th>Server Address {columnSorting("server_address")}</th>
             <th>Server MAC {columnSorting("server_mac")}</th>
             <th className="hide-narrow">Server Type {columnSorting("server_type")}</th>
+            <th className="hide-narrow">Host Key {columnSorting("host_key")}</th>
             <th>Status {columnSorting("connection_status")}</th>
             <th>Bytes {columnSorting("tunneled_bytes")}</th>
             <th>Duration {columnSorting("duration")}</th>

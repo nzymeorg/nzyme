@@ -3,6 +3,7 @@ package app.nzyme.core.rest.responses.ethernet.ssh;
 import app.nzyme.core.rest.responses.ethernet.L4AddressResponse;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Nullable;
 import org.joda.time.DateTime;
 
@@ -28,11 +29,34 @@ public abstract class SSHSessionDetailsResponse {
     @JsonProperty("server_version")
     public abstract SSHVersionResponse serverVersion();
 
+    @JsonProperty("negotiated_algorithms")
+    public abstract SSHNegotiatedAlgorithmsResponse negotiatedAlgorithms();
+
+    @Nullable
+    @JsonProperty("host_key")
+    @Schema(description = "The host key the server presented. Not set if the key exchange reply of the server was "
+            + "not recorded.")
+    public abstract SSHHostKeyResponse hostKey();
+
+    @Nullable
+    @JsonProperty("kex_group_bits")
+    @Schema(description = "Size in bits of the group the server picked in a Diffie-Hellman group exchange. Not set "
+            + "for other key exchange methods.")
+    public abstract Integer kexGroupBits();
+
+    @Nullable
+    @JsonProperty("client_algorithms")
+    public abstract SSHAlgorithmsResponse clientAlgorithms();
+
+    @Nullable
+    @JsonProperty("server_algorithms")
+    public abstract SSHAlgorithmsResponse serverAlgorithms();
+
     @JsonProperty("connection_status")
     public abstract String connectionStatus();
 
     @JsonProperty("tunneled_bytes")
-    public abstract int tunneledBytes();
+    public abstract long tunneledBytes();
 
     @JsonProperty("established_at")
     public abstract DateTime establishedAt();
@@ -47,13 +71,18 @@ public abstract class SSHSessionDetailsResponse {
     @JsonProperty("duration_ms")
     public abstract long durationMs();
 
-    public static SSHSessionDetailsResponse create(String tcpSessionKey, L4AddressResponse client, L4AddressResponse server, SSHVersionResponse clientVersion, SSHVersionResponse serverVersion, String connectionStatus, int tunneledBytes, DateTime establishedAt, DateTime terminatedAt, DateTime mostRecentSegmentTime, long durationMs) {
+    public static SSHSessionDetailsResponse create(String tcpSessionKey, L4AddressResponse client, L4AddressResponse server, SSHVersionResponse clientVersion, SSHVersionResponse serverVersion, SSHNegotiatedAlgorithmsResponse negotiatedAlgorithms, SSHHostKeyResponse hostKey, Integer kexGroupBits, SSHAlgorithmsResponse clientAlgorithms, SSHAlgorithmsResponse serverAlgorithms, String connectionStatus, long tunneledBytes, DateTime establishedAt, DateTime terminatedAt, DateTime mostRecentSegmentTime, long durationMs) {
         return builder()
                 .tcpSessionKey(tcpSessionKey)
                 .client(client)
                 .server(server)
                 .clientVersion(clientVersion)
                 .serverVersion(serverVersion)
+                .negotiatedAlgorithms(negotiatedAlgorithms)
+                .hostKey(hostKey)
+                .kexGroupBits(kexGroupBits)
+                .clientAlgorithms(clientAlgorithms)
+                .serverAlgorithms(serverAlgorithms)
                 .connectionStatus(connectionStatus)
                 .tunneledBytes(tunneledBytes)
                 .establishedAt(establishedAt)
@@ -79,9 +108,19 @@ public abstract class SSHSessionDetailsResponse {
 
         public abstract Builder serverVersion(SSHVersionResponse serverVersion);
 
+        public abstract Builder negotiatedAlgorithms(SSHNegotiatedAlgorithmsResponse negotiatedAlgorithms);
+
+        public abstract Builder hostKey(SSHHostKeyResponse hostKey);
+
+        public abstract Builder kexGroupBits(Integer kexGroupBits);
+
+        public abstract Builder clientAlgorithms(SSHAlgorithmsResponse clientAlgorithms);
+
+        public abstract Builder serverAlgorithms(SSHAlgorithmsResponse serverAlgorithms);
+
         public abstract Builder connectionStatus(String connectionStatus);
 
-        public abstract Builder tunneledBytes(int tunneledBytes);
+        public abstract Builder tunneledBytes(long tunneledBytes);
 
         public abstract Builder establishedAt(DateTime establishedAt);
 

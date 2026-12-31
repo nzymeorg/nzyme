@@ -11,19 +11,12 @@ import InternalAddressOnlyWrapper from "../shared/InternalAddressOnlyWrapper";
 import EthernetMacAddress from "../../shared/context/macs/EthernetMacAddress";
 import TCPSessionLink from "../shared/TCPSessionLink";
 import TLSService from "../../../services/ethernet/TLSService";
-import TLSCipherSuite, {cipherSuiteName} from "./TLSCipherSuite";
+import {cipherSuiteName} from "./TLSCipherSuite";
+import TLSHelloMessages from "./TLSHelloMessages";
 import TLSChainTrust from "./TLSChainTrust";
 import TLSChainTable from "./TLSChainTable";
 import ApiRoutes from "../../../util/ApiRoutes";
-import {
-  alertLevelName,
-  ecPointFormatName,
-  extensionName,
-  groupName,
-  isWeakGroup,
-  isWeakSignatureAlgorithm,
-  signatureAlgorithmName
-} from "./TLSRegistry";
+import {alertLevelName} from "./TLSRegistry";
 import numeral from "numeral";
 import moment from "moment/moment";
 import {formatDurationMs} from "../../../util/Tools";
@@ -71,25 +64,6 @@ export default function TLSSessionDetails({ sessionKey }) {
     }
 
     return value ? "Yes" : "No";
-  }
-
-  const list = (values, nameFn, weakFn) => {
-    if (!values || values.length === 0) {
-      return <span className="text-muted">None</span>
-    }
-
-    return (
-      <ul className="mb-0 ps-3">
-        {values.map((v, i) => {
-          const weak = weakFn && weakFn(v);
-          return (
-            <li key={i} className={weak ? "text-danger" : ""} title={weak ? "Considered weak." : (typeof v === "number" ? v.toString() : v)}>
-              {nameFn ? nameFn(v) : v}
-            </li>
-          )
-        })}
-      </ul>
-    )
   }
 
   const serverChain = () => {
@@ -319,76 +293,31 @@ export default function TLSSessionDetails({ sessionKey }) {
         </div>
 
         <div className="row mt-3">
-          <div className="col-md-6">
+          <div className="col-md-12">
             <div className="card">
               <div className="card-body">
-                <CardTitleWithControls title="Client Hello" />
+                <CardTitleWithControls title="Client and Server Hello"
+                                       helpLink="https://go.nzyme.org/ethernet-tls-hello" />
 
-                {clientHello ?
-                  <dl className="mb-0">
-                    <dt>Record / Legacy Version</dt>
-                    <dd>
-                      {clientHello.record_version ? clientHello.record_version : na()} / {clientHello.legacy_version ? clientHello.legacy_version : na()}
-                    </dd>
-                    <dt>Supported Versions</dt>
-                    <dd>{clientHello.supported_versions.length > 0 ? clientHello.supported_versions.join(", ") : <span className="text-muted">Not sent (legacy version applies)</span>}</dd>
-                    <dt>Cipher Suites Offered ({clientHello.cipher_suites.length})</dt>
-                    <dd>{list(clientHello.cipher_suites, cipherSuiteName)}</dd>
-                    <dt>Extensions ({clientHello.extensions.length})</dt>
-                    <dd>{list(clientHello.extensions, extensionName)}</dd>
-                    <dt>Supported Groups</dt>
-                    <dd>{list(clientHello.supported_groups, groupName, isWeakGroup)}</dd>
-                    <dt>Signature Algorithms</dt>
-                    <dd>{list(clientHello.signature_algorithms, signatureAlgorithmName, isWeakSignatureAlgorithm)}</dd>
-                    <dt>EC Point Formats</dt>
-                    <dd>{list(clientHello.ec_point_formats, ecPointFormatName)}</dd>
-                    <dt>Session ID Present</dt>
-                    <dd>{yesNo(clientHello.session_id_present)}</dd>
-                    <dt>Offers Session Ticket</dt>
-                    <dd>{yesNo(clientHello.offers_session_ticket)}</dd>
-                    <dt>Offers Pre-Shared Key</dt>
-                    <dd>{yesNo(clientHello.offers_pre_shared_key)}</dd>
-                  </dl>
-                  : <div className="mb-0 alert alert-info">No ClientHello was observed. The tap likely started recording after the handshake began.</div>}
+                <TLSHelloMessages session={session} clientHello={clientHello} serverHello={serverHello} />
               </div>
             </div>
           </div>
+        </div>
 
+        <div className="row mt-3">
           <div className="col-md-6">
             <div className="card">
-              <div className="card-body">
-                <CardTitleWithControls title="Server Hello" />
-
-                {serverHello ?
-                  <dl className="mb-0">
-                    <dt>Record / Legacy Version</dt>
-                    <dd>
-                      {serverHello.record_version ? serverHello.record_version : na()} / {serverHello.legacy_version ? serverHello.legacy_version : na()}
-                    </dd>
-                    <dt>Negotiated Version</dt>
-                    <dd>{session.version ? session.version : na()}</dd>
-                    <dt>Cipher Suite</dt>
-                    <dd><TLSCipherSuite suite={session.cipher_suite} /></dd>
-                    <dt>Compression Method</dt>
-                    <dd>
-                      {serverHello.compression_method === 0 ? "null (none)" : <span className="text-danger" title="TLS compression enables the CRIME attack.">{serverHello.compression_method}</span>}
-                    </dd>
-                    <dt>Extensions ({serverHello.extensions.length})</dt>
-                    <dd>{list(serverHello.extensions, extensionName)}</dd>
-                  </dl>
-                  : <div className="mb-0 alert alert-info">No ServerHello was observed. The server did not respond, or the tap did not see its side of the handshake.</div>}
-              </div>
-            </div>
-
-            <div className="card mt-3">
               <div className="card-body">
                 <CardTitleWithControls title="Alerts" />
 
                 {alerts()}
               </div>
             </div>
+          </div>
 
-            <div className="card mt-3">
+          <div className="col-md-6">
+            <div className="card">
               <div className="card-body">
                 <CardTitleWithControls title="Application Data" />
 

@@ -41439,7 +41439,7 @@
     },
     "/api/ethernet/ssh/sessions" : {
       "get" : {
-        "description" : "Returns all SSH sessions observed in the time range, newest established first by default. Each session carries the client and server version banners and the number of tunneled bytes.",
+        "description" : "Returns all SSH sessions observed in the time range, newest established first by default. Each session carries the client and server version banners, the negotiated algorithms, the host key of the server and the number of tunneled bytes. The algorithms both sides offered are only returned with a single session.",
         "operationId" : "findSshSessions",
         "parameters" : [ {
           "description" : "Organization UUID.",
@@ -42017,7 +42017,7 @@
     },
     "/api/ethernet/ssh/sessions/show/{session_key}" : {
       "get" : {
-        "description" : "Returns a single SSH session by the session key of the underlying TCP session.",
+        "description" : "Returns a single SSH session by the session key of the underlying TCP session, with the algorithms both sides offered.",
         "operationId" : "findSshSession",
         "parameters" : [ {
           "description" : "Session key of the underlying TCP session.",
@@ -73246,11 +73246,123 @@
           }
         }
       },
+      "SSHAlgorithmsResponse" : {
+        "type" : "object",
+        "description" : "The algorithms one side of an SSH session offered in its key exchange init, each list in the order of preference of that side. At most 64 names are recorded per list, and names over 64 characters are not recorded.",
+        "properties" : {
+          "compression_client_to_server" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "compression_server_to_client" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "encryption_client_to_server" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "encryption_server_to_client" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "host_key" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "kex" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "mac_client_to_server" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "mac_server_to_client" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }
+      },
+      "SSHHostKeyResponse" : {
+        "type" : "object",
+        "description" : "The host key the server presented. Not set if the key exchange reply of the server was not recorded.",
+        "properties" : {
+          "bits" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Size of the key in bits, as ssh-keygen prints it. Not set for key types that are not known."
+          },
+          "certificate" : {
+            "type" : "boolean",
+            "description" : "If the server presented the key in a host certificate."
+          },
+          "fingerprint" : {
+            "type" : "string",
+            "description" : "SHA256 fingerprint of the public key in the format of OpenSSH. For a host certificate, the fingerprint of the key the certificate is for."
+          },
+          "key_type" : {
+            "type" : "string",
+            "description" : "Type of the public key, like ssh-ed25519 or ssh-rsa. For a host certificate, the type of the key the certificate is for."
+          }
+        }
+      },
+      "SSHNegotiatedAlgorithmsResponse" : {
+        "type" : "object",
+        "description" : "The algorithms client and server of an SSH session agreed on: the first name of each list of the client that the server offered as well. A name is not set if the two had none in common or the session was recorded without its algorithms.",
+        "properties" : {
+          "compression_client_to_server" : {
+            "type" : "string"
+          },
+          "compression_server_to_client" : {
+            "type" : "string"
+          },
+          "encryption_client_to_server" : {
+            "type" : "string"
+          },
+          "encryption_server_to_client" : {
+            "type" : "string"
+          },
+          "host_key" : {
+            "type" : "string"
+          },
+          "kex" : {
+            "type" : "string"
+          },
+          "mac_client_to_server" : {
+            "type" : "string",
+            "description" : "Not set if the cipher of the direction authenticates on its own, like AES-GCM or ChaCha20-Poly1305. No separate MAC is in use then."
+          },
+          "mac_server_to_client" : {
+            "type" : "string",
+            "description" : "Not set if the cipher of the direction authenticates on its own, like AES-GCM or ChaCha20-Poly1305. No separate MAC is in use then."
+          }
+        }
+      },
       "SSHSessionDetailsResponse" : {
         "type" : "object",
         "properties" : {
           "client" : {
             "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "client_algorithms" : {
+            "$ref" : "#/components/schemas/SSHAlgorithmsResponse"
           },
           "client_version" : {
             "$ref" : "#/components/schemas/SSHVersionResponse"
@@ -73266,12 +73378,26 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "host_key" : {
+            "$ref" : "#/components/schemas/SSHHostKeyResponse"
+          },
+          "kex_group_bits" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "Size in bits of the group the server picked in a Diffie-Hellman group exchange. Not set for other key exchange methods."
+          },
           "most_recent_segment_time" : {
             "type" : "string",
             "format" : "date-time"
           },
+          "negotiated_algorithms" : {
+            "$ref" : "#/components/schemas/SSHNegotiatedAlgorithmsResponse"
+          },
           "server" : {
             "$ref" : "#/components/schemas/L4AddressResponse"
+          },
+          "server_algorithms" : {
+            "$ref" : "#/components/schemas/SSHAlgorithmsResponse"
           },
           "server_version" : {
             "$ref" : "#/components/schemas/SSHVersionResponse"
@@ -73285,7 +73411,7 @@
           },
           "tunneled_bytes" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int64"
           }
         }
       },

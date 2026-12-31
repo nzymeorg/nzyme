@@ -16971,4 +16971,24 @@
         </sql>
     </changeSet>
 
+    <changeSet id="add_ssh_sessions_algorithms_and_host_key" author="lennartkoopmann">
+        <addColumn tableName="ssh_sessions">
+            <column name="kex_algorithm" type="text" />
+            <column name="host_key_algorithm" type="text" />
+            <column name="encryption_algorithm_client_to_server" type="text" />
+            <column name="encryption_algorithm_server_to_client" type="text" />
+            <column name="mac_algorithm_client_to_server" type="text" />
+            <column name="mac_algorithm_server_to_client" type="text" />
+            <column name="compression_algorithm_client_to_server" type="text" />
+            <column name="compression_algorithm_server_to_client" type="text" />
+            <column name="host_key_type" type="text" />
+            <column name="host_key_bits" type="integer" />
+            <column name="host_key_fingerprint" type="text" />
+            <column name="host_key_certificate" type="boolean" />
+            <column name="kex_group_bits" type="integer" />
+            <column name="client_algorithms" type="jsonb" />
+            <column name="server_algorithms" type="jsonb" />
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

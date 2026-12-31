@@ -31,6 +31,7 @@ public class SSH {
         SERVER_ADDRESS("MIN(tcp.destination_address)"),
         SERVER_MAC("MIN(tcp.destination_mac)"),
         SERVER_TYPE("MIN(server_version_software) || MIN(server_version_version) || MIN(server_version_comments)"),
+        HOST_KEY("MIN(ssh.host_key_type) || lpad(COALESCE(MAX(ssh.host_key_bits), 0)::text, 6, '0')"),
         CONNECTION_STATUS("connection_status"),
         TUNNELED_BYTES("tunneled_bytes"),
         ESTABLISHED_AT("established_at"),
@@ -79,6 +80,11 @@ public class SSH {
     private static final String TIME_RANGE_OVERLAPS =
             "ssh.most_recent_segment_time >= :tr_from AND ssh.established_at <= :tr_to ";
 
+    public static final List<String> ALGORITHM_LISTS = List.of(
+            "kex", "host_key", "encryption_client_to_server", "encryption_server_to_client", "mac_client_to_server",
+            "mac_server_to_client", "compression_client_to_server", "compression_server_to_client"
+    );
+
     private static final String SESSION_ENTRY_COLUMNS =
             "SELECT ssh.tcp_session_key, " +
                     "MIN(ssh.client_version_version) AS client_version_version, " +
@@ -87,6 +93,19 @@ public class SSH {
                     "MIN(ssh.server_version_version) AS server_version_version, " +
                     "MIN(ssh.server_version_software) AS server_version_software, " +
                     "MIN(ssh.server_version_comments) AS server_version_comments, " +
+                    "MIN(ssh.kex_algorithm) AS kex_algorithm, " +
+                    "MIN(ssh.host_key_algorithm) AS host_key_algorithm, " +
+                    "MIN(ssh.encryption_algorithm_client_to_server) AS encryption_algorithm_client_to_server, " +
+                    "MIN(ssh.encryption_algorithm_server_to_client) AS encryption_algorithm_server_to_client, " +
+                    "MIN(ssh.mac_algorithm_client_to_server) AS mac_algorithm_client_to_server, " +
+                    "MIN(ssh.mac_algorithm_server_to_client) AS mac_algorithm_server_to_client, " +
+                    "MIN(ssh.compression_algorithm_client_to_server) AS compression_algorithm_client_to_server, " +
+                    "MIN(ssh.compression_algorithm_server_to_client) AS compression_algorithm_server_to_client, " +
+                    "MIN(ssh.host_key_type) AS host_key_type, " +
+                    "MAX(ssh.host_key_bits) AS host_key_bits, " +
+                    "MIN(ssh.host_key_fingerprint) AS host_key_fingerprint, " +
+                    "BOOL_OR(ssh.host_key_certificate) AS host_key_certificate, " +
+                    "MAX(ssh.kex_group_bits) AS kex_group_bits, " +
                     "MIN(ssh.connection_status) AS connection_status, " +
                     "MAX(ssh.tunneled_bytes) AS tunneled_bytes, " +
                     "MIN(ssh.established_at) AS established_at, " +
@@ -94,7 +113,17 @@ public class SSH {
                     "MAX(ssh.most_recent_segment_time) AS most_recent_segment_time, " +
                     "(EXTRACT(EPOCH FROM " +
                     "(MAX(ssh.most_recent_segment_time) - MIN(ssh.established_at))) * 1000" +
-                    ") AS duration_ms ";
+                    ") AS duration_ms";
+
+    // Left out of lists: sorting a page of sessions would carry every list of every session of the time range.
+    private static final String WITHOUT_OFFERED_ALGORITHMS =
+            ", NULL AS client_algorithms, NULL AS server_algorithms ";
+
+    private static final String WITH_OFFERED_ALGORITHMS =
+            ", (array_agg(ssh.client_algorithms) FILTER (WHERE ssh.client_algorithms IS NOT NULL))[1] " +
+                    "AS client_algorithms, " +
+                    "(array_agg(ssh.server_algorithms) FILTER (WHERE ssh.server_algorithms IS NOT NULL))[1] " +
+                    "AS server_algorithms ";
 
     private static final String BYTES_VALUE = "COALESCE(SUM(sess.tunneled_bytes), 0)::bigint";
 
@@ -144,7 +173,7 @@ public class SSH {
         FilterSqlFragment filterFragment = FilterSql.generate(filters, new SSHFilters());
 
         return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
-                handle.createQuery(SESSION_ENTRY_COLUMNS +
+                handle.createQuery(SESSION_ENTRY_COLUMNS + WITHOUT_OFFERED_ALGORITHMS +
                                 FROM_SSH_WITH_TCP +
                                 "WHERE " + TIME_RANGE_WITHIN +
                                 "AND ssh.tap_uuid IN (<taps>) " + filterFragment.whereSql() + " " +
@@ -170,7 +199,7 @@ public class SSH {
         }
 
         return StatementTimeLimit.runPlannedForItsValues(nzyme.getDatabase(), TIME_LIMIT_MS, handle ->
-                handle.createQuery(SESSION_ENTRY_COLUMNS +
+                handle.createQuery(SESSION_ENTRY_COLUMNS + WITH_OFFERED_ALGORITHMS +
                                 FROM_SSH_WITH_TCP +
                                 "WHERE ssh.tcp_session_key = :tcp_session_key AND ssh.tap_uuid IN (<taps>) " +
                                 "GROUP BY ssh.tcp_session_key")

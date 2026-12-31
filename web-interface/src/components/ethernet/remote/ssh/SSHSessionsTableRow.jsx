@@ -5,6 +5,7 @@ import numeral from "numeral";
 import {formatDurationMs} from "../../../../util/Tools";
 import moment from "moment/moment";
 import SSHVersion from "./SSHVersion";
+import {SSHShortHostKey} from "./SSHAlgorithmValues";
 import SSHSessionKey from "../../shared/SSHSessionKey";
 import {SSH_FILTER_FIELDS} from "./SSHFilterFields";
 import FilterValueIcon from "../../../shared/filtering/FilterValueIcon";
@@ -82,6 +83,14 @@ export default function SSHSessionsTableRow(props) {
                            fields={SSH_FILTER_FIELDS}
                            field="server_version_software"
                            value={session.server_version.software} />
+        </td>
+        <td className="hide-narrow">
+          <SSHShortHostKey hostKey={session.host_key} />
+
+          <FilterValueIcon setFilters={setFilters}
+                           fields={SSH_FILTER_FIELDS}
+                           field="host_key_type"
+                           value={session.host_key ? session.host_key.key_type : null} />
         </td>
         <td>
           <GenericConnectionStatus status={session.connection_status}/>

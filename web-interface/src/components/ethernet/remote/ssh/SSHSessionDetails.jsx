@@ -14,6 +14,12 @@ import {formatDurationMs} from "../../../../util/Tools";
 import moment from "moment/moment";
 import TCPSessionLink from "../../shared/TCPSessionLink";
 import SSHService from "../../../../services/ethernet/SSHService";
+import {SSHDirectionalAlgorithm} from "./SSHAlgorithmValues";
+import SSHOfferedAlgorithms from "./SSHOfferedAlgorithms";
+import {NOT_AVAILABLE} from "../shared/RemoteValues";
+import PivotLink from "../../../shared/PivotLink";
+import {filteredLink} from "../../assets/details/AssetProfileHelpers";
+import ApiRoutes from "../../../../util/ApiRoutes";
 
 const sshService = new SSHService();
 
@@ -42,6 +48,16 @@ export default function SSHSessionDetails({ sessionId }) {
   if (session == null) {
     return <LoadingSpinner />
   }
+
+  const negotiated = session.negotiated_algorithms;
+  const hostKey = session.host_key;
+
+  // Without the offered algorithms nothing was recorded, so a missing name does not mean that none was in common.
+  const missing = session.client_algorithms && session.server_algorithms
+      ? <span className="text-muted">None in common</span> : NOT_AVAILABLE;
+
+  // A cipher that authenticates on its own takes the place of the MAC.
+  const mac = (algorithm, cipher) => algorithm ? algorithm : (cipher && /gcm|poly1305/i.test(cipher) ? "Implicit" : null);
 
   return (
       <React.Fragment>
@@ -114,6 +130,94 @@ export default function SSHSessionDetails({ sessionId }) {
                   <dt>Underlying TCP Session</dt>
                   <dd><TCPSessionLink sessionId={session.tcp_session_key} startTime={session.established_at} /></dd>
                 </dl>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Negotiated Algorithms"
+                                       helpLink="https://go.nzyme.org/ethernet-ssh-algorithms" />
+
+                <dl className="mb-0 recorded-values">
+                  <dt>Key Exchange</dt>
+                  <dd>{negotiated.kex ? negotiated.kex : missing}</dd>
+                  {session.kex_group_bits ?
+                      <React.Fragment>
+                        <dt>Key Exchange Group Size</dt>
+                        <dd>{numeral(session.kex_group_bits).format("0,0")} bits</dd>
+                      </React.Fragment> : null}
+                  <dt>Host Key Algorithm</dt>
+                  <dd>{negotiated.host_key ? negotiated.host_key : missing}</dd>
+                  <dt>Cipher</dt>
+                  <dd>
+                    <SSHDirectionalAlgorithm clientToServer={negotiated.encryption_client_to_server}
+                                             serverToClient={negotiated.encryption_server_to_client}
+                                             missing={missing} />
+                  </dd>
+                  <dt>MAC</dt>
+                  <dd>
+                    <SSHDirectionalAlgorithm
+                        clientToServer={mac(negotiated.mac_client_to_server, negotiated.encryption_client_to_server)}
+                        serverToClient={mac(negotiated.mac_server_to_client, negotiated.encryption_server_to_client)}
+                        missing={missing} />
+                  </dd>
+                  <dt>Compression</dt>
+                  <dd>
+                    <SSHDirectionalAlgorithm clientToServer={negotiated.compression_client_to_server}
+                                             serverToClient={negotiated.compression_server_to_client}
+                                             missing={missing} />
+                  </dd>
+                </dl>
+              </div>
+            </div>
+          </div>
+
+          <div className="col-md-6">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Host Key"
+                                       helpLink="https://go.nzyme.org/ethernet-ssh-host-key" />
+
+                {hostKey ?
+                    <dl className="mb-0 recorded-values">
+                      <dt>Type</dt>
+                      <dd>{hostKey.key_type}</dd>
+                      <dt>Size</dt>
+                      <dd>{hostKey.bits ? numeral(hostKey.bits).format("0,0") + " bits" : NOT_AVAILABLE}</dd>
+                      <dt>Fingerprint</dt>
+                      <dd>
+                        <span className="machine-data">{hostKey.fingerprint}</span>{" "}
+                        <PivotLink to={filteredLink(ApiRoutes.ETHERNET.REMOTE.SSH.INDEX, {
+                                     host_key_fingerprint: [
+                                       {field: "host_key_fingerprint", operator: "equals", value: hostKey.fingerprint}
+                                     ]
+                                   })}
+                                   title="Sessions with this host key"
+                                   icon={true} />
+                      </dd>
+                      <dt>Host Certificate</dt>
+                      <dd>{hostKey.certificate ? "Yes" : "No"}</dd>
+                    </dl>
+                    : <div className="mb-0 alert alert-info">No host key was observed for this session.</div>}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="row mt-3">
+          <div className="col-md-12">
+            <div className="card">
+              <div className="card-body">
+                <CardTitleWithControls title="Offered Algorithms"
+                                       helpLink="https://go.nzyme.org/ethernet-ssh-offered-algorithms" />
+
+                <SSHOfferedAlgorithms client={session.client_algorithms}
+                                      server={session.server_algorithms}
+                                      negotiated={negotiated} />
               </div>
             </div>
           </div>

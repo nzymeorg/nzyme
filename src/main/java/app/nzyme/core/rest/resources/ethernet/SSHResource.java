@@ -11,6 +11,9 @@ import app.nzyme.core.ethernet.l4.tcp.db.TcpSessionEntry;
 import app.nzyme.core.rest.RestHelpers;
 import app.nzyme.core.rest.TapDataHandlingResource;
 import app.nzyme.core.rest.responses.ethernet.L4AddressResponse;
+import app.nzyme.core.rest.responses.ethernet.ssh.SSHAlgorithmsResponse;
+import app.nzyme.core.rest.responses.ethernet.ssh.SSHHostKeyResponse;
+import app.nzyme.core.rest.responses.ethernet.ssh.SSHNegotiatedAlgorithmsResponse;
 import app.nzyme.core.rest.responses.ethernet.ssh.SSHSessionDetailsResponse;
 import app.nzyme.core.rest.responses.ethernet.ssh.SSHSessionsListResponse;
 import app.nzyme.core.rest.responses.ethernet.ssh.SSHVersionResponse;
@@ -63,7 +66,9 @@ public class SSHResource extends TapDataHandlingResource {
     @Path("/sessions")
     @Operation(operationId = "findSshSessions", summary = "List SSH sessions",
             description = "Returns all SSH sessions observed in the time range, newest established first by default. "
-                    + "Each session carries the client and server version banners and the number of tunneled bytes.")
+                    + "Each session carries the client and server version banners, the negotiated algorithms, the "
+                    + "host key of the server and the number of tunneled bytes. The algorithms both sides offered "
+                    + "are only returned with a single session.")
     @ApiResponse(responseCode = "200", description = "Sessions found.",
             content = @Content(schema = @Schema(implementation = SSHSessionsListResponse.class)))
     @ApiResponse(responseCode = "400", description = "The sorting column or direction is not valid.", content = @Content)
@@ -114,7 +119,8 @@ public class SSHResource extends TapDataHandlingResource {
     @GET
     @Path("/sessions/show/{session_key}")
     @Operation(operationId = "findSshSession", summary = "Get an SSH session",
-            description = "Returns a single SSH session by the session key of the underlying TCP session.")
+            description = "Returns a single SSH session by the session key of the underlying TCP session, with the "
+                    + "algorithms both sides offered.")
     @ApiResponse(responseCode = "200", description = "Session found.",
             content = @Content(schema = @Schema(implementation = SSHSessionDetailsResponse.class)))
     @ApiResponse(responseCode = "404", description = "Session not found, or organization or tenant not accessible by the calling user.", content = @Content)
@@ -432,6 +438,25 @@ public class SSHResource extends TapDataHandlingResource {
                         s.serverVersionSoftware(),
                         s.serverVersionComments()
                 ),
+                SSHNegotiatedAlgorithmsResponse.create(
+                        s.kexAlgorithm(),
+                        s.hostKeyAlgorithm(),
+                        s.encryptionAlgorithmClientToServer(),
+                        s.encryptionAlgorithmServerToClient(),
+                        s.macAlgorithmClientToServer(),
+                        s.macAlgorithmServerToClient(),
+                        s.compressionAlgorithmClientToServer(),
+                        s.compressionAlgorithmServerToClient()
+                ),
+                s.hostKeyType() == null || s.hostKeyFingerprint() == null ? null : SSHHostKeyResponse.create(
+                        s.hostKeyType(),
+                        s.hostKeyBits(),
+                        s.hostKeyFingerprint(),
+                        Boolean.TRUE.equals(s.hostKeyCertificate())
+                ),
+                s.kexGroupBits(),
+                s.clientAlgorithms() == null ? null : SSHAlgorithmsResponse.create(s.clientAlgorithms()),
+                s.serverAlgorithms() == null ? null : SSHAlgorithmsResponse.create(s.serverAlgorithms()),
                 tcpSession.map(tcpSessionEntry -> RestHelpers.tcpSessionStateToGeneric(tcpSessionEntry.state()))
                         .orElse("Invalid"),
                 s.tunneledBytes(),

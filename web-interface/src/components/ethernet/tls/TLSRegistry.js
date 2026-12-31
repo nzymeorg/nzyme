@@ -98,10 +98,6 @@ const SIGNATURE_ALGORITHMS = {
   0x081C: "ecdsa_brainpoolP512r1tls13_sha512"
 }
 
-// The algorithms a modern client should not offer anymore. Used to highlight weak offers.
-const WEAK_SIGNATURE_ALGORITHMS = [0x0201, 0x0202, 0x0203, 0x0301, 0x0302, 0x0303, 0x0402, 0x0502, 0x0602];
-const WEAK_GROUPS = [1, 2, 3, 19, 21];
-
 const EC_POINT_FORMATS = {
   0: "uncompressed",
   1: "ansiX962_compressed_prime",
@@ -142,10 +138,3 @@ export function alertLevelName(value) {
   return ALERT_LEVELS[value] ? ALERT_LEVELS[value] : "Level " + value;
 }
 
-export function isWeakSignatureAlgorithm(value) {
-  return WEAK_SIGNATURE_ALGORITHMS.includes(value);
-}
-
-export function isWeakGroup(value) {
-  return WEAK_GROUPS.includes(value);
-}

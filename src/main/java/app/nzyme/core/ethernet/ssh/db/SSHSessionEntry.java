@@ -4,7 +4,8 @@ import com.google.auto.value.AutoValue;
 import jakarta.annotation.Nullable;
 import org.joda.time.DateTime;
 
-import java.util.UUID;
+import java.util.List;
+import java.util.Map;
 
 @AutoValue
 public abstract class SSHSessionEntry {
@@ -18,31 +19,44 @@ public abstract class SSHSessionEntry {
     public abstract String serverVersionSoftware();
     @Nullable
     public abstract String serverVersionComments();
+    @Nullable
+    public abstract String kexAlgorithm();
+    @Nullable
+    public abstract String hostKeyAlgorithm();
+    @Nullable
+    public abstract String encryptionAlgorithmClientToServer();
+    @Nullable
+    public abstract String encryptionAlgorithmServerToClient();
+    @Nullable
+    public abstract String macAlgorithmClientToServer();
+    @Nullable
+    public abstract String macAlgorithmServerToClient();
+    @Nullable
+    public abstract String compressionAlgorithmClientToServer();
+    @Nullable
+    public abstract String compressionAlgorithmServerToClient();
+    @Nullable
+    public abstract String hostKeyType();
+    @Nullable
+    public abstract Integer hostKeyBits();
+    @Nullable
+    public abstract String hostKeyFingerprint();
+    @Nullable
+    public abstract Boolean hostKeyCertificate();
+    @Nullable
+    public abstract Integer kexGroupBits();
+    // Null in lists of sessions and for sessions recorded without their algorithms.
+    @Nullable
+    public abstract Map<String, List<String>> clientAlgorithms();
+    @Nullable
+    public abstract Map<String, List<String>> serverAlgorithms();
     public abstract String connectionStatus();
-    public abstract int tunneledBytes();
+    public abstract long tunneledBytes();
     public abstract DateTime establishedAt();
     @Nullable
     public abstract DateTime terminatedAt();
     public abstract DateTime mostRecentSegmentTime();
     public abstract long durationMs();
-
-    public static SSHSessionEntry create(String tcpSessionKey, String clientVersionVersion, String clientVersionSoftware, String clientVersionComments, String serverVersionVersion, String serverVersionSoftware, String serverVersionComments, String connectionStatus, int tunneledBytes, DateTime establishedAt, DateTime terminatedAt, DateTime mostRecentSegmentTime, long durationMs) {
-        return builder()
-                .tcpSessionKey(tcpSessionKey)
-                .clientVersionVersion(clientVersionVersion)
-                .clientVersionSoftware(clientVersionSoftware)
-                .clientVersionComments(clientVersionComments)
-                .serverVersionVersion(serverVersionVersion)
-                .serverVersionSoftware(serverVersionSoftware)
-                .serverVersionComments(serverVersionComments)
-                .connectionStatus(connectionStatus)
-                .tunneledBytes(tunneledBytes)
-                .establishedAt(establishedAt)
-                .terminatedAt(terminatedAt)
-                .mostRecentSegmentTime(mostRecentSegmentTime)
-                .durationMs(durationMs)
-                .build();
-    }
 
     public static Builder builder() {
         return new AutoValue_SSHSessionEntry.Builder();
@@ -64,9 +78,39 @@ public abstract class SSHSessionEntry {
 
         public abstract Builder serverVersionComments(String serverVersionComments);
 
+        public abstract Builder kexAlgorithm(String kexAlgorithm);
+
+        public abstract Builder hostKeyAlgorithm(String hostKeyAlgorithm);
+
+        public abstract Builder encryptionAlgorithmClientToServer(String encryptionAlgorithmClientToServer);
+
+        public abstract Builder encryptionAlgorithmServerToClient(String encryptionAlgorithmServerToClient);
+
+        public abstract Builder macAlgorithmClientToServer(String macAlgorithmClientToServer);
+
+        public abstract Builder macAlgorithmServerToClient(String macAlgorithmServerToClient);
+
+        public abstract Builder compressionAlgorithmClientToServer(String compressionAlgorithmClientToServer);
+
+        public abstract Builder compressionAlgorithmServerToClient(String compressionAlgorithmServerToClient);
+
+        public abstract Builder hostKeyType(String hostKeyType);
+
+        public abstract Builder hostKeyBits(Integer hostKeyBits);
+
+        public abstract Builder hostKeyFingerprint(String hostKeyFingerprint);
+
+        public abstract Builder hostKeyCertificate(Boolean hostKeyCertificate);
+
+        public abstract Builder kexGroupBits(Integer kexGroupBits);
+
+        public abstract Builder clientAlgorithms(Map<String, List<String>> clientAlgorithms);
+
+        public abstract Builder serverAlgorithms(Map<String, List<String>> serverAlgorithms);
+
         public abstract Builder connectionStatus(String connectionStatus);
 
-        public abstract Builder tunneledBytes(int tunneledBytes);
+        public abstract Builder tunneledBytes(long tunneledBytes);
 
         public abstract Builder establishedAt(DateTime establishedAt);
 

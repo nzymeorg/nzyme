@@ -11,8 +11,18 @@ public abstract class SshSessionReport {
 
     public abstract SshVersionReport clientVersion();
     public abstract SshVersionReport serverVersion();
+    @Nullable
+    public abstract SshAlgorithmsReport clientAlgorithms();
+    @Nullable
+    public abstract SshAlgorithmsReport serverAlgorithms();
+    @Nullable
+    public abstract SshNegotiatedAlgorithmsReport negotiatedAlgorithms();
+    @Nullable
+    public abstract SshHostKeyReport hostKey();
+    @Nullable
+    public abstract Long kexGroupBits();
     public abstract String connectionStatus();
-    public abstract int tunneledBytes();
+    public abstract long tunneledBytes();
     @Nullable
     public abstract String sourceMac();
     @Nullable
@@ -29,8 +39,13 @@ public abstract class SshSessionReport {
     @JsonCreator
     public static SshSessionReport create(@JsonProperty("client_version") SshVersionReport clientVersion,
                                           @JsonProperty("server_version") SshVersionReport serverVersion,
+                                          @JsonProperty("client_algorithms") SshAlgorithmsReport clientAlgorithms,
+                                          @JsonProperty("server_algorithms") SshAlgorithmsReport serverAlgorithms,
+                                          @JsonProperty("negotiated_algorithms") SshNegotiatedAlgorithmsReport negotiatedAlgorithms,
+                                          @JsonProperty("host_key") SshHostKeyReport hostKey,
+                                          @JsonProperty("kex_group_bits") Long kexGroupBits,
                                           @JsonProperty("connection_status") String connectionStatus,
-                                          @JsonProperty("tunneled_bytes")  int tunneledBytes,
+                                          @JsonProperty("tunneled_bytes") long tunneledBytes,
                                           @JsonProperty("source_mac") String sourceMac,
                                           @JsonProperty("destination_mac")  String destinationMac,
                                           @JsonProperty("source_address") String sourceAddress,
@@ -43,6 +58,11 @@ public abstract class SshSessionReport {
         return builder()
                 .clientVersion(clientVersion)
                 .serverVersion(serverVersion)
+                .clientAlgorithms(clientAlgorithms)
+                .serverAlgorithms(serverAlgorithms)
+                .negotiatedAlgorithms(negotiatedAlgorithms)
+                .hostKey(hostKey)
+                .kexGroupBits(kexGroupBits)
                 .connectionStatus(connectionStatus)
                 .tunneledBytes(tunneledBytes)
                 .sourceMac(sourceMac)
@@ -67,9 +87,19 @@ public abstract class SshSessionReport {
 
         public abstract Builder serverVersion(SshVersionReport serverVersion);
 
+        public abstract Builder clientAlgorithms(SshAlgorithmsReport clientAlgorithms);
+
+        public abstract Builder serverAlgorithms(SshAlgorithmsReport serverAlgorithms);
+
+        public abstract Builder negotiatedAlgorithms(SshNegotiatedAlgorithmsReport negotiatedAlgorithms);
+
+        public abstract Builder hostKey(SshHostKeyReport hostKey);
+
+        public abstract Builder kexGroupBits(Long kexGroupBits);
+
         public abstract Builder connectionStatus(String connectionStatus);
 
-        public abstract Builder tunneledBytes(int tunneledBytes);
+        public abstract Builder tunneledBytes(long tunneledBytes);
 
         public abstract Builder sourceMac(String sourceMac);
 

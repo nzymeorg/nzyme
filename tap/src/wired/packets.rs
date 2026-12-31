@@ -683,10 +683,60 @@ pub struct SshVersion {
     pub comments: Option<String>
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SshAlgorithms {
+    pub kex: Vec<String>,
+    pub host_key: Vec<String>,
+    pub encryption_client_to_server: Vec<String>,
+    pub encryption_server_to_client: Vec<String>,
+    pub mac_client_to_server: Vec<String>,
+    pub mac_server_to_client: Vec<String>,
+    pub compression_client_to_server: Vec<String>,
+    pub compression_server_to_client: Vec<String>
+}
+
+impl SshAlgorithms {
+
+    pub fn lists(&self) -> [&Vec<String>; 8] {
+        [
+            &self.kex, &self.host_key, &self.encryption_client_to_server, &self.encryption_server_to_client,
+            &self.mac_client_to_server, &self.mac_server_to_client, &self.compression_client_to_server,
+            &self.compression_server_to_client
+        ]
+    }
+
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SshNegotiatedAlgorithms {
+    pub kex: Option<String>,
+    pub host_key: Option<String>,
+    pub encryption_client_to_server: Option<String>,
+    pub encryption_server_to_client: Option<String>,
+    // None with a cipher that authenticates on its own: the negotiated MAC is not used then.
+    pub mac_client_to_server: Option<String>,
+    pub mac_server_to_client: Option<String>,
+    pub compression_client_to_server: Option<String>,
+    pub compression_server_to_client: Option<String>
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SshHostKey {
+    pub key_type: String,
+    pub bits: Option<u32>,
+    pub fingerprint: String,
+    pub certificate: bool
+}
+
 #[derive(Debug, Clone)]
 pub struct SshSession {
     pub client_version: SshVersion,
     pub server_version: SshVersion,
+    pub client_algorithms: SshAlgorithms,
+    pub server_algorithms: SshAlgorithms,
+    pub negotiated_algorithms: SshNegotiatedAlgorithms,
+    pub host_key: Option<SshHostKey>,
+    pub kex_group_bits: Option<u32>,
     pub connection_status: GenericConnectionStatus,
     pub tunneled_bytes: u64,
     pub tcp_session_key: L4Key,
@@ -721,6 +771,18 @@ impl SshSession {
         }
         if let Some(destination_mac) = &self.destination_mac {
             size += destination_mac.len() as u32
+        }
+
+        for algorithms in [&self.client_algorithms, &self.server_algorithms] {
+            size += mem::size_of::<SshAlgorithms>() as u32;
+            for list in algorithms.lists() {
+                size += list.iter().map(|name| (mem::size_of::<String>() + name.len()) as u32).sum::<u32>();
+            }
+        }
+
+        size += mem::size_of::<SshNegotiatedAlgorithms>() as u32;
+        if let Some(host_key) = &self.host_key {
+            size += (mem::size_of::<SshHostKey>() + host_key.key_type.len() + host_key.fingerprint.len()) as u32;
         }
 
         size

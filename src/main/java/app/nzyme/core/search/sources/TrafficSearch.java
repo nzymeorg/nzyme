@@ -659,12 +659,13 @@ public class TrafficSearch {
                     .address("tcp.source_address", "tcp.destination_address")
                     .mac("tcp.source_mac", "tcp.destination_mac");
             if (term.isRecordedText() && !term.is(SearchTerm.Kind.MAC_PREFIX)) {
-                conditions.contains("x.client_version_software", "x.server_version_software");
+                conditions.contains("x.client_version_software", "x.server_version_software", "x.host_key_fingerprint");
             }
 
             String sql = "SELECT host(tcp.source_address) AS client, host(tcp.destination_address) AS server, "
                     + "tcp.destination_port, max(x.client_version_software) AS client_software, "
                     + "max(x.server_version_software) AS server_software, "
+                    + "max(x.host_key_fingerprint) AS host_key_fingerprint, "
                     + "max(x.most_recent_segment_time) AS last_seen FROM ssh_sessions x "
                     + TCP_OF + "tcp_session_key AND tcp.l4_type = 'TCP' "
                     + "WHERE x.tap_uuid IN (<taps>) AND x.most_recent_segment_time >= :w_from "
@@ -682,6 +683,7 @@ public class TrafficSearch {
                         facts(term)
                                 .add("Client", row.get("client_software"))
                                 .add("Server", row.get("server_software"))
+                                .add("Host Key", row.get("host_key_fingerprint"))
                                 .build(),
                         time(row, "last_seen"),
                         term.isIdentifier() ? SCORE_EXACT : SCORE_CONTAINS,
