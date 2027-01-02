@@ -33,6 +33,14 @@ public abstract class TlsSessionReport {
     public abstract List<String> serverChainSha256();
     public abstract List<String> clientChainSha256();
     public abstract boolean clientCertificateRequested();
+    @Nullable
+    public abstract Integer keyExchangeGroup();
+    @Nullable
+    public abstract Integer keyExchangeDhPrimeBits();
+    @Nullable
+    public abstract String keyExchangeDhGroup();
+    @Nullable
+    public abstract Integer keyExchangeSignatureAlgorithm();
     public abstract List<TlsAlertReport> alerts();
     public abstract boolean clientChangeCipherSpec();
     public abstract boolean serverChangeCipherSpec();
@@ -59,6 +67,10 @@ public abstract class TlsSessionReport {
                                           @JsonProperty("server_chain_sha256") List<String> serverChainSha256,
                                           @JsonProperty("client_chain_sha256") List<String> clientChainSha256,
                                           @JsonProperty("client_certificate_requested") boolean clientCertificateRequested,
+                                          @JsonProperty("key_exchange_group") Integer keyExchangeGroup,
+                                          @JsonProperty("key_exchange_dh_prime_bits") Integer keyExchangeDhPrimeBits,
+                                          @JsonProperty("key_exchange_dh_group") String keyExchangeDhGroup,
+                                          @JsonProperty("key_exchange_signature_algorithm") Integer keyExchangeSignatureAlgorithm,
                                           @JsonProperty("alerts") List<TlsAlertReport> alerts,
                                           @JsonProperty("client_change_cipher_spec") boolean clientChangeCipherSpec,
                                           @JsonProperty("server_change_cipher_spec") boolean serverChangeCipherSpec,
@@ -84,6 +96,10 @@ public abstract class TlsSessionReport {
                 .serverChainSha256(serverChainSha256)
                 .clientChainSha256(clientChainSha256)
                 .clientCertificateRequested(clientCertificateRequested)
+                .keyExchangeGroup(keyExchangeGroup)
+                .keyExchangeDhPrimeBits(keyExchangeDhPrimeBits)
+                .keyExchangeDhGroup(keyExchangeDhGroup)
+                .keyExchangeSignatureAlgorithm(keyExchangeSignatureAlgorithm)
                 .alerts(alerts)
                 .clientChangeCipherSpec(clientChangeCipherSpec)
                 .serverChangeCipherSpec(serverChangeCipherSpec)
@@ -133,6 +149,14 @@ public abstract class TlsSessionReport {
         public abstract Builder clientChainSha256(List<String> clientChainSha256);
 
         public abstract Builder clientCertificateRequested(boolean clientCertificateRequested);
+
+        public abstract Builder keyExchangeGroup(Integer keyExchangeGroup);
+
+        public abstract Builder keyExchangeDhPrimeBits(Integer keyExchangeDhPrimeBits);
+
+        public abstract Builder keyExchangeDhGroup(String keyExchangeDhGroup);
+
+        public abstract Builder keyExchangeSignatureAlgorithm(Integer keyExchangeSignatureAlgorithm);
 
         public abstract Builder alerts(List<TlsAlertReport> alerts);
 

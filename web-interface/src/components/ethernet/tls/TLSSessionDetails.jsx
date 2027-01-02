@@ -16,7 +16,8 @@ import TLSHelloMessages from "./TLSHelloMessages";
 import TLSChainTrust from "./TLSChainTrust";
 import TLSChainTable from "./TLSChainTable";
 import ApiRoutes from "../../../util/ApiRoutes";
-import {alertLevelName} from "./TLSRegistry";
+import {alertLevelName, groupName, signatureAlgorithmName} from "./TLSRegistry";
+import {dhGroupTitle} from "../shared/DiffieHellmanGroups";
 import numeral from "numeral";
 import moment from "moment/moment";
 import {formatDurationMs} from "../../../util/Tools";
@@ -57,6 +58,31 @@ export default function TLSSessionDetails({ sessionKey }) {
   const encrypted = session.version === "TLSv1.3";
 
   const na = (title) => <span className="text-muted" title={title}>n/a</span>;
+
+  const NOT_RECORDED = "Not recorded for this session.";
+
+  // The title is the number that the filter of the value takes.
+  const numbered = (number, name) => <span title={String(number)}>{name}</span>;
+
+  const keyExchangeGroup = () => {
+    const group = session.key_exchange_group;
+    const hasGroup = group !== null && group !== undefined;
+
+    if (session.key_exchange_dh_group) {
+      const name = dhGroupTitle(session.key_exchange_dh_group);
+      return hasGroup ? numbered(group, name) : name;
+    }
+
+    if (hasGroup) {
+      return numbered(group, groupName(group));
+    }
+
+    if (session.key_exchange_dh_bits) {
+      return <span title="The prime of this group is not one of the well-known groups.">Custom Diffie-Hellman group</span>;
+    }
+
+    return na(NOT_RECORDED);
+  };
 
   const yesNo = (value) => {
     if (value === null || value === undefined) {
@@ -160,7 +186,8 @@ export default function TLSSessionDetails({ sessionKey }) {
           <div className="col-md-4">
             <div className="card">
               <div className="card-body">
-                <CardTitleWithControls title="Details" />
+                <CardTitleWithControls title="Details"
+                                       helpLink="https://go.nzyme.org/ethernet-tls-session" />
 
                 <dl className="mb-0">
                   <dt>Connection Status</dt>
@@ -174,6 +201,20 @@ export default function TLSSessionDetails({ sessionKey }) {
                     {session.cipher_suite !== null && session.cipher_suite !== undefined ?
                         <span title={"0x" + session.cipher_suite.toString(16).toUpperCase().padStart(4, "0")}>{cipherSuiteName(session.cipher_suite)}</span>
                         : na("No ServerHello observed.")}
+                  </dd>
+                  <dt>Key Exchange Group</dt>
+                  <dd>{keyExchangeGroup()}</dd>
+                  {session.key_exchange_dh_bits ?
+                      <React.Fragment>
+                        <dt>Key Exchange Group Size</dt>
+                        <dd>{numeral(session.key_exchange_dh_bits).format("0,0")} bits</dd>
+                      </React.Fragment> : null}
+                  <dt>Key Exchange Signature Algorithm</dt>
+                  <dd>
+                    {session.key_exchange_signature_algorithm !== null && session.key_exchange_signature_algorithm !== undefined ?
+                        numbered(session.key_exchange_signature_algorithm, signatureAlgorithmName(session.key_exchange_signature_algorithm))
+                        : (encrypted ? <span className="text-muted" title="TLS 1.3 encrypts the signature of the server.">Encrypted</span>
+                            : na(NOT_RECORDED))}
                   </dd>
                   <dt>Server Name (SNI)</dt>
                   <dd>{session.server_name ? session.server_name : <span className="text-muted">None</span>}</dd>

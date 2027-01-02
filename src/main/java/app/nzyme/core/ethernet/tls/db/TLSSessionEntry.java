@@ -38,6 +38,14 @@ public abstract class TLSSessionEntry {
     public abstract boolean encryptedClientHello();
     public abstract boolean clientCertificateRequested();
     @Nullable
+    public abstract Integer keyExchangeGroup();
+    @Nullable
+    public abstract Integer keyExchangeDhBits();
+    @Nullable
+    public abstract String keyExchangeDhGroup();
+    @Nullable
+    public abstract Integer keyExchangeSignatureAlgorithm();
+    @Nullable
     public abstract String serverLeafSha256();
     @Nullable
     public abstract String serverLeafCommonName();
@@ -91,6 +99,10 @@ public abstract class TLSSessionEntry {
         public abstract Builder helloRetryRequest(boolean helloRetryRequest);
         public abstract Builder encryptedClientHello(boolean encryptedClientHello);
         public abstract Builder clientCertificateRequested(boolean clientCertificateRequested);
+        public abstract Builder keyExchangeGroup(Integer keyExchangeGroup);
+        public abstract Builder keyExchangeDhBits(Integer keyExchangeDhBits);
+        public abstract Builder keyExchangeDhGroup(String keyExchangeDhGroup);
+        public abstract Builder keyExchangeSignatureAlgorithm(Integer keyExchangeSignatureAlgorithm);
         public abstract Builder serverLeafSha256(String serverLeafSha256);
         public abstract Builder serverLeafCommonName(String serverLeafCommonName);
         public abstract Builder serverLeafIssuer(String serverLeafIssuer);

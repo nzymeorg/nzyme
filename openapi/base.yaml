@@ -78,6 +78,11 @@ info:
     `IS_PRIVATE`, `IS_NOT_PRIVATE`, `IS_EMPTY`, `IS_NOT_EMPTY`, `IS_NULL` and `BOOLEAN`. The fields a given
     endpoint accepts are the columns offered by the filter builder of the web interface for the same page.
 
+    In place of filters, the object can name a monitor whose filters are used: `{"monitor": "<UUID>"}`
+    stands for the filters of that monitor without what its enabled exclusions match, and
+    `{"monitor_definition": "<ID>"}` for the filters of a monitor definition of Nzyme Connect. This keeps
+    long filters out of the address of a request.
+
     ## Pagination and sorting
 
     List endpoints take `limit` and `offset` query parameters and return the total count next to the page
@@ -145,7 +150,7 @@ x-tagGroups:
   - name: Taps
     tags: [Taps]
   - name: Alerting
-    tags: [Alerts, Monitors, Timelines, Events, Event Actions]
+    tags: [Alerts, Monitors, Monitors from Nzyme Connect, Monitor Exclusions, Timelines, Events, Event Actions]
   - name: WiFi
     tags: [Networks, Clients, WiFi Device Definitions, WiFi Device Recognition Exclusions, Advertisement Anomalies,
            Advertisement Exclusions, Disconnection Monitoring, Disconnection Anomalies, Channel Switch Announcements,

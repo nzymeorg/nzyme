@@ -455,6 +455,7 @@ public class SSHResource extends TapDataHandlingResource {
                         Boolean.TRUE.equals(s.hostKeyCertificate())
                 ),
                 s.kexGroupBits(),
+                s.kexDhGroup(),
                 s.clientAlgorithms() == null ? null : SSHAlgorithmsResponse.create(s.clientAlgorithms()),
                 s.serverAlgorithms() == null ? null : SSHAlgorithmsResponse.create(s.serverAlgorithms()),
                 tcpSession.map(tcpSessionEntry -> RestHelpers.tcpSessionStateToGeneric(tcpSessionEntry.state()))

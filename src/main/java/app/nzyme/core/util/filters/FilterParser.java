@@ -3,6 +3,7 @@ package app.nzyme.core.util.filters;
 import app.nzyme.core.rest.StoredTextModule;
 import app.nzyme.core.rest.parameters.FiltersParameter;
 import com.google.common.collect.Lists;
+import jakarta.annotation.Nullable;
 import com.google.common.collect.Maps;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -18,6 +19,8 @@ import tools.jackson.datatype.joda.JodaModule;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 
 public class FilterParser {
 
@@ -42,6 +45,37 @@ public class FilterParser {
      * conditions of a field are alternatives and every field has to match. Links, monitors and dashboards that were
      * stored before still carry it.
      */
+    public record Reference(@Nullable UUID monitor, @Nullable String monitorDefinition) {}
+
+    /*
+     * The filters of a monitor with many exclusions, or of a long monitor definition, do not fit into the address
+     * of a request. A request names the monitor or the definition in place of such filters.
+     */
+    public static Optional<Reference> reference(@Nullable String query) {
+        if (query == null || !query.contains("\"monitor")) {
+            return Optional.empty();
+        }
+
+        try {
+            JsonNode json = OM.readTree(query);
+            if (!json.isObject() || json.size() != 1) {
+                return Optional.empty();
+            }
+
+            if (json.path("monitor").isString()) {
+                return Optional.of(new Reference(UUID.fromString(json.get("monitor").asString()), null));
+            }
+
+            if (json.path("monitor_definition").isString()) {
+                return Optional.of(new Reference(null, json.get("monitor_definition").asString()));
+            }
+
+            return Optional.empty();
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
     public static Filters parseFiltersQueryParameter(String query, FilterScope scope) {
         if (query == null || query.isEmpty()) {
             return Filters.create(Maps.newHashMap(), scope);
@@ -142,15 +176,33 @@ public class FilterParser {
                 throw new IllegalArgumentException("More than " + MAX_CONDITIONS + " filters.");
             }
 
-            boolean regex = filter.operator() == FilterOperator.REGEX_MATCH
-                    || filter.operator() == FilterOperator.NOT_REGEX_MATCH;
-            if (regex && ++regexConditions > MAX_REGEX_CONDITIONS) {
+            if (filter.operator().isRegularExpression() && ++regexConditions > MAX_REGEX_CONDITIONS) {
                 throw new IllegalArgumentException("More than " + MAX_REGEX_CONDITIONS + " regular expressions.");
             }
 
             return filter;
         }
 
+    }
+
+    public record Size(int conditions, int regularExpressions, int depth) { }
+
+    public static Size sizeOf(FilterNode node) {
+        if (node instanceof Filter filter) {
+            return new Size(1, filter.operator().isRegularExpression() ? 1 : 0, 0);
+        }
+
+        int conditions = 0;
+        int regularExpressions = 0;
+        int depth = 0;
+        for (FilterNode item : ((FilterGroup) node).items()) {
+            Size size = sizeOf(item);
+            conditions += size.conditions();
+            regularExpressions += size.regularExpressions();
+            depth = Math.max(depth, size.depth());
+        }
+
+        return new Size(conditions, regularExpressions, depth + 1);
     }
 
     private static JsonNode toJson(FilterNode node) {

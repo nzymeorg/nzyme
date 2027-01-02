@@ -1,5 +1,7 @@
 package app.nzyme.core.detection.alerts.actions;
 
+import app.nzyme.core.monitors.db.MonitorEntry;
+import app.nzyme.core.monitors.MonitorType;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.assets.AssetManager;
 import app.nzyme.core.assets.db.AssetEntry;
@@ -128,6 +130,8 @@ public class AlertActions {
                     uav(scope, actions);
                 }
             }
+            case MONITOR_TRIGGERED_ETHERNET, MONITOR_TRIGGERED_DOT11, MONITOR_TRIGGERED_BLUETOOTH ->
+                    monitor(scope, actions);
             default -> { }
         }
 
@@ -139,6 +143,36 @@ public class AlertActions {
         return (scope.administrator() || scope.permissions().contains(permission))
                 && nzyme.getSubsystems().isEnabled(
                         subsystem, scope.user().getOrganizationId(), scope.user().getTenantId());
+    }
+
+    private void monitor(Scope scope, List<AlertAction> actions) {
+        UUID uuid = scope.uuidAttribute("monitor_uuid");
+        if (uuid == null) {
+            return;
+        }
+
+        Optional<MonitorEntry> monitor = nzyme.getMonitors().find(uuid)
+                .filter(m -> scope.organizationId().equals(m.organizationId())
+                        && scope.tenantId().equals(m.tenantId()));
+        if (monitor.isEmpty()) {
+            return;
+        }
+
+        MonitorType type;
+        try {
+            type = MonitorType.valueOf(monitor.get().type());
+        } catch (IllegalArgumentException e) {
+            return;
+        }
+
+        if (allowed(scope, type.getRequiredManagePermission(), type.getSubsystem())) {
+            actions.add(AlertAction.of(MONITOR_DISABLE_ALERTING, !monitor.get().alertingEnabled(),
+                    "monitor_uuid", uuid.toString(),
+                    "monitor_name", monitor.get().name()));
+            actions.add(AlertAction.available(MONITOR_OPEN,
+                    "monitor_uuid", uuid.toString(),
+                    "monitor_source", monitor.get().source()));
+        }
     }
 
     private void dot11(DetectionType type, Scope scope, List<AlertAction> actions) {

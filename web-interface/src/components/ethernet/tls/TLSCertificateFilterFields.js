@@ -12,6 +12,7 @@ export const TLS_CERTIFICATE_FILTER_FIELDS = {
   expired: { title: "Expired", type: FILTER_TYPE.BOOLEAN },
   public_key_algorithm: { title: "Public Key Algorithm", type: FILTER_TYPE.PUBLIC_KEY_ALGORITHM },
   public_key_bits: { title: "Public Key Bits", type: FILTER_TYPE.NUMERIC },
+  public_key_curve: { title: "Public Key Curve", type: FILTER_TYPE.STRING },
   signature_algorithm: { title: "Signature Algorithm", type: FILTER_TYPE.SIGNATURE_ALGORITHM },
   session_count: { title: "Session Count", type: FILTER_TYPE.NUMERIC, aggregated: true },
   source: { title: "Source", type: FILTER_TYPE.CERTIFICATE_SOURCE }

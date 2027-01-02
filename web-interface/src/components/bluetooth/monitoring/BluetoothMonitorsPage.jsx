@@ -1,31 +1,19 @@
+import React from "react";
 import SectionMenuBar from "../../shared/SectionMenuBar";
 import ApiRoutes from "../../../util/ApiRoutes";
-import React, {useEffect, useState} from "react";
 import {BLUETOOTH_MONITORING_MENU_ITEMS} from "./BluetoothMonitoringMenuItems";
 import usePageTitle from "../../../util/UsePageTitle";
-import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
-import MonitorsService from "../../../services/MonitorsService";
-import MonitorsTable from "../../monitors/shared/MonitorsTable";
 import PageActions from "../../shared/PageActions";
+import {FILTER_TYPE} from "../../shared/filtering/Filters";
+import {monitorsFilterFields} from "../../monitors/shared/MonitorsFilterFields";
+import MonitorsCard from "../../monitors/shared/MonitorsCard";
+import ConnectMonitorsCard from "../../monitors/connect/ConnectMonitorsCard";
 
-const monitorsService = new MonitorsService();
+const FILTER_FIELDS = monitorsFilterFields(FILTER_TYPE.BLUETOOTH_MONITOR_TYPE);
 
 export default function BluetoothMonitorsPage() {
 
   usePageTitle("Bluetooth Monitors");
-
-  const [organizationId, tenantId] = useSelectedTenant();
-
-  const [monitors, setMonitors] = useState(null);
-  const [page, setPage] = useState(1);
-
-  const perPage = 25;
-
-  useEffect(() => {
-    monitorsService.findAllOfType(
-      "BLUETOOTH_DEVICE", organizationId, tenantId, perPage, (page-1)*perPage, setMonitors
-    )
-  }, [page, organizationId, tenantId])
 
   return (
     <React.Fragment>
@@ -41,14 +29,16 @@ export default function BluetoothMonitorsPage() {
       </div>
 
       <div className="row mt-3">
-        <div className="col-xl-12 col-xxl-6">
-          <div className="card">
-            <div className="card-body">
-              <h3 style={{display: "inline-block"}}>Device Monitors</h3>
+        <div className="col-12">
+          <MonitorsCard subsystem="BLUETOOTH"
+                        fields={FILTER_FIELDS}
+                        description="Custom monitors are created by saving a filter on any Bluetooth search page." />
+        </div>
+      </div>
 
-              <MonitorsTable monitors={monitors} page={page} setPage={setPage} perPage={perPage} />
-            </div>
-          </div>
+      <div className="row mt-3">
+        <div className="col-12">
+          <ConnectMonitorsCard subsystem="BLUETOOTH" />
         </div>
       </div>
     </React.Fragment>

@@ -43,6 +43,7 @@ public class CertificateParserTest {
         assertFalse(leaf.selfSigned());
         assertEquals(leaf.publicKeyAlgorithm(), "EC");
         assertEquals(leaf.publicKeyBits(), 256);
+        assertEquals(leaf.publicKeyCurve(), "secp256r1");
         assertEquals(leaf.signatureAlgorithm(), "SHA256withECDSA");
         assertEquals(leaf.extendedKeyUsage(), List.of("serverAuth", "clientAuth"));
         assertNotNull(leaf.subjectKeyIdentifier());

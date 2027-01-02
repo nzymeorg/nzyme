@@ -18,6 +18,7 @@ pub struct SshSessionReport {
     pub negotiated_algorithms: SshNegotiatedAlgorithmsReport,
     pub host_key: Option<SshHostKeyReport>,
     pub kex_group_bits: Option<u32>,
+    pub kex_dh_group: Option<String>,
     pub connection_status: String,
     pub tunneled_bytes: u64,
     pub source_mac: Option<String>,
@@ -117,6 +118,7 @@ pub fn generate(s: &HashMap<L4Key, SshSession>) -> SshSessionsReport {
                 certificate: key.certificate
             }),
             kex_group_bits: session.kex_group_bits,
+            kex_dh_group: session.kex_dh_group.map(|group| group.to_string()),
             connection_status: session.connection_status.to_string(),
             tunneled_bytes: session.tunneled_bytes,
             source_mac: session.source_mac.clone(),

@@ -45,8 +45,25 @@ const GROUPS = {
   1: "sect163k1",
   2: "sect163r1",
   3: "sect163r2",
+  4: "sect193r1",
+  5: "sect193r2",
+  6: "sect233k1",
+  7: "sect233r1",
+  8: "sect239k1",
+  9: "sect283k1",
+  10: "sect283r1",
+  11: "sect409k1",
+  12: "sect409r1",
+  13: "sect571k1",
+  14: "sect571r1",
+  15: "secp160k1",
+  16: "secp160r1",
+  17: "secp160r2",
+  18: "secp192k1",
   19: "secp192r1",
+  20: "secp224k1",
   21: "secp224r1",
+  22: "secp256k1",
   23: "secp256r1",
   24: "secp384r1",
   25: "secp521r1",
@@ -55,6 +72,10 @@ const GROUPS = {
   28: "brainpoolP512r1",
   29: "x25519",
   30: "x448",
+  31: "brainpoolP256r1tls13",
+  32: "brainpoolP384r1tls13",
+  33: "brainpoolP512r1tls13",
+  41: "curveSM2",
   256: "ffdhe2048",
   257: "ffdhe3072",
   258: "ffdhe4096",
@@ -70,6 +91,9 @@ const GROUPS = {
 }
 
 const SIGNATURE_ALGORITHMS = {
+  0x0101: "rsa_pkcs1_md5",
+  0x0102: "dsa_md5",
+  0x0103: "ecdsa_md5",
   0x0201: "rsa_pkcs1_sha1",
   0x0202: "dsa_sha1",
   0x0203: "ecdsa_sha1",
@@ -126,8 +150,7 @@ export function groupName(value) {
 }
 
 export function signatureAlgorithmName(value) {
-  const name = SIGNATURE_ALGORITHMS[value];
-  return name ? name : "unknown (0x" + value.toString(16).toUpperCase().padStart(4, "0") + ")";
+  return named(SIGNATURE_ALGORITHMS, value);
 }
 
 export function ecPointFormatName(value) {

@@ -1,5 +1,6 @@
 package app.nzyme.core.monitors;
 
+import app.nzyme.core.database.TooMuchDataException;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.monitors.db.MonitorEntry;
 import app.nzyme.core.util.MetricNames;
@@ -15,6 +16,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.datatype.joda.JodaModule;
+
+import java.util.Optional;
 
 
 public class MonitorExecutionTaskHandler implements TaskHandler {
@@ -37,15 +40,27 @@ public class MonitorExecutionTaskHandler implements TaskHandler {
 
         DateTime now = DateTime.now();
 
-        MonitorEntry monitor;
+        MonitorEntry queued;
         try {
-            monitor = this.om.readValue(
+            queued = this.om.readValue(
                     (String) task.parametersMap().get("monitor"),
                     MonitorEntry.class
             );
         } catch (JacksonException e) {
             LOG.error("Could not deserialize monitor.", e);
             return TaskProcessingResult.FAILURE;
+        }
+
+        // Read again: the monitor may have been changed, switched off or deleted since the task was queued.
+        Optional<MonitorEntry> current = nzyme.getMonitors().find(queued.uuid());
+        if (current.isEmpty()) {
+            return TaskProcessingResult.SUCCESS;
+        }
+
+        MonitorEntry monitor = current.get();
+        if (!monitor.enabled() || !nzyme.getMonitors().connect().runnable(monitor)) {
+            nzyme.getMonitors().setMonitorStatus(monitor.uuid(), MonitorStatus.IDLE);
+            return TaskProcessingResult.SUCCESS;
         }
 
         LOG.debug("Received task to execute monitor [{}].", monitor.uuid());
@@ -64,7 +79,13 @@ public class MonitorExecutionTaskHandler implements TaskHandler {
 
             new MonitorEvaluation(nzyme).evaluate(monitor, type, TimeRangeFactory.relative(monitor.lookback()), now);
 
-            nzyme.getMonitors().setLastExecutionTimeOfMonitor(monitor.uuid(), now);
+            nzyme.getMonitors().setLastExecutionTimeOfMonitor(monitor.uuid(), now, false);
+        } catch (TooMuchDataException e) {
+            // Counted as a run, so that the monitor is tried again after its interval and not every minute.
+            LOG.warn("Monitor [{}] ({}) of tenant [{}] of organization [{}] could not be evaluated within its time " +
+                            "limit and raised no alert for this run.",
+                    monitor.name(), monitor.uuid(), monitor.tenantId(), monitor.organizationId());
+            nzyme.getMonitors().setLastExecutionTimeOfMonitor(monitor.uuid(), now, true);
         } catch (Exception e) {
             LOG.error("Could not execute monitor [{}].", monitor.uuid(), e);
         } finally {

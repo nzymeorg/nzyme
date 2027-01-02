@@ -337,6 +337,7 @@ public class SystemCollector {
             case "db_bloat" -> "A bloated index was not rebuilt in the last maintenance window.";
             case "db_performance" -> "The PostgreSQL server shows signs of insufficient memory, WAL size or disk speed.";
             case "db_transactions" -> "A long open transaction or a high transaction ID age blocks vacuum.";
+            case "monitor_timeout" -> "A monitor run was stopped at its time limit and counted nothing.";
             default -> "See the health page for details.";
         };
     }
@@ -398,6 +399,7 @@ public class SystemCollector {
             case "db_bloat" -> "DB Bloat";
             case "db_performance" -> "DB Performance";
             case "db_transactions" -> "DB Transactions";
+            case "monitor_timeout" -> "Monitor Timeout";
             default -> id;
         };
     }

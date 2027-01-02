@@ -1,4 +1,7 @@
+use crate::helpers::dh_groups;
+use crate::helpers::encoding::bit_length;
 use crate::wired::tls::certificate::TlsCertificate;
+use crate::wired::tls::key_exchange::key_exchange_method;
 use crate::wired::tls::version::TlsVersion;
 
 const RECORD_TYPE_CHANGE_CIPHER_SPEC: u8 = 0x14;
@@ -11,6 +14,7 @@ const RECORD_VERSION_MINOR_MAX: u8 = 0x04;
 const HANDSHAKE_CLIENT_HELLO: u8 = 0x01;
 const HANDSHAKE_SERVER_HELLO: u8 = 0x02;
 const HANDSHAKE_CERTIFICATE: u8 = 0x0B;
+const HANDSHAKE_SERVER_KEY_EXCHANGE: u8 = 0x0C;
 const HANDSHAKE_CERTIFICATE_REQUEST: u8 = 0x0D;
 
 const EXT_SERVER_NAME: u16 = 0x0000;
@@ -21,9 +25,11 @@ const EXT_ALPN: u16 = 0x0010;
 const EXT_SESSION_TICKET: u16 = 0x0023;
 const EXT_PRE_SHARED_KEY: u16 = 0x0029;
 const EXT_SUPPORTED_VERSIONS: u16 = 0x002B;
+const EXT_KEY_SHARE: u16 = 0x0033;
 const EXT_ENCRYPTED_CLIENT_HELLO: u16 = 0xFE0D;
 
 const SNI_TYPE_HOST_NAME: u8 = 0x00;
+const EC_CURVE_TYPE_NAMED: u8 = 0x03;
 
 const MAX_RECORD_LENGTH: usize = 16384;
 const RECORD_HEADER_LENGTH: usize = 5;
@@ -85,7 +91,16 @@ pub struct ServerHello {
     pub compression_method: u8,
     pub extensions: Vec<u16>,
     pub alpn: Option<String>,
+    pub key_share_group: Option<u16>,
     pub session_resumed: bool
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TlsKeyExchange {
+    pub group: Option<u16>,
+    pub dh_prime_bits: Option<u32>,
+    pub dh_group: Option<&'static str>,
+    pub signature_algorithm: Option<u16>
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -96,6 +111,7 @@ pub struct TlsHandshake {
     pub server_certificates: Vec<TlsCertificate>,
     pub client_certificates: Vec<TlsCertificate>,
     pub client_certificate_requested: bool,
+    pub key_exchange: TlsKeyExchange,
     pub alerts: Vec<TlsAlert>,
     pub client_change_cipher_spec: bool,
     pub server_change_cipher_spec: bool,
@@ -153,11 +169,19 @@ pub fn tag(cts: &[u8], stc: &[u8]) -> Option<TlsHandshake> {
         }
     }
 
+    let mut server_key_exchange_sent = false;
     for (message_type, body) in &server.messages {
         match *message_type {
             HANDSHAKE_SERVER_HELLO => {
                 if let Some((hello, random, session_id)) = parse_server_hello(body, record_version(stc)) {
                     handshake.hello_retry_request = random == HELLO_RETRY_REQUEST_RANDOM;
+
+                    // The key share of a HelloRetryRequest names the group the server asks for, not the one used.
+                    // Before TLS 1.3 the extension has no meaning.
+                    handshake.key_exchange = match hello.key_share_group {
+                        Some(group) if !handshake.hello_retry_request && hello.version == TlsVersion::Tls13 => key_share_exchange(group),
+                        _ => TlsKeyExchange::default()
+                    };
 
                     let mut hello = hello;
                     hello.session_resumed = hello.version != TlsVersion::Tls13
@@ -167,6 +191,16 @@ pub fn tag(cts: &[u8], stc: &[u8]) -> Option<TlsHandshake> {
                 }
             },
             HANDSHAKE_CERTIFICATE => handshake.server_certificates = parse_certificates(body),
+            // A handshake has one. Any further one is not read.
+            HANDSHAKE_SERVER_KEY_EXCHANGE if !server_key_exchange_sent => {
+                if let Some(hello) = handshake.server_hello.as_ref().filter(|hello| hello.version != TlsVersion::Tls13) {
+                    server_key_exchange_sent = true;
+
+                    if let Some(key_exchange) = parse_server_key_exchange(body, hello.cipher_suite, hello.version) {
+                        handshake.key_exchange = key_exchange;
+                    }
+                }
+            },
             HANDSHAKE_CERTIFICATE_REQUEST => handshake.client_certificate_requested = true,
             _ => {}
         }
@@ -470,6 +504,7 @@ fn parse_server_hello(body: &[u8], record_version: TlsVersion) -> Option<(Server
         compression_method,
         extensions: vec![],
         alpn: None,
+        key_share_group: None,
         session_resumed: false
     };
 
@@ -487,11 +522,67 @@ fn parse_server_hello(body: &[u8], record_version: TlsVersion) -> Option<(Server
                 }
             },
             EXT_ALPN => hello.alpn = parse_alpn(ext_data).into_iter().next(),
+            EXT_KEY_SHARE if hello.key_share_group.is_none() => hello.key_share_group = Cursor::new(ext_data).u16(),
             _ => {}
         }
     }
 
     Some((hello, random, session_id))
+}
+
+fn key_share_exchange(group: u16) -> TlsKeyExchange {
+    let dh_group = dh_groups::of_tls_group(group);
+
+    TlsKeyExchange {
+        group: Some(group),
+        dh_prime_bits: dh_group.map(|g| g.bits),
+        dh_group: dh_group.map(|g| g.name),
+        signature_algorithm: None
+    }
+}
+
+/*
+ * The parameters are followed by a signature unless the key exchange is anonymous or authenticated with a
+ * pre-shared key. Only TLS 1.2 names the signature algorithm, older versions derive it from the cipher suite.
+ */
+fn parse_server_key_exchange(body: &[u8], cipher_suite: u16, version: TlsVersion) -> Option<TlsKeyExchange> {
+    let method = key_exchange_method(cipher_suite)?;
+    let mut cursor = Cursor::new(body);
+    let mut key_exchange = TlsKeyExchange::default();
+
+    if method.pre_shared_key() {
+        cursor.vec_u16()?;
+    }
+
+    if method.elliptic_curve() {
+        // Curves given by their parameters were removed from TLS by RFC 8422.
+        if cursor.u8()? != EC_CURVE_TYPE_NAMED {
+            return None;
+        }
+
+        key_exchange.group = Some(cursor.u16()?);
+        cursor.vec_u8()?;
+    } else {
+        let prime = cursor.vec_u16()?;
+        cursor.vec_u16()?;
+        cursor.vec_u16()?;
+
+        let bits = bit_length(prime);
+        if bits == 0 {
+            return None;
+        }
+
+        let group = dh_groups::of_prime(prime);
+        key_exchange.dh_prime_bits = Some(bits);
+        key_exchange.dh_group = group.map(|g| g.name);
+        key_exchange.group = group.and_then(|g| dh_groups::tls_group_of(&g));
+    }
+
+    if method.signed() && version == TlsVersion::Tls12 {
+        key_exchange.signature_algorithm = cursor.u16();
+    }
+
+    Some(key_exchange)
 }
 
 const MAX_SERVER_NAME_LEN: usize = 255;
@@ -769,6 +860,10 @@ mod tests {
         assert!(sh.alpn.is_none()); // Encrypted in TLS 1.3.
         assert!(!sh.session_resumed);
 
+        // X25519, the first group of the client's provider.
+        assert_eq!(sh.key_share_group, Some(29));
+        assert_eq!(tls.key_exchange, TlsKeyExchange { group: Some(29), ..Default::default() });
+
         assert!(!tls.hello_retry_request);
         assert!(tls.server_certificates.is_empty()); // Encrypted in TLS 1.3.
         assert!(tls.client_certificates.is_empty());
@@ -795,6 +890,15 @@ mod tests {
         assert_eq!(sh.version, TlsVersion::Tls12);
         assert_eq!(sh.alpn.as_deref(), Some("h2"));
         assert!(!sh.session_resumed);
+        assert_eq!(sh.key_share_group, None);
+
+        // ECDHE on X25519, signed with the ECDSA P-256 key of the test certificate.
+        assert_eq!(tls.key_exchange, TlsKeyExchange {
+            group: Some(29),
+            dh_prime_bits: None,
+            dh_group: None,
+            signature_algorithm: Some(0x0403)
+        });
 
         assert_eq!(tls.server_certificates.len(), 2);
 
@@ -889,6 +993,7 @@ mod tests {
 
         // Final hellos win.
         assert!(!tls.hello_retry_request);
+        assert_eq!(tls.key_exchange.group, Some(23));
         assert_eq!(tls.client_hello.unwrap().server_name.as_deref(), Some(TEST_SERVER_NAME));
         assert_eq!(tls.server_hello.unwrap().version, TlsVersion::Tls13);
         assert!(tls.alerts.is_empty());
@@ -899,7 +1004,259 @@ mod tests {
         let hrr_end = RECORD_HEADER_LENGTH + u16::from_be_bytes([stc[3], stc[4]]) as usize;
         let tls = tag(&cts, &stc[..hrr_end]).unwrap();
         assert!(tls.hello_retry_request);
-        assert!(tls.server_hello.is_some());
+        assert_eq!(tls.server_hello.unwrap().key_share_group, Some(23));
+        assert_eq!(tls.key_exchange, TlsKeyExchange::default());
+    }
+
+    #[test]
+    fn parses_key_exchange_on_the_curve_the_server_picks() {
+        let provider = || CryptoProvider {
+            kx_groups: vec![ring::kx_group::SECP384R1],
+            ..ring::default_provider()
+        };
+
+        let (cts, stc) = run_handshake(
+            client_config(provider(), &[&rustls::version::TLS12], false, false),
+            server_config(provider(), &[&rustls::version::TLS12], false)
+        );
+        assert_eq!(tag(&cts, &stc).unwrap().key_exchange.group, Some(24));
+
+        let (cts, stc) = run_handshake(
+            client_config(provider(), &[&rustls::version::TLS13], false, false),
+            server_config(provider(), &[&rustls::version::TLS13], false)
+        );
+        assert_eq!(tag(&cts, &stc).unwrap().key_exchange.group, Some(24));
+    }
+
+    macro_rules! recorded {
+        ($name:literal) => {
+            tag(
+                include_bytes!(concat!("../../../../wired/tls/testdata/handshakes/", $name, ".cts.bin")),
+                include_bytes!(concat!("../../../../wired/tls/testdata/handshakes/", $name, ".stc.bin"))
+            ).unwrap()
+        };
+    }
+
+    // Handshakes recorded between s_server and s_client of OpenSSL 4.1.
+    #[test]
+    fn reads_key_exchange_of_recorded_handshakes() {
+        let tls = recorded!("tls12_dhe_modp2048s256");
+        assert_eq!(tls.server_hello.as_ref().unwrap().cipher_suite, 0x009F);
+        assert_eq!(tls.key_exchange, TlsKeyExchange {
+            group: None,
+            dh_prime_bits: Some(2048),
+            dh_group: Some("modp2048s256"),
+            signature_algorithm: Some(0x0804)
+        });
+
+        let tls = recorded!("tls12_dhe_ffdhe2048");
+        assert_eq!(tls.key_exchange, TlsKeyExchange {
+            group: Some(256),
+            dh_prime_bits: Some(2048),
+            dh_group: Some("ffdhe2048"),
+            signature_algorithm: Some(0x0804)
+        });
+
+        // TLS_DHE_DSS_WITH_AES_256_GCM_SHA384, signed with dsa_sha256.
+        let tls = recorded!("tls12_dhe_dss");
+        assert_eq!(tls.server_hello.as_ref().unwrap().cipher_suite, 0x00A3);
+        assert_eq!(tls.key_exchange, TlsKeyExchange {
+            group: None,
+            dh_prime_bits: Some(2048),
+            dh_group: Some("modp2048"),
+            signature_algorithm: Some(0x0402)
+        });
+
+        let tls = recorded!("tls12_ecdhe_p384");
+        assert_eq!(tls.key_exchange, TlsKeyExchange { group: Some(24), signature_algorithm: Some(0x0804), ..Default::default() });
+
+        let tls = recorded!("tls10_dhe");
+        assert_eq!(tls.server_hello.as_ref().unwrap().version, TlsVersion::Tls10);
+        assert_eq!(tls.key_exchange, TlsKeyExchange {
+            group: None,
+            dh_prime_bits: Some(2048),
+            dh_group: Some("modp2048"),
+            signature_algorithm: None
+        });
+
+        let tls = recorded!("tls13_ffdhe3072");
+        assert_eq!(tls.key_exchange, TlsKeyExchange {
+            group: Some(257),
+            dh_prime_bits: Some(3072),
+            dh_group: Some("ffdhe3072"),
+            signature_algorithm: None
+        });
+
+        let tls = recorded!("tls13_hybrid");
+        assert_eq!(tls.key_exchange, TlsKeyExchange { group: Some(4588), ..Default::default() });
+    }
+
+    fn vec_u16(data: &[u8]) -> Vec<u8> {
+        [&(data.len() as u16).to_be_bytes()[..], data].concat()
+    }
+
+    fn dhe_parameters(prime: &[u8]) -> Vec<u8> {
+        [vec_u16(prime), vec_u16(&[2]), vec_u16(&vec![0x5A; prime.len()])].concat()
+    }
+
+    fn signature(algorithm: Option<u16>) -> Vec<u8> {
+        let algorithm = algorithm.map(|a| a.to_be_bytes().to_vec()).unwrap_or_default();
+
+        [algorithm, vec_u16(&[0xAB; 256])].concat()
+    }
+
+    #[test]
+    fn parses_finite_field_key_exchange() {
+        use crate::helpers::dh_groups::tests::{bytes, FFDHE2048_PRIME, MODP2048S256_PRIME};
+
+        // TLS_DHE_RSA_WITH_AES_256_GCM_SHA384 on the group that IKE calls 24.
+        let body = [dhe_parameters(&bytes(MODP2048S256_PRIME)), signature(Some(0x0401))].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0x009F, TlsVersion::Tls12), Some(TlsKeyExchange {
+            group: None,
+            dh_prime_bits: Some(2048),
+            dh_group: Some("modp2048s256"),
+            signature_algorithm: Some(0x0401)
+        }));
+
+        // A group of RFC 7919 has a number in the registry of TLS.
+        let body = [dhe_parameters(&bytes(FFDHE2048_PRIME)), signature(Some(0x0804))].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0x009F, TlsVersion::Tls12), Some(TlsKeyExchange {
+            group: Some(256),
+            dh_prime_bits: Some(2048),
+            dh_group: Some("ffdhe2048"),
+            signature_algorithm: Some(0x0804)
+        }));
+
+        // A prime of the server's own.
+        let mut prime = vec![0xC7; 128];
+        prime[127] = 0x0B;
+        let body = [dhe_parameters(&prime), signature(Some(0x0402))].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0x0032, TlsVersion::Tls12), Some(TlsKeyExchange {
+            group: None,
+            dh_prime_bits: Some(1024),
+            dh_group: None,
+            signature_algorithm: Some(0x0402)
+        }));
+
+        // Before TLS 1.2 the signature algorithm is not named.
+        let body = [dhe_parameters(&prime), signature(None)].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0x0033, TlsVersion::Tls10).unwrap().signature_algorithm, None);
+
+        // TLS_DH_anon_WITH_AES_128_CBC_SHA: no signature. TLS_DHE_PSK_WITH_AES_128_CBC_SHA: an identity hint first.
+        let anonymous = parse_server_key_exchange(&dhe_parameters(&prime), 0x0034, TlsVersion::Tls12).unwrap();
+        assert_eq!((anonymous.dh_prime_bits, anonymous.signature_algorithm), (Some(1024), None));
+        let body = [vec_u16(b"hint"), dhe_parameters(&bytes(FFDHE2048_PRIME))].concat();
+        let psk = parse_server_key_exchange(&body, 0x0090, TlsVersion::Tls12).unwrap();
+        assert_eq!((psk.dh_group, psk.signature_algorithm), (Some("ffdhe2048"), None));
+    }
+
+    #[test]
+    fn parses_elliptic_curve_key_exchange() {
+        let parameters = |curve: u16| [vec![EC_CURVE_TYPE_NAMED], curve.to_be_bytes().to_vec(), vec![65], vec![4; 65]].concat();
+
+        // TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 on P-256.
+        let body = [parameters(23), signature(Some(0x0403))].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0xC02B, TlsVersion::Tls12), Some(TlsKeyExchange {
+            group: Some(23),
+            dh_prime_bits: None,
+            dh_group: None,
+            signature_algorithm: Some(0x0403)
+        }));
+
+        // TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA with TLS 1.1, TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDHE_PSK_WITH_AES_128_CBC_SHA.
+        let body = [parameters(24), signature(None)].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0xC013, TlsVersion::Tls11).unwrap(),
+                   TlsKeyExchange { group: Some(24), ..Default::default() });
+        assert_eq!(parse_server_key_exchange(&parameters(23), 0xC018, TlsVersion::Tls12).unwrap().group, Some(23));
+        let body = [vec_u16(b""), parameters(29)].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0xC035, TlsVersion::Tls12).unwrap().group, Some(29));
+
+        // A curve given by its parameters.
+        let body = [vec![0x01], vec![0; 200]].concat();
+        assert_eq!(parse_server_key_exchange(&body, 0xC02B, TlsVersion::Tls12), None);
+    }
+
+    #[test]
+    fn ignores_key_exchange_messages_it_cannot_read() {
+        use crate::helpers::dh_groups::tests::{bytes, MODP2048S256_PRIME};
+
+        // TLS_RSA_WITH_AES_128_GCM_SHA256 sends no ServerKeyExchange. TLS_SRP_SHA_WITH_AES_128_CBC_SHA has its own layout.
+        assert_eq!(parse_server_key_exchange(&[0; 64], 0x009C, TlsVersion::Tls12), None);
+        assert_eq!(parse_server_key_exchange(&[0; 64], 0xC01D, TlsVersion::Tls12), None);
+
+        let body = [dhe_parameters(&bytes(MODP2048S256_PRIME)), signature(Some(0x0401))].concat();
+        for cut in 0..body.len() {
+            let parsed = parse_server_key_exchange(&body[..cut], 0x009F, TlsVersion::Tls12);
+            if cut < body.len() - signature(Some(0x0401)).len() {
+                assert_eq!(parsed, None, "cut at {}", cut);
+            }
+        }
+
+        let curve = [vec![EC_CURVE_TYPE_NAMED], vec![0, 23, 65], vec![4; 65], signature(Some(0x0403))].concat();
+        for cut in 0..curve.len() {
+            let _ = parse_server_key_exchange(&curve[..cut], 0xC02B, TlsVersion::Tls12);
+        }
+        assert_eq!(parse_server_key_exchange(&curve[..3], 0xC02B, TlsVersion::Tls12), None);
+    }
+
+    fn server_flight(version: [u8; 2], cipher_suite: u16, extensions: &[(u16, Vec<u8>)], key_exchanges: &[Vec<u8>]) -> Vec<u8> {
+        let message = |message_type: u8, body: &[u8]| [&[message_type][..], &(body.len() as u32).to_be_bytes()[1..], body].concat();
+
+        let extensions: Vec<u8> = extensions.iter()
+            .flat_map(|(ext_type, data)| [ext_type.to_be_bytes().to_vec(), vec_u16(data)].concat())
+            .collect();
+        let hello = [version.to_vec(), vec![0xCD; 32], vec![0], cipher_suite.to_be_bytes().to_vec(), vec![0], vec_u16(&extensions)].concat();
+
+        let mut messages = message(HANDSHAKE_SERVER_HELLO, &hello);
+        for key_exchange in key_exchanges {
+            messages.extend(message(HANDSHAKE_SERVER_KEY_EXCHANGE, key_exchange));
+        }
+
+        messages.chunks(16_384)
+            .flat_map(|chunk| [vec![RECORD_TYPE_HANDSHAKE, 0x03, 0x03], vec_u16(chunk)].concat())
+            .collect()
+    }
+
+    #[test]
+    fn reads_the_key_exchange_the_negotiated_version_has() {
+        use crate::helpers::dh_groups::tests::{bytes, FFDHE2048_PRIME, MODP2048S256_PRIME};
+
+        let cts = build_client_hello(None, &[0x009F, 0x1301], &[]);
+        let key_exchange = |stc: &[u8]| tag(&cts, stc).unwrap().key_exchange;
+        let key_share = (EXT_KEY_SHARE, [29u16.to_be_bytes().to_vec(), vec_u16(&[7; 32])].concat());
+        let tls13 = (EXT_SUPPORTED_VERSIONS, vec![0x03, 0x04]);
+        let ffdhe2048 = [dhe_parameters(&bytes(FFDHE2048_PRIME)), signature(Some(0x0804))].concat();
+        let modp2048s256 = [dhe_parameters(&bytes(MODP2048S256_PRIME)), signature(Some(0x0401))].concat();
+
+        let stc = server_flight([3, 3], 0x1301, &[tls13.clone(), key_share.clone()], &[]);
+        assert_eq!(key_exchange(&stc), TlsKeyExchange { group: Some(29), ..Default::default() });
+
+        // A key share in a hello that negotiated TLS 1.2 is no key exchange, with and without one that follows.
+        let stc = server_flight([3, 3], 0x009C, &[key_share.clone()], &[]);
+        assert_eq!(key_exchange(&stc), TlsKeyExchange::default());
+        let stc = server_flight([3, 3], 0x009F, &[key_share.clone()], &[ffdhe2048.clone()]);
+        assert_eq!(key_exchange(&stc).dh_group, Some("ffdhe2048"));
+
+        // The first key share and the first ServerKeyExchange count.
+        let other_share = (EXT_KEY_SHARE, [23u16.to_be_bytes().to_vec(), vec_u16(&[7; 65])].concat());
+        let stc = server_flight([3, 3], 0x1301, &[tls13.clone(), key_share.clone(), other_share], &[]);
+        assert_eq!(key_exchange(&stc).group, Some(29));
+        let stc = server_flight([3, 3], 0x009F, &[], &[modp2048s256.clone(), ffdhe2048.clone()]);
+        assert_eq!(key_exchange(&stc).dh_group, Some("modp2048s256"));
+        let stc = server_flight([3, 3], 0x009F, &[], &[vec![0; 3], ffdhe2048.clone()]);
+        assert_eq!(key_exchange(&stc), TlsKeyExchange::default());
+
+        // TLS 1.3 has no ServerKeyExchange.
+        let stc = server_flight([3, 3], 0x009F, &[tls13], &[ffdhe2048]);
+        assert_eq!(key_exchange(&stc), TlsKeyExchange::default());
+    }
+
+    #[test]
+    fn reads_no_key_exchange_from_a_prime_without_bits() {
+        for prime in [vec![], vec![0; 256]] {
+            let body = [dhe_parameters(&prime), signature(Some(0x0401))].concat();
+            assert_eq!(parse_server_key_exchange(&body, 0x009F, TlsVersion::Tls12), None);
+        }
     }
 
     #[test]

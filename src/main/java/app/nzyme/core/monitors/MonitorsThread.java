@@ -66,6 +66,10 @@ public class MonitorsThread extends Periodical {
                                     .minusSeconds(30));
                 }
 
+                if (!runs(monitor)) {
+                    continue;
+                }
+
                 if (executionDue && status != MonitorStatus.PENDING && status != MonitorStatus.EXECUTING) {
                     nzyme.getMonitors().setMonitorStatus(monitor.uuid(), MonitorStatus.PENDING);
                     
@@ -93,6 +97,10 @@ public class MonitorsThread extends Periodical {
         MonitorEvaluation evaluation = new MonitorEvaluation(nzyme);
 
         for (MonitorEntry monitor : DetectionReplay.inTurn(monitors)) {
+            if (!runs(monitor)) {
+                continue;
+            }
+
             try {
                 MonitorType type = MonitorType.valueOf(monitor.type());
 
@@ -103,8 +111,8 @@ public class MonitorsThread extends Periodical {
                         () -> Duration.standardMinutes(Math.max(1, Math.min(monitor.interval(), monitor.lookback()))),
                         budget,
                         moment -> {
-                            // A monitor says nothing about the time before it was created.
-                            if (!moment.isBefore(monitor.createdAt())) {
+                            if (!moment.isBefore(monitor.createdAt())
+                                    && (monitor.enabledAt() == null || !moment.isBefore(monitor.enabledAt()))) {
                                 evaluation.evaluate(monitor, type, TimeRange.create(
                                         moment.minusMinutes(monitor.lookback()), moment, false), moment);
                             }
@@ -116,6 +124,10 @@ public class MonitorsThread extends Periodical {
                 LOG.error("Could not run monitor [{}] over late data. Skipping.", monitor.uuid(), e);
             }
         }
+    }
+
+    private boolean runs(MonitorEntry monitor) {
+        return monitor.enabled() && nzyme.getMonitors().connect().runnable(monitor);
     }
 
     public static boolean isStuck(MonitorEntry monitor, MonitorStatus status) {

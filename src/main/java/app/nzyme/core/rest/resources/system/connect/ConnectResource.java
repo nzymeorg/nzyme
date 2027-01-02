@@ -56,9 +56,10 @@ public class ConnectResource {
                     + "do not count. The response also lists the data Connect provides to this cluster, as of "
                     + "the last accepted report: ouis, bluetooth, uav, environment, geoip_ipinfofree or "
                     + "geoip_ipinfostandard depending on the IPinfo database the cluster receives, devices_free, "
-                    + "devices_defend or devices_mission depending on the device definitions it receives, and "
+                    + "devices_defend or devices_mission depending on the device definitions it receives, "
                     + "wifi_devices_free, wifi_devices_defend or wifi_devices_mission depending on the WiFi "
-                    + "device definitions it receives. A data type that "
+                    + "device definitions it receives, and monitors_free, monitors_defend or monitors_mission "
+                    + "depending on the monitors it receives. A data type that "
                     + "is disabled in Connect is not listed. Requires super administrator permissions.")
     @ApiResponse(responseCode = "200", description = "Status found.",
             content = @Content(schema = @Schema(implementation = ConnectStatusResponse.class)))

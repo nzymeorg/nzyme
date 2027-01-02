@@ -35,6 +35,9 @@ public abstract class UpdateMonitorRequest {
     public abstract Integer lookback();
 
     @Nullable
+    public abstract Boolean alertingEnabled();
+
+    @Nullable
     public abstract String filters();
 
     @Nullable
@@ -53,6 +56,8 @@ public abstract class UpdateMonitorRequest {
                                               @JsonProperty("interval") Integer interval,
                                               @Schema(description = "How far back the monitor looks on each run, in minutes. Must be 1 or higher.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                                               @JsonProperty("lookback") Integer lookback,
+                                              @Schema(description = "If the monitor raises an alert when it triggers. Omit to leave it as it is.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+                                              @JsonProperty("alerting_enabled") Boolean alertingEnabled,
                                               @Schema(description = "JSON encoded filter definition as produced by the web interface filter builder.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
                                               @JsonProperty("filters") String filters,
                                               @Schema(description = "Tap UUIDs the monitor runs against.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
@@ -64,6 +69,7 @@ public abstract class UpdateMonitorRequest {
                 .triggerCondition(triggerCondition)
                 .interval(interval)
                 .lookback(lookback)
+                .alertingEnabled(alertingEnabled)
                 .filters(filters)
                 .taps(taps)
                 .build();
@@ -86,6 +92,8 @@ public abstract class UpdateMonitorRequest {
         public abstract Builder interval(@Min(1) Integer interval);
 
         public abstract Builder lookback(@Min(1) Integer lookback);
+
+        public abstract Builder alertingEnabled(Boolean alertingEnabled);
 
         public abstract Builder filters(String filters);
 

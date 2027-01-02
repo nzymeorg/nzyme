@@ -65,8 +65,8 @@ public class SSHTable implements DataTable {
                 "host_key_algorithm, encryption_algorithm_client_to_server, encryption_algorithm_server_to_client, " +
                 "mac_algorithm_client_to_server, mac_algorithm_server_to_client, " +
                 "compression_algorithm_client_to_server, compression_algorithm_server_to_client, host_key_type, " +
-                "host_key_bits, host_key_fingerprint, host_key_certificate, kex_group_bits, client_algorithms, " +
-                "server_algorithms, connection_status, " +
+                "host_key_bits, host_key_fingerprint, host_key_certificate, kex_group_bits, kex_dh_group, " +
+                "client_algorithms, server_algorithms, connection_status, " +
                 "tunneled_bytes, established_at, terminated_at, most_recent_segment_time, updated_at, created_at) " +
                 "VALUES(:uuid, :tap_uuid, :tcp_session_key, :client_version_version, :client_version_software, " +
                 ":client_version_comments, :server_version_version, :server_version_software, " +
@@ -74,7 +74,7 @@ public class SSHTable implements DataTable {
                 ":encryption_algorithm_client_to_server, :encryption_algorithm_server_to_client, " +
                 ":mac_algorithm_client_to_server, :mac_algorithm_server_to_client, " +
                 ":compression_algorithm_client_to_server, :compression_algorithm_server_to_client, :host_key_type, " +
-                ":host_key_bits, :host_key_fingerprint, :host_key_certificate, :kex_group_bits, " +
+                ":host_key_bits, :host_key_fingerprint, :host_key_certificate, :kex_group_bits, :kex_dh_group, " +
                 ":client_algorithms::jsonb, :server_algorithms::jsonb, " +
                 ":connection_status, :tunneled_bytes, :established_at, :terminated_at, " +
                 ":most_recent_segment_time, NOW(), NOW())");
@@ -102,6 +102,7 @@ public class SSHTable implements DataTable {
                 "host_key_fingerprint = COALESCE(:host_key_fingerprint, host_key_fingerprint), " +
                 "host_key_certificate = COALESCE(:host_key_certificate, host_key_certificate), " +
                 "kex_group_bits = COALESCE(:kex_group_bits, kex_group_bits), " +
+                "kex_dh_group = COALESCE(:kex_dh_group, kex_dh_group), " +
                 "client_algorithms = COALESCE(client_algorithms, :client_algorithms::jsonb), " +
                 "server_algorithms = COALESCE(server_algorithms, :server_algorithms::jsonb), " +
                 "updated_at = NOW() WHERE id = :id");
@@ -188,6 +189,7 @@ public class SSHTable implements DataTable {
                 .bind("host_key_fingerprint", hostKeyRead ? hostKey.fingerprint() : null)
                 .bind("host_key_certificate", hostKeyRead ? (Boolean) hostKey.certificate() : null)
                 .bind("kex_group_bits", bits(session.kexGroupBits()))
+                .bind("kex_dh_group", KeyExchangeValues.dhGroupName(session.kexDhGroup(), session.kexGroupBits()))
                 .bind("client_algorithms", algorithms(session.clientAlgorithms()))
                 .bind("server_algorithms", algorithms(session.serverAlgorithms()));
     }

@@ -22,7 +22,7 @@ const HEALTH_NAMES = {
   segmentation_lag: "Segmentation lag",
   db_configuration: "DB configuration",
   db_vacuum: "DB vacuum", db_bloat: "DB bloat", db_performance: "DB performance",
-  db_transactions: "DB transactions"
+  db_transactions: "DB transactions", monitor_timeout: "Monitor timeout"
 }
 
 export default function MonitoringSection({monitoring}) {

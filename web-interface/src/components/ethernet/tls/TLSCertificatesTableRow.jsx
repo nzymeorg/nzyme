@@ -5,6 +5,7 @@ import {truncate} from "../../../util/Tools";
 import FilterValueIcon from "../../shared/filtering/FilterValueIcon";
 import {TLS_CERTIFICATE_FILTER_FIELDS} from "./TLSCertificateFilterFields";
 import TLSCertificateFingerprint from "./TLSCertificateFingerprint";
+import {certificatePublicKey, PUBLIC_KEY_COLUMN_LENGTH} from "./TLSCertificatePublicKey";
 
 export default function TLSCertificatesTableRow(props) {
 
@@ -21,6 +22,8 @@ export default function TLSCertificatesTableRow(props) {
                             field={field}
                             value={value} />
   }
+
+  const publicKey = certificatePublicKey(certificate);
 
   const expired = certificate.not_after && moment(certificate.not_after).isBefore(moment());
   const notYetValid = certificate.not_before && moment(certificate.not_before).isAfter(moment());
@@ -81,7 +84,8 @@ export default function TLSCertificatesTableRow(props) {
           {certificate.not_after ? <span className={expired ? "text-danger" : ""} title={expired ? "Expired" : moment(certificate.not_after).fromNow()}>{moment(certificate.not_after).format("YYYY-MM-DD")}</span> : <span className="text-muted">n/a</span>}
         </td>
         <td className="hide-narrow">
-          {certificate.public_key_algorithm ? certificate.public_key_algorithm + (certificate.public_key_bits ? " " + certificate.public_key_bits : "") : <span className="text-muted">n/a</span>}
+          {publicKey ? <span title={publicKey}>{truncate(publicKey, PUBLIC_KEY_COLUMN_LENGTH, false)}</span>
+            : <span className="text-muted">n/a</span>}
         </td>
         <td className="hide-narrow">
           {certificate.signature_algorithm ? certificate.signature_algorithm : <span className="text-muted">n/a</span>}

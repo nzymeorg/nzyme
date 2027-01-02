@@ -18,8 +18,8 @@ export function monitorTypeToSubsystem(monitorType) {
   return null;
 }
 
-export default function requiredUserPermissionForMonitorWriteAccess(monitorType) {
-  switch (monitorTypeToSubsystem(monitorType)) {
+export function requiredUserPermissionForSubsystemWriteAccess(subsystem) {
+  switch (subsystem) {
     case "DOT11":
       return "dot11_monitoring_manage"
     case "BLUETOOTH":
@@ -27,4 +27,8 @@ export default function requiredUserPermissionForMonitorWriteAccess(monitorType)
     case "ETHERNET":
       return "ethernet_monitoring_manage"
   }
+}
+
+export default function requiredUserPermissionForMonitorWriteAccess(monitorType) {
+  return requiredUserPermissionForSubsystemWriteAccess(monitorTypeToSubsystem(monitorType));
 }

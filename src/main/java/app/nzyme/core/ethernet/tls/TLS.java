@@ -69,7 +69,7 @@ public class TLS {
         ISSUER("c.issuer"),
         NOT_BEFORE("c.not_before"),
         NOT_AFTER("c.not_after"),
-        PUBLIC_KEY("c.public_key_algorithm, c.public_key_bits"),
+        PUBLIC_KEY("c.public_key_algorithm, c.public_key_curve, c.public_key_bits"),
         SIGNATURE_ALGORITHM("c.signature_algorithm"),
         SESSION_COUNT("session_count"),
         FIRST_SEEN("c.first_seen"),
@@ -101,9 +101,9 @@ public class TLS {
             "SELECT tls.tcp_session_key, " +
                     "MIN(tls.source_mac) AS source_mac, " +
                     "MIN(tls.destination_mac) AS destination_mac, " +
-                    "MIN(tls.source_address)::text AS source_address, " +
+                    "host(MIN(tls.source_address)) AS source_address, " +
                     "MIN(tls.source_port) AS source_port, " +
-                    "MIN(tls.destination_address)::text AS destination_address, " +
+                    "host(MIN(tls.destination_address)) AS destination_address, " +
                     "MIN(tls.destination_port) AS destination_port, " +
                     "MIN(tls.connection_status) AS connection_status, " +
                     "MAX(tls.bytes_count) AS bytes_count, " +
@@ -118,6 +118,10 @@ public class TLS {
                     "BOOL_OR(tls.hello_retry_request) AS hello_retry_request, " +
                     "BOOL_OR(tls.encrypted_client_hello) AS encrypted_client_hello, " +
                     "BOOL_OR(tls.client_certificate_requested) AS client_certificate_requested, " +
+                    "MIN(tls.key_exchange_group) AS key_exchange_group, " +
+                    "MIN(tls.key_exchange_dh_bits) AS key_exchange_dh_bits, " +
+                    "MIN(tls.key_exchange_dh_group) AS key_exchange_dh_group, " +
+                    "MIN(tls.key_exchange_signature_algorithm) AS key_exchange_signature_algorithm, " +
                     "MIN(encode(tls.server_leaf_sha256, 'hex')) AS server_leaf_sha256, " +
                     "MIN(leaf.common_name) AS server_leaf_common_name, " +
                     "MIN(leaf.issuer) AS server_leaf_issuer, " +
@@ -160,16 +164,16 @@ public class TLS {
     private static final String CERTIFICATE_ENTRY_COLUMNS =
             "SELECT encode(c.sha256, 'hex') AS sha256, encode(c.sha1, 'hex') AS sha1, c.parsed_at, c.parse_error, " +
                     "c.subject, c.issuer, c.common_name, c.subject_alternative_names, c.not_before, c.not_after, " +
-                    "c.is_ca, c.self_signed, c.public_key_algorithm, c.public_key_bits, c.signature_algorithm, " +
-                    "c.extended_key_usage, c.first_seen, c.last_seen, " +
+                    "c.is_ca, c.self_signed, c.public_key_algorithm, c.public_key_bits, c.public_key_curve, " +
+                    "c.signature_algorithm, c.extended_key_usage, c.first_seen, c.last_seen, " +
                     "COUNT(DISTINCT refs.reference_key) AS session_count, " +
                     "ARRAY_AGG(DISTINCT refs.source) AS sources ";
 
     private static final String CERTIFICATE_GROUP_BY =
             "GROUP BY c.sha256, c.sha1, c.parsed_at, c.parse_error, c.subject, c.issuer, c.common_name, " +
                     "c.subject_alternative_names, c.not_before, c.not_after, c.is_ca, c.self_signed, " +
-                    "c.public_key_algorithm, c.public_key_bits, c.signature_algorithm, c.extended_key_usage, " +
-                    "c.first_seen, c.last_seen ";
+                    "c.public_key_algorithm, c.public_key_bits, c.public_key_curve, c.signature_algorithm, " +
+                    "c.extended_key_usage, c.first_seen, c.last_seen ";
 
     private static final String EXPIRING_CONDITION = "AND c.not_after < NOW() + make_interval(days => :days) ";
 
@@ -630,7 +634,7 @@ public class TLS {
     public enum CertificateHistogramKey {
 
         ISSUER("c.issuer"),
-        KEY_TYPE("NULLIF(TRIM(COALESCE(c.public_key_algorithm, '') || ' ' || COALESCE(c.public_key_bits::text, '')), '')"),
+        KEY_TYPE("NULLIF(TRIM(COALESCE(c.public_key_algorithm, '') || ' ' || COALESCE(c.public_key_curve, c.public_key_bits::text, '')), '')"),
         SIGNATURE_ALGORITHM("c.signature_algorithm");
 
         private final String keySql;
@@ -765,7 +769,8 @@ public class TLS {
         List<TLSChainCertificateEntry> found = nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT encode(c.sha256, 'hex') AS sha256, c.parsed_at, c.parse_error, " +
                                 "c.subject, c.issuer, c.common_name, c.not_before, c.not_after, c.is_ca, " +
-                                "c.self_signed, c.public_key_algorithm, c.public_key_bits, c.signature_algorithm " +
+                                "c.self_signed, c.public_key_algorithm, c.public_key_bits, c.public_key_curve, " +
+                                "c.signature_algorithm " +
                                 "FROM certificates AS c WHERE c.sha256 IN (<hashes>)")
                         .bindList("hashes", hashes)
                         .mapTo(TLSChainCertificateEntry.class)
@@ -809,7 +814,7 @@ public class TLS {
                                 "c.parsed_at, c.parse_error, c.version, c.serial, c.subject, c.issuer, " +
                                 "c.common_name, c.subject_alternative_names, c.not_before, c.not_after, " +
                                 "c.is_ca, c.self_signed, c.public_key_algorithm, c.public_key_bits, " +
-                                "c.signature_algorithm, c.extended_key_usage, " +
+                                "c.public_key_curve, c.signature_algorithm, c.extended_key_usage, " +
                                 "encode(c.subject_key_identifier, 'hex') AS subject_key_identifier, " +
                                 "encode(c.authority_key_identifier, 'hex') AS authority_key_identifier, " +
                                 "c.der, c.first_seen, c.last_seen, " +
@@ -836,7 +841,8 @@ public class TLS {
         Optional<TLSChainCertificateEntry> issuer = nzyme.getDatabase().withHandle(handle ->
                 handle.createQuery("SELECT encode(c.sha256, 'hex') AS sha256, c.parsed_at, c.parse_error, " +
                                 "c.subject, c.issuer, c.common_name, c.not_before, c.not_after, c.is_ca, " +
-                                "c.self_signed, c.public_key_algorithm, c.public_key_bits, c.signature_algorithm " +
+                                "c.self_signed, c.public_key_algorithm, c.public_key_bits, c.public_key_curve, " +
+                                "c.signature_algorithm " +
                                 "FROM certificates AS c " +
                                 "WHERE c.subject_key_identifier = decode(:ski, 'hex') AND c.is_ca = true " +
                                 "ORDER BY c.last_seen DESC LIMIT 1")

@@ -20,6 +20,7 @@ import {NOT_AVAILABLE} from "../shared/RemoteValues";
 import PivotLink from "../../../shared/PivotLink";
 import {filteredLink} from "../../assets/details/AssetProfileHelpers";
 import ApiRoutes from "../../../../util/ApiRoutes";
+import {dhGroupTitle} from "../../shared/DiffieHellmanGroups";
 
 const sshService = new SSHService();
 
@@ -145,6 +146,11 @@ export default function SSHSessionDetails({ sessionId }) {
                 <dl className="mb-0 recorded-values">
                   <dt>Key Exchange</dt>
                   <dd>{negotiated.kex ? negotiated.kex : missing}</dd>
+                  {session.kex_dh_group ?
+                      <React.Fragment>
+                        <dt>Key Exchange Group</dt>
+                        <dd>{dhGroupTitle(session.kex_dh_group)}</dd>
+                      </React.Fragment> : null}
                   {session.kex_group_bits ?
                       <React.Fragment>
                         <dt>Key Exchange Group Size</dt>

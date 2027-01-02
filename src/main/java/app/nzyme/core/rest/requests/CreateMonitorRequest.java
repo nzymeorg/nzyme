@@ -37,6 +37,9 @@ public abstract class CreateMonitorRequest {
     @Min(1)
     public abstract Integer lookback();
 
+    @Nullable
+    public abstract Boolean alertingEnabled();
+
     @NotEmpty
     public abstract String filters();
 
@@ -61,6 +64,8 @@ public abstract class CreateMonitorRequest {
                                               @JsonProperty("interval") Integer interval,
                                               @Schema(description = "How far back the monitor looks on each run, in minutes. Minimum is 1.", requiredMode = Schema.RequiredMode.REQUIRED)
                                               @JsonProperty("lookback") Integer lookback,
+                                              @Schema(description = "If the monitor raises an alert when it triggers. Omit for a monitor that raises alerts.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+                                              @JsonProperty("alerting_enabled") Boolean alertingEnabled,
                                               @Schema(description = "JSON encoded filter definition as produced by the web interface filter builder.", requiredMode = Schema.RequiredMode.REQUIRED)
                                               @JsonProperty("filters") String filters,
                                               @Schema(description = "Organization UUID.", requiredMode = Schema.RequiredMode.REQUIRED)
@@ -75,6 +80,7 @@ public abstract class CreateMonitorRequest {
                 .triggerCondition(triggerCondition)
                 .interval(interval)
                 .lookback(lookback)
+                .alertingEnabled(alertingEnabled)
                 .filters(filters)
                 .organizationId(organizationId)
                 .tenantId(tenantId)
@@ -101,6 +107,8 @@ public abstract class CreateMonitorRequest {
         public abstract Builder interval(@Min(1) Integer interval);
 
         public abstract Builder lookback(@Min(1) Integer lookback);
+
+        public abstract Builder alertingEnabled(Boolean alertingEnabled);
 
         public abstract Builder filters(@NotEmpty String filters);
 

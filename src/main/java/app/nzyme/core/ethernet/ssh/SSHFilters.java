@@ -60,6 +60,8 @@ public class SSHFilters implements SqlFilterProvider {
                 return GeneratedSql.create("", booleanMatch(bindId, "BOOL_OR(ssh.host_key_certificate)", operator));
             case "kex_group_bits":
                 return GeneratedSql.create("", numericMatch(bindId, "MAX(ssh.kex_group_bits)", operator));
+            case "kex_dh_group":
+                return GeneratedSql.create("", stringMatch(bindId, "MIN(ssh.kex_dh_group)", operator));
             case "client_kex_algorithms":
                 return GeneratedSql.create("", offeredMatch(bindId, "client", operator, "kex"));
             case "client_host_key_algorithms":

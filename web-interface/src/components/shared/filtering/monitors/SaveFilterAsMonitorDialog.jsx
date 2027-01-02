@@ -8,6 +8,8 @@ import {onNumberInputKeyDown} from "../../../../util/Tools";
 import MonitorTapsTable from "../../../monitors/shared/MonitorTapsTable";
 import MonitorsService from "../../../../services/MonitorsService";
 import LocationSelector from "../../locations/LocationSelector";
+import {refusalMessage} from "../../../monitors/shared/MonitorFormat";
+import MonitorAlertingField from "../../../monitors/shared/MonitorAlertingField";
 
 const tapsService = new TapsService();
 const monitorsService = new MonitorsService();
@@ -21,6 +23,9 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
 
   const [mode, setMode] = useState(null);
 
+  // Nzyme Connect provides the filters of its monitors, so only the taps of such a monitor can be overwritten.
+  const tapsOnly = !!appliedMonitor && appliedMonitor.source === "CONNECT";
+
   const [taps, setTaps] = useState(null)
 
   const [name, setName] = useState("");
@@ -29,8 +34,10 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
   const [triggerCondition, setTriggerCondition] = useState(0);
   const [interval, setInterval] = useState(1);
   const [lookback, setLookback] = useState(1);
+  const [alertingEnabled, setAlertingEnabled] = useState(true);
 
   const [showError, setShowError] = useState(false);
+  const [errorReason, setErrorReason] = useState(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [complete, setComplete] = useState(false);
@@ -49,9 +56,14 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
     setComplete(true);
   }
 
-  const onFailure = () => {
+  const onFailure = (error) => {
     setIsSubmitting(false);
+    setErrorReason(refusalMessage(error, null));
     setShowError(true);
+  }
+
+  const errorMessage = () => {
+    return errorReason ? errorReason : "Something went wrong. Please try again or contact your administrator.";
   }
 
   const submitButton = () => {
@@ -80,10 +92,15 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
 
     if (appliedMonitor && mode === "OVERWRITE") {
       // We are overwriting an existing monitor. We can handle here directly because we have the ID.
-      monitorsService.updateMonitorFilterInformation(appliedMonitor.uuid, selectedTaps, filters, onSuccess, onFailure)
+      if (tapsOnly) {
+        monitorsService.updateMonitorTaps(appliedMonitor.uuid, selectedTaps, onSuccess, onFailure)
+      } else {
+        monitorsService.updateMonitorFilterInformation(appliedMonitor.uuid, selectedTaps, filters, onSuccess, onFailure)
+      }
     } else {
       // We are saving a new monitor. Handled in parent. (mostly to supply the correct monitor type)
-      onSave(name, description, selectedTaps, locationId, triggerCondition, interval, lookback, filters, onSuccess, onFailure)
+      onSave(name, description, selectedTaps, locationId, triggerCondition, interval, lookback, alertingEnabled,
+        filters, onSuccess, onFailure)
     }
   }
 
@@ -155,7 +172,7 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
               <div className="modal-body">
                 <button className="btn btn-primary"
                         onClick={(e) => { e.preventDefault(); setMode("OVERWRITE")}}>
-                  Overwrite Monitor
+                  {tapsOnly ? "Overwrite Taps of Monitor" : "Overwrite Monitor"}
                 </button>
                 <button className="btn btn-outline-primary ms-1"
                         onClick={(e) => { e.preventDefault(); setMode("CREATE_NEW")}}>
@@ -282,10 +299,10 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
                   </div>
                 </div>
 
+                <MonitorAlertingField enabled={alertingEnabled} setEnabled={setAlertingEnabled} />
+
                 {showError ?
-                  <div className="alert alert-danger mb-0" role="alert">Something went wrong. Please try again or
-                    contact
-                    your administrator.</div> : null}
+                  <div className="alert alert-danger mb-0" role="alert">{errorMessage()}</div> : null}
 
               </div>
               <div className="modal-footer">
@@ -314,7 +331,15 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
               </div>
               <div className="modal-body">
                 <div className="alert alert-info">
-                  You are overwriting the filter and taps configuration of the monitor <em>{appliedMonitor.name}</em>
+                  {tapsOnly ?
+                    <span>
+                      You are overwriting the taps of the monitor <em>{appliedMonitor.name}</em>. Nzyme Connect
+                      provides the filters of this monitor, so they stay as they are.
+                    </span>
+                    : <span>
+                      You are overwriting the filter and taps configuration of the
+                      monitor <em>{appliedMonitor.name}</em>
+                    </span>}
                 </div>
 
                 <h3 className="mt-4 mb-2">Taps</h3>
@@ -323,14 +348,15 @@ export default function SaveFilterAsMonitorDialog({filters, appliedMonitor, onSa
 
                 <MonitorTapsTable allTaps={taps} selectedTaps={selectedTaps}/>
 
-                <h3 className="mt-4 mb-2">Filters</h3>
+                {tapsOnly ? null :
+                  <React.Fragment>
+                    <h3 className="mt-4 mb-2">Filters</h3>
 
-                <AppliedFilterList filters={filters} hideHeadline={true}/>
+                    <AppliedFilterList filters={filters} hideHeadline={true}/>
+                  </React.Fragment>}
 
                 {showError ?
-                  <div className="alert alert-danger mb-0 mt-3" role="alert">Something went wrong. Please try again or
-                    contact
-                    your administrator.</div> : null}
+                  <div className="alert alert-danger mb-0 mt-3" role="alert">{errorMessage()}</div> : null}
 
               </div>
               <div className="modal-footer">

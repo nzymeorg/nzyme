@@ -71,12 +71,12 @@ export default function TLSHelloMessages({session, clientHello, serverHello}) {
           </tr>
           <tr>
             <td className="text-nowrap">Supported Groups</td>
-            <td>{client(hello => <OfferedValues values={hello.supported_groups} nameOf={groupName} />)}</td>
+            <td>{client(hello => <OfferedValues values={hello.supported_groups} chosen={session.key_exchange_group} nameOf={groupName} />)}</td>
             <td></td>
           </tr>
           <tr>
             <td className="text-nowrap">Signature Algorithms</td>
-            <td>{client(hello => <OfferedValues values={hello.signature_algorithms} nameOf={signatureAlgorithmName} />)}</td>
+            <td>{client(hello => <OfferedValues values={hello.signature_algorithms} chosen={session.key_exchange_signature_algorithm} nameOf={signatureAlgorithmName} />)}</td>
             <td></td>
           </tr>
           <tr>

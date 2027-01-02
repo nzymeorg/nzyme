@@ -39,6 +39,8 @@ public abstract class TLSCertificateDetailsEntry {
     @Nullable
     public abstract Integer publicKeyBits();
     @Nullable
+    public abstract String publicKeyCurve();
+    @Nullable
     public abstract String signatureAlgorithm();
     public abstract List<String> extendedKeyUsage();
     @Nullable
@@ -73,6 +75,7 @@ public abstract class TLSCertificateDetailsEntry {
         public abstract Builder selfSigned(Boolean selfSigned);
         public abstract Builder publicKeyAlgorithm(String publicKeyAlgorithm);
         public abstract Builder publicKeyBits(Integer publicKeyBits);
+        public abstract Builder publicKeyCurve(String publicKeyCurve);
         public abstract Builder signatureAlgorithm(String signatureAlgorithm);
         public abstract Builder extendedKeyUsage(List<String> extendedKeyUsage);
         public abstract Builder subjectKeyIdentifier(String subjectKeyIdentifier);

@@ -33,6 +33,7 @@ public class TLSCertificateDetailsEntryMapper implements RowMapper<TLSCertificat
                 .selfSigned(nullableBoolean(rs, "self_signed"))
                 .publicKeyAlgorithm(rs.getString("public_key_algorithm"))
                 .publicKeyBits(nullableInt(rs, "public_key_bits"))
+                .publicKeyCurve(rs.getString("public_key_curve"))
                 .signatureAlgorithm(rs.getString("signature_algorithm"))
                 .extendedKeyUsage(stringList(rs.getArray("extended_key_usage")))
                 .subjectKeyIdentifier(rs.getString("subject_key_identifier"))

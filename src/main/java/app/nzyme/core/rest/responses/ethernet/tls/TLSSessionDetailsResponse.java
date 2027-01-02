@@ -3,6 +3,7 @@ package app.nzyme.core.rest.responses.ethernet.tls;
 import app.nzyme.core.rest.responses.ethernet.L4AddressResponse;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Nullable;
 import org.joda.time.DateTime;
 
@@ -66,6 +67,30 @@ public abstract class TLSSessionDetailsResponse {
 
     @JsonProperty("client_certificate_requested")
     public abstract boolean clientCertificateRequested();
+
+    @Nullable
+    @JsonProperty("key_exchange_group")
+    @Schema(description = "Number of the key exchange group the server picked, from the IANA TLS Supported Groups "
+            + "registry. Not set for a finite field group outside of that registry and for sessions without a "
+            + "Diffie-Hellman key exchange.")
+    public abstract Integer keyExchangeGroup();
+
+    @Nullable
+    @JsonProperty("key_exchange_dh_bits")
+    @Schema(description = "Size in bits of the prime of a finite field Diffie-Hellman key exchange.")
+    public abstract Integer keyExchangeDhBits();
+
+    @Nullable
+    @JsonProperty("key_exchange_dh_group")
+    @Schema(description = "Name of the finite field Diffie-Hellman group of the key exchange if it is a well-known "
+            + "one, like modp2048 (RFC 3526), modp2048s256 (RFC 5114) or ffdhe2048 (RFC 7919).")
+    public abstract String keyExchangeDhGroup();
+
+    @Nullable
+    @JsonProperty("key_exchange_signature_algorithm")
+    @Schema(description = "Number of the algorithm the server signed its key exchange with, from the IANA TLS "
+            + "SignatureScheme registry. Only visible with TLS 1.2.")
+    public abstract Integer keyExchangeSignatureAlgorithm();
 
     @Nullable
     @JsonProperty("server_leaf_sha256")
@@ -146,6 +171,10 @@ public abstract class TLSSessionDetailsResponse {
         public abstract Builder helloRetryRequest(boolean helloRetryRequest);
         public abstract Builder encryptedClientHello(boolean encryptedClientHello);
         public abstract Builder clientCertificateRequested(boolean clientCertificateRequested);
+        public abstract Builder keyExchangeGroup(Integer keyExchangeGroup);
+        public abstract Builder keyExchangeDhBits(Integer keyExchangeDhBits);
+        public abstract Builder keyExchangeDhGroup(String keyExchangeDhGroup);
+        public abstract Builder keyExchangeSignatureAlgorithm(Integer keyExchangeSignatureAlgorithm);
         public abstract Builder serverLeafSha256(String serverLeafSha256);
         public abstract Builder serverLeafCommonName(String serverLeafCommonName);
         public abstract Builder serverLeafIssuer(String serverLeafIssuer);

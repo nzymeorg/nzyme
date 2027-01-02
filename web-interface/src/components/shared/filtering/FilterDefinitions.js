@@ -40,6 +40,14 @@ import {
   ALLOWED_ETHERNET_MONITOR_TYPE_VALUES,
   ETHERNET_MONITOR_TYPE_SELECT_OPTIONS
 } from "./validators/EthernetMonitorTypeValidator";
+import {
+  ALLOWED_DOT11_MONITOR_TYPE_VALUES,
+  DOT11_MONITOR_TYPE_SELECT_OPTIONS
+} from "./validators/Dot11MonitorTypeValidator";
+import {
+  ALLOWED_BLUETOOTH_MONITOR_TYPE_VALUES,
+  BLUETOOTH_MONITOR_TYPE_SELECT_OPTIONS
+} from "./validators/BluetoothMonitorTypeValidator";
 import {ALLOWED_BEACON_TYPE_VALUES, BEACON_TYPE_SELECT_OPTIONS} from "./validators/BeaconTypeValidator";
 import {
   ALLOWED_BEACON_CLASSIFICATION_VALUES,
@@ -240,6 +248,20 @@ export const FILTER_TYPE = {
       (value) => validateEnum(ALLOWED_ETHERNET_MONITOR_TYPE_VALUES, value)
     ],
     placeholder: "ETHERNET_L4_SESSION"
+  },
+  DOT11_MONITOR_TYPE: {
+    name: "dot11_monitor_type",
+    validators: [
+      (value) => validateEnum(ALLOWED_DOT11_MONITOR_TYPE_VALUES, value)
+    ],
+    placeholder: "DOT11_BSSID"
+  },
+  BLUETOOTH_MONITOR_TYPE: {
+    name: "bluetooth_monitor_type",
+    validators: [
+      (value) => validateEnum(ALLOWED_BLUETOOTH_MONITOR_TYPE_VALUES, value)
+    ],
+    placeholder: "BLUETOOTH_DEVICE"
   },
   BEACON_TYPE: {
     name: "beacon_type",
@@ -790,6 +812,42 @@ export const OPERATORS = {
     no_value: false,
     validators: [],
     options: ETHERNET_MONITOR_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  DOT11_MONITOR_TYPE_EQUALS: {
+    name: "dot11_monitor_type_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: DOT11_MONITOR_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  DOT11_MONITOR_TYPE_NOT_EQUALS: {
+    name: "dot11_monitor_type_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: DOT11_MONITOR_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  BLUETOOTH_MONITOR_TYPE_EQUALS: {
+    name: "bluetooth_monitor_type_equals",
+    sign: "==",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: BLUETOOTH_MONITOR_TYPE_SELECT_OPTIONS,
+    field_type: FIELD_TYPE.SELECT
+  },
+  BLUETOOTH_MONITOR_TYPE_NOT_EQUALS: {
+    name: "bluetooth_monitor_type_not_equals",
+    sign: "!=",
+    placeholder: null,
+    no_value: false,
+    validators: [],
+    options: BLUETOOTH_MONITOR_TYPE_SELECT_OPTIONS,
     field_type: FIELD_TYPE.SELECT
   },
   BEACON_TYPE_EQUALS: {
@@ -1546,6 +1604,16 @@ export const operatorsOfType = (type) => {
       return [
         OPERATORS.ETHERNET_MONITOR_TYPE_EQUALS,
         OPERATORS.ETHERNET_MONITOR_TYPE_NOT_EQUALS
+      ];
+    case FILTER_TYPE.DOT11_MONITOR_TYPE:
+      return [
+        OPERATORS.DOT11_MONITOR_TYPE_EQUALS,
+        OPERATORS.DOT11_MONITOR_TYPE_NOT_EQUALS
+      ];
+    case FILTER_TYPE.BLUETOOTH_MONITOR_TYPE:
+      return [
+        OPERATORS.BLUETOOTH_MONITOR_TYPE_EQUALS,
+        OPERATORS.BLUETOOTH_MONITOR_TYPE_NOT_EQUALS
       ];
     case FILTER_TYPE.BEACON_TYPE:
       return [

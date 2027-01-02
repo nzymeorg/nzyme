@@ -2,6 +2,13 @@ pub fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
+pub fn bit_length(value: &[u8]) -> u32 {
+    match value.iter().position(|b| *b != 0) {
+        Some(first) => ((value.len() - first) * 8) as u32 - value[first].leading_zeros(),
+        None => 0
+    }
+}
+
 // The longest text of a host on the network that is stored.
 pub const MAX_TEXT_CHARACTERS: usize = 255;
 
@@ -25,6 +32,14 @@ fn changes_how_text_is_shown(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_bits_without_leading_zeros() {
+        assert_eq!(bit_length(&[]), 0);
+        assert_eq!(bit_length(&[0x00, 0x00]), 0);
+        assert_eq!(bit_length(&[0x00, 0x80, 0x00]), 16);
+        assert_eq!(bit_length(&[0x01, 0x00]), 9);
+    }
 
     #[test]
     fn encodes_lowercase_hex() {

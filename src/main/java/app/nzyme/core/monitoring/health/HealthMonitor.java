@@ -103,6 +103,7 @@ public class HealthMonitor {
                 .add(new DatabaseBloatIndicator(nzyme.getDatabaseMaintenance()))
                 .add(new DatabasePerformanceIndicator(nzyme.getDatabaseMaintenance()))
                 .add(new DatabaseTransactionsIndicator(nzyme.getDatabaseMaintenance()))
+                .add(new MonitorTimeoutIndicator(nzyme.getMonitors()))
                 .build();
     }
 

@@ -42,6 +42,7 @@ public class SSHSessionEntryMapper implements RowMapper<SSHSessionEntry> {
                 .hostKeyBits(RemoteSessionMapperTools.nullableInteger("host_key_bits", rs))
                 .hostKeyFingerprint(rs.getString("host_key_fingerprint"))
                 .kexGroupBits(RemoteSessionMapperTools.nullableInteger("kex_group_bits", rs))
+                .kexDhGroup(rs.getString("kex_dh_group"))
                 .clientAlgorithms(algorithms(rs.getString("client_algorithms")))
                 .serverAlgorithms(algorithms(rs.getString("server_algorithms")))
                 .connectionStatus(rs.getString("connection_status"))

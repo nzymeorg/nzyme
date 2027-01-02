@@ -40,9 +40,17 @@ public abstract class SSHSessionDetailsResponse {
 
     @Nullable
     @JsonProperty("kex_group_bits")
-    @Schema(description = "Size in bits of the group the server picked in a Diffie-Hellman group exchange. Not set "
-            + "for other key exchange methods.")
+    @Schema(description = "Size in bits of the prime of the finite field Diffie-Hellman group of the key exchange: "
+            + "the group the server picked in a group exchange, or the group a method like "
+            + "diffie-hellman-group14-sha256 names. Not set for other key exchange methods.")
     public abstract Integer kexGroupBits();
+
+    @Nullable
+    @JsonProperty("kex_dh_group")
+    @Schema(description = "Name of the finite field Diffie-Hellman group of the key exchange if it is a well-known "
+            + "one, like modp2048 (RFC 3526), modp2048s256 (RFC 5114) or ffdhe2048 (RFC 7919). Not set for a group "
+            + "that is not known and for other key exchange methods.")
+    public abstract String kexDhGroup();
 
     @Nullable
     @JsonProperty("client_algorithms")
@@ -71,7 +79,7 @@ public abstract class SSHSessionDetailsResponse {
     @JsonProperty("duration_ms")
     public abstract long durationMs();
 
-    public static SSHSessionDetailsResponse create(String tcpSessionKey, L4AddressResponse client, L4AddressResponse server, SSHVersionResponse clientVersion, SSHVersionResponse serverVersion, SSHNegotiatedAlgorithmsResponse negotiatedAlgorithms, SSHHostKeyResponse hostKey, Integer kexGroupBits, SSHAlgorithmsResponse clientAlgorithms, SSHAlgorithmsResponse serverAlgorithms, String connectionStatus, long tunneledBytes, DateTime establishedAt, DateTime terminatedAt, DateTime mostRecentSegmentTime, long durationMs) {
+    public static SSHSessionDetailsResponse create(String tcpSessionKey, L4AddressResponse client, L4AddressResponse server, SSHVersionResponse clientVersion, SSHVersionResponse serverVersion, SSHNegotiatedAlgorithmsResponse negotiatedAlgorithms, SSHHostKeyResponse hostKey, Integer kexGroupBits, String kexDhGroup, SSHAlgorithmsResponse clientAlgorithms, SSHAlgorithmsResponse serverAlgorithms, String connectionStatus, long tunneledBytes, DateTime establishedAt, DateTime terminatedAt, DateTime mostRecentSegmentTime, long durationMs) {
         return builder()
                 .tcpSessionKey(tcpSessionKey)
                 .client(client)
@@ -81,6 +89,7 @@ public abstract class SSHSessionDetailsResponse {
                 .negotiatedAlgorithms(negotiatedAlgorithms)
                 .hostKey(hostKey)
                 .kexGroupBits(kexGroupBits)
+                .kexDhGroup(kexDhGroup)
                 .clientAlgorithms(clientAlgorithms)
                 .serverAlgorithms(serverAlgorithms)
                 .connectionStatus(connectionStatus)
@@ -113,6 +122,8 @@ public abstract class SSHSessionDetailsResponse {
         public abstract Builder hostKey(SSHHostKeyResponse hostKey);
 
         public abstract Builder kexGroupBits(Integer kexGroupBits);
+
+        public abstract Builder kexDhGroup(String kexDhGroup);
 
         public abstract Builder clientAlgorithms(SSHAlgorithmsResponse clientAlgorithms);
 

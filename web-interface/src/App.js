@@ -291,6 +291,10 @@ import OrganizationSubsystemsPage
 import TenantSubsystemsPage from "./components/system/authentication/management/tenants/TenantSubsystemsPage";
 import TenantDashboardsPage from "./components/system/authentication/management/tenants/TenantDashboardsPage";
 import EditMonitorPage from "./components/monitors/EditMonitorPage";
+import ConnectMonitorDefinitionPage from "./components/monitors/connect/ConnectMonitorDefinitionPage";
+import CreateMonitorExclusionPage from "./components/monitors/exclusions/CreateMonitorExclusionPage";
+import EditMonitorExclusionPage from "./components/monitors/exclusions/EditMonitorExclusionPage";
+import MonitorExclusionDetailsPage from "./components/monitors/exclusions/MonitorExclusionDetailsPage";
 import Toast from "./components/misc/Toast";
 import BSSIDTimelinePage from "./components/dot11/bssids/BSSIDTimelinePage";
 import LocationsOverviewPage from "./components/locations/LocationsOverviewPage";
@@ -1074,6 +1078,10 @@ function App() {
                               { /* Monitors. */}
                               <Route path={ApiRoutes.ALERTS.MONITORS.DETAILS(':id')} element={<MonitorDetailsPage />}/>
                               <Route path={ApiRoutes.ALERTS.MONITORS.EDIT(':id')} element={<EditMonitorPage />}/>
+                              <Route path="/alerts/monitors/connect/show/:id" element={<ConnectMonitorDefinitionPage />}/>
+                              <Route path={ApiRoutes.ALERTS.MONITORS.EXCLUSIONS.CREATE(':id')} element={<CreateMonitorExclusionPage />}/>
+                              <Route path={ApiRoutes.ALERTS.MONITORS.EXCLUSIONS.DETAILS(':id', ':uuid')} element={<MonitorExclusionDetailsPage />}/>
+                              <Route path={ApiRoutes.ALERTS.MONITORS.EXCLUSIONS.EDIT(':id', ':uuid')} element={<EditMonitorExclusionPage />}/>
 
                               { /* 404. */}
                               <Route path={ApiRoutes.NOT_FOUND} element={<NotFoundPage />}/>

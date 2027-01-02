@@ -2,6 +2,7 @@ package app.nzyme.core.rest.responses.ethernet.tls;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Nullable;
 import org.joda.time.DateTime;
 
@@ -51,6 +52,12 @@ public abstract class TLSChainCertificateResponse {
     public abstract Integer publicKeyBits();
 
     @Nullable
+    @JsonProperty("public_key_curve")
+    @Schema(description = "Curve of the public key for keys on an elliptic curve, like secp256r1 or Ed25519. The object identifier "
+            + "for a curve without a known name. Not set for other keys.")
+    public abstract String publicKeyCurve();
+
+    @Nullable
     @JsonProperty("signature_algorithm")
     public abstract String signatureAlgorithm();
 
@@ -71,6 +78,7 @@ public abstract class TLSChainCertificateResponse {
         public abstract Builder selfSigned(Boolean selfSigned);
         public abstract Builder publicKeyAlgorithm(String publicKeyAlgorithm);
         public abstract Builder publicKeyBits(Integer publicKeyBits);
+        public abstract Builder publicKeyCurve(String publicKeyCurve);
         public abstract Builder signatureAlgorithm(String signatureAlgorithm);
         public abstract TLSChainCertificateResponse build();
     }

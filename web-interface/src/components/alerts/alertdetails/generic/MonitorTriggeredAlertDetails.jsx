@@ -6,6 +6,7 @@ import WithPermission from "../../../misc/WithPermission";
 import requiredUserPermissionForMonitorWriteAccess from "../../../monitors/shared/MonitorUserPermission";
 import WithoutPermission from "../../../misc/WithoutPermission";
 import MonitorType from "../../../monitors/shared/MonitorType";
+import {monitorSourceToName} from "../../../monitors/shared/MonitorSource";
 
 export default function MonitorTriggeredAlertDetails({ alert }) {
 
@@ -28,6 +29,29 @@ export default function MonitorTriggeredAlertDetails({ alert }) {
                 </dd>
                 <dt>Monitor Type</dt>
                 <dd><MonitorType type={alert.attributes.monitor_type} /></dd>
+                {alert.attributes.monitor_source ?
+                  <React.Fragment>
+                    <dt>Monitor Source</dt>
+                    <dd>{monitorSourceToName(alert.attributes.monitor_source)}</dd>
+                  </React.Fragment> : null}
+                {alert.attributes.monitor_description ?
+                  <React.Fragment>
+                    <dt>Monitor Description</dt>
+                    <dd>
+                      <span className="text-break" style={{whiteSpace: "pre-wrap"}}>
+                        {alert.attributes.monitor_description}
+                      </span>
+                    </dd>
+                  </React.Fragment> : null}
+                {alert.attributes.monitor_guidance ?
+                  <React.Fragment>
+                    <dt>Guidance</dt>
+                    <dd>
+                      <span className="text-break" style={{whiteSpace: "pre-wrap"}}>
+                        {alert.attributes.monitor_guidance}
+                      </span>
+                    </dd>
+                  </React.Fragment> : null}
                 <dt>Trigger Condition</dt>
                 <dd>More than {numeral(alert.attributes.trigger_condition).format("0,0")} {alert.attributes.trigger_condition === 1 ? "result" : "results"}</dd>
 

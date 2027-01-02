@@ -7,6 +7,7 @@ import AssetsService from "../../../services/ethernet/AssetsService";
 import BeaconsService from "../../../services/ethernet/BeaconsService";
 import UavService from "../../../services/UavService";
 import PortalIntegrityService from "../../../services/ethernet/PortalIntegrityService";
+import MonitorsService from "../../../services/MonitorsService";
 import {beaconClassificationToName} from "../../ethernet/beacons/BeaconClassification";
 import {capitalizeFirstLetter, withParameters} from "../../../util/Tools";
 import {countryCodeToName, isCountryCode} from "../../dot11/monitoring/CountryCodes";
@@ -22,6 +23,7 @@ const assetsService = new AssetsService();
 const beaconsService = new BeaconsService();
 const uavService = new UavService();
 const portalIntegrityService = new PortalIntegrityService();
+const monitorsService = new MonitorsService();
 
 const BEACON_CLASSIFICATIONS = ["UNKNOWN", "BENIGN", "SUSPICIOUS", "MALICIOUS"]
   .map((c) => ({value: c, title: beaconClassificationToName(c)}));
@@ -485,7 +487,26 @@ const AlertActionDefinitions = {
     success: "Classification saved.",
     run: (t, alert, classification, onSuccess, onError) => uavService.classifyUav(
       t.identifier, alert.organization_id, alert.tenant_id, classification, onSuccess, onError)
-  }
+  },
+
+  MONITOR_DISABLE_ALERTING: {
+    kind: "call",
+    title: "Disable Alerting of Monitor",
+    description: (t) => <span>Stop monitor {value(t.monitor_name)} from raising alerts. It is still evaluated and
+      shows in the list of monitors when it triggers.</span>,
+    doneDescription: (t) => <span>Alerting of monitor {value(t.monitor_name)} is disabled.</span>,
+    confirmation: (t) => "Disable alerting of monitor \"" + t.monitor_name + "\"?",
+    success: "Alerting disabled.",
+    run: (t, alert, onSuccess, onError) => monitorsService.setMonitorAlerting(
+      t.monitor_uuid, false, onSuccess, onError)
+  },
+
+  MONITOR_OPEN: link(
+    "Open Monitor",
+    (t) => t.monitor_source === "CONNECT"
+      ? "Replay the monitor as a search, change its trigger condition, interval and location, or create an exclusion for what it should not count."
+      : "Replay the monitor as a search or change its trigger condition, interval and location.",
+    (t) => ApiRoutes.ALERTS.MONITORS.DETAILS(t.monitor_uuid))
 
 }
 

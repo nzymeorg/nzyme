@@ -383,7 +383,7 @@ const stripped = (node) => {
 export const strippedFilters = (filters) => fromTree(stripped(toTree(filters)));
 
 // What the node reads of filters. Names and signs are only for showing them.
-export const requestFilters = (filters) => {
+const sentFilters = (filters) => {
   const sent = (node) => {
     if (isGroup(node)) {
       return group(node.op, node.items.map(sent), !!node.not);
@@ -397,6 +397,73 @@ export const requestFilters = (filters) => {
   }
 
   return fromTree(sent(toTree(filters)));
+}
+
+const fitsRequest = (text) => encodeURIComponent(text).length <= MAX_REQUEST_LENGTH;
+
+/*
+ * The filters of a monitor with many exclusions, or of a long monitor definition, do not fit into a request. The
+ * node reads such filters itself when a request names the monitor or the definition they were loaded from. They are
+ * kept for the browser session, so that a page that is loaded again still knows where its filters are from.
+ */
+const REFERENCES_KEY = "filter_references";
+const MAX_REFERENCES = 20;
+let references = null;
+
+const isReference = (entry) => !!entry && typeof entry.filters === "string"
+    && !!entry.reference && typeof entry.reference === "object";
+
+const knownReferences = () => {
+  if (references === null) {
+    try {
+      const stored = JSON.parse(window.sessionStorage.getItem(REFERENCES_KEY));
+      references = Array.isArray(stored) ? stored.filter(isReference) : [];
+    } catch (e) {
+      references = [];
+    }
+  }
+
+  return references;
+}
+
+// A link carries the filters without the values the node works with. They are the same filters.
+const identityOf = (filters) => JSON.stringify(strippedFilters(filters));
+
+const registerReference = (filters, reference) => {
+  const text = identityOf(filters);
+  const key = Object.keys(reference)[0];
+  if (fitsRequest(JSON.stringify(sentFilters(filters))) || knownReferences().some((known) => known.filters === text
+      && known.reference[key] === reference[key])) {
+    return;
+  }
+
+  references = knownReferences().filter((known) => known.filters !== text)
+      .concat([{filters: text, reference: reference}])
+      .slice(-MAX_REFERENCES);
+
+  try {
+    window.sessionStorage.setItem(REFERENCES_KEY, JSON.stringify(references));
+  } catch (e) {
+    // Without the storage, the filters are known until the page is loaded again.
+  }
+}
+
+export const registerMonitorFilters = (filters, monitorUuid) => registerReference(filters, {monitor: monitorUuid});
+
+export const registerMonitorDefinitionFilters = (filters, definitionId) =>
+    registerReference(filters, {monitor_definition: definitionId});
+
+export const requestFilters = (filters) => {
+  const sent = sentFilters(filters);
+  const text = JSON.stringify(sent);
+  if (fitsRequest(text)) {
+    return sent;
+  }
+
+  const identity = identityOf(filters);
+  const known = knownReferences().find((reference) => reference.filters === identity);
+
+  return known ? known.reference : sent;
 }
 
 export const mappedConditions = (filters, map) => {

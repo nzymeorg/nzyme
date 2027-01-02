@@ -59,13 +59,17 @@ public abstract class Indicator {
 
     // Counted in the time in which nodes ran: nothing is worked off while no node runs.
     protected IndicatorStatus judgeWaitingSince(DateTime since, int orangeAfterMinutes, int redAfterMinutes) {
-        long waited = (DateTime.now().getMillis() - since.getMillis()) / 1000 - interruptions.secondsSince(since);
+        long waited = secondsRunSince(since);
 
         if (waited > redAfterMinutes * 60L) {
             return IndicatorStatus.red(this);
         }
 
         return waited > orangeAfterMinutes * 60L ? IndicatorStatus.orange(this) : IndicatorStatus.green(this);
+    }
+
+    protected long secondsRunSince(DateTime since) {
+        return (DateTime.now().getMillis() - since.getMillis()) / 1000 - interruptions.secondsSince(since);
     }
 
     public abstract String getId();

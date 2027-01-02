@@ -35,6 +35,14 @@ public class TLSSessionFilters implements SqlFilterProvider {
                 return GeneratedSql.create(stringMatch(bindId, "tls.client_max_version", operator), "");
             case "cipher_suite":
                 return GeneratedSql.create(numericMatch(bindId, "tls.cipher_suite", operator), "");
+            case "key_exchange_group":
+                return GeneratedSql.create(numericMatch(bindId, "tls.key_exchange_group", operator), "");
+            case "key_exchange_dh_group":
+                return GeneratedSql.create(stringMatch(bindId, "tls.key_exchange_dh_group", operator), "");
+            case "key_exchange_dh_bits":
+                return GeneratedSql.create(numericMatch(bindId, "tls.key_exchange_dh_bits", operator), "");
+            case "key_exchange_signature_algorithm":
+                return GeneratedSql.create(numericMatch(bindId, "tls.key_exchange_signature_algorithm", operator), "");
             case "alpn":
                 return GeneratedSql.create(stringMatch(bindId, "tls.alpn_selected", operator), "");
             case "alpn_offered":
@@ -51,6 +59,14 @@ public class TLSSessionFilters implements SqlFilterProvider {
                 return GeneratedSql.create(stringMatch(bindId, "leaf.common_name", operator), "");
             case "leaf_issuer":
                 return GeneratedSql.create(stringMatch(bindId, "leaf.issuer", operator), "");
+            case "leaf_public_key_algorithm":
+                return GeneratedSql.create(stringMatch(bindId, "leaf.public_key_algorithm", operator), "");
+            case "leaf_public_key_curve":
+                return GeneratedSql.create(stringMatch(bindId, "leaf.public_key_curve", operator), "");
+            case "leaf_public_key_bits":
+                return GeneratedSql.create(numericMatch(bindId, "leaf.public_key_bits", operator), "");
+            case "leaf_signature_algorithm":
+                return GeneratedSql.create(stringMatch(bindId, "leaf.signature_algorithm", operator), "");
             case "chain_trusted":
                 return GeneratedSql.create(booleanMatch(bindId, "tls.chain_trusted", operator), "");
             case "sni_matches_certificate":

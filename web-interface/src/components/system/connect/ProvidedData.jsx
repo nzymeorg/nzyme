@@ -45,6 +45,9 @@ const deviceDefinitions = (provided) => leveled(provided, "devices",
 const wifiDeviceDefinitions = (provided) => leveled(provided, "wifi_devices",
     "Definitions that tell what the device behind a BSSID likely is. The ones that describe WiFi attack platforms are also detected as bandits.");
 
+const monitorDefinitions = (provided) => leveled(provided, "monitors",
+    "Ready-made monitors for Ethernet, WiFi and Bluetooth data. They do nothing until they are enabled.");
+
 const dataTypes = (provided) => [
   {
     name: "MAC Address Vendors",
@@ -61,6 +64,7 @@ const dataTypes = (provided) => [
   {name: "GeoIP", ...geoIp(provided)},
   {name: "Ethernet Device Definitions", ...deviceDefinitions(provided)},
   {name: "WiFi Device Definitions", ...wifiDeviceDefinitions(provided)},
+  {name: "Monitors", ...monitorDefinitions(provided)},
   {
     name: "UAV",
     description: "Make, model and classification of unmanned aerial vehicles.",

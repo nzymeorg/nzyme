@@ -4,6 +4,8 @@ export default function MonitorType({type}) {
   return monitorTypeToName(type);
 }
 
+export const monitorTypeIsKnown = (type) => monitorTypeToName(type) !== "Unknown";
+
 export function monitorTypeToName(type) {
   if (REMOTE_ACCESS_MONITOR_TYPES[type]) {
     return "Ethernet " + REMOTE_ACCESS_MONITOR_TYPES[type].title + " Session";

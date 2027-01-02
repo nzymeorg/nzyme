@@ -51,10 +51,18 @@ public class MonitorEntryMapper implements RowMapper<MonitorEntry> {
                 rs.getInt("lookback"),
                 rs.getString("filters"),
                 rs.getBoolean("alerted"),
+                rs.getBoolean("alerting_enabled"),
                 rs.getString("status"),
                 statusChangedAt,
                 last_run,
                 lastEvent,
+                rs.getString("source"),
+                rs.getString("connect_id"),
+                rs.getBoolean("connect_defaults_customized"),
+                rs.getBoolean("connect_alerting_customized"),
+                rs.getObject("connect_version") == null ? null : rs.getLong("connect_version"),
+                rs.getBoolean("evaluation_timed_out"),
+                rs.getTimestamp("enabled_at") == null ? null : new DateTime(rs.getTimestamp("enabled_at")),
                 new DateTime(rs.getTimestamp("created_at")),
                 new DateTime(rs.getTimestamp("updated_at"))
         );

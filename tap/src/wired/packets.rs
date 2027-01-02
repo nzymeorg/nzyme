@@ -737,6 +737,7 @@ pub struct SshSession {
     pub negotiated_algorithms: SshNegotiatedAlgorithms,
     pub host_key: Option<SshHostKey>,
     pub kex_group_bits: Option<u32>,
+    pub kex_dh_group: Option<&'static str>,
     pub connection_status: GenericConnectionStatus,
     pub tunneled_bytes: u64,
     pub tcp_session_key: L4Key,

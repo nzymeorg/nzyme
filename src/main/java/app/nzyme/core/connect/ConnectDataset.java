@@ -144,6 +144,8 @@ public class ConnectDataset {
     private long failingSince = 0;
     private boolean countedAsFailing = false;
 
+    private boolean expired = false;
+
     public static ConnectDataset create(NzymeNode nzyme,
                                         String name,
                                         List<String> pathSegments,
@@ -208,6 +210,7 @@ public class ConnectDataset {
             LOG.warn("Deleting local copy of Connect data [{}] because Connect has not confirmed it for more " +
                     "than [{}] days.", name, MAX_UNCONFIRMED_AGE.toDays());
             deleteFiles();
+            expired = true;
             return false;
         }
 
@@ -231,6 +234,10 @@ public class ConnectDataset {
         try (Timer.Context ignored = refreshTimer.time()) {
             return refreshTimed();
         }
+    }
+
+    public synchronized boolean isMissingAfterFailure() {
+        return !loaded && failingSince != 0 && !expired;
     }
 
     public synchronized void delete() {
@@ -314,6 +321,7 @@ public class ConnectDataset {
                 LOG.warn("Deleting Connect data [{}] because Connect has not confirmed it for more than [{}] days.",
                         name, MAX_UNCONFIRMED_AGE.toDays());
                 discard();
+                expired = true;
             }
 
             return loaded;
@@ -322,6 +330,7 @@ public class ConnectDataset {
 
     private void markHealthy() {
         failingSince = 0;
+        expired = false;
 
         if (countedAsFailing) {
             countedAsFailing = false;

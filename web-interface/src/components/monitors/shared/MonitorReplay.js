@@ -5,6 +5,10 @@ export default function monitorTypeToSearchLink(monitor) {
   return monitorTypeToSearchPage(monitor.type) + "?monitor=" + monitor.uuid;
 }
 
+export function monitorDefinitionSearchLink(definition) {
+  return monitorTypeToSearchPage(definition.type) + "?monitor_definition=" + encodeURIComponent(definition.id);
+}
+
 export function monitorTypeToSearchPage(type) {
   if (REMOTE_ACCESS_MONITOR_TYPES[type]) {
     return ApiRoutes.ETHERNET.REMOTE.PROTOCOL.INDEX(REMOTE_ACCESS_MONITOR_TYPES[type].protocol);

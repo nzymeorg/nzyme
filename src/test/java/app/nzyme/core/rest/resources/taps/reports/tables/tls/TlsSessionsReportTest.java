@@ -38,6 +38,10 @@ public class TlsSessionsReportTest {
                 new DateTime(2026, 10, 16, 12, 0, 5, DateTimeZone.UTC));
         assertFalse(session.helloRetryRequest());
         assertFalse(session.clientCertificateRequested());
+        assertEquals(session.keyExchangeGroup(), Integer.valueOf(23));
+        assertNull(session.keyExchangeDhPrimeBits());
+        assertNull(session.keyExchangeDhGroup());
+        assertEquals(session.keyExchangeSignatureAlgorithm(), Integer.valueOf(0x0401));
         assertTrue(session.clientChangeCipherSpec());
         assertTrue(session.serverChangeCipherSpec());
         assertEquals(session.clientApplicationDataRecords(), 3L);

@@ -92,7 +92,7 @@ pub mod tests {
     use crate::state::tables::tcp_stream::TcpStream;
     use crate::state::tables::tcp_sequence::TcpSequence;
     use chrono::TimeZone;
-    use crate::protocols::detection::taggers::network_protocols::tls_tagger::{ClientHello, ServerHello, TlsAlert, TlsDirection};
+    use crate::protocols::detection::taggers::network_protocols::tls_tagger::{ClientHello, ServerHello, TlsAlert, TlsDirection, TlsKeyExchange};
     use crate::state::tables::tcp_table::TcpSessionState;
     use crate::wired::tls::certificate::TlsCertificate;
     use crate::wired::tls::version::TlsVersion;
@@ -195,6 +195,7 @@ pub mod tests {
                 compression_method: 0,
                 extensions: vec![0, 11, 16, 23],
                 alpn: Some("h2".to_string()),
+                key_share_group: None,
                 session_resumed: false
             }),
             hello_retry_request: false,
@@ -204,6 +205,12 @@ pub mod tests {
             ],
             client_certificates: vec![],
             client_certificate_requested: false,
+            key_exchange: TlsKeyExchange {
+                group: Some(23),
+                dh_prime_bits: None,
+                dh_group: None,
+                signature_algorithm: Some(0x0401)
+            },
             alerts: vec![TlsAlert {
                 direction: TlsDirection::ServerToClient,
                 level: 1,

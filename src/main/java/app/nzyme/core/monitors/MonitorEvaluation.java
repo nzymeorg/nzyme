@@ -30,12 +30,11 @@ import app.nzyme.core.ethernet.tls.TLSCertificateFilters;
 import app.nzyme.core.ethernet.tls.TLSSessionFilters;
 import app.nzyme.core.ethernet.vpn.VPNFilters;
 import app.nzyme.core.ethernet.webrtc.WebRTCFilters;
+import app.nzyme.core.database.StatementTimeLimit;
 import app.nzyme.core.detection.alerts.AlertOrigin;
 import app.nzyme.core.monitors.db.MonitorEntry;
 import app.nzyme.core.taps.Tap;
 import app.nzyme.core.util.TimeRange;
-import app.nzyme.core.util.filters.FilterParser;
-import app.nzyme.core.util.filters.FilterScope;
 import app.nzyme.core.util.filters.Filters;
 import app.nzyme.core.util.filters.SqlFilterProvider;
 import com.google.common.cache.Cache;
@@ -53,6 +52,8 @@ import java.util.concurrent.TimeUnit;
 public class MonitorEvaluation {
 
     private static final Logger LOG = LogManager.getLogger(MonitorEvaluation.class);
+
+    public static final int TIME_LIMIT_MS = 120_000;
 
     private static final Cache<UUID, Boolean> WARNED = CacheBuilder.newBuilder()
             .expireAfterWrite(10, TimeUnit.MINUTES)
@@ -100,9 +101,88 @@ public class MonitorEvaluation {
         };
     }
 
+    public long countWithin(int timeLimitMs,
+                            MonitorType type,
+                            TimeRange timeRange,
+                            Filters filters,
+                            List<UUID> taps,
+                            UUID organizationId,
+                            UUID tenantId) {
+        // The statements of the count run on the connection of this transaction and under its time limit.
+        return StatementTimeLimit.run(nzyme.getDatabase(), timeLimitMs,
+                handle -> count(type, timeRange, filters, taps, organizationId, tenantId));
+    }
+
+    public long count(MonitorType type,
+                      TimeRange timeRange,
+                      Filters filters,
+                      List<UUID> taps,
+                      UUID organizationId,
+                      UUID tenantId) {
+        return switch (type) {
+            case DOT11_BSSID -> nzyme.getDot11()
+                    .countBSSIDs(timeRange, filters, taps);
+            case DOT11_CLIENT_CONNECTED -> nzyme.getDot11()
+                    .countBSSIDClients(timeRange, filters, taps);
+            case DOT11_CLIENT_DISCONNECTED -> nzyme.getDot11()
+                    .countClients(timeRange, filters, false, taps);
+            case DOT11_DISCO_FRAME -> nzyme.getDot11()
+                    .countDiscoFrames(timeRange, filters, null, taps);
+            case DOT11_CHANNEL_SWITCH -> nzyme.getDot11()
+                    .countChannelSwitches(timeRange, filters, null, taps);
+            case BLUETOOTH_DEVICE -> nzyme.getBluetooth()
+                    .countAllDevices(timeRange, filters, taps);
+            case ETHERNET_ASSET -> nzyme.getAssetsManager()
+                    .countAssets(timeRange, filters, organizationId, tenantId);
+            case ETHERNET_L4_SESSION -> nzyme.getEthernet().l4()
+                    .countAllSessions(timeRange, filters, taps);
+            case ETHERNET_DNS_TRANSACTION -> nzyme.getEthernet().dns()
+                    .countAllQueries(timeRange, filters, taps);
+            case ETHERNET_DHCP_TRANSACTION -> nzyme.getEthernet().dhcp()
+                    .countAllTransactions(timeRange, filters, taps);
+            case ETHERNET_ARP_PACKET -> nzyme.getEthernet().arp()
+                    .countAllPackets(timeRange, filters, taps);
+            case ETHERNET_NDP_MESSAGE -> nzyme.getEthernet().ndp()
+                    .countAllMessages(timeRange, filters, taps);
+            case ETHERNET_SSH_SESSION -> nzyme.getEthernet().ssh()
+                    .countAllSessions(timeRange, filters, taps);
+            case ETHERNET_VNC_SESSION -> nzyme.getEthernet().vnc().sessions()
+                    .count(timeRange, filters, taps);
+            case ETHERNET_SNMP_PAIR -> nzyme.getEthernet().snmp()
+                    .count(timeRange, filters, taps);
+            case ETHERNET_RDP_SESSION -> nzyme.getEthernet().rdp().sessions()
+                    .count(timeRange, filters, taps);
+            case ETHERNET_TELNET_SESSION, ETHERNET_RLOGIN_SESSION, ETHERNET_WINRM_SESSION,
+                 ETHERNET_IPMI_SESSION -> nzyme.getEthernet().remoteAccess()
+                    .sessions(RemoteAccessProtocol.ofMonitorType(type).orElseThrow())
+                    .count(timeRange, filters, taps);
+            case ETHERNET_SOCKS_TUNNEL -> nzyme.getEthernet().socks()
+                    .countAllTunnels(timeRange, filters, taps);
+            case ETHERNET_VPN_TUNNEL -> nzyme.getEthernet().vpn()
+                    .countAllTunnels(timeRange, filters, taps);
+            case ETHERNET_IPV6_TRANSITION_TUNNEL -> nzyme.getEthernet().ipv6Transition()
+                    .countAllTunnels(timeRange, filters, taps);
+            case ETHERNET_TLS_SESSION -> nzyme.getEthernet().tls()
+                    .countAllSessions(timeRange, filters, taps);
+            case ETHERNET_TLS_CERTIFICATE -> nzyme.getEthernet().tls()
+                    .countAllCertificates(timeRange, filters, taps);
+            case ETHERNET_RTSP_STREAM -> nzyme.getEthernet().rtsp()
+                    .countAllStreams(timeRange, filters, taps);
+            case ETHERNET_WEBRTC_SESSION -> nzyme.getEthernet().webRtc()
+                    .countAllSessions(timeRange, filters, taps);
+            case ETHERNET_NTP_TRANSACTION -> nzyme.getEthernet().ntp()
+                    .countAllTransactions(timeRange, filters, taps);
+            case ETHERNET_STUN_DISCOVERY -> nzyme.getEthernet().nat()
+                    .countAllDiscoveries(timeRange, filters, taps);
+            case ETHERNET_STUN_CONNECTION -> nzyme.getEthernet().nat()
+                    .countAllNegotiations(timeRange, filters, taps);
+            case ETHERNET_PORTAL_INTEGRITY_REPORT -> nzyme.getEthernet().portalIntegrity()
+                    .countAllIntegrityReports(timeRange, filters, taps);
+        };
+    }
+
     public void evaluate(MonitorEntry monitor, MonitorType type, TimeRange lookback, DateTime at) {
-        Filters filters = FilterParser.parseFiltersQueryParameter(
-                monitor.filters(), FilterScope.tenant(monitor.organizationId(), monitor.tenantId()));
+        Filters filters = nzyme.getMonitors().exclusions().effectiveFilters(monitor);
 
         // Without definitions, a monitor of BSSIDs that are not a certain device would count all of them.
         if (type == MonitorType.DOT11_BSSID && nzyme.getDot11().bandits().catalog().isEmpty()
@@ -126,92 +206,52 @@ public class MonitorEvaluation {
                     .toList();
         }
 
-        long count = switch (type) {
-            case DOT11_BSSID -> nzyme.getDot11()
-                    .countBSSIDs(lookback, filters, taps);
-            case DOT11_CLIENT_CONNECTED -> nzyme.getDot11()
-                    .countBSSIDClients(lookback, filters, taps);
-            case DOT11_CLIENT_DISCONNECTED -> nzyme.getDot11()
-                    .countClients(lookback, filters, false, taps);
-            case DOT11_DISCO_FRAME -> nzyme.getDot11()
-                    .countDiscoFrames(lookback, filters, null, taps);
-            case DOT11_CHANNEL_SWITCH -> nzyme.getDot11()
-                    .countChannelSwitches(lookback, filters, null, taps);
-            case BLUETOOTH_DEVICE -> nzyme.getBluetooth()
-                    .countAllDevices(lookback, filters, taps);
-            case ETHERNET_ASSET -> nzyme.getAssetsManager()
-                    .countAssets(lookback, filters, monitor.organizationId(), monitor.tenantId());
-            case ETHERNET_L4_SESSION -> nzyme.getEthernet().l4()
-                    .countAllSessions(lookback, filters, taps);
-            case ETHERNET_DNS_TRANSACTION -> nzyme.getEthernet().dns()
-                    .countAllQueries(lookback, filters, taps);
-            case ETHERNET_DHCP_TRANSACTION -> nzyme.getEthernet().dhcp()
-                    .countAllTransactions(lookback, filters, taps);
-            case ETHERNET_ARP_PACKET -> nzyme.getEthernet().arp()
-                    .countAllPackets(lookback, filters, taps);
-            case ETHERNET_NDP_MESSAGE -> nzyme.getEthernet().ndp()
-                    .countAllMessages(lookback, filters, taps);
-            case ETHERNET_SSH_SESSION -> nzyme.getEthernet().ssh()
-                    .countAllSessions(lookback, filters, taps);
-            case ETHERNET_VNC_SESSION -> nzyme.getEthernet().vnc().sessions()
-                    .count(lookback, filters, taps);
-            case ETHERNET_SNMP_PAIR -> nzyme.getEthernet().snmp()
-                    .count(lookback, filters, taps);
-            case ETHERNET_RDP_SESSION -> nzyme.getEthernet().rdp().sessions()
-                    .count(lookback, filters, taps);
-            case ETHERNET_TELNET_SESSION, ETHERNET_RLOGIN_SESSION, ETHERNET_WINRM_SESSION,
-                 ETHERNET_IPMI_SESSION -> nzyme.getEthernet().remoteAccess()
-                    .sessions(RemoteAccessProtocol.ofMonitorType(type).orElseThrow())
-                    .count(lookback, filters, taps);
-            case ETHERNET_SOCKS_TUNNEL -> nzyme.getEthernet().socks()
-                    .countAllTunnels(lookback, filters, taps);
-            case ETHERNET_VPN_TUNNEL -> nzyme.getEthernet().vpn()
-                    .countAllTunnels(lookback, filters, taps);
-            case ETHERNET_IPV6_TRANSITION_TUNNEL -> nzyme.getEthernet().ipv6Transition()
-                    .countAllTunnels(lookback, filters, taps);
-            case ETHERNET_TLS_SESSION -> nzyme.getEthernet().tls()
-                    .countAllSessions(lookback, filters, taps);
-            case ETHERNET_TLS_CERTIFICATE -> nzyme.getEthernet().tls()
-                    .countAllCertificates(lookback, filters, taps);
-            case ETHERNET_RTSP_STREAM -> nzyme.getEthernet().rtsp()
-                    .countAllStreams(lookback, filters, taps);
-            case ETHERNET_WEBRTC_SESSION -> nzyme.getEthernet().webRtc()
-                    .countAllSessions(lookback, filters, taps);
-            case ETHERNET_NTP_TRANSACTION -> nzyme.getEthernet().ntp()
-                    .countAllTransactions(lookback, filters, taps);
-            case ETHERNET_STUN_DISCOVERY -> nzyme.getEthernet().nat()
-                    .countAllDiscoveries(lookback, filters, taps);
-            case ETHERNET_STUN_CONNECTION -> nzyme.getEthernet().nat()
-                    .countAllNegotiations(lookback, filters, taps);
-            case ETHERNET_PORTAL_INTEGRITY_REPORT -> nzyme.getEthernet().portalIntegrity()
-                    .countAllIntegrityReports(lookback, filters, taps);
-        };
+        long count = countWithin(
+                TIME_LIMIT_MS, type, lookback, filters, taps, monitor.organizationId(), monitor.tenantId());
 
         if (count > monitor.triggerCondition()) {
-            Map<String, String> attributes = Maps.newHashMap();
-            attributes.put("monitor_uuid", monitor.uuid().toString());
-            attributes.put("monitor_name", monitor.name());
-            attributes.put("monitor_type", monitor.type());
-            attributes.put("trigger_condition", String.valueOf(monitor.triggerCondition()));
-            attributes.put("result_count", String.valueOf(count));
-
-            nzyme.getDetectionAlertService().raiseAlert(
-                    monitor.organizationId(),
-                    monitor.tenantId(),
-                    null,
-                    AlertOrigin.location(monitor.locationId()),
-                    type.getDetectionType(),
-                    type.getSubsystem(),
-                    "Monitor \"" + monitor.name() + "\" triggered.",
-                    attributes,
-                    Set.of("monitor_uuid")
-            );
+            // Without alerting, the monitor still shows that it triggered.
+            if (monitor.alertingEnabled()) {
+                raiseAlert(monitor, type, count);
+            }
 
             nzyme.getMonitors().setLastEventOfMonitor(monitor.uuid(), at);
         } else {
-            LOG.debug("Monitor [{}] result count <{}> is below trigger condition <{}>. No alert.",
+            LOG.debug("Monitor [{}] result count <{}> is below trigger condition <{}>. Not triggered.",
                     monitor.uuid(), count, monitor.triggerCondition());
         }
+    }
+
+    private void raiseAlert(MonitorEntry monitor, MonitorType type, long count) {
+        Map<String, String> attributes = Maps.newHashMap();
+        attributes.put("monitor_uuid", monitor.uuid().toString());
+        attributes.put("monitor_name", monitor.name());
+        attributes.put("monitor_type", monitor.type());
+        attributes.put("trigger_condition", String.valueOf(monitor.triggerCondition()));
+        attributes.put("result_count", String.valueOf(count));
+        attributes.put("monitor_source", monitor.source());
+
+        if (monitor.description() != null && !monitor.description().isBlank()) {
+            attributes.put("monitor_description", monitor.description());
+        }
+
+        nzyme.getMonitors().connect().definitionOf(monitor).ifPresent(definition -> {
+            if (definition.guidance() != null) {
+                attributes.put("monitor_guidance", definition.guidance());
+            }
+        });
+
+        nzyme.getDetectionAlertService().raiseAlert(
+                monitor.organizationId(),
+                monitor.tenantId(),
+                null,
+                AlertOrigin.location(monitor.locationId()),
+                type.getDetectionType(),
+                type.getSubsystem(),
+                "Monitor \"" + monitor.name() + "\" triggered.",
+                attributes,
+                Set.of("monitor_uuid")
+        );
     }
 
 }

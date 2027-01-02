@@ -580,6 +580,14 @@ const ApiRoutes = {
     MONITORS: {
       DETAILS: (id) => `/alerts/monitors/show/${id}`,
       EDIT: (id) => `/alerts/monitors/edit/${id}`,
+      CONNECT: {
+        DETAILS: (id) => `/alerts/monitors/connect/show/${encodeURIComponent(id)}`
+      },
+      EXCLUSIONS: {
+        CREATE: (monitorId) => `/alerts/monitors/show/${monitorId}/exclusions/create`,
+        DETAILS: (monitorId, uuid) => `/alerts/monitors/show/${monitorId}/exclusions/show/${uuid}`,
+        EDIT: (monitorId, uuid) => `/alerts/monitors/show/${monitorId}/exclusions/edit/${uuid}`
+      }
     }
   }
 }

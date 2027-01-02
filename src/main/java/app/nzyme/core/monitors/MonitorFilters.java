@@ -20,8 +20,12 @@ public class MonitorFilters implements SqlFilterProvider {
                 return GeneratedSql.create(stringMatch(bindId, "description", operator), "");
             case "type":
                 return GeneratedSql.create(stringMatch(bindId, "type", operator), "");
+            case "source":
+                return GeneratedSql.create(stringMatch(bindId, "source", operator), "");
             case "enabled":
                 return GeneratedSql.create(booleanMatch(bindId, "enabled", operator), "");
+            case "alerting_enabled":
+                return GeneratedSql.create(booleanMatch(bindId, "alerting_enabled", operator), "");
             case "alerted":
                 return GeneratedSql.create(booleanMatch(bindId, ALERTED_EXPRESSION, operator), "");
             case "interval":

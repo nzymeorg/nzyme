@@ -2,6 +2,7 @@ package app.nzyme.core.util.filters;
 
 import app.nzyme.core.rest.parameters.FiltersParameter;
 
+import java.util.Set;
 import java.util.UUID;
 
 public class FilterFactory {
@@ -32,6 +33,8 @@ public class FilterFactory {
             case "signature_algorithm_equals":
             case "certificate_source_equals":
             case "ethernet_monitor_type_equals":
+            case "dot11_monitor_type_equals":
+            case "bluetooth_monitor_type_equals":
             case "beacon_type_equals":
             case "beacon_classification_equals":
             case "recon_scan_type_equals":
@@ -70,6 +73,8 @@ public class FilterFactory {
             case "signature_algorithm_not_equals":
             case "certificate_source_not_equals":
             case "ethernet_monitor_type_not_equals":
+            case "dot11_monitor_type_not_equals":
+            case "bluetooth_monitor_type_not_equals":
             case "beacon_type_not_equals":
             case "beacon_classification_not_equals":
             case "recon_scan_type_not_equals":
@@ -231,8 +236,16 @@ public class FilterFactory {
         return String.valueOf(Integer.parseInt(optionallyTransformedValue(parameter).trim()));
     }
 
+    /*
+     * The fields whose values the web interface shows by another name than the one that is stored. For any other
+     * field, a value to show next to another value to filter by would let stored filters look like they select
+     * something else than they do.
+     */
+    private static final Set<String> TRANSFORMED_FIELDS = Set.of("tags", "state", "mode", "security", "status");
+
     private static String optionallyTransformedValue(FiltersParameter parameter) {
-        if (parameter.transformedValue() != null && !parameter.transformedValue().isEmpty()) {
+        if (TRANSFORMED_FIELDS.contains(parameter.field())
+                && parameter.transformedValue() != null && !parameter.transformedValue().isEmpty()) {
             return parameter.transformedValue();
         } else {
             return parameter.value();

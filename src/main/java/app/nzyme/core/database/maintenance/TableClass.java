@@ -62,7 +62,7 @@ public enum TableClass {
                     "segmentation_engine_state", "segmentation_exclusions", "portal_integrity_control_urls",
                     "tap_backfills", "tap_backfill_replays", "assets_recognition_state", "assets_recognition_marks",
                     "assets_recognition_exclusions", "dot11_advertisement_exclusions",
-                    "dot11_bandit_exclusions", "dot11_device_recognition_exclusions")
+                    "dot11_bandit_exclusions", "dot11_device_recognition_exclusions", "monitor_exclusions")
     );
 
     private final String key;

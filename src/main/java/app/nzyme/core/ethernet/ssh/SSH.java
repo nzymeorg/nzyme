@@ -106,6 +106,7 @@ public class SSH {
                     "MIN(ssh.host_key_fingerprint) AS host_key_fingerprint, " +
                     "BOOL_OR(ssh.host_key_certificate) AS host_key_certificate, " +
                     "MAX(ssh.kex_group_bits) AS kex_group_bits, " +
+                    "MIN(ssh.kex_dh_group) AS kex_dh_group, " +
                     "MIN(ssh.connection_status) AS connection_status, " +
                     "MAX(ssh.tunneled_bytes) AS tunneled_bytes, " +
                     "MIN(ssh.established_at) AS established_at, " +

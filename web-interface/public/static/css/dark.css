@@ -430,6 +430,10 @@ button.btn-text:focus {
     color: #fbbf24 !important;
 }
 
+.text-info {
+    color: #22d3ee !important;
+}
+
 .text-success-brighter {
     color: #34d399 !important;
 }

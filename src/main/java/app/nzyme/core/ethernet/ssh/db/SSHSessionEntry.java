@@ -45,6 +45,8 @@ public abstract class SSHSessionEntry {
     public abstract Boolean hostKeyCertificate();
     @Nullable
     public abstract Integer kexGroupBits();
+    @Nullable
+    public abstract String kexDhGroup();
     // Null in lists of sessions and for sessions recorded without their algorithms.
     @Nullable
     public abstract Map<String, List<String>> clientAlgorithms();
@@ -103,6 +105,8 @@ public abstract class SSHSessionEntry {
         public abstract Builder hostKeyCertificate(Boolean hostKeyCertificate);
 
         public abstract Builder kexGroupBits(Integer kexGroupBits);
+
+        public abstract Builder kexDhGroup(String kexDhGroup);
 
         public abstract Builder clientAlgorithms(Map<String, List<String>> clientAlgorithms);
 

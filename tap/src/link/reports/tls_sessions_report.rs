@@ -41,6 +41,10 @@ pub struct TlsSessionReport {
     pub server_chain_sha256: Vec<String>,
     pub client_chain_sha256: Vec<String>,
     pub client_certificate_requested: bool,
+    pub key_exchange_group: Option<u16>,
+    pub key_exchange_dh_prime_bits: Option<u32>,
+    pub key_exchange_dh_group: Option<String>,
+    pub key_exchange_signature_algorithm: Option<u16>,
     pub alerts: Vec<TlsAlertReport>,
     pub client_change_cipher_spec: bool,
     pub server_change_cipher_spec: bool,
@@ -126,6 +130,10 @@ fn session_report(session: &TlsSession) -> TlsSessionReport {
         server_chain_sha256: chain_fingerprints(&hs.server_certificates),
         client_chain_sha256: chain_fingerprints(&hs.client_certificates),
         client_certificate_requested: hs.client_certificate_requested,
+        key_exchange_group: hs.key_exchange.group,
+        key_exchange_dh_prime_bits: hs.key_exchange.dh_prime_bits,
+        key_exchange_dh_group: hs.key_exchange.dh_group.map(|g| g.to_string()),
+        key_exchange_signature_algorithm: hs.key_exchange.signature_algorithm,
         alerts: hs.alerts.iter().map(alert_report).collect(),
         client_change_cipher_spec: hs.client_change_cipher_spec,
         server_change_cipher_spec: hs.server_change_cipher_spec,
@@ -211,6 +219,10 @@ mod tests {
         assert_eq!(session["bytes_count"], 5500);
         assert_eq!(session["established_at"], "2026-10-16T12:00:00Z");
         assert_eq!(session["terminated_at"], "2026-10-16T12:00:05Z");
+        assert_eq!(session["key_exchange_group"], 23);
+        assert_eq!(session["key_exchange_dh_prime_bits"], Value::Null);
+        assert_eq!(session["key_exchange_dh_group"], Value::Null);
+        assert_eq!(session["key_exchange_signature_algorithm"], 0x0401);
         assert_eq!(session["client_hello"]["server_name"], "example.com");
         assert_eq!(session["client_hello"]["supported_versions"][0], "TLSv1.3");
         assert_eq!(session["client_hello"]["cipher_suites"][0], 0x1301);

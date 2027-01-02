@@ -33,6 +33,8 @@ public class TLSCertificateFilters implements SqlFilterProvider {
                 return GeneratedSql.create(stringMatch(bindId, "c.public_key_algorithm", operator), "");
             case "public_key_bits":
                 return GeneratedSql.create(numericMatch(bindId, "c.public_key_bits", operator), "");
+            case "public_key_curve":
+                return GeneratedSql.create(stringMatch(bindId, "c.public_key_curve", operator), "");
             case "signature_algorithm":
                 return GeneratedSql.create(stringMatch(bindId, "c.signature_algorithm", operator), "");
             case "session_count":

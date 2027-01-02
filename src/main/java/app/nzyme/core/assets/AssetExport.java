@@ -812,13 +812,13 @@ public class AssetExport {
         }
 
         return perTap(handle, asset, timeRange, taps,
-                "destination_port AS port, version, cipher_suite, alpn_selected, server_leaf_sha256, "
-                        + "server_leaf_self_signed, chain_trusted",
-                List.of(),
+                "destination_port AS port, version, cipher_suite, key_exchange_group, key_exchange_dh_group, "
+                        + "alpn_selected, server_leaf_sha256, server_leaf_self_signed, chain_trusted",
+                List.of("key_exchange_dh_bits"),
                 "COUNT(*)", "sessions", "established_at", "tls_sessions", "tap_uuid",
                 "destination_mac = :mac AND established_at >= :from AND established_at <= :to",
-                "port", "version", "cipher_suite", "alpn_selected", "server_leaf_sha256", "server_leaf_self_signed",
-                "chain_trusted");
+                "port", "version", "cipher_suite", "key_exchange_group", "key_exchange_dh_group", "alpn_selected",
+                "server_leaf_sha256", "server_leaf_self_signed", "chain_trusted");
     }
 
     private ResultIterable<Map<String, Object>> ntp(Handle handle, AssetEntry asset, TimeRange timeRange, List<UUID> taps) {
@@ -921,13 +921,14 @@ public class AssetExport {
                 + "_algorithms AS offered_algorithms";
         List<String> names = new ArrayList<>(List.of("version", "software", "comments", "port", "offered_algorithms"));
         if (!asClient) {
-            columns += ", s.host_key_type, s.host_key_bits, s.host_key_fingerprint, s.host_key_certificate";
-            names.addAll(List.of("host_key_type", "host_key_bits", "host_key_fingerprint", "host_key_certificate"));
+            columns += ", s.host_key_type, s.host_key_bits, s.host_key_fingerprint, s.host_key_certificate, s.kex_dh_group";
+            names.addAll(List.of("host_key_type", "host_key_bits", "host_key_fingerprint", "host_key_certificate",
+                    "kex_dh_group"));
         }
 
         return perTap(handle, asset, timeRange, taps,
                 columns,
-                List.of(),
+                asClient ? List.of() : List.of("kex_group_bits"),
                 "COUNT(*)", "sessions", "s.most_recent_segment_time",
                 "ssh_sessions AS s JOIN l4_sessions AS l ON l.tap_uuid = s.tap_uuid AND l.l4_type = 'TCP' "
                         + "AND l.session_key = s.tcp_session_key",

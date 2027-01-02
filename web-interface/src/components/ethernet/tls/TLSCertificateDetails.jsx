@@ -12,6 +12,7 @@ import TLSService from "../../../services/ethernet/TLSService";
 import TLSCertificateFingerprint from "./TLSCertificateFingerprint";
 import TLSCertificateSessions from "./TLSCertificateSessions";
 import {issuerCommonName} from "./TLSChainTable";
+import {certificatePublicKey} from "./TLSCertificatePublicKey";
 import numeral from "numeral";
 import moment from "moment/moment";
 
@@ -191,7 +192,12 @@ export default function TLSCertificateDetails({ sha256 }) {
                   <dt>Not After</dt>
                   <dd>{c.not_after ? <span className={expired ? "text-danger" : ""}>{moment(c.not_after).format()}</span> : na}</dd>
                   <dt>Public Key</dt>
-                  <dd>{c.public_key_algorithm ? c.public_key_algorithm + (c.public_key_bits ? " " + c.public_key_bits + " bit" : "") : na}</dd>
+                  <dd className="text-break">{certificatePublicKey(c) ? certificatePublicKey(c) : na}</dd>
+                  {c.public_key_curve && c.public_key_bits ?
+                      <React.Fragment>
+                        <dt>Public Key Size</dt>
+                        <dd>{numeral(c.public_key_bits).format("0,0")} bits</dd>
+                      </React.Fragment> : null}
                   <dt>Signature Algorithm</dt>
                   <dd>{c.signature_algorithm ? c.signature_algorithm : na}</dd>
                   <dt>Subject Key Identifier</dt>

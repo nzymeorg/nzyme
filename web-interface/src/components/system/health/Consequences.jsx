@@ -29,6 +29,7 @@ import DatabaseVacuumConsequence from "./consequences/DatabaseVacuumConsequence"
 import DatabaseBloatConsequence from "./consequences/DatabaseBloatConsequence";
 import DatabasePerformanceConsequence from "./consequences/DatabasePerformanceConsequence";
 import DatabaseTransactionsConsequence from "./consequences/DatabaseTransactionsConsequence";
+import MonitorTimeoutConsequence from "./consequences/MonitorTimeoutConsequence";
 
 function Consequences(props) {
 
@@ -93,6 +94,7 @@ function Consequences(props) {
         <DatabaseBloatConsequence show={consequences.includes("db_bloat")} />
         <DatabasePerformanceConsequence show={consequences.includes("db_performance")} />
         <DatabaseTransactionsConsequence show={consequences.includes("db_transactions")} />
+        <MonitorTimeoutConsequence show={consequences.includes("monitor_timeout")} />
       </div>
   )
 

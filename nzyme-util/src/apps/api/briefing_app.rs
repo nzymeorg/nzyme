@@ -630,6 +630,7 @@ pub fn health_indicator_name(id: &str) -> &str {
         "tap_file_permissions" => "Tap file permissions",
         "node_file_permissions" => "Node file permissions",
         "node_heap" => "Node heap",
+        "monitor_timeout" => "Monitor timeout",
         "connect" => "Connect",
         other => other,
     }

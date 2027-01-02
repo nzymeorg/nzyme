@@ -28,6 +28,8 @@ public abstract class TLSChainCertificateEntry {
     @Nullable
     public abstract Integer publicKeyBits();
     @Nullable
+    public abstract String publicKeyCurve();
+    @Nullable
     public abstract String signatureAlgorithm();
 
     public static Builder builder() {
@@ -47,6 +49,7 @@ public abstract class TLSChainCertificateEntry {
         public abstract Builder selfSigned(Boolean selfSigned);
         public abstract Builder publicKeyAlgorithm(String publicKeyAlgorithm);
         public abstract Builder publicKeyBits(Integer publicKeyBits);
+        public abstract Builder publicKeyCurve(String publicKeyCurve);
         public abstract Builder signatureAlgorithm(String signatureAlgorithm);
         public abstract TLSChainCertificateEntry build();
     }

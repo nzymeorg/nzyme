@@ -16991,4 +16991,175 @@
         </addColumn>
     </changeSet>
 
+    <changeSet id="add_source_and_connect_fields_to_monitors" author="lennartkoopmann">
+        <addColumn tableName="monitors">
+            <column name="source" type="text" defaultValue="CUSTOM">
+                <constraints nullable="false" />
+            </column>
+            <column name="connect_id" type="text" />
+            <column name="connect_version" type="bigint" />
+            <column name="connect_defaults_customized" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+            <column name="enabled_at" type="timestamptz" />
+        </addColumn>
+        <sql>
+            UPDATE monitors SET enabled_at = created_at;
+            CREATE UNIQUE INDEX monitors_tenant_id_connect_id_key ON monitors (tenant_id, connect_id)
+                WHERE connect_id IS NOT NULL;
+            CREATE INDEX idx_monitors_uuid ON monitors (uuid);
+            CREATE INDEX idx_monitors_organization_tenant ON monitors (organization_id, tenant_id);
+        </sql>
+    </changeSet>
+
+    <changeSet id="create_monitor_exclusions" author="lennartkoopmann">
+        <createTable tableName="monitor_exclusions">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false" />
+            </column>
+            <column name="uuid" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="monitor_id" type="bigint">
+                <constraints nullable="false" />
+            </column>
+            <column name="organization_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="tenant_id" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="name" type="text">
+                <constraints nullable="false" />
+            </column>
+            <column name="description" type="text" />
+            <column name="enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false" />
+            </column>
+            <column name="filters" type="jsonb">
+                <constraints nullable="false" />
+            </column>
+            <column name="created_by_user_id" type="uuid" />
+            <column name="created_by_name" type="text" />
+            <column name="created_by_email" type="text" />
+            <column name="created_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="updated_at" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="monitor_exclusions"
+                             constraintName="monitor_exclusions_uuid_key"
+                             columnNames="uuid" />
+        <createIndex tableName="monitor_exclusions" indexName="monitor_exclusions_monitor_id_idx">
+            <column name="monitor_id" />
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="monitor_exclusions"
+                                 baseColumnNames="monitor_id"
+                                 constraintName="monitor_exclusions_monitor_id_fkey"
+                                 referencedTableName="monitors"
+                                 referencedColumnNames="id"
+                                 onDelete="CASCADE" />
+    </changeSet>
+
+    <changeSet id="add_key_exchange_details_to_tls_sessions" author="lennartkoopmann">
+        <addColumn tableName="tls_sessions">
+            <column name="key_exchange_group" type="integer" />
+            <column name="key_exchange_dh_bits" type="integer" />
+            <column name="key_exchange_dh_group" type="text" />
+            <column name="key_exchange_signature_algorithm" type="integer" />
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_kex_dh_group_to_ssh_sessions" author="lennartkoopmann">
+        <addColumn tableName="ssh_sessions">
+            <column name="kex_dh_group" type="text" />
+        </addColumn>
+        <sql>
+            UPDATE ssh_sessions SET
+                kex_dh_group = CASE substring(kex_algorithm from '^diffie-hellman-group([0-9]+)-')
+                    WHEN '1' THEN 'modp1024' WHEN '14' THEN 'modp2048' WHEN '15' THEN 'modp3072'
+                    WHEN '16' THEN 'modp4096' WHEN '17' THEN 'modp6144' WHEN '18' THEN 'modp8192' END,
+                kex_group_bits = CASE substring(kex_algorithm from '^diffie-hellman-group([0-9]+)-')
+                    WHEN '1' THEN 1024 WHEN '14' THEN 2048 WHEN '15' THEN 3072
+                    WHEN '16' THEN 4096 WHEN '17' THEN 6144 WHEN '18' THEN 8192 END
+            WHERE kex_algorithm LIKE 'diffie-hellman-group%' AND kex_algorithm NOT LIKE 'diffie-hellman-group-exchange-%';
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_public_key_curve_to_certificates" author="lennartkoopmann">
+        <addColumn tableName="certificates">
+            <column name="public_key_curve" type="text" />
+        </addColumn>
+        <!--
+            The curve is named by the algorithm identifier of the key. Other keys can be named in extensions of the
+            certificate, so the identifier that comes first decides.
+        -->
+        <sql>
+            UPDATE certificates SET public_key_curve = (
+                SELECT curve.name FROM (VALUES
+                    ('secp256r1', decode('06072a8648ce3d020106082a8648ce3d030107', 'hex')),
+                    ('secp384r1', decode('06072a8648ce3d020106052b81040022', 'hex')),
+                    ('secp521r1', decode('06072a8648ce3d020106052b81040023', 'hex')),
+                    ('secp224r1', decode('06072a8648ce3d020106052b81040021', 'hex')),
+                    ('secp256k1', decode('06072a8648ce3d020106052b8104000a', 'hex')),
+                    ('secp192r1', decode('06072a8648ce3d020106082a8648ce3d030101', 'hex')),
+                    ('brainpoolP256r1', decode('06072a8648ce3d020106092b2403030208010107', 'hex')),
+                    ('brainpoolP384r1', decode('06072a8648ce3d020106092b240303020801010b', 'hex')),
+                    ('brainpoolP512r1', decode('06072a8648ce3d020106092b240303020801010d', 'hex'))
+                ) AS curve(name, identifier)
+                WHERE position(curve.identifier IN certificates.der) > 0
+                ORDER BY position(curve.identifier IN certificates.der)
+                LIMIT 1
+            )
+            WHERE public_key_algorithm = 'EC';
+
+            UPDATE certificates SET (public_key_curve, public_key_bits) = (
+                SELECT curve.name, curve.bits FROM (VALUES
+                    ('Ed25519', 256, decode('300506032b6570032100', 'hex')),
+                    ('Ed448', 456, decode('300506032b6571033a00', 'hex'))
+                ) AS curve(name, bits, identifier)
+                WHERE position(curve.identifier IN certificates.der) > 0
+                ORDER BY position(curve.identifier IN certificates.der)
+                LIMIT 1
+            )
+            WHERE public_key_algorithm = 'EdDSA' AND public_key_bits IS NULL;
+        </sql>
+    </changeSet>
+
+    <changeSet id="rename_monitors_uuid_and_tenant_indexes" author="lennartkoopmann">
+        <sql>
+            ALTER INDEX idx_monitors_uuid RENAME TO monitors_uuid_idx;
+            ALTER INDEX idx_monitors_organization_tenant RENAME TO monitors_organization_id_tenant_id_idx;
+        </sql>
+    </changeSet>
+
+    <changeSet id="add_evaluation_timed_out_to_monitors" author="lennartkoopmann">
+        <addColumn tableName="monitors">
+            <column name="evaluation_timed_out" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="add_evaluation_timed_out_at_to_monitors" author="lennartkoopmann">
+        <addColumn tableName="monitors">
+            <column name="evaluation_timed_out_at" type="timestamp with time zone" />
+        </addColumn>
+
+        <sql>UPDATE monitors SET evaluation_timed_out_at = last_run WHERE evaluation_timed_out = true;</sql>
+    </changeSet>
+
+    <changeSet id="add_alerting_enabled_to_monitors" author="lennartkoopmann">
+        <addColumn tableName="monitors">
+            <column name="alerting_enabled" type="boolean" defaultValueBoolean="true">
+                <constraints nullable="false" />
+            </column>
+            <column name="connect_alerting_customized" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+    </changeSet>
+
 </databaseChangeLog>

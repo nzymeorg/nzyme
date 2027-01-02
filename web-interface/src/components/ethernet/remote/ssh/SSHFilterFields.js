@@ -14,6 +14,7 @@ export const SSH_FILTER_FIELDS = {
   server_version_comments: { title: "Server Version (Comments)", type: FILTER_TYPE.STRING },
   kex_algorithm: { title: "Key Exchange Algorithm", type: FILTER_TYPE.STRING, aggregated: true },
   kex_group_bits: { title: "Key Exchange Group Size (Bits)", type: FILTER_TYPE.NUMERIC, aggregated: true },
+  kex_dh_group: { title: "Key Exchange Diffie-Hellman Group", type: FILTER_TYPE.STRING, aggregated: true },
   host_key_algorithm: { title: "Host Key Algorithm", type: FILTER_TYPE.STRING, aggregated: true },
   encryption_algorithm: { title: "Cipher", type: FILTER_TYPE.STRING, aggregated: true },
   mac_algorithm: { title: "MAC", type: FILTER_TYPE.STRING, aggregated: true },

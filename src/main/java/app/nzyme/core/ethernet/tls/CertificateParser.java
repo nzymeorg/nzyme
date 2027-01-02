@@ -66,11 +66,15 @@ public class CertificateParser {
                 .authorityKeyIdentifier(keyIdentifier(cert.getExtensionValue(OID_AUTHORITY_KEY_IDENTIFIER)));
 
         PublicKey key = cert.getPublicKey();
+        PublicKeyCurve.Curve curve = PublicKeyCurve.of(key.getEncoded());
         details.publicKeyAlgorithm(key.getAlgorithm());
+        details.publicKeyCurve(curve == null ? null : curve.name());
         if (key instanceof RSAPublicKey rsa) {
             details.publicKeyBits(rsa.getModulus().bitLength());
         } else if (key instanceof ECPublicKey ec) {
             details.publicKeyBits(ec.getParams().getCurve().getField().getFieldSize());
+        } else if (curve != null) {
+            details.publicKeyBits(curve.bits());
         }
 
         List<String> sans = Lists.newArrayList();

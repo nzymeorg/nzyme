@@ -2,6 +2,7 @@ import React from "react";
 import moment from "moment/moment";
 import {truncate} from "../../../util/Tools";
 import TLSCertificateFingerprint from "./TLSCertificateFingerprint";
+import {certificatePublicKey, PUBLIC_KEY_COLUMN_LENGTH} from "./TLSCertificatePublicKey";
 
 export default function TLSChainTable({chain}) {
 
@@ -22,12 +23,12 @@ export default function TLSChainTable({chain}) {
     return parts.join(", ");
   }
 
-  const name = (value) => {
+  const name = (value, length = 40) => {
     if (!value) {
       return <span className="text-muted">n/a</span>
     }
 
-    return <span title={value}>{truncate(value, 40, false)}</span>
+    return <span title={value}>{truncate(value, length, false)}</span>
   }
 
   const date = (value, highlightPast) => {
@@ -62,9 +63,7 @@ export default function TLSChainTable({chain}) {
             <td>{name(c.common_name ? c.common_name : c.subject)}</td>
             <td>{name(issuerCommonName(c.issuer))}</td>
             <td className="hide-narrow">{type(c)}</td>
-            <td className="hide-narrow">
-              {c.public_key_algorithm ? c.public_key_algorithm + (c.public_key_bits ? " " + c.public_key_bits : "") : <span className="text-muted">n/a</span>}
-            </td>
+            <td className="hide-narrow">{name(certificatePublicKey(c), PUBLIC_KEY_COLUMN_LENGTH)}</td>
             <td className="hide-narrow">{c.signature_algorithm ? c.signature_algorithm : <span className="text-muted">n/a</span>}</td>
             <td className="hide-narrow">{date(c.not_before, false)}</td>
             <td>{date(c.not_after, true)}</td>

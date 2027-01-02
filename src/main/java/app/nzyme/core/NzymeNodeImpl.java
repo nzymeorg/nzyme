@@ -283,6 +283,7 @@ public class NzymeNodeImpl implements NzymeNode {
         services.put("UAV", this.uav::initializeConnectModels);
         services.put("Device Definitions", this.assets.recognition()::initialize);
         services.put("Bandit Definitions", this.dot11.bandits()::initialize);
+        services.put("Monitor Definitions", this.monitors.connect()::initialize);
         services.put("Environment", this.environmentService::initialize);
 
         ExecutorService initializers = Executors.newFixedThreadPool(

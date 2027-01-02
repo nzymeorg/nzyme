@@ -4,6 +4,7 @@ import app.nzyme.core.rest.responses.metrics.TimerResponse;
 import app.nzyme.core.rest.responses.taps.TapHighLevelInformationDetailsResponse;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.google.auto.value.AutoValue;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.annotation.Nullable;
 import org.joda.time.DateTime;
 
@@ -59,8 +60,14 @@ public abstract class MonitorDetailsResponse {
     @JsonProperty("filters")
     public abstract String filters();
 
+    @Schema(description = "If the monitor triggered within its last interval. A monitor with alerting disabled "
+            + "triggers without raising an alert.")
     @JsonProperty("alerted")
     public abstract boolean alerted();
+
+    @Schema(description = "If the monitor raises an alert when it triggers.")
+    @JsonProperty("alerting_enabled")
+    public abstract boolean alertingEnabled();
 
     @JsonProperty("status")
     public abstract String status();
@@ -68,6 +75,11 @@ public abstract class MonitorDetailsResponse {
     @Nullable
     @JsonProperty("last_run")
     public abstract DateTime lastRun();
+
+    @Schema(description = "If the last run did not finish within the time limit of an evaluation. Such a run "
+            + "counted nothing and raised no alert.")
+    @JsonProperty("evaluation_timed_out")
+    public abstract boolean evaluationTimedOut();
 
     @Nullable
     @JsonProperty("last_event")
@@ -82,7 +94,33 @@ public abstract class MonitorDetailsResponse {
     @JsonProperty("partial_data")
     public abstract boolean partialData();
 
-    public static MonitorDetailsResponse create(UUID uuid, UUID organizationId, UUID tenantId, boolean enabled, String type, String name, String description, List<UUID> taps, UUID locationId, String locationName, int triggerCondition, int interval, int lookback, String filters, boolean alerted, String status, DateTime lastRun, DateTime lastEvent, DateTime createdAt, DateTime updatedAt, boolean partialData) {
+    @Schema(description = "CUSTOM for a monitor a user created, CONNECT for the monitor of a monitor definition "
+            + "of Nzyme Connect.")
+    @JsonProperty("source")
+    public abstract String source();
+
+    @Nullable
+    @Schema(description = "When the monitor was last switched on. It is not evaluated for the time before.")
+    @JsonProperty("enabled_at")
+    public abstract DateTime enabledAt();
+
+    @Nullable
+    @Schema(description = "Only for monitors from Nzyme Connect.")
+    @JsonProperty("connect")
+    public abstract MonitorConnectDetailsResponse connect();
+
+    @Nullable
+    @Schema(description = "JSON encoded filter definition the monitor counts with: its filters without what its "
+            + "enabled exclusions match. Null in lists.")
+    @JsonProperty("effective_filters")
+    public abstract String effectiveFilters();
+
+    @Nullable
+    @Schema(description = "Number of exclusions of the monitor. Null in lists.")
+    @JsonProperty("exclusion_count")
+    public abstract Integer exclusionCount();
+
+    public static MonitorDetailsResponse create(UUID uuid, UUID organizationId, UUID tenantId, boolean enabled, String type, String name, String description, List<UUID> taps, UUID locationId, String locationName, int triggerCondition, int interval, int lookback, String filters, boolean alerted, boolean alertingEnabled, String status, DateTime lastRun, boolean evaluationTimedOut, DateTime lastEvent, DateTime createdAt, DateTime updatedAt, boolean partialData, String source, @Nullable DateTime enabledAt, @Nullable MonitorConnectDetailsResponse connect, @Nullable String effectiveFilters, @Nullable Integer exclusionCount) {
         return builder()
                 .uuid(uuid)
                 .organizationId(organizationId)
@@ -99,12 +137,19 @@ public abstract class MonitorDetailsResponse {
                 .lookback(lookback)
                 .filters(filters)
                 .alerted(alerted)
+                .alertingEnabled(alertingEnabled)
                 .status(status)
                 .lastRun(lastRun)
+                .evaluationTimedOut(evaluationTimedOut)
                 .lastEvent(lastEvent)
                 .createdAt(createdAt)
                 .updatedAt(updatedAt)
                 .partialData(partialData)
+                .source(source)
+                .enabledAt(enabledAt)
+                .connect(connect)
+                .effectiveFilters(effectiveFilters)
+                .exclusionCount(exclusionCount)
                 .build();
     }
 
@@ -144,9 +189,13 @@ public abstract class MonitorDetailsResponse {
 
         public abstract Builder alerted(boolean alerted);
 
+        public abstract Builder alertingEnabled(boolean alertingEnabled);
+
         public abstract Builder status(String status);
 
         public abstract Builder lastRun(DateTime lastRun);
+
+        public abstract Builder evaluationTimedOut(boolean evaluationTimedOut);
 
         public abstract Builder lastEvent(DateTime lastEvent);
 
@@ -155,6 +204,16 @@ public abstract class MonitorDetailsResponse {
         public abstract Builder updatedAt(DateTime updatedAt);
 
         public abstract Builder partialData(boolean partialData);
+
+        public abstract Builder source(String source);
+
+        public abstract Builder enabledAt(DateTime enabledAt);
+
+        public abstract Builder connect(MonitorConnectDetailsResponse connect);
+
+        public abstract Builder effectiveFilters(String effectiveFilters);
+
+        public abstract Builder exclusionCount(Integer exclusionCount);
 
         public abstract MonitorDetailsResponse build();
     }

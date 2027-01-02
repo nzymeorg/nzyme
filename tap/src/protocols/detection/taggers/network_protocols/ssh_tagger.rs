@@ -6,7 +6,8 @@ use crate::wired::packets::{SshAlgorithms, SshHostKey, SshNegotiatedAlgorithms, 
 use crate::state::tables::tcp_table::TcpSession;
 use crate::protocols::parsers::tcp::tcp_tools::determine_tcp_session_state;
 use crate::tracemark;
-use crate::helpers::encoding::printable;
+use crate::helpers::encoding::{bit_length, printable};
+use crate::helpers::dh_groups;
 
 const SSH_GREETING: &[u8] = b"SSH-2.0-";
 const MAX_VERSION_STRING_LENGTH: usize = 255;
@@ -61,7 +62,8 @@ pub fn tag(cts: &[u8], stc: &[u8], session: &TcpSession) -> Option<SshSession> {
         };
 
         let negotiated_algorithms = negotiate(&client_algorithms, &server_algorithms);
-        let (host_key, kex_group_bits) = key_exchange_reply(stc, stc_cursor, negotiated_algorithms.kex.as_deref());
+        let (host_key, exchanged_group) = key_exchange_reply(stc, stc_cursor, negotiated_algorithms.kex.as_deref());
+        let kex_group = exchanged_group.or_else(|| named_group(negotiated_algorithms.kex.as_deref()));
 
         let (connection_status, terminated_at) = determine_tcp_session_state(session);
 
@@ -72,7 +74,8 @@ pub fn tag(cts: &[u8], stc: &[u8], session: &TcpSession) -> Option<SshSession> {
             server_algorithms,
             negotiated_algorithms,
             host_key,
-            kex_group_bits,
+            kex_group_bits: kex_group.map(|group| group.bits),
+            kex_dh_group: kex_group.and_then(|group| group.name),
             connection_status,
             tcp_session_key: session.session_key.clone(),
             tunneled_bytes: session.bytes_count(),
@@ -302,6 +305,18 @@ fn authenticates_itself(cipher: &str) -> bool {
     cipher.contains("gcm") || cipher.contains("poly1305")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SshKexGroup {
+    bits: u32,
+    name: Option<&'static str>
+}
+
+fn named_group(kex: Option<&str>) -> Option<SshKexGroup> {
+    let group = dh_groups::of_ssh_kex(kex?)?;
+
+    Some(SshKexGroup { bits: group.bits, name: Some(group.name) })
+}
+
 const KEX_REPLY_MESSAGE_CODE: u8 = 31;
 const KEX_DH_GEX_GROUP_MESSAGE_CODE: u8 = 31;
 const KEX_DH_GEX_REPLY_MESSAGE_CODE: u8 = 33;
@@ -311,12 +326,8 @@ const MAX_PACKET_LENGTH: usize = 262_144;
 const MAX_HOST_KEY_LENGTH: usize = 16_384;
 const CERTIFICATE_SUFFIX: &str = "-cert-v01@openssh.com";
 
-/*
- * The host key of the server and, with a group exchange, the size of the group the server picked. Both are in the
- * packets the server sends after its key exchange init. What the message numbers 30 to 49 mean depends on the key
- * exchange method.
- */
-fn key_exchange_reply(stream: &[u8], mut cursor: usize, kex: Option<&str>) -> (Option<SshHostKey>, Option<u32>) {
+// What the message numbers 30 to 49 mean depends on the key exchange method.
+fn key_exchange_reply(stream: &[u8], mut cursor: usize, kex: Option<&str>) -> (Option<SshHostKey>, Option<SshKexGroup>) {
     let Some(kex) = kex else {
         return (None, None);
     };
@@ -332,7 +343,8 @@ fn key_exchange_reply(stream: &[u8], mut cursor: usize, kex: Option<&str>) -> (O
         KEX_REPLY_MESSAGE_CODE
     };
 
-    let mut group_bits = None;
+    let mut group = None;
+    let mut group_sent = false;
     for _ in 0..=MAX_MESSAGES_BEFORE_KEX_REPLY {
         let Some(length) = stream.get(cursor..cursor + 4).map(|length| BigEndian::read_u32(length) as usize) else {
             break;
@@ -353,21 +365,29 @@ fn key_exchange_reply(stream: &[u8], mut cursor: usize, kex: Option<&str>) -> (O
         let payload = &packet[2..payload_end];
 
         if message_code == host_key_message {
-            return (read_string(payload, 0).and_then(|(blob, _)| host_key(blob)), group_bits);
+            return (read_string(payload, 0).and_then(|(blob, _)| host_key(blob)), group);
         }
 
         match message_code {
             IGNORE_MESSAGE_CODE | DEBUG_MESSAGE_CODE if complete => {},
-            KEX_DH_GEX_GROUP_MESSAGE_CODE if group_exchange && complete => {
-                group_bits = read_string(payload, 0).map(|(prime, _)| mpint_bits(prime));
+            // A client takes the first group. Any further one is not read.
+            KEX_DH_GEX_GROUP_MESSAGE_CODE if group_exchange && complete && !group_sent => {
+                group_sent = true;
+                group = read_string(payload, 0)
+                    .filter(|(prime, _)| bit_length(prime) > 0)
+                    .map(|(prime, _)| SshKexGroup {
+                        bits: bit_length(prime),
+                        name: dh_groups::of_prime(prime).map(|group| group.name)
+                    });
             },
+            KEX_DH_GEX_GROUP_MESSAGE_CODE if group_exchange && complete => {},
             _ => break
         }
 
         cursor += 4 + length;
     }
 
-    (None, group_bits)
+    (None, group)
 }
 
 fn host_key(blob: &[u8]) -> Option<SshHostKey> {
@@ -436,9 +456,9 @@ fn key_bits(key_type: &str, fields: &[u8]) -> Option<u32> {
     match key_type {
         "ssh-rsa" => {
             let (_, cursor) = read_string(fields, 0)?;
-            Some(mpint_bits(read_string(fields, cursor)?.0))
+            Some(bit_length(read_string(fields, cursor)?.0))
         },
-        "ssh-dss" => Some(mpint_bits(read_string(fields, 0)?.0)),
+        "ssh-dss" => Some(bit_length(read_string(fields, 0)?.0)),
         "ssh-ed25519" | "sk-ssh-ed25519@openssh.com" => Some(256),
         "ssh-ed448" => Some(456),
         _ if key_type.starts_with("ecdsa-sha2-") || key_type.starts_with("sk-ecdsa-sha2-") => {
@@ -455,13 +475,6 @@ fn key_bits(key_type: &str, fields: &[u8]) -> Option<u32> {
 
 fn fingerprint(key: &[u8]) -> String {
     format!("SHA256:{}", base64::engine::general_purpose::STANDARD_NO_PAD.encode(Sha256::digest(key)))
-}
-
-fn mpint_bits(value: &[u8]) -> u32 {
-    match value.iter().position(|b| *b != 0) {
-        Some(first) => ((value.len() - first) * 8) as u32 - value[first].leading_zeros(),
-        None => 0
-    }
 }
 
 fn read_string(data: &[u8], cursor: usize) -> Option<(&[u8], usize)> {
@@ -645,14 +658,14 @@ mod tests {
         let reply = [string(&key(ED25519_KEY)), string(&[0x42; 32]), string(&[0x43; 83])].concat();
         let stream = [packet(IGNORE_MESSAGE_CODE, &string(b"")), packet(KEX_REPLY_MESSAGE_CODE, &reply), packet(21, &[])].concat();
 
-        let (host_key, group_bits) = key_exchange_reply(&stream, 0, Some("mlkem768x25519-sha256"));
+        let (host_key, group) = key_exchange_reply(&stream, 0, Some("mlkem768x25519-sha256"));
         assert_eq!(host_key, Some(SshHostKey {
             key_type: "ssh-ed25519".to_string(),
             bits: Some(256),
             fingerprint: ED25519_FINGERPRINT.to_string(),
             certificate: false
         }));
-        assert_eq!(group_bits, None);
+        assert_eq!(group, None);
 
         assert_eq!(key_exchange_reply(&stream, 0, None), (None, None));
         assert_eq!(key_exchange_reply(&stream, 0, Some("gss-group14-sha256-toWM5Slw5Ew8Mqkay+al2g==")), (None, None));
@@ -682,8 +695,9 @@ mod tests {
         let group_packet = packet(KEX_DH_GEX_GROUP_MESSAGE_CODE, &group);
         let stream = [group_packet.clone(), packet(KEX_DH_GEX_REPLY_MESSAGE_CODE, &reply)].concat();
 
-        let (host_key, group_bits) = key_exchange_reply(&stream, 0, Some("diffie-hellman-group-exchange-sha256"));
-        assert_eq!(group_bits, Some(2048));
+        let unnamed = Some(SshKexGroup { bits: 2048, name: None });
+        let (host_key, group) = key_exchange_reply(&stream, 0, Some("diffie-hellman-group-exchange-sha256"));
+        assert_eq!(group, unnamed);
         assert_eq!(host_key, Some(SshHostKey {
             key_type: "ecdsa-sha2-nistp521".to_string(),
             bits: Some(521),
@@ -692,20 +706,54 @@ mod tests {
         }));
 
         // The group alone, while the reply is on its way.
-        let (host_key, group_bits) = key_exchange_reply(&stream[..group_packet.len() + 20], 0, Some("diffie-hellman-group-exchange-sha1"));
-        assert_eq!((host_key, group_bits), (None, Some(2048)));
+        let (host_key, group) = key_exchange_reply(&stream[..group_packet.len() + 20], 0, Some("diffie-hellman-group-exchange-sha1"));
+        assert_eq!((host_key, group), (None, unnamed));
         assert_eq!(key_exchange_reply(&stream[..group_packet.len() - 1], 0, Some("diffie-hellman-group-exchange-sha1")), (None, None));
+    }
+
+    #[test]
+    fn recognizes_a_well_known_group_of_a_group_exchange() {
+        use crate::helpers::dh_groups::tests::{bytes, FFDHE2048_PRIME, MODP2048S256_PRIME};
+
+        // A number with the highest bit set is sent with a leading zero.
+        for (prime, name) in [(MODP2048S256_PRIME, "modp2048s256"), (FFDHE2048_PRIME, "ffdhe2048")] {
+            let group = [string(&[&[0x00][..], &bytes(prime)].concat()), string(&[0x02])].concat();
+            let stream = packet(KEX_DH_GEX_GROUP_MESSAGE_CODE, &group);
+
+            let (_, group) = key_exchange_reply(&stream, 0, Some("diffie-hellman-group-exchange-sha256"));
+            assert_eq!(group, Some(SshKexGroup { bits: 2048, name: Some(name) }));
+        }
+    }
+
+    #[test]
+    fn reads_the_first_group_of_a_group_exchange() {
+        use crate::helpers::dh_groups::tests::{bytes, FFDHE2048_PRIME, MODP2048S256_PRIME};
+
+        let group = |prime: &[u8]| packet(KEX_DH_GEX_GROUP_MESSAGE_CODE, &[string(prime), string(&[0x02])].concat());
+        let read = |stream: &[u8]| key_exchange_reply(stream, 0, Some("diffie-hellman-group-exchange-sha256")).1;
+
+        let stream = [group(&bytes(MODP2048S256_PRIME)), group(&bytes(FFDHE2048_PRIME))].concat();
+        assert_eq!(read(&stream), Some(SshKexGroup { bits: 2048, name: Some("modp2048s256") }));
+
+        let stream = [group(&bytes(FFDHE2048_PRIME)), packet(KEX_DH_GEX_GROUP_MESSAGE_CODE, &[0xFF; 3])].concat();
+        assert_eq!(read(&stream), Some(SshKexGroup { bits: 2048, name: Some("ffdhe2048") }));
+
+        assert_eq!(read(&group(&[0x00, 0x00])), None);
+    }
+
+    #[test]
+    fn key_exchange_methods_that_name_their_group() {
+        assert_eq!(named_group(Some("diffie-hellman-group1-sha1")), Some(SshKexGroup { bits: 1024, name: Some("modp1024") }));
+        assert_eq!(named_group(Some("diffie-hellman-group14-sha256")), Some(SshKexGroup { bits: 2048, name: Some("modp2048") }));
+        assert_eq!(named_group(Some("diffie-hellman-group-exchange-sha256")), None);
+        assert_eq!(named_group(Some("curve25519-sha256")), None);
+        assert_eq!(named_group(None), None);
     }
 
     #[test]
     fn reads_key_sizes() {
         let rsa = host_key(&key(RSA_1024_KEY)).unwrap();
         assert_eq!((rsa.key_type.as_str(), rsa.bits, rsa.fingerprint.as_str()), ("ssh-rsa", Some(1024), RSA_1024_FINGERPRINT));
-
-        assert_eq!(mpint_bits(&[]), 0);
-        assert_eq!(mpint_bits(&[0x00, 0x00]), 0);
-        assert_eq!(mpint_bits(&[0x00, 0x80, 0x00]), 16);
-        assert_eq!(mpint_bits(&[0x01, 0x00]), 9);
 
         let unknown = host_key(&[string(b"ssh-new@example.org"), string(&[1, 2, 3])].concat()).unwrap();
         assert_eq!((unknown.key_type.as_str(), unknown.bits, unknown.certificate), ("ssh-new@example.org", None, false));

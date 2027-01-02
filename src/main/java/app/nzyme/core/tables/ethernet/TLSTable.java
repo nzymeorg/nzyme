@@ -100,7 +100,8 @@ public class TLSTable implements DataTable {
             "source_mac, destination_mac, source_address, source_port, destination_address, destination_port, " +
             "connection_status, bytes_count, server_name, version, client_max_version, cipher_suite, " +
             "alpn_selected, session_resumed, hello_retry_request, encrypted_client_hello, " +
-            "client_certificate_requested, client_change_cipher_spec, server_change_cipher_spec, " +
+            "client_certificate_requested, key_exchange_group, key_exchange_dh_bits, key_exchange_dh_group, " +
+            "key_exchange_signature_algorithm, client_change_cipher_spec, server_change_cipher_spec, " +
             "client_app_data_records, client_app_data_bytes, server_app_data_records, server_app_data_bytes, " +
             "client_hello, server_hello, alerts, server_leaf_sha256, server_chain_sha256, client_leaf_sha256, " +
             "client_chain_sha256, server_leaf_self_signed, server_chain_length, sni_matches_certificate, " +
@@ -110,6 +111,8 @@ public class TLSTable implements DataTable {
             ":source_port, :destination_address::inet, :destination_port, :connection_status, :bytes_count, " +
             ":server_name, :version, :client_max_version, :cipher_suite, :alpn_selected, :session_resumed, " +
             ":hello_retry_request, :encrypted_client_hello, :client_certificate_requested, " +
+            ":key_exchange_group, :key_exchange_dh_bits, :key_exchange_dh_group, " +
+            ":key_exchange_signature_algorithm, " +
             ":client_change_cipher_spec, :server_change_cipher_spec, :client_app_data_records, " +
             ":client_app_data_bytes, :server_app_data_records, :server_app_data_bytes, :client_hello::jsonb, " +
             ":server_hello::jsonb, :alerts::jsonb, :server_leaf_sha256, :server_chain_sha256, " +
@@ -124,6 +127,10 @@ public class TLSTable implements DataTable {
             "hello_retry_request = EXCLUDED.hello_retry_request, " +
             "encrypted_client_hello = EXCLUDED.encrypted_client_hello, " +
             "client_certificate_requested = EXCLUDED.client_certificate_requested, " +
+            "key_exchange_group = EXCLUDED.key_exchange_group, " +
+            "key_exchange_dh_bits = EXCLUDED.key_exchange_dh_bits, " +
+            "key_exchange_dh_group = EXCLUDED.key_exchange_dh_group, " +
+            "key_exchange_signature_algorithm = EXCLUDED.key_exchange_signature_algorithm, " +
             "client_change_cipher_spec = EXCLUDED.client_change_cipher_spec, " +
             "server_change_cipher_spec = EXCLUDED.server_change_cipher_spec, " +
             "client_app_data_records = EXCLUDED.client_app_data_records, " +
@@ -146,6 +153,8 @@ public class TLSTable implements DataTable {
             "tls_sessions.version, tls_sessions.client_max_version, tls_sessions.cipher_suite, " +
             "tls_sessions.alpn_selected, tls_sessions.session_resumed, tls_sessions.hello_retry_request, " +
             "tls_sessions.encrypted_client_hello, tls_sessions.client_certificate_requested, " +
+            "tls_sessions.key_exchange_group, tls_sessions.key_exchange_dh_bits, " +
+            "tls_sessions.key_exchange_dh_group, tls_sessions.key_exchange_signature_algorithm, " +
             "tls_sessions.client_change_cipher_spec, tls_sessions.server_change_cipher_spec, " +
             "tls_sessions.client_app_data_records, tls_sessions.client_app_data_bytes, " +
             "tls_sessions.server_app_data_records, tls_sessions.server_app_data_bytes, " +
@@ -159,7 +168,9 @@ public class TLSTable implements DataTable {
             "(EXCLUDED.connection_status, EXCLUDED.bytes_count, EXCLUDED.server_name, EXCLUDED.version, " +
             "EXCLUDED.client_max_version, EXCLUDED.cipher_suite, EXCLUDED.alpn_selected, " +
             "EXCLUDED.session_resumed, EXCLUDED.hello_retry_request, EXCLUDED.encrypted_client_hello, " +
-            "EXCLUDED.client_certificate_requested, EXCLUDED.client_change_cipher_spec, " +
+            "EXCLUDED.client_certificate_requested, EXCLUDED.key_exchange_group, " +
+            "EXCLUDED.key_exchange_dh_bits, EXCLUDED.key_exchange_dh_group, " +
+            "EXCLUDED.key_exchange_signature_algorithm, EXCLUDED.client_change_cipher_spec, " +
             "EXCLUDED.server_change_cipher_spec, EXCLUDED.client_app_data_records, " +
             "EXCLUDED.client_app_data_bytes, EXCLUDED.server_app_data_records, " +
             "EXCLUDED.server_app_data_bytes, EXCLUDED.client_hello, EXCLUDED.server_hello, EXCLUDED.alerts, " +
@@ -255,6 +266,14 @@ public class TLSTable implements DataTable {
         List<CertificateDetails> serverChain = resolveChain(s.serverChainSha256(), certificates);
         CertificateDetails leaf = serverChain.isEmpty() ? null : serverChain.get(0);
 
+        /*
+         * A session is only linked to certificates its own report shipped. A hash alone would make a certificate
+         * that another tenant's tap recorded readable to the tenant of this tap.
+         */
+        List<String> serverChainHashes = serverChain.isEmpty() ? List.<String>of() : s.serverChainSha256();
+        List<String> clientChainHashes = resolveChain(s.clientChainSha256(), certificates).isEmpty()
+                ? List.<String>of() : s.clientChainSha256();
+
         Boolean sniMatches = null;
         Boolean leafValid = null;
         Boolean leafSelfSigned = null;
@@ -280,6 +299,10 @@ public class TLSTable implements DataTable {
                 .bind("hello_retry_request", s.helloRetryRequest())
                 .bind("encrypted_client_hello", ch != null && ch.encryptedClientHello())
                 .bind("client_certificate_requested", s.clientCertificateRequested())
+                .bind("key_exchange_group", KeyExchangeValues.registryNumber(s.keyExchangeGroup()))
+                .bind("key_exchange_dh_bits", KeyExchangeValues.primeBits(s.keyExchangeDhPrimeBits()))
+                .bind("key_exchange_dh_group", KeyExchangeValues.dhGroupName(s.keyExchangeDhGroup(), s.keyExchangeDhPrimeBits()))
+                .bind("key_exchange_signature_algorithm", KeyExchangeValues.registryNumber(s.keyExchangeSignatureAlgorithm()))
                 .bind("client_change_cipher_spec", s.clientChangeCipherSpec())
                 .bind("server_change_cipher_spec", s.serverChangeCipherSpec())
                 .bind("client_app_data_records", s.clientApplicationDataRecords())
@@ -289,10 +312,10 @@ public class TLSTable implements DataTable {
                 .bind("client_hello", ch == null ? null : om.writeValueAsString(clientHelloJson(ch)))
                 .bind("server_hello", s.serverHello() == null ? null : om.writeValueAsString(serverHelloJson(s.serverHello())))
                 .bind("alerts", s.alerts().isEmpty() ? null : om.writeValueAsString(alertsJson(s.alerts())))
-                .bind("server_leaf_sha256", leafHash(s.serverChainSha256()))
-                .bindBySqlType("server_chain_sha256", chainHashes(s.serverChainSha256()), Types.ARRAY)
-                .bind("client_leaf_sha256", leafHash(s.clientChainSha256()))
-                .bindBySqlType("client_chain_sha256", chainHashes(s.clientChainSha256()), Types.ARRAY)
+                .bind("server_leaf_sha256", leafHash(serverChainHashes))
+                .bindBySqlType("server_chain_sha256", chainHashes(serverChainHashes), Types.ARRAY)
+                .bind("client_leaf_sha256", leafHash(clientChainHashes))
+                .bindBySqlType("client_chain_sha256", chainHashes(clientChainHashes), Types.ARRAY)
                 .bind("server_leaf_self_signed", leafSelfSigned)
                 .bind("server_chain_length", serverChain.isEmpty() ? null : (short) serverChain.size())
                 .bind("sni_matches_certificate", sniMatches)

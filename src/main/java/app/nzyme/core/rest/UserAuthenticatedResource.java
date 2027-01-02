@@ -5,6 +5,8 @@ import app.nzyme.core.util.filters.FilterScope;
 import app.nzyme.core.util.filters.Filters;
 import app.nzyme.core.NzymeNode;
 import app.nzyme.core.dot11.db.monitoring.MonitoredSSID;
+import app.nzyme.core.monitors.connect.MonitorDefinition;
+import app.nzyme.core.monitors.db.MonitorEntry;
 import app.nzyme.core.rest.authentication.AuthenticatedUser;
 import app.nzyme.core.security.authentication.TenantScopedEntity;
 import app.nzyme.core.security.authentication.db.OrganizationEntry;
@@ -39,7 +41,26 @@ public class UserAuthenticatedResource extends RestResource {
     }
 
     protected Filters parseFilters(String filters, SecurityContext sc) {
-        return FilterParser.parseFiltersQueryParameter(filters, FilterScope.of(getAuthenticatedUser(sc)));
+        AuthenticatedUser user = getAuthenticatedUser(sc);
+
+        Optional<FilterParser.Reference> reference = FilterParser.reference(filters);
+        if (reference.isEmpty()) {
+            return FilterParser.parseFiltersQueryParameter(filters, FilterScope.of(user));
+        }
+
+        if (reference.get().monitor() != null) {
+            MonitorEntry monitor = nzyme.getMonitors().find(reference.get().monitor())
+                    .filter(m -> entityAccessible(user, m))
+                    .orElseThrow(() -> new IllegalArgumentException("The monitor of the filters was not found."));
+
+            return nzyme.getMonitors().exclusions().effectiveFilters(monitor);
+        }
+
+        MonitorDefinition definition = nzyme.getMonitors().connect().catalog()
+                .flatMap(catalog -> catalog.definition(reference.get().monitorDefinition()))
+                .orElseThrow(() -> new IllegalArgumentException("The monitor definition of the filters was not found."));
+
+        return FilterParser.parseFiltersQueryParameter(definition.filters(), FilterScope.of(user));
     }
 
     /*

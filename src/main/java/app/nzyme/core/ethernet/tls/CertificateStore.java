@@ -10,10 +10,10 @@ public class CertificateStore {
     public static final String UPSERT = "INSERT INTO certificates(sha256, sha1, der, first_seen, last_seen, created_at, " +
             "parsed_at, parse_error, version, serial, subject, issuer, common_name, subject_alternative_names, " +
             "san_text, not_before, not_after, is_ca, self_signed, public_key_algorithm, public_key_bits, " +
-            "signature_algorithm, extended_key_usage, subject_key_identifier, authority_key_identifier) " +
+            "public_key_curve, signature_algorithm, extended_key_usage, subject_key_identifier, authority_key_identifier) " +
             "VALUES(:sha256, :sha1, :der, :seen_at, :seen_at, NOW(), NOW(), :parse_error, :version, :serial, " +
             ":subject, :issuer, :common_name, :subject_alternative_names, :san_text, :not_before, :not_after, " +
-            ":is_ca, :self_signed, :public_key_algorithm, :public_key_bits, :signature_algorithm, " +
+            ":is_ca, :self_signed, :public_key_algorithm, :public_key_bits, :public_key_curve, :signature_algorithm, " +
             ":extended_key_usage, :subject_key_identifier, :authority_key_identifier) " +
             // Rows written before the parsed columns existed get them filled when seen again.
             "ON CONFLICT (sha256) DO UPDATE SET last_seen = GREATEST(certificates.last_seen, EXCLUDED.last_seen), " +
@@ -32,7 +32,8 @@ public class CertificateStore {
             "is_ca = COALESCE(certificates.is_ca, EXCLUDED.is_ca), " +
             "self_signed = COALESCE(certificates.self_signed, EXCLUDED.self_signed), " +
             "public_key_algorithm = COALESCE(certificates.public_key_algorithm, EXCLUDED.public_key_algorithm), " +
-            "public_key_bits = COALESCE(certificates.public_key_bits, EXCLUDED.public_key_bits), " +
+            "public_key_bits = COALESCE(EXCLUDED.public_key_bits, certificates.public_key_bits), " +
+            "public_key_curve = COALESCE(EXCLUDED.public_key_curve, certificates.public_key_curve), " +
             "signature_algorithm = COALESCE(certificates.signature_algorithm, EXCLUDED.signature_algorithm), " +
             "extended_key_usage = COALESCE(certificates.extended_key_usage, EXCLUDED.extended_key_usage), " +
             "subject_key_identifier = COALESCE(certificates.subject_key_identifier, EXCLUDED.subject_key_identifier), " +
@@ -68,6 +69,7 @@ public class CertificateStore {
                 .bind("self_signed", d.selfSigned())
                 .bind("public_key_algorithm", d.publicKeyAlgorithm())
                 .bind("public_key_bits", d.publicKeyBits())
+                .bind("public_key_curve", d.publicKeyCurve())
                 .bind("signature_algorithm", d.signatureAlgorithm())
                 .bindBySqlType("extended_key_usage", d.extendedKeyUsage().toArray(new String[0]), Types.ARRAY)
                 .bind("subject_key_identifier", d.subjectKeyIdentifier())

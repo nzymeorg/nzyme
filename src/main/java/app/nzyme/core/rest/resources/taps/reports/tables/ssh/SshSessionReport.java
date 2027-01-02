@@ -21,6 +21,8 @@ public abstract class SshSessionReport {
     public abstract SshHostKeyReport hostKey();
     @Nullable
     public abstract Long kexGroupBits();
+    @Nullable
+    public abstract String kexDhGroup();
     public abstract String connectionStatus();
     public abstract long tunneledBytes();
     @Nullable
@@ -44,6 +46,7 @@ public abstract class SshSessionReport {
                                           @JsonProperty("negotiated_algorithms") SshNegotiatedAlgorithmsReport negotiatedAlgorithms,
                                           @JsonProperty("host_key") SshHostKeyReport hostKey,
                                           @JsonProperty("kex_group_bits") Long kexGroupBits,
+                                          @JsonProperty("kex_dh_group") String kexDhGroup,
                                           @JsonProperty("connection_status") String connectionStatus,
                                           @JsonProperty("tunneled_bytes") long tunneledBytes,
                                           @JsonProperty("source_mac") String sourceMac,
@@ -63,6 +66,7 @@ public abstract class SshSessionReport {
                 .negotiatedAlgorithms(negotiatedAlgorithms)
                 .hostKey(hostKey)
                 .kexGroupBits(kexGroupBits)
+                .kexDhGroup(kexDhGroup)
                 .connectionStatus(connectionStatus)
                 .tunneledBytes(tunneledBytes)
                 .sourceMac(sourceMac)
@@ -96,6 +100,8 @@ public abstract class SshSessionReport {
         public abstract Builder hostKey(SshHostKeyReport hostKey);
 
         public abstract Builder kexGroupBits(Long kexGroupBits);
+
+        public abstract Builder kexDhGroup(String kexDhGroup);
 
         public abstract Builder connectionStatus(String connectionStatus);
 

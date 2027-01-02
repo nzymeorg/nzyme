@@ -31,6 +31,10 @@ public enum FilterOperator {
     IS_NOT_EMPTY,
     BOOLEAN,
     IS_NULL,
-    IS_NOT_NULL
+    IS_NOT_NULL;
+
+    public boolean isRegularExpression() {
+        return this == REGEX_MATCH || this == NOT_REGEX_MATCH;
+    }
 
 }

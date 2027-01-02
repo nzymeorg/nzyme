@@ -42,6 +42,8 @@ public abstract class CertificateDetails {
     @Nullable
     public abstract Integer publicKeyBits();
     @Nullable
+    public abstract String publicKeyCurve();
+    @Nullable
     public abstract String signatureAlgorithm();
     public abstract List<String> extendedKeyUsage();
     @Nullable
@@ -94,6 +96,8 @@ public abstract class CertificateDetails {
         public abstract Builder publicKeyAlgorithm(String publicKeyAlgorithm);
 
         public abstract Builder publicKeyBits(Integer publicKeyBits);
+
+        public abstract Builder publicKeyCurve(String publicKeyCurve);
 
         public abstract Builder signatureAlgorithm(String signatureAlgorithm);
 

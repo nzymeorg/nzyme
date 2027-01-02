@@ -33,6 +33,8 @@ import app.nzyme.core.rest.resources.dot11.Dot11MonitoredNetworksResource;
 import app.nzyme.core.rest.resources.dot11.Dot11NetworksResource;
 import app.nzyme.core.rest.resources.ethernet.*;
 import app.nzyme.core.rest.resources.locations.LocationsResource;
+import app.nzyme.core.rest.resources.monitors.ConnectMonitorsResource;
+import app.nzyme.core.rest.resources.monitors.MonitorExclusionsResource;
 import app.nzyme.core.rest.resources.monitors.MonitorsResource;
 import app.nzyme.core.rest.resources.system.authentication.AuthenticationResource;
 import app.nzyme.core.rest.resources.system.authentication.mgmt.InitialUserResource;
@@ -265,6 +267,8 @@ public class NzymeHttpServer {
         resourceConfig.register(NdpResource.class);
         resourceConfig.register(TimeResource.class);
         resourceConfig.register(MonitorsResource.class);
+        resourceConfig.register(ConnectMonitorsResource.class);
+        resourceConfig.register(MonitorExclusionsResource.class);
         resourceConfig.register(TimelinesResource.class);
         resourceConfig.register(LocationsResource.class);
         resourceConfig.register(RTSPResource.class);

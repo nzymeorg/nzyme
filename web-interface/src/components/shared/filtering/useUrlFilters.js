@@ -13,13 +13,14 @@ import {filtersToQueryParameters, queryParametersToFilters} from "./FilterQueryP
  * how a cleared filter set is kept.
  *
  * While a monitor is applied, the URL carries a "monitor" parameter and no "filters" parameter, and the Filters
- * component loads the filters from that monitor. The hook leaves the state alone in that case.
+ * component loads the filters from that monitor. The hook leaves the state alone in that case. The same goes for
+ * the "monitor_definition" parameter of a monitor definition of Nzyme Connect.
  */
 export default function useUrlFilters(fields, defaultFilters = null, parameter = "filters") {
   const location = useLocation();
   const params = new URLSearchParams(location.search);
   const raw = params.has(parameter) ? params.get(parameter) : null;
-  const monitorApplied = params.has("monitor");
+  const monitorApplied = params.has("monitor") || params.has("monitor_definition");
 
   const fromUrl = (r) => r === null ? defaultFilters : queryParametersToFilters(r, fields);
 

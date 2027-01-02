@@ -14,8 +14,12 @@ import reconstructFromNodeData from "../shared/filtering/FilterReconstructor";
 import {onNumberInputKeyDown} from "../../util/Tools";
 import monitorTypeToFilterFields from "./shared/MonitorFilterFields";
 import {toast} from "react-toastify";
-import {monitorTypeToSubsystem} from "./shared/MonitorUserPermission";
+import {MonitorBreadcrumbs} from "./shared/MonitorNavigation";
+import {connectDefaults, MAX_MONITOR_MINUTES, minutes, notFound, refusalMessage} from "./shared/MonitorFormat";
 import LocationSelector from "../shared/locations/LocationSelector";
+import numeral from "numeral";
+import MonitorAlertingField from "./shared/MonitorAlertingField";
+import MonitorNeedsNewerVersion from "./shared/MonitorNeedsNewerVersion";
 
 const monitorsService = new MonitorsService();
 const tapsService = new TapsService();
@@ -27,8 +31,10 @@ export default function EditMonitorPage() {
   const [organizationId, tenantId] = useSelectedTenant();
 
   const [monitor, setMonitor] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
   const [availableTaps, setAvailableTaps] = useState(null);
+  const [tapsFailed, setTapsFailed] = useState(false);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -36,6 +42,7 @@ export default function EditMonitorPage() {
   const [triggerCondition, setTriggerCondition] = useState(0);
   const [interval, setInterval] = useState(1);
   const [lookback, setLookback] = useState(1);
+  const [alertingEnabled, setAlertingEnabled] = useState(true);
   const [taps, setTaps] = useState(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,77 +52,54 @@ export default function EditMonitorPage() {
   usePageTitle(monitor ? `Edit Monitor: ${monitor.name}` : "Monitor Details");
 
   useEffect(() => {
-    monitorsService.findOne(id, organizationId, tenantId, setMonitor);
-  }, [id])
+    const request = new AbortController();
+
+    setMonitor(null);
+    setLoadError(null);
+    monitorsService.findOne(id, organizationId, tenantId, setMonitor, setLoadError, request.signal);
+
+    return () => request.abort();
+  }, [id, organizationId, tenantId])
+
+  useEffect(() => {
+    const request = new AbortController();
+
+    setTapsFailed(false);
+    tapsService.findAllTapsHighLevel(organizationId, tenantId, (r) => setAvailableTaps(r.data.taps),
+      () => setTapsFailed(true), request.signal);
+
+    return () => request.abort();
+  }, [organizationId, tenantId]);
 
   useEffect(() => {
     if (monitor) {
-      tapsService.findAllTapsHighLevel(organizationId, tenantId, (r) => setAvailableTaps(r.data.taps));
-
       setName(monitor.name);
       setDescription(monitor.description ? monitor.description : "");
       setLocationId(monitor.location_id ? monitor.location_id : "");
       setTriggerCondition(monitor.trigger_condition);
       setInterval(monitor.interval);
       setLookback(monitor.lookback);
+      setAlertingEnabled(monitor.alerting_enabled);
       setTaps(monitor.taps);
     }
   }, [monitor]);
 
-  const breadcrumbs = () => {
-    switch (monitor.type) {
-      case "DOT11_BSSID":
-      case "DOT11_CLIENT_CONNECTED":
-      case "DOT11_CLIENT_DISCONNECTED":
-      case "DOT11_DISCO_FRAME":
-      case "DOT11_CHANNEL_SWITCH":
-        return (
-          <ol className="breadcrumb">
-            <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.OVERVIEW}>WiFi</Link></li>
-            <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.MONITORING.INDEX}>Monitoring</Link></li>
-            <li className="breadcrumb-item"><Link to={ApiRoutes.DOT11.MONITORING.MONITORS.INDEX}>Monitors</Link></li>
-            <li className="breadcrumb-item"><Link to={ApiRoutes.ALERTS.MONITORS.DETAILS(monitor.uuid)}>{monitor.name}</Link></li>
-            <li className="breadcrumb-item active">Edit</li>
-          </ol>
-        )
-      case "BLUETOOTH_DEVICE":
-        return (
-          <ol className="breadcrumb">
-            <li className="breadcrumb-item">Bluetooth</li>
-            <li className="breadcrumb-item">Monitoring</li>
-            <li className="breadcrumb-item"><Link to={ApiRoutes.BLUETOOTH.MONITORING.MONITORS.INDEX}>Monitors</Link></li>
-            <li className="breadcrumb-item"><Link to={ApiRoutes.ALERTS.MONITORS.DETAILS(monitor.uuid)}>{monitor.name}</Link></li>
-            <li className="breadcrumb-item active">Edit</li>
-          </ol>
-        )
-      default:
-        if (monitorTypeToSubsystem(monitor.type) === "ETHERNET") {
-          return (
-            <ol className="breadcrumb">
-              <li className="breadcrumb-item"><Link to={ApiRoutes.ETHERNET.OVERVIEW}>Ethernet</Link></li>
-              <li className="breadcrumb-item">Monitoring</li>
-              <li className="breadcrumb-item"><Link to={ApiRoutes.ETHERNET.MONITORING.MONITORS.INDEX}>Monitors</Link></li>
-              <li className="breadcrumb-item"><Link to={ApiRoutes.ALERTS.MONITORS.DETAILS(monitor.uuid)}>{monitor.name}</Link></li>
-              <li className="breadcrumb-item active">Edit</li>
-            </ol>
-          )
-        }
-    }
-  }
+  const fromConnect = !!monitor && monitor.source === "CONNECT";
 
   const formReady = () => {
     return name && name.trim().length > 0 && triggerCondition >= 0 && interval > 0
+      && (!fromConnect || (interval <= MAX_MONITOR_MINUTES && lookback <= MAX_MONITOR_MINUTES))
   }
 
   const onSubmit = (e) => {
     e.preventDefault();
     setIsSubmitting(true);
 
-    monitorsService.updateMonitorMetadata(monitor.uuid, name, description, locationId, triggerCondition, interval, lookback, () => {
+    monitorsService.updateMonitorMetadata(monitor.uuid, name, description, locationId, triggerCondition, interval, lookback, alertingEnabled, () => {
       toast.success("Monitor updated.")
       setRedirect(true);
-    }, () => {
-      toast.error("Could not update monitor.")
+    }, (error) => {
+      toast.error(refusalMessage(error, "Could not update monitor."))
       setIsSubmitting(false);
     })
   }
@@ -124,17 +108,30 @@ export default function EditMonitorPage() {
     return <Navigate to={ApiRoutes.ALERTS.MONITORS.DETAILS(monitor.uuid)} />
   }
 
-  if (!monitor || availableTaps === null) {
+  if (loadError && !monitor) {
+    return (
+      <div className="alert alert-warning">
+        {notFound(loadError) ? "Monitor not found." : "The monitor could not be loaded."}
+      </div>
+    )
+  }
+
+  if (!monitor || (availableTaps === null && !tapsFailed)) {
     return <LoadingSpinner />;
   }
+
+  const defaults = connectDefaults(monitor);
 
   return (
     <React.Fragment>
       <div className="row">
         <div className="col-md-7">
-          <nav aria-label="breadcrumb">
-            {breadcrumbs()}
-          </nav>
+          <MonitorBreadcrumbs type={monitor.type}>
+            <li className="breadcrumb-item text-break">
+              <Link to={ApiRoutes.ALERTS.MONITORS.DETAILS(monitor.uuid)}>{monitor.name}</Link>
+            </li>
+            <li className="breadcrumb-item active">Edit</li>
+          </MonitorBreadcrumbs>
         </div>
 
         <div className="col-md-5">
@@ -146,7 +143,7 @@ export default function EditMonitorPage() {
 
       <div className="row">
         <div className="col-md-12">
-          <h1>
+          <h1 className="text-break">
             Edit Monitor &quot;{monitor.name}&quot;
           </h1>
         </div>
@@ -158,7 +155,17 @@ export default function EditMonitorPage() {
             <div className="card-body">
               <CardTitleWithControls title="Edit Monitor" />
 
-              <div className="mb-3">
+              {fromConnect ?
+                <p className="text-muted">
+                  Nzyme Connect provides name, description and filters of this monitor.
+                </p> : null}
+
+              {monitor.connect && monitor.connect.needs_newer_version ?
+                <div className="mb-3">
+                  <MonitorNeedsNewerVersion enabledBefore={true} />
+                </div> : null}
+
+              {fromConnect ? null : <div className="mb-3">
                 <label htmlFor="monitor-name" className="form-label">Name</label>
                 <input type="text"
                        className="form-control"
@@ -169,16 +176,16 @@ export default function EditMonitorPage() {
                   The name of this monitor. Give it a name that helps to quickly identify what it is supposed to
                   alert on.
                 </div>
-              </div>
+              </div>}
 
-              <div className="mb-3">
+              {fromConnect ? null : <div className="mb-3">
                 <label htmlFor="monitor-description" className="form-label">Description <small>Optional</small></label>
                 <textarea className="form-control"
                           id="description"
                           value={description}
                           onChange={e => setDescription(e.target.value)} />
                 <div className="form-text">An optional description that provides more detail.</div>
-              </div>
+              </div>}
 
               <div className="mb-3">
                 <LocationSelector location={locationId}
@@ -191,9 +198,10 @@ export default function EditMonitorPage() {
 
               <h3 className="mt-4 mb-2">Taps</h3>
 
-              <MonitorTapsTable allTaps={availableTaps}
-                                selectedTaps={monitor.taps}
-                                updateTaps={taps} />
+              {availableTaps === null ? <div className="alert alert-warning mb-0">The taps could not be loaded.</div>
+                : <MonitorTapsTable allTaps={availableTaps}
+                                    selectedTaps={monitor.taps}
+                                    updateTaps={taps} />}
 
               <h3 className="mt-4 mb-2">Filters</h3>
 
@@ -202,8 +210,15 @@ export default function EditMonitorPage() {
                 hideHeadline={true} />
 
               <div className="alert alert-info mt-3">
-                <strong>To change taps or filters,</strong> apply this monitor as a search, make your changes, then
-                overwrite the monitor to save.
+                {fromConnect ?
+                  <span>
+                    <strong>To change taps,</strong> apply this monitor as a search, select the taps, then overwrite
+                    the taps of the monitor to save.
+                  </span>
+                  : <span>
+                    <strong>To change taps or filters,</strong> apply this monitor as a search, make your changes,
+                    then overwrite the monitor to save.
+                  </span>}
               </div>
 
               <h3 className="mt-4 mb-2">Trigger</h3>
@@ -222,6 +237,7 @@ export default function EditMonitorPage() {
                 </div>
                 <div className="form-text">
                   If the number of results exceeds the configured threshold, it triggers a detection event.
+                  {defaults ? " The default of Nzyme Connect is " + numeral(defaults.default_trigger_condition).format("0,0") + "." : null}
                 </div>
               </div>
 
@@ -230,6 +246,7 @@ export default function EditMonitorPage() {
                 <div className="input-group">
                   <input type="number"
                          min={1}
+                         max={fromConnect ? MAX_MONITOR_MINUTES : undefined}
                          onKeyDown={onNumberInputKeyDown}
                          className="form-control"
                          id="monitor-interval"
@@ -237,7 +254,11 @@ export default function EditMonitorPage() {
                          onChange={e => setInterval(e.target.value)}/>
                   <span className="input-group-text">Minutes</span>
                 </div>
-                <div className="form-text">How often to execute the monitor. Default: Run every minute.</div>
+                <div className="form-text">
+                  How often to execute the monitor.{" "}
+                  {defaults ? "The default of Nzyme Connect is " + minutes(defaults.default_interval) + "."
+                    : (fromConnect ? null : "Default: Run every minute.")}
+                </div>
               </div>
 
               <div className="mb-3">
@@ -245,6 +266,7 @@ export default function EditMonitorPage() {
                 <div className="input-group">
                   <input type="number"
                          min={1}
+                         max={fromConnect ? MAX_MONITOR_MINUTES : undefined}
                          onKeyDown={onNumberInputKeyDown}
                          className="form-control"
                          id="monitor-lookback"
@@ -253,9 +275,21 @@ export default function EditMonitorPage() {
                   <span className="input-group-text">Minutes</span>
                 </div>
                 <div className="form-text">
-                  Time window for each check, measured back from the current time. Default: 1 Minute.
+                  Time window for each check, measured back from the current time.{" "}
+                  {defaults ? "The default of Nzyme Connect is " + minutes(defaults.default_lookback) + "."
+                    : (fromConnect ? null : "Default: 1 Minute.")}
                 </div>
+
+                {defaults ?
+                  <div className="form-text">
+                    The monitor follows the defaults of Nzyme Connect as long as all three values are the defaults.
+                  </div> : null}
               </div>
+
+              <MonitorAlertingField enabled={alertingEnabled}
+                                    setEnabled={setAlertingEnabled}
+                                    connectDefault={defaults && typeof defaults.default_alerting_enabled === "boolean"
+                                      ? defaults.default_alerting_enabled : null} />
 
               <button className="btn btn-primary"
                       disabled={!formReady() || isSubmitting}

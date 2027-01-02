@@ -338,6 +338,13 @@ public enum SystemEventType {
             SystemEventScope.SYSTEM,
             "\"Node Heap\" Health Indicator was toggled",
             "The state of the \"Node Heap\" system health indicator has changed from a previously different state."
+    ),
+
+    HEALTH_INDICATOR_MONITOR_TIMEOUT_TOGGLED(
+            SystemEventCategory.HEALTH_INDICATOR,
+            SystemEventScope.SYSTEM,
+            "\"Monitor Timeout\" Health Indicator was toggled",
+            "The state of the \"Monitor Timeout\" system health indicator has changed from a previously different state."
     );
 
     private final SystemEventCategory category;

@@ -54,6 +54,7 @@ function HealthConsole(props) {
             <Indicator indicator={indicators.tap_offload} name="Tap Offload" />
             <Indicator indicator={indicators.tap_journal} name="Tap Journal" />
             <Indicator indicator={indicators.device_recognition_backlog} name="Device Backlog" />
+            <Indicator indicator={indicators.monitor_timeout} name="Monitor Timeout" />
           </div>
 
           <div style={{clear: "both"}} />

@@ -16,6 +16,7 @@ import MonitorsService from "../../../services/MonitorsService";
 import useSelectedTenant from "../../system/tenantselector/useSelectedTenant";
 import WithPermission from "../../misc/WithPermission";
 import requiredUserPermissionForMonitorWriteAccess from "../../monitors/shared/MonitorUserPermission";
+import {notFound} from "../../monitors/shared/MonitorFormat";
 import useAssetTagOptions from "./useAssetTagOptions";
 import {
   conditionOf,
@@ -31,6 +32,8 @@ import {
   fromTree,
   groupingOf,
   hasRowCondition,
+  registerMonitorDefinitionFilters,
+  registerMonitorFilters,
   structureProblem,
   toTree,
   withCondition,
@@ -99,6 +102,12 @@ export default function Filters(props) {
   }, [urlMonitor]);
   const [appliedMonitor, setAppliedMonitor] = useState(null);
   const [showMonitorClearedHint, setShowMonitorClearedHint] = useState(false);
+
+  const urlDefinition = preSelectedField || embedded || props.urlParameter || urlMonitor || !monitorType
+      ? null : urlQuery.get("monitor_definition");
+  const [appliedDefinition, setAppliedDefinition] = useState(null);
+  const [definitionPending, setDefinitionPending] = useState(!!urlDefinition);
+  const [definitionError, setDefinitionError] = useState(null);
 
   /*
    * Back and forward can take the monitor out of the address while this bar stays mounted. The monitor then no
@@ -216,8 +225,15 @@ export default function Filters(props) {
     const queryParams = new URLSearchParams(window.location.search);
     const currentFilters = queryParams.get(urlParameter);
 
-    if (previousFiltersRef.current !== filtersSignature && !appliedMonitor) {
+    if (previousFiltersRef.current !== filtersSignature && !appliedMonitor && !definitionPending) {
       previousFiltersRef.current = filtersSignature;
+      if (appliedDefinition && appliedDefinition.signature === filtersSignature) {
+        return;
+      }
+
+      setAppliedDefinition(null);
+      queryParams.delete("monitor_definition");
+
       if (currentFilters !== filtersSignature) {
         // A link without filters, or with the same filters in the shape from before groups, is rewritten in place.
         const sameFilters = filtersSignature
@@ -235,21 +251,67 @@ export default function Filters(props) {
       const queryParams = new URLSearchParams(window.location.search);
       queryParams.set("monitor", appliedMonitor.uuid);
       queryParams.delete("filters");
+      queryParams.delete("monitor_definition");
       navigate({ search: queryParams.toString() });
     }
   }, [appliedMonitor])
+
+  useEffect(() => {
+    const queryParams = new URLSearchParams(window.location.search);
+    if (appliedDefinition && queryParams.has(urlParameter)) {
+      queryParams.delete(urlParameter);
+      navigate({ search: queryParams.toString() }, { replace: true });
+    }
+  }, [appliedDefinition])
 
   // Load monitor that was requested via URL query param.
   useEffect(() => {
     if (!preSelectedField && !embedded && urlRequestedMonitor && (!appliedMonitor || urlRequestedMonitor !== appliedMonitor.uuid)) {
       monitorsService.findOne(urlRequestedMonitor, organizationId, tenantId, applyMonitor)
       setShowUrlAppliedFilterHint(true);
-    } else {
+    } else if (!definitionPending) {
       if (onMonitorsReady) {
         onMonitorsReady();
       }
     }
   }, [urlRequestedMonitor])
+
+  useEffect(() => {
+    if (!urlDefinition || (appliedDefinition && appliedDefinition.id === urlDefinition)) {
+      return undefined;
+    }
+
+    const request = new AbortController();
+    const loaded = () => {
+      setDefinitionPending(false);
+      if (onMonitorsReady) {
+        onMonitorsReady();
+      }
+    }
+
+    setDefinitionPending(true);
+    setDefinitionError(null);
+    monitorsService.findConnectDefinition(urlDefinition, organizationId, tenantId, (definition) => {
+      if (definition.type !== monitorType) {
+        setDefinitionError("The monitor is not a monitor of this data.");
+      } else {
+        const definitionFilters = reconstructFromNodeData(JSON.parse(definition.filters), fields);
+        registerMonitorDefinitionFilters(definitionFilters, definition.id);
+        setFilters(definitionFilters);
+        setAppliedDefinition({
+          id: definition.id, signature: JSON.stringify(filtersToQueryParameters(definitionFilters))
+        });
+      }
+
+      loaded();
+    }, (error) => {
+      setDefinitionError(notFound(error)
+          ? "Nzyme Connect does not provide this monitor." : "The monitor could not be loaded.");
+      loaded();
+    }, request.signal);
+
+    return () => request.abort();
+  }, [urlDefinition])
 
   // The node refuses some combinations. They are refused here first, with the reason.
   const change = (next) => {
@@ -347,7 +409,16 @@ export default function Filters(props) {
     }
 
     return <ApplyExistingMonitorDialog monitorType={monitorType}
-                                       onApply={(monitor) => { applyMonitor(monitor); toggleApplyExistingMonitor(); }}
+                                       onApply={(monitor) => {
+                                         // Only the details of a monitor have the filters with its exclusions.
+                                         if (monitor.source === "CONNECT") {
+                                           monitorsService.findOne(monitor.uuid, organizationId, tenantId, applyMonitor);
+                                         } else {
+                                           applyMonitor(monitor);
+                                         }
+
+                                         toggleApplyExistingMonitor();
+                                       }}
                                        onClose={toggleApplyExistingMonitor} />
   }
 
@@ -363,7 +434,9 @@ export default function Filters(props) {
   }
 
   const applyMonitor = (monitor) => {
-    setFilters(reconstructFromNodeData(JSON.parse(monitor.filters), fields));
+    const monitorFilters = reconstructFromNodeData(JSON.parse(monitor.effective_filters || monitor.filters), fields);
+    registerMonitorFilters(monitorFilters, monitor.uuid);
+    setFilters(monitorFilters);
 
     let newTaps = monitor.taps;
     if (monitor.taps === null) {
@@ -374,6 +447,7 @@ export default function Filters(props) {
     tapContext.set(newTaps);
 
     setAppliedMonitor(monitor);
+    setAppliedDefinition(null);
     if (onMonitorsReady) {
       onMonitorsReady();
     }
@@ -393,7 +467,7 @@ export default function Filters(props) {
     setShowMonitorClearedHint(true);
   }
 
-  if (!preSelectedField && !embedded && (urlRequestedMonitor && !appliedMonitor)) {
+  if (!preSelectedField && !embedded && ((urlRequestedMonitor && !appliedMonitor) || definitionPending)) {
     return (
       <LoadingSpinner/>
     )
@@ -564,6 +638,8 @@ export default function Filters(props) {
             At least one tap of the loaded monitor is not accessible by you. You may see partial
             data. Please check the monitor configuration.
           </div> : null }
+
+        { definitionError ? <div className="alert alert-warning mt-2 mb-0">{definitionError}</div> : null }
 
         { showUrlAppliedFilterHint ?
           <div className="alert alert-info alert-dismissible mt-2 mb-0">
